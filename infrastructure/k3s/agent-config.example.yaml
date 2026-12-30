@@ -1,0 +1,28 @@
+# Example k3s AGENT (worker node) configuration.
+#
+# Copy to /etc/rancher/k3s/config.yaml on the NEW machine, adjust the REPLACE
+# lines, then install k3s in agent mode:
+#
+#   curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=stable \
+#     K3S_URL=https://<server-ip>:6443 K3S_TOKEN=<token> sh -
+#
+# <token> is the content of /var/lib/rancher/k3s/server/node-token on the
+# server. Keep the agent on the same k3s version as the server.
+
+kubelet-arg:
+  - pod-max-pids=1024
+  - system-reserved=cpu=250m,memory=512Mi
+  - kube-reserved=cpu=250m,memory=256Mi
+  - "eviction-hard=memory.available<256Mi,nodefs.available<10%,imagefs.available<10%"
+  - image-gc-high-threshold=75
+  - image-gc-low-threshold=60
+
+# ---- Dedicated sandbox node ----------------------------------------------
+# Uncomment both blocks to reserve this node for sandbox Jobs from the moment
+# it joins: the label lets sandbox pods find it, the taint keeps everything
+# else off it. (Labels/taints set here apply at first registration only; for a
+# node that already joined, use `kubectl label` / `kubectl taint`.)
+# node-label:
+#   - nexora/pool=sandbox
+# node-taint:
+#   - nexora/pool=sandbox:NoSchedule

@@ -1,0 +1,17 @@
+id: "java-21-release"
+title: "Java 21 LTS: virtual threads and pattern matching complete"
+summary: "Survey the September 2023 long-term-support release, where years of previews became final together: virtual threads, record patterns, pattern matching for `switch` and sequenced collections, plus generational ZGC. String templates appeared as a preview here and were later withdrawn."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "List the features that became final in Java 21."
+  - "Use the sequenced collection methods `getFirst`, `getLast` and `reversed`."
+  - "State which Java 21 features were only previews: string templates (later withdrawn), unnamed patterns and variables, unnamed classes and instance main methods, scoped values and structured concurrency."
+  - "Summarise what moving from Java 17 to 21 gives a team."
+prerequisites:
+  - "java-18-20-releases"
+  - "pattern-matching"
+covers:
+  - "r11.java-21-virtual-threads-record-patterns-and-pattern-matching-for-switch"

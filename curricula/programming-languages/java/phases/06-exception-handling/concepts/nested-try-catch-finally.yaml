@@ -1,0 +1,564 @@
+id: nested-try-catch-finally
+title: "Nested try, catch and finally"
+summary: "A `try` inside another `try`: follow an exception from the inner block outwards and predict which handlers and which `finally` blocks run, and in what order."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Trace an exception through nested `try` statements, from the innermost handler outwards."
+  - "Predict the order in which inner and outer `finally` blocks run."
+  - "Explain what happens when a `catch` or `finally` block itself throws."
+  - "Decide when nesting is justified and when to extract a method instead."
+prerequisites: [finally-block]
+covers:
+  - n07.control-flow-nested-try-catch-finally
+
+why: |
+  Real code has failures at different scales. While importing a file, a malformed line is a small problem: skip it and read the next. A full disk is a large one: stop the import. The small problem should be handled close to where it happens, the large one further out, and each level may have its own cleanup.
+
+  That arrangement is a `try` statement inside another `try` statement. You will write it less often than you read it, because the same structure appears whenever a method with a `try` calls another method with a `try`. Knowing the order in which the handlers are consulted and the `finally` blocks run lets you read both forms with confidence.
+
+analogy: |
+  A problem on a factory line goes first to the shift supervisor. If it is the kind of problem the supervisor deals with, it ends there and the plant manager never hears of it. If it is not, the supervisor still completes the shift log before passing the problem up to the manager — and the manager, having dealt with it or not, completes the daily report.
+
+  The supervisor is the inner `catch`, the shift log is the inner `finally`, the manager is the outer `catch` and the daily report is the outer `finally`. Problems travel outwards one level at a time, and each level finishes its own paperwork before the next level acts.
+
+explain:
+  beginner: |
+    A `try` statement is a statement like any other, so it can be written inside the `try` block of another one. The result is an **inner** `try` statement surrounded by an **outer** one.
+
+    When a statement in the inner `try` block fails:
+
+    - The **inner** `catch` blocks get the first chance. If one matches, the exception is dealt with there. The outer statement never sees it, and the code after the inner statement carries on.
+    - If no inner handler matches, the inner `finally` runs, and the exception moves out to the **outer** `catch` blocks.
+    - If an outer handler matches, it runs. Either way the outer `finally` runs last.
+
+    Two rules summarise it: handlers are tried from the inside out, and `finally` blocks run from the inside out.
+  intermediate: |
+    Name the places in a nested statement: **S1** in the outer `try` block before the inner statement, **S2** in the inner `try` block, **S3** in the inner `catch`, **S4** in the inner `finally`, **S5** in the outer `try` block after the inner statement, **S6** in the outer `catch`, **S7** in the outer `finally` and **S8** after everything.
+
+    - No exception: S1, S2, S4, S5, S7, S8.
+    - S2 throws and the inner handler matches: S1, S3, S4, S5, S7, S8. From the outside nothing happened.
+    - S2 throws and only the outer handler matches: S1, S4, S6, S7, S8. S5 is skipped, because for the outer `try` block the whole inner statement is one statement that threw.
+    - S2 throws and nothing matches: S1, S4, S7, and the exception leaves the method.
+    - S1 or S5 throws: the inner handlers are not involved at all; they guard only the inner `try` block. The outer handler is tested, then S7 runs.
+    - S3 throws (inside the inner handler): S4 still runs, and then the new exception is offered to the outer handler.
+    - S4 throws (inside the inner `finally`): the new exception replaces any exception that was pending and is offered to the outer handler.
+    - S6 or S7 throws: nothing in this statement can catch it; S7 still runs for S6, and the exception leaves the method.
+
+    **Position decides protection.** A `try` statement nested inside a `catch` or `finally` block is not guarded by the handlers of the statement it sits in — those cover only the `try` block. A statement nested inside an outer `catch` block is covered by the outer `finally` and nothing else.
+
+    A `return`, `break` or `continue` that leaves several nested `try` statements runs every `finally` block on the way, innermost first.
+  advanced: |
+    Nesting adds no new mechanism. Each `try` block is a range in the method's exception table, and inner ranges are listed before outer ones, so the JVM's first-match search naturally consults inner handlers first. An exception that finds no entry in the method continues in the caller's table. That is why a nested `try` behaves exactly as if the inner statement had been moved into a separate method: the search goes through the same handlers in the same order.
+
+    Use that equivalence. Two levels of nesting are usually readable; beyond that, extract the inner statement into a well-named method. The control flow stays identical and each method again has one level of error handling.
+
+    The dangerous cases are the ones in which an exception is replaced. An exception thrown by an inner `catch` discards the one that was being handled unless the new exception carries it as its cause. An exception thrown by an inner `finally` discards whatever was propagating, with no trace at all. Nested `try`-`finally` pairs that close resources by hand are the classic source of such lost exceptions; try-with-resources, later in this phase, exists largely to make that nesting unnecessary and to keep the secondary exception attached to the primary one.
+
+    Be careful with the breadth of the inner handler. An inner `catch (RuntimeException e)` intercepts everything the outer level was written to handle, so the outer handlers silently become dead code. The inner level should catch only what it can fully deal with.
+
+walkthrough:
+  title: "From the inside out"
+  intro: "`run` divides one parsed number by another inside two nested `try` statements. The inner one handles bad text; the outer one handles division by zero."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            run("8", "2");
+            run("8", "x");
+            run("8", "0");
+        }
+
+        static void run(String a, String b) {
+            try {
+                System.out.println("outer try");
+                try {
+                    int result = Integer.parseInt(a) / Integer.parseInt(b);
+                    System.out.println("result " + result);
+                } catch (NumberFormatException e) {
+                    System.out.println("inner catch");
+                } finally {
+                    System.out.println("inner finally");
+                }
+                System.out.println("outer try continues");
+            } catch (ArithmeticException e) {
+                System.out.println("outer catch");
+            } finally {
+                System.out.println("outer finally");
+            }
+        }
+    }
+  steps:
+    - title: "A try statement inside a try block"
+      body: "The inner statement, lines 11–18, is one of three statements in the outer `try` block. It has its own handler and its own `finally`. The outer statement adds a handler for a different exception and a second `finally`."
+      lines: [9, 11, 14, 16, 20, 22]
+      scene:
+        kind: flow
+        nodes:
+          - { id: otry, label: "outer try", sub: "line 10", col: 0, row: 0, tone: blue, state: active }
+          - { id: itry, label: "inner try", sub: "lines 12-13", col: 1, row: 1 }
+          - { id: icatch, label: "inner catch", sub: "NumberFormatException", col: 2, row: 2 }
+          - { id: ifin, label: "inner finally", sub: "line 17", col: 3, row: 1 }
+          - { id: rest, label: "rest of outer try", sub: "line 19", col: 4, row: 0 }
+          - { id: ocatch, label: "outer catch", sub: "ArithmeticException", col: 4, row: 2 }
+          - { id: ofin, label: "outer finally", sub: "line 23", col: 5, row: 1 }
+        edges:
+          - { from: otry, to: itry }
+          - { from: itry, to: ifin }
+          - { from: itry, to: icatch }
+          - { from: icatch, to: ifin }
+          - { from: ifin, to: rest }
+          - { from: ifin, to: ocatch }
+          - { from: rest, to: ofin }
+          - { from: ocatch, to: ofin }
+        groups:
+          - { label: "inner try statement", nodes: [itry, icatch, ifin], tone: blue }
+    - title: "No exception: both finally blocks run"
+      body: "`run(\"8\", \"2\")` meets no problem. The inner `try` block completes, the inner `finally` runs, the outer `try` block continues with line 19 and the outer `finally` runs. Both handlers are skipped."
+      lines: [3, 10, 13, 17, 19, 23]
+      output: "outer try\nresult 4\ninner finally\nouter try continues\nouter finally"
+      scene:
+        kind: flow
+        nodes:
+          - { id: otry, label: "outer try", sub: "line 10", col: 0, row: 0, tone: green, state: done }
+          - { id: itry, label: "inner try", sub: "lines 12-13", col: 1, row: 1, tone: green, state: done }
+          - { id: icatch, label: "inner catch", sub: "NumberFormatException", col: 2, row: 2, state: dim }
+          - { id: ifin, label: "inner finally", sub: "line 17", col: 3, row: 1, tone: violet, state: done }
+          - { id: rest, label: "rest of outer try", sub: "line 19", col: 4, row: 0, tone: green, state: done }
+          - { id: ocatch, label: "outer catch", sub: "ArithmeticException", col: 4, row: 2, state: dim }
+          - { id: ofin, label: "outer finally", sub: "line 23", col: 5, row: 1, tone: violet, state: active }
+        edges:
+          - { from: otry, to: itry, state: done }
+          - { from: itry, to: ifin, state: done }
+          - { from: itry, to: icatch }
+          - { from: icatch, to: ifin }
+          - { from: ifin, to: rest, state: done }
+          - { from: ifin, to: ocatch }
+          - { from: rest, to: ofin, state: flow }
+          - { from: ocatch, to: ofin }
+        groups:
+          - { label: "inner try statement", nodes: [itry, icatch, ifin], tone: blue }
+    - title: "Bad text: the inner handler matches"
+      body: "`run(\"8\", \"x\")` throws a `NumberFormatException` on line 12. The nearest handlers are tested first, and the inner one names exactly this type, so it runs."
+      lines: [4, 10, 12, 15]
+      output: "outer try\nresult 4\ninner finally\nouter try continues\nouter finally\nouter try\ninner catch"
+      scene:
+        kind: flow
+        nodes:
+          - { id: otry, label: "outer try", sub: "line 10", col: 0, row: 0, tone: green, state: done }
+          - { id: itry, label: "inner try", sub: "lines 12-13", col: 1, row: 1, tone: rose, state: error }
+          - { id: icatch, label: "inner catch", sub: "NumberFormatException", col: 2, row: 2, tone: amber, state: active }
+          - { id: ifin, label: "inner finally", sub: "line 17", col: 3, row: 1 }
+          - { id: rest, label: "rest of outer try", sub: "line 19", col: 4, row: 0 }
+          - { id: ocatch, label: "outer catch", sub: "ArithmeticException", col: 4, row: 2 }
+          - { id: ofin, label: "outer finally", sub: "line 23", col: 5, row: 1 }
+        edges:
+          - { from: otry, to: itry, state: done }
+          - { from: itry, to: ifin }
+          - { from: itry, to: icatch, label: "caught", state: flow }
+          - { from: icatch, to: ifin }
+          - { from: ifin, to: rest }
+          - { from: ifin, to: ocatch }
+          - { from: rest, to: ofin }
+          - { from: ocatch, to: ofin }
+        groups:
+          - { label: "inner try statement", nodes: [itry, icatch, ifin], tone: blue }
+    - title: "The outer statement never notices"
+      body: "The exception ended inside the inner statement. Its `finally` runs, and then the outer `try` block simply continues with line 19, as if nothing had gone wrong. The outer handler is skipped; the outer `finally` runs."
+      lines: [17, 19, 23]
+      output: "outer try\nresult 4\ninner finally\nouter try continues\nouter finally\nouter try\ninner catch\ninner finally\nouter try continues\nouter finally"
+      callout: { kind: insight, text: "An exception handled at an inner level is invisible to every level outside it." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: otry, label: "outer try", sub: "line 10", col: 0, row: 0, tone: green, state: done }
+          - { id: itry, label: "inner try", sub: "lines 12-13", col: 1, row: 1, tone: rose, state: done }
+          - { id: icatch, label: "inner catch", sub: "NumberFormatException", col: 2, row: 2, tone: amber, state: done }
+          - { id: ifin, label: "inner finally", sub: "line 17", col: 3, row: 1, tone: violet, state: done }
+          - { id: rest, label: "rest of outer try", sub: "line 19", col: 4, row: 0, tone: green, state: done }
+          - { id: ocatch, label: "outer catch", sub: "ArithmeticException", col: 4, row: 2, state: dim }
+          - { id: ofin, label: "outer finally", sub: "line 23", col: 5, row: 1, tone: violet, state: active }
+        edges:
+          - { from: otry, to: itry, state: done }
+          - { from: itry, to: ifin }
+          - { from: itry, to: icatch, label: "caught", state: done }
+          - { from: icatch, to: ifin, state: done }
+          - { from: ifin, to: rest, state: done }
+          - { from: ifin, to: ocatch }
+          - { from: rest, to: ofin, state: flow }
+          - { from: ocatch, to: ofin }
+        groups:
+          - { label: "inner try statement", nodes: [itry, icatch, ifin], tone: blue }
+    - title: "Division by zero: no inner match"
+      body: "`run(\"8\", \"0\")` parses both numbers and then divides by zero on line 12. The inner handler is tested first, but an `ArithmeticException` is not a `NumberFormatException`."
+      lines: [5, 10, 12, 14]
+      output: "outer try\nresult 4\ninner finally\nouter try continues\nouter finally\nouter try\ninner catch\ninner finally\nouter try continues\nouter finally\nouter try"
+      scene:
+        kind: flow
+        nodes:
+          - { id: otry, label: "outer try", sub: "line 10", col: 0, row: 0, tone: green, state: done }
+          - { id: itry, label: "inner try", sub: "lines 12-13", col: 1, row: 1, tone: rose, state: error }
+          - { id: icatch, label: "inner catch", sub: "NumberFormatException", col: 2, row: 2, state: dim }
+          - { id: ifin, label: "inner finally", sub: "line 17", col: 3, row: 1 }
+          - { id: rest, label: "rest of outer try", sub: "line 19", col: 4, row: 0 }
+          - { id: ocatch, label: "outer catch", sub: "ArithmeticException", col: 4, row: 2 }
+          - { id: ofin, label: "outer finally", sub: "line 23", col: 5, row: 1 }
+        edges:
+          - { from: otry, to: itry, state: done }
+          - { from: itry, to: ifin }
+          - { from: itry, to: icatch, label: "no match", state: error }
+          - { from: icatch, to: ifin }
+          - { from: ifin, to: rest }
+          - { from: ifin, to: ocatch }
+          - { from: rest, to: ofin }
+          - { from: ocatch, to: ofin }
+        groups:
+          - { label: "inner try statement", nodes: [itry, icatch, ifin], tone: blue }
+    - title: "The inner finally runs before anything outside"
+      body: "The exception is about to leave the inner statement, so the inner `finally` runs first, with the exception still pending."
+      lines: [17]
+      output: "outer try\nresult 4\ninner finally\nouter try continues\nouter finally\nouter try\ninner catch\ninner finally\nouter try continues\nouter finally\nouter try\ninner finally"
+      scene:
+        kind: flow
+        nodes:
+          - { id: otry, label: "outer try", sub: "line 10", col: 0, row: 0, tone: green, state: done }
+          - { id: itry, label: "inner try", sub: "lines 12-13", col: 1, row: 1, tone: rose, state: done }
+          - { id: icatch, label: "inner catch", sub: "NumberFormatException", col: 2, row: 2, state: dim }
+          - { id: ifin, label: "inner finally", sub: "line 17", col: 3, row: 1, tone: violet, state: active }
+          - { id: rest, label: "rest of outer try", sub: "line 19", col: 4, row: 0 }
+          - { id: ocatch, label: "outer catch", sub: "ArithmeticException", col: 4, row: 2 }
+          - { id: ofin, label: "outer finally", sub: "line 23", col: 5, row: 1 }
+        edges:
+          - { from: otry, to: itry, state: done }
+          - { from: itry, to: ifin, label: "pending", state: flow }
+          - { from: itry, to: icatch }
+          - { from: icatch, to: ifin }
+          - { from: ifin, to: rest }
+          - { from: ifin, to: ocatch }
+          - { from: rest, to: ofin }
+          - { from: ocatch, to: ofin }
+        groups:
+          - { label: "inner try statement", nodes: [itry, icatch, ifin], tone: blue }
+    - title: "The outer handler gets its turn"
+      body: "Seen from the outer `try` block, the whole inner statement is one statement that threw. Line 19 is therefore skipped, and the outer handlers are tested. `ArithmeticException` matches."
+      lines: [20, 21]
+      output: "outer try\nresult 4\ninner finally\nouter try continues\nouter finally\nouter try\ninner catch\ninner finally\nouter try continues\nouter finally\nouter try\ninner finally\nouter catch"
+      scene:
+        kind: flow
+        nodes:
+          - { id: otry, label: "outer try", sub: "line 10", col: 0, row: 0, tone: green, state: done }
+          - { id: itry, label: "inner try", sub: "lines 12-13", col: 1, row: 1, tone: rose, state: done }
+          - { id: icatch, label: "inner catch", sub: "NumberFormatException", col: 2, row: 2, state: dim }
+          - { id: ifin, label: "inner finally", sub: "line 17", col: 3, row: 1, tone: violet, state: done }
+          - { id: rest, label: "rest of outer try", sub: "line 19", col: 4, row: 0, state: dim }
+          - { id: ocatch, label: "outer catch", sub: "ArithmeticException", col: 4, row: 2, tone: amber, state: active }
+          - { id: ofin, label: "outer finally", sub: "line 23", col: 5, row: 1 }
+        edges:
+          - { from: otry, to: itry, state: done }
+          - { from: itry, to: ifin, state: done }
+          - { from: itry, to: icatch }
+          - { from: icatch, to: ifin }
+          - { from: ifin, to: rest }
+          - { from: ifin, to: ocatch, label: "caught", state: flow }
+          - { from: rest, to: ofin }
+          - { from: ocatch, to: ofin }
+        groups:
+          - { label: "inner try statement", nodes: [itry, icatch, ifin], tone: blue }
+    - title: "The outer finally runs last"
+      body: "After the outer handler, the outer `finally` runs and `run` returns normally. Compare the two cleanup lines of this call: `inner finally` was printed before `outer catch`, `outer finally` after it."
+      lines: [23]
+      output: "outer try\nresult 4\ninner finally\nouter try continues\nouter finally\nouter try\ninner catch\ninner finally\nouter try continues\nouter finally\nouter try\ninner finally\nouter catch\nouter finally"
+      callout: { kind: insight, text: "Handlers are consulted from the inside out, and each level's `finally` runs before the next level out does anything." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: otry, label: "outer try", sub: "line 10", col: 0, row: 0, tone: green, state: done }
+          - { id: itry, label: "inner try", sub: "lines 12-13", col: 1, row: 1, tone: rose, state: done }
+          - { id: icatch, label: "inner catch", sub: "NumberFormatException", col: 2, row: 2, state: dim }
+          - { id: ifin, label: "inner finally", sub: "line 17", col: 3, row: 1, tone: violet, state: done }
+          - { id: rest, label: "rest of outer try", sub: "line 19", col: 4, row: 0, state: dim }
+          - { id: ocatch, label: "outer catch", sub: "ArithmeticException", col: 4, row: 2, tone: amber, state: done }
+          - { id: ofin, label: "outer finally", sub: "line 23", col: 5, row: 1, tone: violet, state: active }
+        edges:
+          - { from: otry, to: itry, state: done }
+          - { from: itry, to: ifin, state: done }
+          - { from: itry, to: icatch }
+          - { from: icatch, to: ifin }
+          - { from: ifin, to: rest }
+          - { from: ifin, to: ocatch, label: "caught", state: done }
+          - { from: rest, to: ofin }
+          - { from: ocatch, to: ofin, state: flow }
+        groups:
+          - { label: "inner try statement", nodes: [itry, icatch, ifin], tone: blue }
+
+examples:
+  - title: "Small failures inside, large failures outside"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String[] lines = {"4", "x", "0", "5"};
+              int done = 0;
+              try {
+                  for (String line : lines) {
+                      try {
+                          System.out.println(20 / Integer.parseInt(line));
+                          done++;
+                      } catch (NumberFormatException e) {
+                          System.out.println("skip " + line);
+                      }
+                  }
+                  System.out.println("all lines read");
+              } catch (ArithmeticException e) {
+                  System.out.println("stopped: " + e.getMessage());
+              } finally {
+                  System.out.println("processed " + done);
+              }
+          }
+      }
+    notes:
+      - { lines: "7-12", text: "The inner statement is inside the loop. A line that is not a number costs one iteration; the loop goes on." }
+      - { lines: "15", text: "A zero is treated as fatal for the whole batch. The inner handler does not match it, so the exception leaves the loop and arrives here. The last element, `\"5\"`, is never read." }
+      - { lines: "14", text: "Skipped in this run: the outer `try` block was abandoned at the failing iteration." }
+    output: |
+      5
+      skip x
+      stopped: / by zero
+      processed 1
+  - title: "When the inner catch block throws"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  try {
+                      System.out.println(Integer.parseInt("x"));
+                  } catch (NumberFormatException e) {
+                      System.out.println("inner catch");
+                      int[] none = new int[0];
+                      System.out.println(none[0]);
+                  } finally {
+                      System.out.println("inner finally");
+                  }
+                  System.out.println("not reached");
+              } catch (ArrayIndexOutOfBoundsException e) {
+                  System.out.println("outer catch: " + e.getMessage());
+              } finally {
+                  System.out.println("outer finally");
+              }
+          }
+      }
+    notes:
+      - { lines: "9", text: "The handler itself fails. The `NumberFormatException` it was handling is gone; a new `ArrayIndexOutOfBoundsException` is now propagating." }
+      - { lines: "10-12", text: "The inner `finally` runs even though the exception came from the `catch` block." }
+      - { lines: "14", text: "The new exception left the inner statement, so the outer handlers are tested for it." }
+    output: |
+      inner catch
+      inner finally
+      outer catch: Index 0 out of bounds for length 0
+      outer finally
+  - title: "When the inner finally throws, the first exception is lost"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  try {
+                      System.out.println(10 / Integer.parseInt("0"));
+                  } finally {
+                      System.out.println("inner finally");
+                      System.out.println(Integer.parseInt("oops"));
+                  }
+              } catch (ArithmeticException e) {
+                  System.out.println("arithmetic: " + e.getMessage());
+              } catch (NumberFormatException e) {
+                  System.out.println("number format: " + e.getMessage());
+              } finally {
+                  System.out.println("outer finally");
+              }
+          }
+      }
+    notes:
+      - { lines: "5", text: "An `ArithmeticException` starts to propagate. There is no inner handler, so the inner `finally` runs next." }
+      - { lines: "8", text: "The cleanup code throws a `NumberFormatException`. It replaces the pending `ArithmeticException`, which is discarded without a trace." }
+      - { lines: "10-13", text: "The outer handlers see only the second exception. The handler for the real problem, on line 10, never runs." }
+    output: |
+      inner finally
+      number format: For input string: "oops"
+      outer finally
+
+useCases:
+  - "Batch processing: one handler per item inside the loop, one handler around the whole batch."
+  - "Acquiring two things in sequence, where the second acquisition and its cleanup sit inside the `try` that guards the first."
+  - "Reading older code that closes several resources with nested `try`-`finally` pairs."
+  - "Tracing behaviour across method calls: a `try` in a method called from another `try` follows exactly these rules."
+
+mistakes:
+  - title: "An inner handler that is too broad"
+    detail: "An inner `catch (RuntimeException e)` intercepts every exception the outer handlers were written for. The outer handlers never run, and a failure that should have stopped the operation is treated as a minor one."
+    fix: "Catch at the inner level only the specific types that level can fully deal with."
+  - title: "Expecting the rest of the outer try block to run"
+    detail: "When an exception passes from the inner statement to an outer handler, the statements after the inner statement in the outer `try` block are skipped, even though the exception is eventually handled."
+    fix: "Treat the inner statement as a single statement of the outer block: if it throws, the outer block is over."
+  - title: "Throwing from an inner finally"
+    detail: "A failure in inner cleanup code replaces the exception that was propagating. The outer level reacts to the wrong problem, and the original one is never reported."
+    fix: "Keep `finally` blocks unable to fail, or use try-with-resources, which keeps both exceptions."
+  - title: "Nesting three and four levels deep"
+    detail: "Each level adds handlers and cleanup that the reader has to keep in mind at once. Mistakes about which handler guards which statement become likely."
+    fix: "Extract the inner statement into its own method. The behaviour is identical, and each method has one level of error handling."
+
+bestPractices:
+  - "Handle each failure at the innermost level that can deal with it completely, and no further in."
+  - "Keep inner handlers narrow so that the outer handlers remain reachable."
+  - "Limit nesting to two levels; beyond that, extract methods."
+  - "Never let a `finally` block throw or return."
+  - "Use try-with-resources instead of nested `try`-`finally` for closing resources."
+
+comparison:
+  title: "Which blocks run"
+  columns: ["Where the exception is thrown", "Inner catch", "Inner finally", "Outer catch", "Outer finally"]
+  rows:
+    - ["Nowhere", "Skipped", "Runs", "Skipped", "Runs"]
+    - ["Inner try; the inner handler matches", "Runs", "Runs", "Skipped", "Runs"]
+    - ["Inner try; only the outer handler matches", "Skipped", "Runs", "Runs", "Runs"]
+    - ["Inner try; no handler matches", "Skipped", "Runs", "Skipped", "Runs, then the exception propagates"]
+    - ["Outer try block, before the inner statement", "Never reached", "Never reached", "Runs if it matches", "Runs"]
+    - ["Inner catch block", "Stops part-way", "Runs", "Runs if it matches the new exception", "Runs"]
+    - ["Inner finally block", "As before the failure", "Stops part-way", "Runs if it matches the new exception", "Runs"]
+
+interview:
+  - q: "An exception is thrown in an inner try block. In what order are handlers and finally blocks processed?"
+    a: "The inner `catch` clauses are tested first. If one matches it runs, then the inner `finally`, and the outer statement continues normally. If none matches, the inner `finally` runs with the exception pending, then the outer `catch` clauses are tested, and the outer `finally` runs last. If no outer handler matches either, the exception propagates to the caller after the outer `finally`."
+  - q: "What happens if the inner catch block throws an exception?"
+    a: "The inner `finally` still runs. The new exception then propagates out of the inner statement and is offered to the outer handlers. The exception that was being handled is lost unless the new one was created with it as its cause. The sibling `catch` clauses of the inner statement are not consulted."
+  - q: "A `return` statement sits inside two nested try blocks, each with a finally. What runs?"
+    a: "The return value is evaluated and saved, then the inner `finally` runs, then the outer `finally`, and then the method returns the saved value. Every `finally` between the `return` and the method exit runs, innermost first."
+  - q: "How is a nested try different from a try in a method that is called from another try?"
+    a: "In behaviour, it is not. In both cases the innermost enclosing handlers are searched first, each level's `finally` runs as the exception passes through, and the search continues outwards. That is why extracting an inner `try` statement into its own method is a safe way to flatten deep nesting."
+
+exercise:
+  title: "Let the serious failure through"
+  prompt: |
+    The program prints 60 divided by each line of a batch. The rules are:
+
+    - a line that is not a number is skipped, and the batch continues
+    - a zero is a serious error: the whole batch must stop at once
+
+    The outer handler for the zero case is already written, but it never runs, because the inner handler catches too much. As written, the program skips the zero and reports `finished`.
+
+    Change one thing so that the output matches the expected output.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String[] lines = {"6", "abc", "0", "3"};
+            int printed = 0;
+            try {
+                for (String line : lines) {
+                    try {
+                        System.out.println(60 / Integer.parseInt(line));
+                        printed++;
+                    } catch (RuntimeException e) {
+                        System.out.println("skip " + line);
+                    }
+                }
+                System.out.println("finished");
+            } catch (ArithmeticException e) {
+                System.out.println("stopped at zero");
+            } finally {
+                System.out.println("printed " + printed);
+            }
+        }
+    }
+  expectedOutput: |
+    10
+    skip abc
+    stopped at zero
+    printed 1
+  hints:
+    - "Which exception does `Integer.parseInt(\"abc\")` throw? The inner handler should name exactly that type."
+    - "An exception the inner handler does not match leaves the loop and reaches the outer handler."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  try {
+                      System.out.print("A");
+                      System.out.print(5 / Integer.parseInt("0"));
+                      System.out.print("B");
+                  } catch (NumberFormatException e) {
+                      System.out.print("C");
+                  } finally {
+                      System.out.print("D");
+                  }
+                  System.out.print("E");
+              } catch (ArithmeticException e) {
+                  System.out.print("F");
+              } finally {
+                  System.out.print("G");
+              }
+              System.out.println("H");
+          }
+      }
+    options:
+      - "ADEFGH"
+      - "AFDGH"
+      - "ADFGH"
+      - "ACDEGH"
+    answer: 2
+    explain: "`A` prints and the division throws `ArithmeticException`. The inner handler does not match, so the inner `finally` prints `D` and the exception moves outwards, skipping `E`. The outer handler prints `F`, the outer `finally` prints `G`, and since the exception was handled, `H` follows. `AFDGH` has the order wrong: the inner `finally` always runs before any outer handler."
+  - type: mcq
+    prompt: "The inner `catch` block of a nested `try` statement throws a new exception. What happens next?"
+    options:
+      - "The next `catch` block of the same inner statement is tested"
+      - "The inner `finally` runs, then the outer handlers are tested for the new exception"
+      - "The outer handlers are tested at once; the inner `finally` is skipped"
+      - "The program ends, because an exception in a handler cannot be caught"
+    answer: 1
+    explain: "Sibling handlers guard only the `try` block, so they are not consulted. The inner `finally` runs on every way out of the inner statement, including this one, and then the new exception is treated like any exception thrown inside the outer `try` block."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(" " + pick());
+          }
+
+          static String pick() {
+              try {
+                  try {
+                      return "value";
+                  } finally {
+                      System.out.print("inner");
+                  }
+              } finally {
+                  System.out.print(" outer");
+              }
+          }
+      }
+    options:
+      - "value inner outer"
+      - "inner outer value"
+      - "outer inner value"
+      - "inner value"
+    answer: 1
+    explain: "The `return` saves `\"value\"` and then has to leave two `try` statements. Their `finally` blocks run innermost first, printing `inner` and ` outer`. Only then does `pick` return, and `main` prints a space and `value`."
+  - type: mcq
+    prompt: "An `ArithmeticException` is propagating out of an inner `try` block when the inner `finally` block throws a `NumberFormatException`. Which exception do the outer handlers see?"
+    options:
+      - "The `ArithmeticException`, because it was thrown first"
+      - "Both, one after the other"
+      - "The `NumberFormatException`; the `ArithmeticException` is discarded"
+      - "Neither; the JVM stops the program"
+    answer: 2
+    explain: "When a `finally` block completes abruptly, its outcome replaces the pending one. The first exception is dropped without any record, which is why cleanup code must not throw."
+
+related: [finally-block, try-catch, exception-propagation, try-with-resources, suppressed-exceptions]
+references:
+  - { label: "JLS §14.20.2 — Execution of try-finally and try-catch-finally", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.20.2" }
+  - { label: "JLS §11.3 — Run-time handling of an exception", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html#jls-11.3" }
+  - { label: "Catching and handling exceptions — dev.java", url: "https://dev.java/learn/exceptions/catching-handling/" }

@@ -1,0 +1,16 @@
+id: "structured-logging"
+title: "Structured logging"
+summary: "Emit each log event as a set of fields, usually one JSON object per line, so that a log platform can filter by order id or user instead of searching text. Use the MDC to stamp every line of a request with the same correlation id."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Contrast a formatted text line with a structured event carrying the same information."
+  - "Attach key-value pairs to a single log event and request-wide context through the MDC."
+  - "Explain why MDC values must be cleared and how they are lost when work moves to another thread."
+  - "Configure a JSON encoder for the chosen logging backend."
+prerequisites:
+  - "slf4j-and-logback"
+covers:
+  - "r12.logging"

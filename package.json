@@ -1,0 +1,37 @@
+{
+  "name": "nexora",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nexora \u2014 an interactive engineering learning ecosystem.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @nexora/web",
+    "dev:gateway": "npm run dev -w @nexora/sandbox-gateway",
+    "build": "npm run curriculum:validate && npm run build -w @nexora/web && npm run build -w @nexora/sandbox-gateway",
+    "build:web": "npm run build -w @nexora/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "curriculum:validate": "tsx packages/curriculum-schema/src/node/cli.ts validate",
+    "curriculum:report": "tsx packages/curriculum-schema/src/node/cli.ts report",
+    "check": "npm run curriculum:validate && npm run typecheck && npm run test",
+    "curriculum:verify-examples": "node scripts/verify-examples.mjs",
+    "workspace:export": "node scripts/export-lesson-code.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.23.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0",
+    "yaml": "^2.9.0",
+    "zod": "^4.6.0"
+  }
+}

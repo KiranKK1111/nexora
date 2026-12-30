@@ -1,0 +1,373 @@
+id: enhanced-for-loop
+title: "The enhanced for loop (for-each)"
+summary: "Visit every element of an array without an index. Watch each element being copied into the loop variable in turn, and learn the three jobs this loop cannot do."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Write a for-each loop over an array and read it aloud correctly."
+  - "Explain why assigning to the loop variable does not change the array."
+  - "List what a for-each loop cannot do and choose an indexed loop in those cases."
+  - "Say what kinds of object a for-each loop can iterate over."
+prerequisites: [arrays, for-loop]
+covers:
+  - n04.for-each-loop
+  - n04.iterable-vs-iterator
+
+why: |
+  Most loops over an array do the same thing: start at index 0, stop before `length`, read `array[i]` once per round. The index `i` is only a means to that end, and it is the source of most array bugs — starting at 1, writing `<=` instead of `<`, using `i` where `j` was meant.
+
+  The enhanced `for` loop, added in Java 5, removes the index. You name a variable, name the array, and the loop hands you each element in order. There is no counter to get wrong.
+
+analogy: |
+  Dealing cards from a deck one at a time onto the table in front of you. You always get the next card, in order, until the deck runs out; you never say which position you want. And what lands in front of you is your own copy to look at: scribbling on it does not change the deck.
+
+explain:
+  beginner: |
+    The loop has two parts separated by a colon:
+
+    - `for (int price : prices) { ... }`
+
+    Read the colon as "in": *for each `int price` in `prices`*. The body runs once per element. In the first round `price` holds `prices[0]`, in the second `prices[1]`, and so on to the last element. Then the loop ends by itself.
+
+    The variable's type must be able to hold an element: `int` for an `int[]`, `String` for a `String[]`.
+
+    Use this loop whenever you need every element, in order, and only want to **read** them — adding them up, printing them, counting those that pass a test, finding the largest.
+  intermediate: |
+    **The loop variable is a copy.** At the start of each round the next element is copied into a fresh variable. Assigning to that variable changes the copy and nothing else, so a for-each loop cannot replace the elements of an array. To write into an array you need the index: `values[i] = ...`.
+
+    **What it cannot do.** Without an index or a position there is no way to:
+
+    - change an element of the array, or know which position you are at;
+    - go backwards, skip every second element, or cover only part of the array;
+    - walk two arrays side by side.
+
+    Each of these needs the ordinary `for` loop. `break` and `continue` work in both.
+
+    **What it can loop over.** The expression after the colon must be an array or an object whose class implements the interface `java.lang.Iterable` — every list, set and queue of the collections framework does. A `String` is neither, so `for (char c : text)` does not compile; loop over `text.toCharArray()` instead.
+
+    **Iterable and Iterator.** These two names are easy to confuse. `Iterable` (in `java.lang`, since Java 5) marks something that *can be* looped over; it has one essential method, `iterator()`. An `Iterator` (in `java.util`, since Java 1.2) is the object that does one pass: `hasNext()` asks whether an element remains, `next()` returns it, and `remove()` deletes the one just returned where the collection supports that. A for-each loop over a collection calls `iterator()` once and then `hasNext()` and `next()` for you.
+
+    For a two-dimensional array the elements of the outer array are themselves arrays, so the loops nest: `for (int[] row : grid)` and inside it `for (int cell : row)`.
+  advanced: |
+    The specification defines the loop by translation. Over an array, the compiler evaluates the array expression **once**, stores the reference in a hidden variable and generates an ordinary counted loop; reassigning the array variable inside the body therefore does not change what is being iterated. Over an `Iterable` it generates `for (Iterator<T> it = x.iterator(); it.hasNext(); ) { T item = it.next(); ... }`.
+
+    Consequences worth knowing:
+
+    - A `null` array or collection throws `NullPointerException` when the loop starts. An empty one simply runs the body zero times.
+    - For arrays the generated code is the same as the hand-written indexed loop; there is no overhead. For collections an `Iterator` object is created, which the JIT normally removes by escape analysis.
+    - Structurally modifying a collection inside its own for-each loop — `list.remove(x)` — makes the hidden iterator throw `ConcurrentModificationException` on the next step. Use the iterator's own `remove()` or `removeIf`.
+    - The loop variable is a new variable each round. It may be declared `final`, it may use `var`, and because it is never reassigned by the loop it is *effectively final*, so lambdas in the body may capture it — unlike the counter of a classic `for` loop.
+    - Since Java 22 a variable you never read can be written `_`: `for (var _ : items) count++;`.
+
+    With an element type that needs conversion the usual rules apply per element: `for (long v : intArray)` widens, `for (int v : listOfInteger)` unboxes and throws on a `null` element.
+
+walkthrough:
+  title: "Each element, copied in turn"
+  intro: "The top row is the array. The bottom row is the loop variable, which is created afresh for every round."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int[] prices = {40, 15, 25};
+            int total = 0;
+            for (int price : prices) {
+                total += price;
+            }
+            System.out.println(total);
+        }
+    }
+  steps:
+    - title: "An array and a running total"
+      body: "Three prices and a `total` that starts at 0. The loop header names a variable, `price`, and the array to take values from. There is no index anywhere in the source."
+      lines: [3, 4, 5]
+      metrics:
+        - { label: "total", value: "0" }
+      scene:
+        kind: cells
+        rows:
+          - label: "prices"
+            cells: ["40", "15", "25"]
+          - label: "price"
+            indices: false
+            cells: [{ v: "", state: empty }]
+            caption: "the loop variable does not exist yet"
+    - title: "Round 1: the first element is copied"
+      body: "The loop copies `prices[0]` into a new variable `price`, then runs the body: `total` becomes 0 + 40."
+      lines: [5, 6]
+      metrics:
+        - { label: "total", value: "40", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "prices"
+            cells: [{ v: "40", state: active }, "15", "25"]
+            pointers: [{ at: 0, label: "current" }]
+          - label: "price"
+            indices: false
+            cells: [{ v: "40", state: new }]
+            caption: "a copy of prices[0]"
+    - title: "Round 2: the next element"
+      body: "The previous `price` is gone. A new one receives the copy of `prices[1]`, and the body adds 15."
+      lines: [5, 6]
+      metrics:
+        - { label: "total", value: "55", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "prices"
+            cells: [{ v: "40", state: dim }, { v: "15", state: active }, "25"]
+            pointers: [{ at: 1, label: "current" }]
+          - label: "price"
+            indices: false
+            cells: [{ v: "15", state: new }]
+            caption: "a copy of prices[1]"
+    - title: "Round 3: the last element"
+      body: "`price` is 25 and `total` reaches 80. Every element has now been handed out exactly once, in order."
+      lines: [5, 6]
+      callout: { kind: insight, text: "The loop moves through the array by itself. You only ever see the element, never its position." }
+      metrics:
+        - { label: "total", value: "80", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "prices"
+            cells: [{ v: "40", state: dim }, { v: "15", state: dim }, { v: "25", state: active }]
+            pointers: [{ at: 2, label: "current" }]
+          - label: "price"
+            indices: false
+            cells: [{ v: "25", state: new }]
+            caption: "a copy of prices[2]"
+    - title: "No elements left: the loop ends"
+      body: "The loop finds nothing after the third element and stops. There was no condition to write and so no chance of going one step too far. Line 8 prints the total."
+      lines: [8]
+      output: "80"
+      metrics:
+        - { label: "total", value: "80" }
+        - { label: "rounds", value: "3" }
+      scene:
+        kind: cells
+        rows:
+          - label: "prices"
+            cells: [{ v: "40", state: dim }, { v: "15", state: dim }, { v: "25", state: dim }]
+            pointers: [{ at: 3, label: "end" }]
+            caption: "unchanged: the loop only read it"
+          - label: "price"
+            indices: false
+            cells: [{ v: "", state: empty }]
+            caption: "out of scope after the loop"
+
+examples:
+  - title: "Assigning to the loop variable changes nothing"
+    runnable: true
+    code: |
+      import java.util.Arrays;
+
+      public class Main {
+          public static void main(String[] args) {
+              int[] values = {1, 2, 3};
+
+              for (int v : values) {
+                  v = v * 10;
+              }
+              System.out.println(Arrays.toString(values));
+
+              for (int i = 0; i < values.length; i++) {
+                  values[i] = values[i] * 10;
+              }
+              System.out.println(Arrays.toString(values));
+          }
+      }
+    notes:
+      - { lines: "7-9", text: "`v` is a copy of the element. Multiplying the copy leaves the array as it was, and the copy is discarded at the end of the round." }
+      - { lines: "12-14", text: "Writing through the index changes the element itself. Updating an array in place needs the indexed loop." }
+    output: |
+      [1, 2, 3]
+      [10, 20, 30]
+  - title: "Nested for-each over an array of arrays"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[][] grid = {{1, 2, 3}, {4, 5, 6}};
+              for (int[] row : grid) {
+                  int sum = 0;
+                  for (int cell : row) {
+                      sum += cell;
+                  }
+                  System.out.println("row sum " + sum);
+              }
+          }
+      }
+    notes:
+      - { lines: "4", text: "Each element of `grid` is itself an `int[]`, so that is the type of the outer loop variable." }
+      - { lines: "6", text: "The inner loop walks the one row the outer loop is currently holding." }
+    output: |
+      row sum 6
+      row sum 15
+  - title: "Lists work; strings need toCharArray"
+    runnable: true
+    code: |
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> cities = List.of("Pune", "Oslo", "Lima");
+              for (String city : cities) {
+                  System.out.println(city);
+              }
+
+              int vowels = 0;
+              for (char c : "education".toCharArray()) {
+                  if (c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u') {
+                      vowels++;
+                  }
+              }
+              System.out.println(vowels);
+          }
+      }
+    notes:
+      - { lines: "5-6", text: "A `List` is an `Iterable`, so the same loop syntax works. Lists are covered in the collections phase." }
+      - { lines: "11", text: "A `String` cannot be the target of a for-each loop. `toCharArray()` gives an array of its characters, which can." }
+    output: |
+      Pune
+      Oslo
+      Lima
+      5
+  - title: "What the compiler writes for you"
+    runnable: false
+    code: |
+      // for (int price : prices) { body }   over an array becomes, in effect:
+      int[] hidden = prices;
+      for (int i = 0; i < hidden.length; i++) {
+          int price = hidden[i];
+          // body
+      }
+
+      // for (String city : cities) { body }   over an Iterable becomes, in effect:
+      for (Iterator<String> it = cities.iterator(); it.hasNext(); ) {
+          String city = it.next();
+          // body
+      }
+    notes:
+      - { lines: "2", text: "The array reference is read once. Pointing `prices` at another array inside the body does not redirect the loop." }
+      - { lines: "4", text: "A new variable every round, initialised from the element: this is why assigning to it cannot reach the array." }
+      - { lines: "9-10", text: "`Iterable` supplies the `Iterator`; the `Iterator` supplies the elements." }
+
+useCases:
+  - "Totals, averages, minimums, maximums and counts over all elements."
+  - "Printing or logging every element."
+  - "Checking whether any element satisfies a condition, with `break` on the first hit."
+  - "Looping over lists, sets and the entries of a map, where there may be no index at all."
+
+mistakes:
+  - title: "Trying to change the array through the loop variable"
+    detail: "`for (int v : values) { v = 0; }` zeroes a copy three times. The array still holds its original numbers, and nothing warns you."
+    fix: "Use an indexed loop and assign to `values[i]`."
+  - title: "Using the element as an index"
+    detail: "In `for (int i : values) { System.out.println(values[i]); }` the variable `i` holds element *values*, not positions. It prints the wrong elements or throws `ArrayIndexOutOfBoundsException`."
+    fix: "Name the variable after what it holds — `value`, `price`, `name` — and never `i`."
+  - title: "Removing from a collection while looping over it"
+    detail: "Calling `list.remove(item)` inside a for-each loop over that list makes the next step throw `ConcurrentModificationException`."
+    fix: "Use `list.removeIf(...)` or an explicit `Iterator` and its `remove()` method."
+  - title: "Looping over null"
+    detail: "A for-each loop over a `null` array or collection throws `NullPointerException` at the loop header."
+    fix: "Represent 'no elements' with an empty array or empty collection, never `null`."
+  - title: "Needing the index halfway through"
+    detail: "Adding a separate counter variable beside a for-each loop recreates the indexed loop with more room for error."
+    fix: "If the position matters, write the indexed `for` loop."
+
+bestPractices:
+  - "Default to for-each when you read every element in order. Switch to an indexed loop only when you need the position, a different order, or to write."
+  - "Name the loop variable as the singular of the array: `for (String name : names)`."
+  - "Do not assign to the loop variable."
+  - "Return empty arrays and collections instead of `null`, so callers can loop without a check."
+
+comparison:
+  title: "Indexed for and enhanced for"
+  columns: ["Need", "for (int i = 0; i < a.length; i++)", "for (T x : a)"]
+  rows:
+    - ["Read every element in order", "Yes", "Yes — simplest"]
+    - ["Know the current index", "Yes", "No"]
+    - ["Replace elements of the array", "Yes", "No — the variable is a copy"]
+    - ["Go backwards, skip, or cover a sub-range", "Yes", "No"]
+    - ["Walk two arrays together", "Yes", "No"]
+    - ["Loop over a collection without get(i)", "No", "Yes"]
+
+interview:
+  - q: "What are the limitations of the for-each loop?"
+    a: "It gives no access to the index, it only moves forward one element at a time over the whole array or collection, it cannot assign new values to the elements of an array, it cannot iterate over two structures in parallel, and you cannot remove elements from the collection being iterated."
+  - q: "What can appear on the right of the colon in a for-each loop?"
+    a: "An array, or any object whose type implements `java.lang.Iterable`. All standard collections do. A `String` does not, and neither does an `Iterator` itself."
+  - q: "What is the difference between Iterable and Iterator?"
+    a: "`Iterable` (java.lang, Java 5) represents something that can be iterated; its `iterator()` method returns a fresh `Iterator`. `Iterator` (java.util, Java 1.2) represents one traversal in progress, with `hasNext()`, `next()` and an optional `remove()`. A for-each loop needs an `Iterable` and uses its `Iterator` behind the scenes."
+  - q: "Why does changing the loop variable not change the array?"
+    a: "Each iteration declares a new local variable and initialises it with a copy of the current element. Assigning to it changes that local only. For an array of objects the copy is a copy of the reference, so calling a method that modifies the object does affect the element's object, but assigning a different object to the variable does not."
+  - q: "Is a for-each loop slower than an indexed loop?"
+    a: "Over an array, no: the compiler generates the same counted loop. Over a collection it uses an iterator, which is as fast as or faster than `get(i)` — and far faster for a `LinkedList`, where `get(i)` walks from the start each time."
+
+exercise:
+  title: "The longest name"
+  prompt: |
+    Using a for-each loop, find the longest string in the array and print it. If two names are equally long, keep the one that comes first.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String[] names = {"Ravi", "Anastasia", "Li", "Mohammed"};
+            String longest = names[0];
+
+            // Look at every name; remember it if it is longer than the longest so far.
+
+            System.out.println(longest);
+        }
+    }
+  expectedOutput: |
+    Anastasia
+  hints:
+    - "`name.length()` gives the number of characters in a string."
+    - "Compare with `>` rather than `>=` so that an earlier name wins a tie."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] nums = {2, 4, 6};
+              for (int n : nums) {
+                  n = n + 1;
+              }
+              System.out.println(nums[0] + nums[1] + nums[2]);
+          }
+      }
+    options:
+      - "12"
+      - "15"
+      - "357"
+      - "246"
+    answer: 0
+    explain: "`n` is a copy of each element, so adding 1 to it leaves the array unchanged: 2 + 4 + 6 = 12. The answer 15 assumes the loop modified the array. The three operands are all `int`, so `+` adds; no string is involved."
+  - type: mcq
+    prompt: "Which task can be done with a for-each loop over an `int[]`?"
+    options:
+      - "Doubling every element in place"
+      - "Printing the elements from last to first"
+      - "Counting how many elements are negative"
+      - "Printing each element together with its index, using only the loop variable"
+    answer: 2
+    explain: "Counting only reads the elements in order, which is exactly what for-each offers. Doubling in place needs to write through an index, reverse order needs control over the position, and the loop variable carries no index."
+  - type: mcq
+    prompt: "Which of these does **not** compile?"
+    options:
+      - "`for (int x : new int[] {1, 2}) { }`"
+      - "`for (char c : \"hello\") { }`"
+      - "`for (long v : new int[3]) { }`"
+      - "`for (String s : new String[0]) { }`"
+    answer: 1
+    explain: "A `String` is neither an array nor an `Iterable`, so it cannot be the target; use `\"hello\".toCharArray()`. The others are fine: an anonymous array is an array, an `int` element widens to `long`, and an empty array just runs zero rounds."
+
+related: [for-loop, arrays, multidimensional-arrays, array-traversal-algorithms, break-and-continue]
+references:
+  - { label: "JLS §14.14.2 — The enhanced for statement", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.14.2" }
+  - { label: "Iterable — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Iterable.html" }
+  - { label: "Iterator — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Iterator.html" }

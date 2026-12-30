@@ -1,0 +1,17 @@
+id: "spring-boot-testing"
+title: "Testing Spring Boot applications"
+summary: "`@SpringBootTest` starts the whole application context for a test. Learn what that costs, how the context is cached between test classes, how to replace a bean with a mock, and how to run against a real database in a container."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Decide which behaviour needs a full context and which is better covered by a plain unit test."
+  - "Start the application on a random port and call it over HTTP from the test."
+  - "Replace a collaborator with a Mockito mock managed by the test context."
+  - "Connect the test context to a Testcontainers database without hard-coded URLs."
+prerequisites:
+  - "spring-transactions"
+  - "spring-security-authorization"
+covers:
+  - "r14.testing-spring-applications"

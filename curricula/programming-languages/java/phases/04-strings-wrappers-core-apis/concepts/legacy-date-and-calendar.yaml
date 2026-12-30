@@ -1,0 +1,343 @@
+id: legacy-date-and-calendar
+title: "Legacy Date, Calendar and SimpleDateFormat"
+summary: "The date classes Java shipped before version 8, which you will still meet in old code and old libraries. Learn to read them, recognise their traps — mutable objects, months that start at 0, a formatter that breaks under threads — and convert them to java.time."
+classification: legacy
+difficulty: intermediate
+minutes: 20
+status: guide
+objectives:
+  - "Say what a `java.util.Date` actually represents."
+  - "Read `Calendar` code, including zero-based months and lenient overflow."
+  - "Explain why `Date`, `Calendar` and `SimpleDateFormat` cause bugs that java.time avoids."
+  - "Convert between the legacy types and `Instant`, `LocalDate` and `ZonedDateTime`."
+prerequisites: [date-time-api, instants-and-time-zones, date-time-formatting]
+covers:
+  - r04.date-and-time-apis
+
+why: |
+  `java.util.Date` arrived in Java 1.0 and was recognised as flawed almost immediately: most of its methods were deprecated in 1.1, when `Calendar` was added to take over the calendar arithmetic. `Calendar` fixed some problems and introduced others, and `SimpleDateFormat`, the companion for text, turned out to be unsafe to share between threads. For eighteen years Java programmers worked around all three, usually with the Joda-Time library.
+
+  Java 8 replaced them with `java.time`. The old classes are not formally deprecated and will not disappear: JDBC, older frameworks, serialised data and millions of lines of existing code use them. Your job is to understand them when you meet them and to convert to the modern types at the boundary.
+
+explain:
+  beginner: |
+    Three legacy classes do the work that `java.time` does today.
+
+    - `java.util.Date` — despite the name, **not a date**. It is a single moment: a count of milliseconds since 1 January 1970 UTC. Its modern equivalent is `Instant`.
+    - `java.util.Calendar` (usually a `GregorianCalendar`) — a moment plus a time zone, with fields you can read and change: year, month, day, hour. Its modern equivalent is `ZonedDateTime`.
+    - `java.text.SimpleDateFormat` — turns a `Date` into text and back using a pattern. Its modern equivalent is `DateTimeFormatter`.
+
+    Three things surprise everyone:
+
+    - Both `Date` and `Calendar` are **mutable**: `setTime` changes the object.
+    - `Calendar` numbers months from **0**: January is 0, December is 11.
+    - `SimpleDateFormat` must not be shared between threads.
+
+    For new code, use `java.time`. When old code hands you a `Date`, call `date.toInstant()`.
+  intermediate: |
+    **`Date`.** The only non-deprecated constructors are `new Date()` (now) and `new Date(long millis)`. `getTime()` and `setTime(long)` read and write the millisecond count. `toString()` renders the moment in the JVM's default time zone, which makes a `Date` *look* as though it had a zone; it does not. The deprecated members reveal the original design: `getYear()` returns the year minus 1900, and `new Date(2025, 1, 31)` means 3 March 3925.
+
+    **`Calendar`.** Fields are accessed through integer constants — `cal.get(Calendar.MONTH)`, `cal.set(Calendar.DAY_OF_MONTH, 1)`, `cal.add(Calendar.MONTH, 1)` — with no type checking of the values. Months are 0-based while days of the month are 1-based; days of the week start at `SUNDAY` = 1. By default a calendar is **lenient**: out-of-range values roll over instead of failing, so "31 February" silently becomes 3 March. `getTime()` returns a `Date` for the same moment.
+
+    **`SimpleDateFormat`.** The pattern letters are close to, but not the same as, those of `DateTimeFormatter`. It formats in its own time zone (the default unless you call `setTimeZone`) and parses leniently unless you call `setLenient(false)`. It keeps working state in instance fields, so two threads using one instance produce garbage dates or exceptions.
+
+    **Bridges** were added in Java 8: `Date.from(instant)` and `date.toInstant()`; `calendar.toInstant()`; `GregorianCalendar.from(zonedDateTime)` and `gregorianCalendar.toZonedDateTime()`; `TimeZone.toZoneId()` and `TimeZone.getTimeZone(zoneId)`.
+  advanced: |
+    Mutability is the deepest problem. A class that stores a `Date` in a `private final` field and returns it from a getter has handed out a handle to its own state: any caller can `setTime` on it. Correct legacy code had to copy defensively in every constructor and getter. Immutable `java.time` values remove the whole category.
+
+    The `java.sql` types `Date`, `Time` and `Timestamp` all extend `java.util.Date` — an inheritance that violates substitutability (`Timestamp.equals` is not symmetric with `Date.equals`). Since JDBC 4.2 a driver can read and write `LocalDate`, `LocalTime`, `LocalDateTime` and `OffsetDateTime` directly with `getObject` and `setObject`; the `java.sql` types also have `toLocalDate()`, `toLocalDateTime()` and `toInstant()` conversions for older drivers.
+
+    Other traps worth recognising in code review: `Calendar.getInstance()` returns a calendar for the default locale, which in a few locales is not Gregorian; `TimeZone.getTimeZone("Typo/City")` does not fail but silently returns GMT; `Date` has millisecond precision, so nanoseconds from an `Instant` are truncated on the way back; and `SimpleDateFormat` shares the `YYYY` week-year trap.
+
+    Workarounds for the thread-safety problem — a new `SimpleDateFormat` per call, a `ThreadLocal`, a `synchronized` block — still appear in old codebases. Replacing them with a single `static final DateTimeFormatter` is one of the easiest modernisations there is.
+
+    Migration strategy: convert at the edges. Keep legacy types only in the signatures you cannot change, turn them into `java.time` values on entry, do all logic with the modern API, and convert back on exit.
+
+examples:
+  - title: "A Date is a mutable instant"
+    runnable: true
+    code: |
+      import java.util.Date;
+
+      public class Main {
+          public static void main(String[] args) {
+              Date date = new Date(0L);
+              System.out.println(date.getTime());
+              System.out.println(date.toInstant());
+
+              Meeting meeting = new Meeting(date);
+              meeting.start().setTime(86_400_000L);
+              System.out.println(meeting.start().toInstant());
+          }
+      }
+
+      final class Meeting {
+          private final Date start;
+
+          Meeting(Date start) {
+              this.start = start;
+          }
+
+          Date start() {
+              return start;
+          }
+      }
+    notes:
+      - { lines: "5-7", text: "A `Date` holds one number: milliseconds since the epoch. `toInstant()` shows the same moment in the modern type." }
+      - { lines: "15-16", text: "The field is `private final` — the reference cannot change. The object it points at can." }
+      - { lines: "10", text: "The caller reaches through the getter and moves the meeting by a day. Nothing in `Meeting` was able to prevent it." }
+    output: |
+      0
+      1970-01-01T00:00:00Z
+      1970-01-02T00:00:00Z
+  - title: "Calendar: months from zero, and silent overflow"
+    runnable: true
+    code: |
+      import java.util.Calendar;
+      import java.util.GregorianCalendar;
+
+      public class Main {
+          public static void main(String[] args) {
+              Calendar cal = new GregorianCalendar(2025, Calendar.JANUARY, 31);
+              System.out.println(cal.get(Calendar.YEAR) + " " + cal.get(Calendar.MONTH) + " " + cal.get(Calendar.DAY_OF_MONTH));
+
+              cal.add(Calendar.MONTH, 1);
+              System.out.println(cal.get(Calendar.MONTH) + " " + cal.get(Calendar.DAY_OF_MONTH));
+              System.out.println(cal.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY);
+
+              Calendar lenient = new GregorianCalendar(2025, 1, 31);
+              System.out.println(lenient.get(Calendar.MONTH) + " " + lenient.get(Calendar.DAY_OF_MONTH));
+          }
+      }
+    notes:
+      - { lines: "6-7", text: "`Calendar.JANUARY` is the constant 0, so the month field prints as 0." }
+      - { lines: "9-10", text: "`add` changes this calendar in place. The result is 28 February: month 1, day 28." }
+      - { lines: "13-14", text: "The literal `1` means February. There is no 31 February, and a lenient calendar does not object: it rolls three days into March — month 2, day 3." }
+    output: |
+      2025 0 31
+      1 28
+      true
+      2 3
+  - title: "SimpleDateFormat: zone, leniency and why not to share it"
+    runnable: true
+    code: |
+      import java.text.ParseException;
+      import java.text.SimpleDateFormat;
+      import java.util.Date;
+      import java.util.Locale;
+      import java.util.TimeZone;
+
+      public class Main {
+          public static void main(String[] args) throws ParseException {
+              SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
+              format.setTimeZone(TimeZone.getTimeZone("UTC"));
+
+              System.out.println(format.format(new Date(0L)));
+
+              Date parsed = format.parse("2025-02-31 10:00");
+              System.out.println(parsed.toInstant());
+
+              format.setLenient(false);
+              try {
+                  format.parse("2025-02-31 10:00");
+              } catch (ParseException e) {
+                  System.out.println("rejected");
+              }
+          }
+      }
+    notes:
+      - { lines: "9-10", text: "Without an explicit zone the formatter uses the machine's default, and the same `Date` prints differently on different servers." }
+      - { lines: "14-15", text: "Lenient by default: 31 February is accepted and becomes 3 March." }
+      - { lines: "17", text: "`setLenient` changes the formatter itself. This mutable state is exactly why one instance cannot serve several threads." }
+    output: |
+      1970-01-01 00:00
+      2025-03-03T10:00:00Z
+      rejected
+  - title: "Crossing the bridge to java.time"
+    runnable: true
+    code: |
+      import java.time.Instant;
+      import java.time.LocalDate;
+      import java.time.ZoneId;
+      import java.time.ZoneOffset;
+      import java.time.ZonedDateTime;
+      import java.util.Date;
+      import java.util.GregorianCalendar;
+
+      public class Main {
+          public static void main(String[] args) {
+              Date legacy = new Date(1_738_324_800_000L);
+
+              Instant instant = legacy.toInstant();
+              LocalDate date = instant.atZone(ZoneOffset.UTC).toLocalDate();
+              System.out.println(instant);
+              System.out.println(date);
+              System.out.println(Date.from(instant).equals(legacy));
+
+              ZonedDateTime zoned = ZonedDateTime.of(2025, 1, 31, 12, 0, 0, 0, ZoneId.of("Asia/Kolkata"));
+              GregorianCalendar calendar = GregorianCalendar.from(zoned);
+              System.out.println(calendar.toZonedDateTime());
+          }
+      }
+    notes:
+      - { lines: "13", text: "`Date` to `Instant`: the natural conversion, because both are a moment." }
+      - { lines: "14", text: "To get a calendar date you must say in which zone — a `Date` has none." }
+      - { lines: "17", text: "And back again, for an API that still wants a `Date`." }
+      - { lines: "20-21", text: "`GregorianCalendar` corresponds to `ZonedDateTime` and converts in both directions." }
+    output: |
+      2025-01-31T12:00:00Z
+      2025-01-31
+      true
+      2025-01-31T12:00+05:30[Asia/Kolkata]
+
+useCases:
+  - "Maintaining applications written before Java 8."
+  - "Calling libraries and frameworks whose APIs still take or return `Date` or `Calendar`."
+  - "Working with JDBC code that uses `java.sql.Date` and `Timestamp`."
+  - "Reading serialised or persisted data that contains legacy date objects."
+
+mistakes:
+  - title: "Treating Date as a date in some time zone"
+    detail: "`Date.toString()` prints in the default zone, which suggests the object contains one. It contains only a UTC millisecond count; the same `Date` prints differently on another machine."
+    fix: "Convert with `date.toInstant().atZone(zone)` and choose the zone deliberately."
+  - title: "Passing a human month number to Calendar"
+    detail: "`new GregorianCalendar(2025, 12, 25)` is not Christmas 2025; month 12 is the thirteenth month, so it is 25 January 2026."
+    fix: "Use the constants (`Calendar.DECEMBER`), or better, `LocalDate.of(2025, 12, 25)`, where months run from 1 to 12."
+  - title: "Sharing a SimpleDateFormat"
+    detail: "A `static final SimpleDateFormat` used by concurrent requests intermittently returns wrong dates or throws `NumberFormatException` and `ArrayIndexOutOfBoundsException` from deep inside the JDK."
+    fix: "Replace it with a `static final DateTimeFormatter`, which is immutable and thread-safe."
+  - title: "Returning or storing a Date without copying"
+    detail: "A getter that returns its `Date` field lets callers modify the object's internal state; a constructor that stores the argument lets the caller modify it afterwards."
+    fix: "In legacy code copy on the way in and out (`new Date(d.getTime())`). In new code store an `Instant`."
+  - title: "Mistyping a time-zone id"
+    detail: "`TimeZone.getTimeZone(\"Asia/Kolkatta\")` does not throw. It returns GMT, and every time is quietly five and a half hours off."
+    fix: "`ZoneId.of(...)` throws for an unknown id; use it, and convert with `TimeZone.getTimeZone(zoneId)` if a `TimeZone` is required."
+
+bestPractices:
+  - "Write no new code against `Date`, `Calendar` or `SimpleDateFormat`."
+  - "Convert legacy values to `java.time` as soon as they enter your code, and back only at the last moment."
+  - "Map `Date` to `Instant` and `GregorianCalendar` to `ZonedDateTime`; pick `LocalDate` or `LocalDateTime` only with an explicit zone."
+  - "With JDBC 4.2 or later, read and write `java.time` types directly."
+  - "When you must keep a `SimpleDateFormat`, give it an explicit `Locale` and `TimeZone` and never share it."
+  - "Treat `Date` fields in existing classes as needing defensive copies until they are migrated."
+
+performance: |
+  `Calendar` is a heavy object: creating one allocates arrays of fields and loads zone data, and each `get` may recompute all fields. Code that calls `Calendar.getInstance()` in a loop is measurably slower than the `java.time` equivalent. Creating a `SimpleDateFormat` per call, the usual thread-safety workaround, repeats pattern compilation every time.
+
+security: |
+  Mutable date objects undermine validation. A check such as "the expiry date is in the future" is worthless if the caller still holds a reference and can change the `Date` after the check. Copy mutable inputs before validating them, or accept immutable `java.time` values.
+
+comparison:
+  title: "Legacy classes and their replacements"
+  columns: ["Legacy", "Problem", "java.time replacement"]
+  rows:
+    - ["`java.util.Date`", "Mutable; really an instant; misleading name and `toString`", "`Instant`"]
+    - ["`Calendar` / `GregorianCalendar`", "Mutable; months from 0; lenient; untyped fields", "`ZonedDateTime`, `LocalDate`, `LocalDateTime`"]
+    - ["`SimpleDateFormat`", "Mutable; not thread-safe; lenient parsing", "`DateTimeFormatter`"]
+    - ["`TimeZone`", "Unknown ids silently become GMT", "`ZoneId`, `ZoneOffset`"]
+    - ["`java.sql.Date` / `Timestamp`", "Subclasses of `java.util.Date` with broken equality", "`LocalDate`, `LocalDateTime`, `OffsetDateTime` through JDBC 4.2"]
+
+interview:
+  - q: "What is wrong with java.util.Date?"
+    a: "It is mutable, so it cannot be shared safely. Its name is misleading: it represents an instant in milliseconds since the epoch, not a date, and has no time zone although `toString` prints one. Its original year and month accessors use offsets (year minus 1900, months from 0) and are deprecated."
+  - q: "Why is SimpleDateFormat not thread-safe?"
+    a: "It stores intermediate state — the `Calendar` it works with and its number formatter — in instance fields that every `format` and `parse` call modifies. Concurrent calls interleave and corrupt that state, yielding wrong results or exceptions. `DateTimeFormatter` is immutable and has no such state."
+  - q: "How do you convert a java.util.Date to a LocalDate?"
+    a: "`date.toInstant().atZone(zone).toLocalDate()`. A `Date` is an instant, so a zone is required to decide which calendar day it falls on. Use the user's zone or UTC deliberately rather than `ZoneId.systemDefault()` by accident."
+  - q: "What does Calendar.MONTH return for January?"
+    a: "0. `Calendar` months are zero-based (`Calendar.JANUARY` is 0, `Calendar.DECEMBER` is 11), while day-of-month starts at 1 and day-of-week starts at 1 for Sunday."
+  - q: "Are the legacy date classes deprecated?"
+    a: "The classes themselves are not, though many `Date` methods and constructors have been since Java 1.1. They remain for compatibility. `java.time`, added in Java 8, is the API for all new code, and the legacy classes have conversion methods to and from it."
+
+exercise:
+  title: "Migrate a deadline calculation"
+  prompt: |
+    The method below computes the date 45 days after 31 January 2025 with `Calendar` and `SimpleDateFormat`. It works, but it uses mutable objects, a zero-based month constant and a formatter that depends on the default time zone.
+
+    Rewrite the body with `LocalDate` and `DateTimeFormatter` (or simply `LocalDate.toString`). The output must stay the same.
+  starter: |
+    import java.text.SimpleDateFormat;
+    import java.util.Calendar;
+    import java.util.GregorianCalendar;
+
+    public class Main {
+        public static void main(String[] args) {
+            Calendar calendar = new GregorianCalendar(2025, Calendar.JANUARY, 31);
+            calendar.add(Calendar.DAY_OF_MONTH, 45);
+
+            SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd");
+            System.out.println(format.format(calendar.getTime()));
+        }
+    }
+  expectedOutput: |
+    2025-03-17
+  hints:
+    - "`LocalDate.of(2025, 1, 31)` — January is 1."
+    - "`plusDays(45)` returns the new date."
+    - "`LocalDate.toString()` already prints `yyyy-MM-dd`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.Calendar;
+      import java.util.GregorianCalendar;
+
+      public class Main {
+          public static void main(String[] args) {
+              Calendar cal = new GregorianCalendar(2025, 12, 1);
+              System.out.println(cal.get(Calendar.YEAR) + " " + cal.get(Calendar.MONTH));
+          }
+      }
+    options:
+      - "2025 12"
+      - "2025 11"
+      - "2026 0"
+      - "It throws IllegalArgumentException"
+    answer: 2
+    explain: "Months are zero-based, so 12 is one past December. A lenient calendar rolls it over to January of the next year, which is month 0 of 2026. No exception is thrown."
+  - type: mcq
+    prompt: "What does a `java.util.Date` object store?"
+    options:
+      - "A year, month and day"
+      - "A date and time in the JVM's default time zone"
+      - "A count of milliseconds since 1 January 1970 UTC"
+      - "A date, a time and a time zone"
+    answer: 2
+    explain: "A `Date` is one `long`: an instant. The zone seen in `toString()` is applied at printing time from the default zone and is not part of the object."
+  - type: mcq
+    prompt: "A web application keeps one `static final SimpleDateFormat` and occasionally logs impossible dates under load. What is the best fix?"
+    options:
+      - "Make the field `volatile`"
+      - "Replace it with a `static final DateTimeFormatter`"
+      - "Call `setLenient(false)` on it"
+      - "Increase the heap size"
+    answer: 1
+    explain: "The formatter's internal state is being overwritten by concurrent threads. `volatile` protects only the reference, and leniency is unrelated. `DateTimeFormatter` is immutable, so one shared instance is safe."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.Date;
+
+      public class Main {
+          public static void main(String[] args) {
+              Date a = new Date(1000L);
+              Date b = a;
+              b.setTime(5000L);
+              System.out.println(a.getTime());
+          }
+      }
+    options:
+      - "1000"
+      - "5000"
+      - "6000"
+      - "It does not compile"
+    answer: 1
+    explain: "`a` and `b` refer to the same mutable object, so changing it through `b` is visible through `a`. With an immutable `Instant` there is no method that could do this."
+
+related: [date-time-api, instants-and-time-zones, date-time-formatting]
+references:
+  - { label: "Date — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Date.html" }
+  - { label: "Calendar — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Calendar.html" }
+  - { label: "SimpleDateFormat — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/text/SimpleDateFormat.html" }
+  - { label: "Legacy Date-Time Code — The Java Tutorials", url: "https://docs.oracle.com/javase/tutorial/datetime/iso/legacy.html" }

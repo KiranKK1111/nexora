@@ -1,0 +1,282 @@
+id: project-structure
+title: "Standard project structure"
+summary: "The directory layout every Java build tool and IDE expects: where production code, tests and resources go, where build output lands, and how a bundled file is read from the classpath."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Lay out a project with `src/main/java`, `src/main/resources`, `src/test/java` and `src/test/resources`."
+  - "Explain why tests and resources are kept apart from production code."
+  - "Say where compiled classes, copied resources and the packaged JAR end up."
+  - "Load a resource from the classpath instead of a file path."
+prerequisites: [user-defined-packages]
+covers:
+  - r05.project-structure
+
+why: |
+  So far a project has been whatever you made it: a `src` directory, an `out` directory and commands typed by hand. That stops working when a project gains tests that must not be shipped, configuration files that must be shipped, libraries, and colleagues. Every one of those raises the same question — where does this go, and how does the tool know?
+
+  The Java world settled the question once. Maven introduced a **standard directory layout**, Gradle adopted it, and every IDE understands it. A project that follows it needs almost no configuration: the tools already know where the code is, which part is tests and what to put in the JAR. Just as important, anyone who has seen one Java project can find their way around yours.
+
+analogy: |
+  Every kitchen of a restaurant chain is arranged the same way: ingredients in the same store room, recipes on the same shelf, a tasting station that is separate from the pass where plates leave for customers, and a bin for whatever is left at the end of the shift. A cook who moves to another branch is productive in the first minute.
+
+  `src/main/java` is the recipe shelf, `src/main/resources` the store room, `src/test` the tasting station — essential for quality, never sent to a customer — and `target` or `build` the bin that is emptied and refilled on every build.
+
+explain:
+  beginner: |
+    A standard project has a build file at the top and a `src` directory with two halves.
+
+    - `src/main/java` — the program's source code. Package directories start here: `src/main/java/com/acme/shop/Cart.java`.
+    - `src/main/resources` — files the program needs that are not Java code: configuration, text templates, images.
+    - `src/test/java` — the source code of the tests.
+    - `src/test/resources` — files only the tests need, such as sample data.
+    - `pom.xml` (Maven) or `build.gradle` (Gradle) — the build file that names the project and its dependencies.
+    - `target` (Maven) or `build` (Gradle) — everything the build produces. It can be deleted at any time and is created again by the next build.
+
+    **main** is what you ship. **test** is what checks it and stays behind. You never edit anything in the output directory.
+  intermediate: |
+    The build tool runs the same `javac` you know; the layout tells it which arguments to use.
+
+    - It compiles `src/main/java` into the output directory (`target/classes` with Maven) and **copies** `src/main/resources` into the same place, unchanged and with the same sub-directories. The two trees are merged, so a resource ends up on the classpath next to the classes.
+    - It compiles `src/test/java` into a second directory (`target/test-classes`) with the main classes on the classpath, copies the test resources there and runs the tests.
+    - It packs only the main output into the JAR.
+
+    Tests normally sit in the **same package** as the class they test — `com.acme.shop.CartTest` beside `com.acme.shop.Cart` — but under a different root. A package is a name, not a single directory, so both roots contribute to it. The test can therefore use package-private members, and still is not shipped.
+
+    Because resources travel inside the JAR, a running program must not open them with a file path. `src/main/resources/messages/welcome.txt` does not exist on the user's machine; the entry `messages/welcome.txt` inside the JAR does. Read it from the classpath: `Welcome.class.getResourceAsStream("/messages/welcome.txt")`. The leading `/` means "from the classpath root"; without it the name is relative to the class's own package. If the resource is not there, the method returns `null`.
+
+    Larger systems are split into a **multi-module project**: a parent directory with its own build file and one sub-directory per part, each with this same `src/main/java` layout.
+  advanced: |
+    Nothing in `javac` or the JVM knows about `src/main/java`; the layout is purely a convention of the build tools, and both let you override it. Overriding costs you the zero-configuration benefit in every tool that touches the project, so it is done only for legacy code.
+
+    Maven's lifecycle makes the order explicit: `process-resources`, `compile`, `process-test-resources`, `test-compile`, `test`, `package`. Gradle models the same thing as **source sets** (`main`, `test`, and any you add, such as `integrationTest`), each with its own sources, resources, output directory and classpath. Gradle keeps classes and resources in separate output directories (`build/classes/java/main`, `build/resources/main`) and puts both on the classpath.
+
+    During tests the classpath holds the test output **before** the main output. A file in `src/test/resources` with the same name as one in `src/main/resources` therefore replaces it for the test run — the usual way to give tests their own configuration.
+
+    A few places inside `src/main/resources` are meaningful to the platform: `META-INF/services/` holds `ServiceLoader` registrations and `META-INF/MANIFEST.MF` additions. A `module-info.java`, if the project has one, sits directly in `src/main/java`. In a named module, resources in a package are encapsulated like its classes: code in another module can read them only if the package is opened, while resources at the root of the module are readable.
+
+    Code generators write to their own directory below the output directory (for example `target/generated-sources`) which the build adds as an extra source root. Generated code is never committed, for the same reason class files are not.
+
+examples:
+  - title: "The standard layout"
+    runnable: false
+    code: |
+      shop/
+        pom.xml                              (Gradle: build.gradle and settings.gradle)
+        src/
+          main/
+            java/
+              com/acme/shop/Cart.java
+              com/acme/shop/App.java
+            resources/
+              application.properties
+              messages/welcome.txt
+          test/
+            java/
+              com/acme/shop/CartTest.java
+            resources/
+              orders/sample.json
+        target/                              (Gradle: build/)
+          classes/
+            com/acme/shop/Cart.class
+            com/acme/shop/App.class
+            application.properties
+            messages/welcome.txt
+          test-classes/
+            com/acme/shop/CartTest.class
+            orders/sample.json
+          shop-1.0.0.jar
+    notes:
+      - { lines: "2", text: "The build file marks the root of the project. Everything else is found relative to it." }
+      - { lines: "5-7", text: "Package directories begin directly below `java`. `java` is a source root, not part of any package name." }
+      - { lines: "8-10", text: "Resources keep their sub-directories. They are copied, not compiled." }
+      - { lines: "12-13", text: "The test is in the same package as `Cart` but under the test root." }
+      - { lines: "17-21", text: "Classes and resources from `main` are merged in one output tree, which is what goes into the JAR." }
+      - { lines: "22-24", text: "Test output is kept apart and never packaged." }
+  - title: "Reading a bundled resource"
+    runnable: false
+    code: |
+      // File: src/main/resources/messages/welcome.txt
+      //   Welcome to the shop!
+
+      // File: src/main/java/com/acme/shop/Welcome.java
+      package com.acme.shop;
+
+      import java.io.IOException;
+      import java.io.InputStream;
+      import java.nio.charset.StandardCharsets;
+
+      public class Welcome {
+          public static String text() throws IOException {
+              try (InputStream in = Welcome.class.getResourceAsStream("/messages/welcome.txt")) {
+                  if (in == null) {
+                      throw new IllegalStateException("messages/welcome.txt is not on the classpath");
+                  }
+                  return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+              }
+          }
+      }
+    notes:
+      - { lines: "13", text: "The name starts with `/`, so it is resolved from the classpath root — the place the build copied `src/main/resources` to. The `try (…)` form closes the stream afterwards; the next phase explains it." }
+      - { lines: "14-16", text: "A missing resource is reported as `null`, not as an exception. Check it and fail with a message that says what is missing." }
+      - { lines: "17", text: "This works the same from the IDE, from `target/classes` and from inside a JAR, because all three are classpath entries." }
+  - title: "How resource names are resolved"
+    runnable: true
+    code: |
+      import java.io.InputStream;
+
+      public class Main {
+          public static void main(String[] args) {
+              InputStream missing = Main.class.getResourceAsStream("/config/missing.properties");
+              System.out.println(missing == null);
+
+              System.out.println(String.class.getResource("String.class") != null);
+              System.out.println(String.class.getResource("/java/lang/String.class") != null);
+              System.out.println(String.class.getResource("/String.class") != null);
+          }
+      }
+    notes:
+      - { lines: "5-6", text: "Nothing called `config/missing.properties` is on the classpath, so the result is `null`." }
+      - { lines: "8", text: "No leading slash: the name is relative to the package of `String`, so this looks for `java/lang/String.class` and finds it." }
+      - { lines: "9", text: "With a leading slash the name is the full path from the root." }
+      - { lines: "10", text: "From the root there is no `String.class`; the class lives two directories down." }
+    output: |
+      true
+      true
+      true
+      false
+
+useCases:
+  - "Starting a new project: create the four source directories and a build file, and every tool understands it."
+  - "Finding your way in an unfamiliar code base: production code, tests and configuration are always in the same places."
+  - "Shipping configuration defaults, SQL scripts or templates inside the JAR."
+  - "Giving tests their own data and settings without touching production files."
+
+mistakes:
+  - title: "Opening a resource with a file path"
+    detail: "`new File(\"src/main/resources/application.properties\")` works when the program is started from the project directory in an IDE. Run from the JAR on another machine, that path does not exist and the program fails."
+    fix: "Load it from the classpath with `getResourceAsStream(\"/application.properties\")`."
+  - title: "Putting resources in src/main/java"
+    detail: "Maven compiles the `.java` files in `src/main/java` and ignores everything else there. A properties file placed beside a class is missing from `target/classes` and from the JAR."
+    fix: "Put non-Java files in `src/main/resources`, in the same sub-directory if they should sit next to a class."
+  - title: "Writing tests under src/main/java"
+    detail: "Test classes in the main tree are compiled into the application, packed into the JAR and drag the test libraries into production."
+    fix: "Tests go in `src/test/java`, in the same package as the class they test."
+  - title: "Committing the output directory"
+    detail: "`target` or `build` contains generated files that change on every build. In version control they cause constant conflicts and can hide stale classes."
+    fix: "List the output directory in `.gitignore` and rebuild from source."
+
+bestPractices:
+  - "Use the standard layout unchanged, even for a small project."
+  - "Start package names with the project's reverse-domain group, and mirror them exactly below `src/main/java`."
+  - "Keep each test in the package of the class it tests, under `src/test/java`."
+  - "Read bundled files from the classpath and check for `null` before using the stream."
+  - "Treat the output directory as disposable: ignore it in version control and run a clean build when something looks stale."
+  - "Keep secrets and machine-specific settings out of `src/main/resources`; whatever is there is shipped to everyone who gets the JAR."
+
+comparison:
+  title: "Where Maven and Gradle put things"
+  columns: ["What", "Maven", "Gradle"]
+  rows:
+    - ["Build file", "`pom.xml`", "`build.gradle` or `build.gradle.kts`, plus `settings.gradle`"]
+    - ["Production sources and resources", "`src/main/java`, `src/main/resources`", "The same"]
+    - ["Test sources and resources", "`src/test/java`, `src/test/resources`", "The same"]
+    - ["Compiled production classes", "`target/classes`", "`build/classes/java/main`"]
+    - ["Copied production resources", "`target/classes`", "`build/resources/main`"]
+    - ["Compiled test classes", "`target/test-classes`", "`build/classes/java/test`"]
+    - ["Packaged JAR", "`target/name-version.jar`", "`build/libs/name-version.jar`"]
+
+interview:
+  - q: "Describe the standard layout of a Java project and why it exists."
+    a: "Production code is in `src/main/java`, production resources in `src/main/resources`, tests in `src/test/java` and test resources in `src/test/resources`, with the build file at the root and all output in `target` (Maven) or `build` (Gradle). It is a convention shared by Maven, Gradle and the IDEs, so a project needs no configuration to be built and any Java developer can navigate it."
+  - q: "Why are tests in the same package as the code but in a different source root?"
+    a: "The same package gives tests access to package-private classes and members, so the production code does not have to be made public for testing. The separate root lets the build compile tests into a separate output directory with their own dependencies and leave them out of the packaged JAR."
+  - q: "How should a program read a file that is shipped inside its JAR?"
+    a: "As a classpath resource: `SomeClass.class.getResourceAsStream(\"/path/in/jar\")`. A file-system path only works while the file exists as a loose file in the working directory. The build copies `src/main/resources` to the root of the output and of the JAR, so the resource name is the path below that directory."
+  - q: "What is the difference between `Class.getResourceAsStream` and `ClassLoader.getResourceAsStream`?"
+    a: "On `Class`, a name without a leading slash is relative to the class's package and a name with a leading slash is absolute from the classpath root. On `ClassLoader` every name is absolute and must not start with a slash. Both return `null` when nothing is found."
+
+exercise:
+  title: "Where does each file end up?"
+  prompt: |
+    Do what a Maven build does with four files. Complete `outputPath` so that it returns where a source file ends up in the output directory.
+
+    - Files below `src/main/` go to `target/classes/`; files below `src/test/` go to `target/test-classes/`.
+    - The `java/` or `resources/` directory itself is dropped from the path.
+    - A `.java` file becomes a `.class` file. A resource keeps its name.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println(outputPath("src/main/java/com/acme/shop/Cart.java"));
+            System.out.println(outputPath("src/main/resources/application.properties"));
+            System.out.println(outputPath("src/test/java/com/acme/shop/CartTest.java"));
+            System.out.println(outputPath("src/test/resources/orders/sample.json"));
+        }
+
+        static String outputPath(String sourcePath) {
+            // Choose the output root, drop the source root, and rename .java to .class.
+            return sourcePath;
+        }
+    }
+  expectedOutput: |
+    target/classes/com/acme/shop/Cart.class
+    target/classes/application.properties
+    target/test-classes/com/acme/shop/CartTest.class
+    target/test-classes/orders/sample.json
+  hints:
+    - "`sourcePath.startsWith(\"src/main/\")` tells you which output root to use."
+    - "The part to keep starts after `java/` or `resources/`. Find it with `indexOf` and `substring`."
+    - "For a compiled file, cut off the last five characters (`.java`) and append `.class`."
+
+checkpoint:
+  - type: mcq
+    prompt: "A project contains `src/main/resources/db/schema.sql`. Where is that file inside the JAR the build produces?"
+    options:
+      - "`src/main/resources/db/schema.sql`"
+      - "`resources/db/schema.sql`"
+      - "`db/schema.sql`"
+      - "It is not in the JAR; resources are loaded from the project directory"
+    answer: 2
+    explain: "The contents of `src/main/resources` are copied to the root of the output and from there into the JAR, keeping only the sub-directories below `resources`. That is why the program reads it as `/db/schema.sql` from the classpath."
+  - type: mcq
+    prompt: "`Cart` in `src/main/java/com/acme/shop` has a package-private method `recalculate()`. Can `CartTest` in `src/test/java/com/acme/shop` call it?"
+    options:
+      - "No — it is in a different directory tree"
+      - "Yes — both classes are in the package `com.acme.shop`"
+      - "Only if `CartTest` extends `Cart`"
+      - "Only if the method is made `protected`"
+    answer: 1
+    explain: "Package membership comes from the package statement, not from the source root. Both roots contribute classes to `com.acme.shop`, so package-private access works. This is exactly why tests mirror the package of the code they test."
+  - type: mcq
+    prompt: "Which of these is **not** packed into the application JAR by a standard build?"
+    options:
+      - "Classes compiled from `src/main/java`"
+      - "Files from `src/main/resources`"
+      - "Classes compiled from `src/test/java`"
+      - "A `META-INF/MANIFEST.MF`"
+    answer: 2
+    explain: "Test classes are compiled to a separate output directory and used only to run the tests. Main classes, main resources and the manifest make up the JAR."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Object stream = Main.class.getResourceAsStream("/no/such/file.txt");
+              System.out.println(stream == null ? "not on the classpath" : "found");
+          }
+      }
+    options:
+      - "found"
+      - "not on the classpath"
+      - "Nothing: it throws FileNotFoundException"
+      - "It does not compile"
+    answer: 1
+    explain: "`getResourceAsStream` reports a missing resource by returning `null`; it does not throw. Code that forgets the check fails later with a `NullPointerException` that says nothing about the missing file."
+
+related: [user-defined-packages, classpath, jar-files, dependency-management-intro]
+references:
+  - { label: "Introduction to the Standard Directory Layout — Apache Maven", url: "https://maven.apache.org/guides/introduction/introduction-to-the-standard-directory-layout.html" }
+  - { label: "The Java Plugin: project layout and source sets — Gradle User Manual", url: "https://docs.gradle.org/current/userguide/java_plugin.html" }
+  - { label: "Class.getResourceAsStream — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Class.html#getResourceAsStream(java.lang.String)" }

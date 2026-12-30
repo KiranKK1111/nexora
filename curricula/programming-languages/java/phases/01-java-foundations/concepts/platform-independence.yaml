@@ -1,0 +1,411 @@
+id: platform-independence
+title: "Platform independence"
+summary: "Watch one class file travel to Windows, Linux and macOS and run unchanged on each. Learn exactly which part of Java is portable, which part is not, and what can still differ between machines."
+classification: core
+difficulty: beginner
+minutes: 15
+status: interactive
+objectives:
+  - "Explain what a platform is and why machine code is tied to one."
+  - "State precisely what is platform independent in Java and what is platform specific."
+  - "List the language guarantees that keep results identical across platforms."
+  - "Identify the things that can still differ between systems, such as file paths."
+prerequisites: [compile-and-run, bytecode]
+covers:
+  - r01.platform-independence
+
+why: |
+  A **platform** is a combination of processor and operating system: Windows on an Intel chip, Linux on an ARM server, macOS on Apple silicon. Each processor family has its own machine instructions, and each operating system has its own way of opening files, drawing windows and starting programs. A program compiled to machine code for one platform is meaningless on another.
+
+  Before Java, shipping software to several platforms meant building, testing and distributing a separate version for each. Java's answer was to compile for none of them. This idea, more than any language feature, is why Java spread so quickly, and it is still why the same build can be tested on a developer's laptop and deployed to a server with a different processor.
+
+analogy: |
+  Sheet music is written once and can be played anywhere in the world. It does not contain sound; it contains instructions. A violinist in Tokyo and another in Lagos each turn the same page into sound with their own hands and their own instrument.
+
+  The class file is the sheet music. Each JVM is a musician who knows one instrument — one platform — perfectly. The composer never has to write a separate score for each country.
+
+explain:
+  beginner: |
+    When you compile a Java program you get a class file full of bytecode. Bytecode is not written for Windows, for Linux or for a Mac. It is written for the Java Virtual Machine.
+
+    Every kind of computer has its own JVM. The JVM for Windows knows how to talk to Windows; the JVM for Linux knows how to talk to Linux. All of them understand the same bytecode.
+
+    So you compile **once**, copy the class file anywhere, and whichever JVM is installed there runs it. The slogan is **write once, run anywhere**.
+
+    One sentence is worth learning exactly, because people often get it backwards: **the compiled Java program is platform independent; the JVM is platform dependent.** The JVM has to be different on each system — that is how your program gets to stay the same.
+  intermediate: |
+    Portable bytecode would not be enough if the language itself left things open. Java closes those gaps in its specification.
+
+    - **Fixed sizes.** `int` is 32 bits and `long` is 64 bits on every platform. `char` is always a 16-bit Unicode code unit.
+    - **Defined arithmetic.** Integer overflow wraps around in a defined way, and floating-point operations follow the IEEE 754 standard with the same results everywhere.
+    - **Defined order.** Operands are evaluated left to right. There is no "the compiler may choose".
+    - **One library.** The same standard classes, with the same behaviour, exist on every platform. `System.out.println` works identically whether the console belongs to Windows or Linux.
+    - **Unicode text.** Strings are Unicode on every system, independent of the machine's local character set.
+
+    Some things do differ, because the machines themselves differ. File paths use `\` on Windows and `/` elsewhere. Lines end with different characters. The available fonts, the default time zone, environment variables and the number of processors all vary. Java does not hide these; it gives you portable ways to ask: `Path.of(...)` builds paths correctly for the current system, `System.lineSeparator()` returns the right line ending, and system properties such as `os.name` report where you are.
+  advanced: |
+    Two distinct properties are involved. **Architecture neutral** means the compiled form does not depend on a processor: the class-file format fixes byte order (big-endian), data sizes and the instruction set. **Portable** means the language semantics leave nothing implementation-defined. C has neither: the same source can behave differently on two compilers, and the binary runs on one platform only.
+
+    Floating point was the hard case. Early JVMs on x87 hardware could not cheaply deliver strict IEEE results, so Java 1.2 relaxed the default and added the `strictfp` modifier. Modern processors made the problem disappear, and Java 17 restored always-strict semantics, leaving `strictfp` with no effect.
+
+    Compatibility runs in one direction. A newer JVM runs class files compiled for older releases, but an older JVM rejects a class file with a higher version number with `UnsupportedClassVersionError`. To build for an older runtime, compile with `javac --release N`, which sets the class-file version and also checks that you only use library classes that existed in release N.
+
+    Portability has edges. Code that calls native libraries through JNI or the Foreign Function & Memory API needs a build of that library per platform. Behaviour that depends on the operating system — file-name case sensitivity, file locking, thread scheduling, the maximum length of a command line — is visible through Java. And "run anywhere" requires a JVM to exist there: for each release, vendors publish builds only for the platforms they support. Tools such as `jlink` and `jpackage` produce a platform-specific bundle that includes the runtime, trading the single universal artefact for an application that needs no separate Java installation.
+
+walkthrough:
+  title: "One class file, three platforms"
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("Hello from any platform");
+        }
+    }
+  steps:
+    - title: "Three machines, three machine languages"
+      body: "A Windows PC, a Linux server and a Mac. Their processors and operating systems differ, so a program in one machine's native code cannot run on the others. Shipping a native program means building it three times."
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1, state: dim }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1, tone: cyan, state: dim }
+          - { id: jw, label: "JVM for Windows", sub: "x64 build", col: 3, row: 0, tone: violet, state: dim }
+          - { id: jl, label: "JVM for Linux", sub: "ARM build", col: 3, row: 1, tone: violet, state: dim }
+          - { id: jm, label: "JVM for macOS", sub: "Apple silicon build", col: 3, row: 2, tone: violet, state: dim }
+          - { id: w, label: "Windows PC", sub: "x64 machine code", col: 4, row: 0, tone: amber, state: active }
+          - { id: l, label: "Linux server", sub: "ARM machine code", col: 4, row: 1, tone: amber, state: active }
+          - { id: m, label: "Mac", sub: "ARM machine code", col: 4, row: 2, tone: amber, state: active }
+        edges:
+          - { from: src, to: javac }
+          - { from: javac, to: cls }
+          - { from: cls, to: jw }
+          - { from: cls, to: jl }
+          - { from: cls, to: jm }
+          - { from: jw, to: w }
+          - { from: jl, to: l }
+          - { from: jm, to: m }
+    - title: "Compile once"
+      body: "You run `javac Main.java` a single time, on whatever computer you happen to be using. It does not matter which one: the compiler's output is the same on all of them."
+      lines: [1, 2, 3, 4, 5]
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: done }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1, state: active }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1, tone: cyan }
+          - { id: jw, label: "JVM for Windows", sub: "x64 build", col: 3, row: 0, tone: violet, state: dim }
+          - { id: jl, label: "JVM for Linux", sub: "ARM build", col: 3, row: 1, tone: violet, state: dim }
+          - { id: jm, label: "JVM for macOS", sub: "Apple silicon build", col: 3, row: 2, tone: violet, state: dim }
+          - { id: w, label: "Windows PC", sub: "x64 machine code", col: 4, row: 0, tone: amber, state: dim }
+          - { id: l, label: "Linux server", sub: "ARM machine code", col: 4, row: 1, tone: amber, state: dim }
+          - { id: m, label: "Mac", sub: "ARM machine code", col: 4, row: 2, tone: amber, state: dim }
+        edges:
+          - { from: src, to: javac, state: flow }
+          - { from: javac, to: cls }
+          - { from: cls, to: jw }
+          - { from: cls, to: jl }
+          - { from: cls, to: jm }
+          - { from: jw, to: w }
+          - { from: jl, to: l }
+          - { from: jm, to: m }
+    - title: "The result belongs to no platform"
+      body: "`Main.class` contains bytecode for the JVM. It has no Windows instructions, no Linux system calls, nothing about any processor. This one file is the thing you distribute."
+      callout: { kind: insight, text: "The class file is byte-for-byte usable on every platform. That is the whole trick." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: done }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1, state: done }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1, tone: cyan, state: active }
+          - { id: jw, label: "JVM for Windows", sub: "x64 build", col: 3, row: 0, tone: violet, state: dim }
+          - { id: jl, label: "JVM for Linux", sub: "ARM build", col: 3, row: 1, tone: violet, state: dim }
+          - { id: jm, label: "JVM for macOS", sub: "Apple silicon build", col: 3, row: 2, tone: violet, state: dim }
+          - { id: w, label: "Windows PC", sub: "x64 machine code", col: 4, row: 0, tone: amber, state: dim }
+          - { id: l, label: "Linux server", sub: "ARM machine code", col: 4, row: 1, tone: amber, state: dim }
+          - { id: m, label: "Mac", sub: "ARM machine code", col: 4, row: 2, tone: amber, state: dim }
+        edges:
+          - { from: src, to: javac, state: done }
+          - { from: javac, to: cls, state: flow }
+          - { from: cls, to: jw }
+          - { from: cls, to: jl }
+          - { from: cls, to: jm }
+          - { from: jw, to: w }
+          - { from: jl, to: l }
+          - { from: jm, to: m }
+        groups:
+          - { label: "Platform independent", nodes: [cls], tone: cyan }
+    - title: "Copy the same file everywhere"
+      body: "The identical `Main.class` is copied to all three machines. No recompiling, no separate builds, no special flags."
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1, state: dim }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1, tone: cyan, state: done }
+          - { id: jw, label: "JVM for Windows", sub: "x64 build", col: 3, row: 0, tone: violet }
+          - { id: jl, label: "JVM for Linux", sub: "ARM build", col: 3, row: 1, tone: violet }
+          - { id: jm, label: "JVM for macOS", sub: "Apple silicon build", col: 3, row: 2, tone: violet }
+          - { id: w, label: "Windows PC", sub: "x64 machine code", col: 4, row: 0, tone: amber, state: dim }
+          - { id: l, label: "Linux server", sub: "ARM machine code", col: 4, row: 1, tone: amber, state: dim }
+          - { id: m, label: "Mac", sub: "ARM machine code", col: 4, row: 2, tone: amber, state: dim }
+        edges:
+          - { from: src, to: javac, state: done }
+          - { from: javac, to: cls, state: done }
+          - { from: cls, to: jw, state: flow }
+          - { from: cls, to: jl, state: flow }
+          - { from: cls, to: jm, state: flow }
+          - { from: jw, to: w }
+          - { from: jl, to: l }
+          - { from: jm, to: m }
+        groups:
+          - { label: "Platform independent", nodes: [cls], tone: cyan }
+    - title: "Each machine has its own JVM"
+      body: "This is where the differences live. The JVM is an ordinary native program, built separately for each operating system and processor. Somebody did have to write three versions of something — but it was the JVM's authors, once, not you for every program."
+      callout: { kind: warn, text: "The JVM is platform dependent. Saying the JVM is platform independent is the most common mistake on this topic." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1, state: dim }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1, tone: cyan, state: done }
+          - { id: jw, label: "JVM for Windows", sub: "x64 build", col: 3, row: 0, tone: violet, state: active }
+          - { id: jl, label: "JVM for Linux", sub: "ARM build", col: 3, row: 1, tone: violet, state: active }
+          - { id: jm, label: "JVM for macOS", sub: "Apple silicon build", col: 3, row: 2, tone: violet, state: active }
+          - { id: w, label: "Windows PC", sub: "x64 machine code", col: 4, row: 0, tone: amber, state: dim }
+          - { id: l, label: "Linux server", sub: "ARM machine code", col: 4, row: 1, tone: amber, state: dim }
+          - { id: m, label: "Mac", sub: "ARM machine code", col: 4, row: 2, tone: amber, state: dim }
+        edges:
+          - { from: src, to: javac, state: done }
+          - { from: javac, to: cls, state: done }
+          - { from: cls, to: jw, state: done }
+          - { from: cls, to: jl, state: done }
+          - { from: cls, to: jm, state: done }
+          - { from: jw, to: w }
+          - { from: jl, to: l }
+          - { from: jm, to: m }
+        groups:
+          - { label: "Platform independent", nodes: [cls], tone: cyan }
+          - { label: "Platform specific", nodes: [jw, jl, jm], tone: violet }
+    - title: "Each JVM speaks to its own machine"
+      body: "Every JVM reads the same bytecode and turns it into instructions for the processor underneath it, asking its own operating system to write to the console. Three different sequences of machine code, one identical line of output."
+      output: "Hello from any platform"
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1, state: dim }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1, tone: cyan, state: done }
+          - { id: jw, label: "JVM for Windows", sub: "x64 build", col: 3, row: 0, tone: violet, state: done }
+          - { id: jl, label: "JVM for Linux", sub: "ARM build", col: 3, row: 1, tone: violet, state: done }
+          - { id: jm, label: "JVM for macOS", sub: "Apple silicon build", col: 3, row: 2, tone: violet, state: done }
+          - { id: w, label: "Windows PC", sub: "x64 machine code", col: 4, row: 0, tone: green, state: active }
+          - { id: l, label: "Linux server", sub: "ARM machine code", col: 4, row: 1, tone: green, state: active }
+          - { id: m, label: "Mac", sub: "ARM machine code", col: 4, row: 2, tone: green, state: active }
+        edges:
+          - { from: src, to: javac, state: done }
+          - { from: javac, to: cls, state: done }
+          - { from: cls, to: jw, state: done }
+          - { from: cls, to: jl, state: done }
+          - { from: cls, to: jm, state: done }
+          - { from: jw, to: w, state: flow }
+          - { from: jl, to: l, state: flow }
+          - { from: jm, to: m, state: flow }
+        groups:
+          - { label: "Platform independent", nodes: [cls], tone: cyan }
+          - { label: "Platform specific", nodes: [jw, jl, jm], tone: violet }
+    - title: "What can still differ"
+      body: "The program's logic behaves identically, but it can observe its surroundings. File paths, line endings, the default time zone and anything read from the operating system vary from machine to machine. Portable code asks Java for these instead of hard-coding one system's answer."
+      output: "Hello from any platform"
+      callout: { kind: tip, text: "Build paths with `Path.of(\"data\", \"report.txt\")`, never by gluing strings together with a slash you chose." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1, state: dim }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1, tone: cyan, state: done }
+          - { id: jw, label: "JVM for Windows", sub: "paths use \\", col: 3, row: 0, tone: violet, state: active }
+          - { id: jl, label: "JVM for Linux", sub: "paths use /", col: 3, row: 1, tone: violet, state: active }
+          - { id: jm, label: "JVM for macOS", sub: "paths use /", col: 3, row: 2, tone: violet, state: active }
+          - { id: w, label: "Windows PC", sub: "x64 machine code", col: 4, row: 0, tone: green, state: done }
+          - { id: l, label: "Linux server", sub: "ARM machine code", col: 4, row: 1, tone: green, state: done }
+          - { id: m, label: "Mac", sub: "ARM machine code", col: 4, row: 2, tone: green, state: done }
+        edges:
+          - { from: src, to: javac, state: done }
+          - { from: javac, to: cls, state: done }
+          - { from: cls, to: jw, state: done }
+          - { from: cls, to: jl, state: done }
+          - { from: cls, to: jm, state: done }
+          - { from: jw, to: w, state: done }
+          - { from: jl, to: l, state: done }
+          - { from: jm, to: m, state: done }
+        groups:
+          - { label: "Platform independent", nodes: [cls], tone: cyan }
+          - { label: "Platform specific", nodes: [jw, jl, jm], tone: violet }
+
+examples:
+  - title: "Results the language guarantees on every platform"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Integer.MAX_VALUE + 1);
+              System.out.println(7 / 2);
+              System.out.println(0.1 + 0.2);
+              System.out.println((int) 'A');
+          }
+      }
+    notes:
+      - { lines: "3", text: "An `int` is 32 bits everywhere, and going past its largest value wraps around to the smallest. Always this exact number." }
+      - { lines: "4", text: "Dividing two whole numbers discards the remainder, on every machine." }
+      - { lines: "5", text: "Floating-point arithmetic follows the IEEE 754 standard, so even this well-known rounding artefact is identical everywhere." }
+      - { lines: "6", text: "Characters are Unicode. The letter A has the number 65 whatever the computer's local settings." }
+    output: |
+      -2147483648
+      3
+      0.30000000000000004
+      65
+  - title: "Asking where the program is running"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("Operating system: " + System.getProperty("os.name"));
+              System.out.println("Processor: " + System.getProperty("os.arch"));
+              System.out.println("File separator: " + System.getProperty("file.separator"));
+          }
+      }
+    notes:
+      - { lines: "3-5", text: "The same class file prints different answers on different machines, so no output is shown. On a Windows laptop the separator is a backslash; on Linux and macOS it is a forward slash." }
+      - { lines: "3", text: "Being able to ask is fine. Changing what the program does based on the answer should be rare." }
+  - title: "A path that is correct on every system"
+    runnable: true
+    code: |
+      import java.nio.file.Path;
+
+      public class Main {
+          public static void main(String[] args) {
+              Path report = Path.of("data", "reports", "june.txt");
+              System.out.println(report);
+              System.out.println(report.getFileName());
+          }
+      }
+    notes:
+      - { lines: "5", text: "Give the parts of the path separately and let Java join them with the right separator for the current system." }
+      - { lines: "6", text: "This line prints `data\\reports\\june.txt` on Windows and `data/reports/june.txt` elsewhere, so no fixed output is shown." }
+      - { lines: "7", text: "The file name, `june.txt`, is the same everywhere." }
+
+useCases:
+  - "Developing on Windows or macOS and deploying the same build to Linux servers."
+  - "Distributing a library as one JAR that every user can run, whatever their system."
+  - "Moving a service from Intel servers to cheaper ARM servers without recompiling."
+  - "Running the same automated tests on every developer's machine and on the build server."
+
+mistakes:
+  - title: "Saying the JVM is platform independent"
+    detail: "The JVM is a native program with a separate build for each operating system and processor. It is the bytecode — your compiled program — that is independent."
+    fix: "Bytecode: platform independent. JVM: platform dependent. Java programs: portable because of both."
+  - title: "Hard-coding file paths and separators"
+    detail: "A path such as `C:\\data\\report.txt` or code that splits a path on `/` works on the author's machine and fails on the next one."
+    fix: "Build paths with `Path.of(...)` and resolve them relative to a configurable base directory."
+  - title: "Hard-coding line endings"
+    detail: "Writing `\\r\\n` or assuming files only contain `\\n` produces files that look wrong on another system, or parsing code that leaves stray characters."
+    fix: "Use `println`, `System.lineSeparator()` or the line-reading methods of the library, which handle both conventions."
+  - title: "Compiling with a newer JDK than the one that will run the program"
+    detail: "Class files produced by Java 25 are rejected by a Java 21 JVM with `UnsupportedClassVersionError`. Platform independence does not include running on older versions."
+    fix: "Compile with `--release 21` when the target runtime is Java 21, or run on the same version you compile with."
+
+bestPractices:
+  - "Treat anything that comes from the operating system — paths, line endings, time zone, default character set — as variable, and ask Java for it."
+  - "Name the character set explicitly when reading or writing text files; do not rely on a platform default."
+  - "Test on the platform you deploy to, not only on your own machine."
+  - "Keep native code out unless you have a measured need; every native library has to be built per platform."
+
+performance: |
+  Portability is not free. The JVM has to start, load classes and translate bytecode before the program reaches full speed, which a native executable does not. In return, the JIT compiler generates code for the exact processor it finds itself on, including instructions a generic native build could not assume.
+
+comparison:
+  title: "What is portable and what is not"
+  columns: ["Item", "Same on every platform?", "Why"]
+  rows:
+    - ["Your `.java` source", "Yes", "Plain text in a language with one specification"]
+    - ["Your `.class` files and JARs", "Yes", "Bytecode targets the JVM, not a processor"]
+    - ["The JVM and the JDK", "No", "Native programs built per operating system and processor"]
+    - ["Results of arithmetic", "Yes", "Type sizes and operations are fully specified"]
+    - ["File paths and line endings", "No", "They come from the operating system"]
+    - ["Native libraries (JNI)", "No", "Machine code, built per platform"]
+
+interview:
+  - q: "How is Java platform independent?"
+    a: "The compiler produces bytecode for the Java Virtual Machine instead of machine code for a specific processor and operating system. Any platform that has a JVM can load and run the same class files. The JVM, which is platform specific, translates the bytecode into native instructions for the machine it runs on."
+  - q: "Is the JVM platform independent?"
+    a: "No. The JVM is native software, and there is a separate implementation for each operating system and processor architecture. The bytecode it executes is what is platform independent."
+  - q: "What is the difference between architecture neutral and portable?"
+    a: "Architecture neutral describes the compiled form: class files do not depend on any processor's instruction set, word size or byte order. Portable describes the language: nothing is left implementation-defined, so primitive sizes, arithmetic and evaluation order are the same everywhere."
+  - q: "Can a class compiled with Java 25 run on Java 21?"
+    a: "Not by default. Its class-file version is newer than a Java 21 JVM accepts, so loading fails with `UnsupportedClassVersionError`. Compiling with `--release 21` produces class files a Java 21 JVM can run. The other direction always works: newer JVMs run older class files."
+  - q: "What in a Java program can still be platform dependent?"
+    a: "Anything that reflects the environment: file-system paths and case sensitivity, line separators, default locale, time zone and character encoding, environment variables, and native code called through JNI or the Foreign Function & Memory API."
+
+exercise:
+  title: "Sizes you can rely on everywhere"
+  prompt: |
+    Java guarantees the size of every whole-number type, on every platform. The program prints the size of `byte` using the constant `Byte.SIZE`.
+
+    Add three more lines so that it also reports `short`, `int` and `long`, in that order, in the same format. Use the constants `Short.SIZE`, `Integer.SIZE` and `Long.SIZE` instead of typing the numbers.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("byte: " + Byte.SIZE + " bits");
+        }
+    }
+  expectedOutput: |
+    byte: 8 bits
+    short: 16 bits
+    int: 32 bits
+    long: 64 bits
+  hints:
+    - "Copy the existing line three times and change the label and the constant in each copy."
+    - "The `+` between a piece of text and a number joins them into one piece of text."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which statement is correct?"
+    options:
+      - "Java source code is platform dependent, but the JVM is platform independent"
+      - "Bytecode is platform independent, and each platform has its own JVM"
+      - "Both bytecode and the JVM are platform independent"
+      - "Java programs must be recompiled for each operating system"
+    answer: 1
+    explain: "One set of class files runs everywhere because every platform has a JVM built specifically for it. The JVM being platform independent is the tempting wrong answer — it is the one component that must differ."
+  - type: mcq
+    prompt: "You compiled a program on a Mac. What do you need on a Linux server to run it?"
+    options:
+      - "The source code and a Linux compiler"
+      - "The class files and a JVM for Linux"
+      - "The class files and the macOS JVM"
+      - "A special cross-platform version of the class files"
+    answer: 1
+    explain: "The class files are already cross-platform. The server only needs a JVM built for its own operating system and processor. A macOS JVM is native macOS code and cannot run on Linux."
+  - type: predict
+    prompt: "This program is run on Windows, Linux and macOS. What does it print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int big = Integer.MAX_VALUE;
+              System.out.println(big + 1 < big);
+          }
+      }
+    options:
+      - "`true` on all three"
+      - "`false` on all three"
+      - "It depends on the processor"
+      - "It fails with an overflow error"
+    answer: 0
+    explain: "Adding 1 to the largest `int` wraps around to the smallest, a large negative number, which is less than `big`. Java defines this behaviour exactly, so the answer is `true` everywhere. No error is raised: integer overflow is silent in Java."
+
+related: [compile-and-run, bytecode, jdk-jre-jvm, java-features]
+references:
+  - { label: "The Java Virtual Machine Specification, Java SE 25", url: "https://docs.oracle.com/javase/specs/jvms/se25/html/index.html" }
+  - { label: "JEP 306: Restore Always-Strict Floating-Point Semantics", url: "https://openjdk.org/jeps/306" }
+  - { label: "javac --release option (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/javac.html" }
+  - { label: "Path — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/Path.html" }

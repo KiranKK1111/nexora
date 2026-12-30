@@ -1,0 +1,18 @@
+id: "concurrent-collections"
+title: "Concurrent collections in practice"
+summary: "The collections of `java.util.concurrent` are thread-safe without one big lock. Choose among `ConcurrentHashMap`, `ConcurrentLinkedQueue`, `ConcurrentSkipListMap` and the copy-on-write classes, and learn the rule that still applies: individual calls are atomic, sequences of calls are not."
+classification: "core"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Pick a concurrent collection for a shared map, a shared queue, a sorted map and a read-mostly list."
+  - "Replace check-then-act sequences with `computeIfAbsent`, `merge` and `putIfAbsent`."
+  - "Explain weakly consistent iteration and why `size()` is approximate under concurrent change."
+  - "Explain why these collections reject `null`."
+  - "Compare a concurrent collection with a synchronized wrapper under contention."
+prerequisites:
+  - "race-conditions"
+  - "atomic-variables"
+covers:
+  - "r09.concurrent-collections"

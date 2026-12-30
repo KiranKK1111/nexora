@@ -1,0 +1,568 @@
+id: java-history
+title: "History and evolution of Java"
+summary: "Walk the timeline from a 1991 research project called Oak to today's six-monthly releases, and learn which versions matter and how to read a version number."
+classification: core
+difficulty: beginner
+minutes: 15
+status: interactive
+objectives:
+  - "Outline how Java went from the Green Project to an open-source platform maintained through OpenJDK."
+  - "Name the releases that changed how Java is written: 5, 8, 9, 17, 21 and 25."
+  - "Explain the six-month release cadence and what a long-term-support (LTS) release is."
+  - "Read old and new version strings such as 1.8 and 21.0.2."
+prerequisites: [what-is-java]
+covers:
+  - r01.history-and-evolution
+
+why: |
+  Java code from every era is still running, and you will read all of it: a tutorial from 2006, a library last touched in 2015, a service written last month. They look different because the language kept changing. Knowing roughly when each feature arrived tells you why a piece of code is written the way it is, and whether an article you found still describes how things are done.
+
+  The history also answers a practical question you face on day one: which version should I install?
+
+explain:
+  beginner: |
+    Java began in 1991 at a company called Sun Microsystems, led by an engineer named James Gosling. The team wanted a language for small electronic devices, which is why they cared so much about running on any kind of chip. The first public version came out in 1996, just as the web took off.
+
+    Since then Java has been released in numbered versions. Three facts are enough to start with.
+
+    - A new version appears every six months, in March and September.
+    - Every two years one of them is marked **LTS**, for long-term support. Those are the versions companies run for years. The current LTS releases are 8, 11, 17, 21 and 25.
+    - New versions keep old programs working. Code written for Java 8 still compiles and runs on Java 25.
+
+    Learn on the newest LTS: Java 25, or Java 21 if that is what your tools offer.
+  intermediate: |
+    A handful of releases changed how everyday Java is written.
+
+    - **JDK 1.0 (1996) and 1.1 (1997)**: the original language, applets in web pages, then inner classes, JDBC and reflection.
+    - **1.2 (1998)**, marketed as "Java 2": the Collections Framework and the Swing toolkit.
+    - **5 (2004)**: generics, enums, annotations, the for-each loop, autoboxing, varargs and `java.util.concurrent`. Code written before Java 5 looks visibly older.
+    - **7 (2011)**: try-with-resources, the diamond `<>`, strings in `switch`.
+    - **8 (2014)**: lambdas, streams, `Optional`, default methods and the `java.time` API.
+    - **9 (2017)**: the module system and JShell. **10 (2018)**: `var`. **11 (2018)**: the HTTP client and running a source file directly.
+    - **14–17 (2020–2021)**: switch expressions, text blocks, records, pattern matching for `instanceof`, sealed classes.
+    - **21 (2023)**: virtual threads, record patterns, pattern matching for `switch`, sequenced collections.
+    - **25 (2025)**: compact source files and instance `main` methods, module imports, scoped values, flexible constructor bodies.
+
+    Version numbers changed style twice. Early releases were `1.0` to `1.4`. Java 5 to 8 were marketed with the single number but still reported themselves as `1.5` to `1.8`, which is why you see `1.8` in old build files. From Java 9 the version is simply the number: `9`, `17`, `21.0.2`.
+  advanced: |
+    Three changes of governance shaped the platform as much as any language feature.
+
+    Sun published the source of its JDK under the GPL in 2006 and 2007, creating **OpenJDK**. Oracle bought Sun in 2010 and became the steward of the specifications and the largest contributor. In 2017 Oracle moved Java to a **time-based release train**: a feature release ships every six months with whatever is ready, instead of waiting years for one large feature. Unfinished features ship as **preview** (language and VM) or **incubator** (API) features that must be switched on explicitly and may change, so they can be tried in real code before they are fixed for good.
+
+    LTS is a statement by vendors, not a property of the code: Oracle and other distributors agree to provide years of updates for those releases, while a non-LTS release is superseded after six months. LTS releases came every three years (11, then 17) and now come every two (21, 25).
+
+    The version string is `feature.interim.update.patch`: in `21.0.2` the feature release is 21 and the update is 2. Class files carry their own version too — major version 52 is Java 8, 61 is Java 17, 65 is Java 21 and 69 is Java 25, always the feature number plus 44. A JVM refuses a class file newer than itself with `UnsupportedClassVersionError`.
+
+    Removals happen, slowly: the Java EE modules and CORBA left the JDK in 11, the Nashorn JavaScript engine in 15, applets were deprecated in 9 and the Security Manager was disabled for good in 24. Each was deprecated for removal several releases beforehand.
+
+walkthrough:
+  title: "Thirty-five years on one line"
+  intro: "Green boxes are long-term-support releases. Follow the arrows: the release that is lit is the one being described."
+  steps:
+    - title: "1991: a language for gadgets"
+      body: "At Sun Microsystems, James Gosling's small **Green Project** team sets out to program consumer electronics. Devices use many different chips, so the language — first called **Oak** — is designed from the start to be independent of any one processor."
+      metrics:
+        - { label: "Steward", value: "Sun Microsystems" }
+        - { label: "Releases", value: "none yet" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: oak, label: "Oak", sub: "1991 · Green Project", col: 0, row: 0, tone: blue, state: active }
+          - { id: jdk1, label: "JDK 1.0", sub: "1996 · applets", col: 1, row: 0, tone: blue }
+          - { id: java2, label: "Java 2 (1.2)", sub: "1998 · collections", col: 2, row: 0, tone: blue }
+          - { id: java5, label: "Java 5", sub: "2004 · generics", col: 3, row: 0, tone: blue }
+          - { id: open, label: "OpenJDK", sub: "2006 · open source", col: 4, row: 0, tone: violet }
+          - { id: java8, label: "Java 8 LTS", sub: "2014 · lambdas", col: 4, row: 1, tone: green }
+          - { id: java9, label: "Java 9", sub: "2017 · modules", col: 3, row: 1, tone: blue }
+          - { id: java11, label: "Java 11 LTS", sub: "2018 · HTTP client", col: 2, row: 1, tone: green }
+          - { id: java17, label: "Java 17 LTS", sub: "2021 · sealed, records", col: 1, row: 1, tone: green }
+          - { id: java21, label: "Java 21 LTS", sub: "2023 · virtual threads", col: 0, row: 1, tone: green }
+          - { id: java25, label: "Java 25 LTS", sub: "2025 · simpler main", col: 0, row: 2, tone: green }
+        edges:
+          - { from: oak, to: jdk1 }
+          - { from: jdk1, to: java2 }
+          - { from: java2, to: java5 }
+          - { from: java5, to: open }
+          - { from: open, to: java8 }
+          - { from: java8, to: java9 }
+          - { from: java9, to: java11 }
+          - { from: java11, to: java17 }
+          - { from: java17, to: java21 }
+          - { from: java21, to: java25 }
+    - title: "1995–96: Java meets the web"
+      body: "The gadget market is not ready, but the web is. Oak is renamed **Java**, announced in May 1995, and **JDK 1.0** ships in January 1996. Small programs called applets run inside web pages on any computer, and the slogan is *write once, run anywhere*."
+      metrics:
+        - { label: "Steward", value: "Sun Microsystems" }
+        - { label: "Releases", value: "every 1–2 years" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: oak, label: "Oak", sub: "1991 · Green Project", col: 0, row: 0, tone: blue, state: done }
+          - { id: jdk1, label: "JDK 1.0", sub: "1996 · applets", col: 1, row: 0, tone: blue, state: active }
+          - { id: java2, label: "Java 2 (1.2)", sub: "1998 · collections", col: 2, row: 0, tone: blue }
+          - { id: java5, label: "Java 5", sub: "2004 · generics", col: 3, row: 0, tone: blue }
+          - { id: open, label: "OpenJDK", sub: "2006 · open source", col: 4, row: 0, tone: violet }
+          - { id: java8, label: "Java 8 LTS", sub: "2014 · lambdas", col: 4, row: 1, tone: green }
+          - { id: java9, label: "Java 9", sub: "2017 · modules", col: 3, row: 1, tone: blue }
+          - { id: java11, label: "Java 11 LTS", sub: "2018 · HTTP client", col: 2, row: 1, tone: green }
+          - { id: java17, label: "Java 17 LTS", sub: "2021 · sealed, records", col: 1, row: 1, tone: green }
+          - { id: java21, label: "Java 21 LTS", sub: "2023 · virtual threads", col: 0, row: 1, tone: green }
+          - { id: java25, label: "Java 25 LTS", sub: "2025 · simpler main", col: 0, row: 2, tone: green }
+        edges:
+          - { from: oak, to: jdk1, state: flow }
+          - { from: jdk1, to: java2 }
+          - { from: java2, to: java5 }
+          - { from: java5, to: open }
+          - { from: open, to: java8 }
+          - { from: java8, to: java9 }
+          - { from: java9, to: java11 }
+          - { from: java11, to: java17 }
+          - { from: java17, to: java21 }
+          - { from: java21, to: java25 }
+    - title: "1998: Java 2 gets a real library"
+      body: "Version 1.2 is large enough to be rebranded **Java 2**. It adds the Collections Framework — `List`, `Set`, `Map` — and the Swing toolkit for desktop windows. Java starts moving from the browser to the server, where it still does most of its work."
+      metrics:
+        - { label: "Steward", value: "Sun Microsystems" }
+        - { label: "Releases", value: "every 1–2 years" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: oak, label: "Oak", sub: "1991 · Green Project", col: 0, row: 0, tone: blue, state: done }
+          - { id: jdk1, label: "JDK 1.0", sub: "1996 · applets", col: 1, row: 0, tone: blue, state: done }
+          - { id: java2, label: "Java 2 (1.2)", sub: "1998 · collections", col: 2, row: 0, tone: blue, state: active }
+          - { id: java5, label: "Java 5", sub: "2004 · generics", col: 3, row: 0, tone: blue }
+          - { id: open, label: "OpenJDK", sub: "2006 · open source", col: 4, row: 0, tone: violet }
+          - { id: java8, label: "Java 8 LTS", sub: "2014 · lambdas", col: 4, row: 1, tone: green }
+          - { id: java9, label: "Java 9", sub: "2017 · modules", col: 3, row: 1, tone: blue }
+          - { id: java11, label: "Java 11 LTS", sub: "2018 · HTTP client", col: 2, row: 1, tone: green }
+          - { id: java17, label: "Java 17 LTS", sub: "2021 · sealed, records", col: 1, row: 1, tone: green }
+          - { id: java21, label: "Java 21 LTS", sub: "2023 · virtual threads", col: 0, row: 1, tone: green }
+          - { id: java25, label: "Java 25 LTS", sub: "2025 · simpler main", col: 0, row: 2, tone: green }
+        edges:
+          - { from: oak, to: jdk1, state: done }
+          - { from: jdk1, to: java2, state: flow }
+          - { from: java2, to: java5 }
+          - { from: java5, to: open }
+          - { from: open, to: java8 }
+          - { from: java8, to: java9 }
+          - { from: java9, to: java11 }
+          - { from: java11, to: java17 }
+          - { from: java17, to: java21 }
+          - { from: java21, to: java25 }
+    - title: "2004: Java 5 reshapes the language"
+      body: "Generics, enums, annotations, the for-each loop and autoboxing all arrive together, along with `java.util.concurrent`. The version number jumps from 1.4 to **5** to mark it. Any code using `List<String>` was written after this point."
+      callout: { kind: tip, text: "Internally Java 5 to 8 still call themselves 1.5 to 1.8. A build file that says 1.8 means Java 8." }
+      metrics:
+        - { label: "Steward", value: "Sun Microsystems" }
+        - { label: "Releases", value: "every 2–3 years" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: oak, label: "Oak", sub: "1991 · Green Project", col: 0, row: 0, tone: blue, state: done }
+          - { id: jdk1, label: "JDK 1.0", sub: "1996 · applets", col: 1, row: 0, tone: blue, state: done }
+          - { id: java2, label: "Java 2 (1.2)", sub: "1998 · collections", col: 2, row: 0, tone: blue, state: done }
+          - { id: java5, label: "Java 5", sub: "2004 · generics", col: 3, row: 0, tone: blue, state: active }
+          - { id: open, label: "OpenJDK", sub: "2006 · open source", col: 4, row: 0, tone: violet }
+          - { id: java8, label: "Java 8 LTS", sub: "2014 · lambdas", col: 4, row: 1, tone: green }
+          - { id: java9, label: "Java 9", sub: "2017 · modules", col: 3, row: 1, tone: blue }
+          - { id: java11, label: "Java 11 LTS", sub: "2018 · HTTP client", col: 2, row: 1, tone: green }
+          - { id: java17, label: "Java 17 LTS", sub: "2021 · sealed, records", col: 1, row: 1, tone: green }
+          - { id: java21, label: "Java 21 LTS", sub: "2023 · virtual threads", col: 0, row: 1, tone: green }
+          - { id: java25, label: "Java 25 LTS", sub: "2025 · simpler main", col: 0, row: 2, tone: green }
+        edges:
+          - { from: oak, to: jdk1, state: done }
+          - { from: jdk1, to: java2, state: done }
+          - { from: java2, to: java5, state: flow }
+          - { from: java5, to: open }
+          - { from: open, to: java8 }
+          - { from: java8, to: java9 }
+          - { from: java9, to: java11 }
+          - { from: java11, to: java17 }
+          - { from: java17, to: java21 }
+          - { from: java21, to: java25 }
+    - title: "2006–2010: open source, then Oracle"
+      body: "Sun releases its JDK source code under an open-source licence, creating **OpenJDK**; every mainstream JDK today is built from it. In 2010 Oracle buys Sun and takes over as steward. Java 7 follows in 2011 with try-with-resources and the diamond operator."
+      metrics:
+        - { label: "Steward", value: "Sun, then Oracle", tone: amber }
+        - { label: "Releases", value: "slow: 6 → 7 took 4½ years" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: oak, label: "Oak", sub: "1991 · Green Project", col: 0, row: 0, tone: blue, state: done }
+          - { id: jdk1, label: "JDK 1.0", sub: "1996 · applets", col: 1, row: 0, tone: blue, state: done }
+          - { id: java2, label: "Java 2 (1.2)", sub: "1998 · collections", col: 2, row: 0, tone: blue, state: done }
+          - { id: java5, label: "Java 5", sub: "2004 · generics", col: 3, row: 0, tone: blue, state: done }
+          - { id: open, label: "OpenJDK", sub: "2006 · open source", col: 4, row: 0, tone: violet, state: active }
+          - { id: java8, label: "Java 8 LTS", sub: "2014 · lambdas", col: 4, row: 1, tone: green }
+          - { id: java9, label: "Java 9", sub: "2017 · modules", col: 3, row: 1, tone: blue }
+          - { id: java11, label: "Java 11 LTS", sub: "2018 · HTTP client", col: 2, row: 1, tone: green }
+          - { id: java17, label: "Java 17 LTS", sub: "2021 · sealed, records", col: 1, row: 1, tone: green }
+          - { id: java21, label: "Java 21 LTS", sub: "2023 · virtual threads", col: 0, row: 1, tone: green }
+          - { id: java25, label: "Java 25 LTS", sub: "2025 · simpler main", col: 0, row: 2, tone: green }
+        edges:
+          - { from: oak, to: jdk1, state: done }
+          - { from: jdk1, to: java2, state: done }
+          - { from: java2, to: java5, state: done }
+          - { from: java5, to: open, state: flow }
+          - { from: open, to: java8 }
+          - { from: java8, to: java9 }
+          - { from: java9, to: java11 }
+          - { from: java11, to: java17 }
+          - { from: java17, to: java21 }
+          - { from: java21, to: java25 }
+    - title: "2014: Java 8 brings lambdas"
+      body: "The most influential release since Java 5. **Lambdas** let you pass behaviour as a value, **streams** process collections as pipelines, and `java.time` replaces the old date classes. Java 8 was so widely adopted that many systems stayed on it for a decade."
+      metrics:
+        - { label: "Steward", value: "Oracle + OpenJDK" }
+        - { label: "Releases", value: "every 2–3 years" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: oak, label: "Oak", sub: "1991 · Green Project", col: 0, row: 0, tone: blue, state: done }
+          - { id: jdk1, label: "JDK 1.0", sub: "1996 · applets", col: 1, row: 0, tone: blue, state: done }
+          - { id: java2, label: "Java 2 (1.2)", sub: "1998 · collections", col: 2, row: 0, tone: blue, state: done }
+          - { id: java5, label: "Java 5", sub: "2004 · generics", col: 3, row: 0, tone: blue, state: done }
+          - { id: open, label: "OpenJDK", sub: "2006 · open source", col: 4, row: 0, tone: violet, state: done }
+          - { id: java8, label: "Java 8 LTS", sub: "2014 · lambdas", col: 4, row: 1, tone: green, state: active }
+          - { id: java9, label: "Java 9", sub: "2017 · modules", col: 3, row: 1, tone: blue }
+          - { id: java11, label: "Java 11 LTS", sub: "2018 · HTTP client", col: 2, row: 1, tone: green }
+          - { id: java17, label: "Java 17 LTS", sub: "2021 · sealed, records", col: 1, row: 1, tone: green }
+          - { id: java21, label: "Java 21 LTS", sub: "2023 · virtual threads", col: 0, row: 1, tone: green }
+          - { id: java25, label: "Java 25 LTS", sub: "2025 · simpler main", col: 0, row: 2, tone: green }
+        edges:
+          - { from: oak, to: jdk1, state: done }
+          - { from: jdk1, to: java2, state: done }
+          - { from: java2, to: java5, state: done }
+          - { from: java5, to: open, state: done }
+          - { from: open, to: java8, state: flow }
+          - { from: java8, to: java9 }
+          - { from: java9, to: java11 }
+          - { from: java11, to: java17 }
+          - { from: java17, to: java21 }
+          - { from: java21, to: java25 }
+    - title: "2017: modules and a new rhythm"
+      body: "Java 9 splits the JDK itself into **modules** and adds JShell. More important for you: from here on a new feature release ships **every six months**, in March and September, with whatever is finished. No more waiting three years for one big release."
+      callout: { kind: insight, text: "Small releases twice a year mean each upgrade is a small step. Features that are not ready ship as previews instead of delaying everything else." }
+      metrics:
+        - { label: "Steward", value: "Oracle + OpenJDK" }
+        - { label: "Releases", value: "every 6 months", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: oak, label: "Oak", sub: "1991 · Green Project", col: 0, row: 0, tone: blue, state: done }
+          - { id: jdk1, label: "JDK 1.0", sub: "1996 · applets", col: 1, row: 0, tone: blue, state: done }
+          - { id: java2, label: "Java 2 (1.2)", sub: "1998 · collections", col: 2, row: 0, tone: blue, state: done }
+          - { id: java5, label: "Java 5", sub: "2004 · generics", col: 3, row: 0, tone: blue, state: done }
+          - { id: open, label: "OpenJDK", sub: "2006 · open source", col: 4, row: 0, tone: violet, state: done }
+          - { id: java8, label: "Java 8 LTS", sub: "2014 · lambdas", col: 4, row: 1, tone: green, state: done }
+          - { id: java9, label: "Java 9", sub: "2017 · modules", col: 3, row: 1, tone: blue, state: active }
+          - { id: java11, label: "Java 11 LTS", sub: "2018 · HTTP client", col: 2, row: 1, tone: green }
+          - { id: java17, label: "Java 17 LTS", sub: "2021 · sealed, records", col: 1, row: 1, tone: green }
+          - { id: java21, label: "Java 21 LTS", sub: "2023 · virtual threads", col: 0, row: 1, tone: green }
+          - { id: java25, label: "Java 25 LTS", sub: "2025 · simpler main", col: 0, row: 2, tone: green }
+        edges:
+          - { from: oak, to: jdk1, state: done }
+          - { from: jdk1, to: java2, state: done }
+          - { from: java2, to: java5, state: done }
+          - { from: java5, to: open, state: done }
+          - { from: open, to: java8, state: done }
+          - { from: java8, to: java9, state: flow }
+          - { from: java9, to: java11 }
+          - { from: java11, to: java17 }
+          - { from: java17, to: java21 }
+          - { from: java21, to: java25 }
+    - title: "2018: Java 11, the first LTS of the new era"
+      body: "With releases every six months, most companies cannot upgrade each time. So some releases are designated **long-term support**: vendors keep fixing them for years. Java 11 is the first under the new rhythm. It also lets you run a single source file with `java Main.java`."
+      metrics:
+        - { label: "Steward", value: "Oracle + OpenJDK" }
+        - { label: "Releases", value: "every 6 months" }
+        - { label: "LTS so far", value: "8, 11", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: oak, label: "Oak", sub: "1991 · Green Project", col: 0, row: 0, tone: blue, state: done }
+          - { id: jdk1, label: "JDK 1.0", sub: "1996 · applets", col: 1, row: 0, tone: blue, state: done }
+          - { id: java2, label: "Java 2 (1.2)", sub: "1998 · collections", col: 2, row: 0, tone: blue, state: done }
+          - { id: java5, label: "Java 5", sub: "2004 · generics", col: 3, row: 0, tone: blue, state: done }
+          - { id: open, label: "OpenJDK", sub: "2006 · open source", col: 4, row: 0, tone: violet, state: done }
+          - { id: java8, label: "Java 8 LTS", sub: "2014 · lambdas", col: 4, row: 1, tone: green, state: done }
+          - { id: java9, label: "Java 9", sub: "2017 · modules", col: 3, row: 1, tone: blue, state: done }
+          - { id: java11, label: "Java 11 LTS", sub: "2018 · HTTP client", col: 2, row: 1, tone: green, state: active }
+          - { id: java17, label: "Java 17 LTS", sub: "2021 · sealed, records", col: 1, row: 1, tone: green }
+          - { id: java21, label: "Java 21 LTS", sub: "2023 · virtual threads", col: 0, row: 1, tone: green }
+          - { id: java25, label: "Java 25 LTS", sub: "2025 · simpler main", col: 0, row: 2, tone: green }
+        edges:
+          - { from: oak, to: jdk1, state: done }
+          - { from: jdk1, to: java2, state: done }
+          - { from: java2, to: java5, state: done }
+          - { from: java5, to: open, state: done }
+          - { from: open, to: java8, state: done }
+          - { from: java8, to: java9, state: done }
+          - { from: java9, to: java11, state: flow }
+          - { from: java11, to: java17 }
+          - { from: java17, to: java21 }
+          - { from: java21, to: java25 }
+    - title: "2021: Java 17 tidies up everyday code"
+      body: "The releases between 11 and 17 remove a great deal of typing: `var` for local variables, **text blocks** for multi-line strings, **switch expressions**, **records** for plain data and **sealed classes** to limit who may extend a type. Java 17 gathers them into one LTS."
+      metrics:
+        - { label: "Steward", value: "Oracle + OpenJDK" }
+        - { label: "Releases", value: "every 6 months" }
+        - { label: "LTS so far", value: "8, 11, 17", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: oak, label: "Oak", sub: "1991 · Green Project", col: 0, row: 0, tone: blue, state: done }
+          - { id: jdk1, label: "JDK 1.0", sub: "1996 · applets", col: 1, row: 0, tone: blue, state: done }
+          - { id: java2, label: "Java 2 (1.2)", sub: "1998 · collections", col: 2, row: 0, tone: blue, state: done }
+          - { id: java5, label: "Java 5", sub: "2004 · generics", col: 3, row: 0, tone: blue, state: done }
+          - { id: open, label: "OpenJDK", sub: "2006 · open source", col: 4, row: 0, tone: violet, state: done }
+          - { id: java8, label: "Java 8 LTS", sub: "2014 · lambdas", col: 4, row: 1, tone: green, state: done }
+          - { id: java9, label: "Java 9", sub: "2017 · modules", col: 3, row: 1, tone: blue, state: done }
+          - { id: java11, label: "Java 11 LTS", sub: "2018 · HTTP client", col: 2, row: 1, tone: green, state: done }
+          - { id: java17, label: "Java 17 LTS", sub: "2021 · sealed, records", col: 1, row: 1, tone: green, state: active }
+          - { id: java21, label: "Java 21 LTS", sub: "2023 · virtual threads", col: 0, row: 1, tone: green }
+          - { id: java25, label: "Java 25 LTS", sub: "2025 · simpler main", col: 0, row: 2, tone: green }
+        edges:
+          - { from: oak, to: jdk1, state: done }
+          - { from: jdk1, to: java2, state: done }
+          - { from: java2, to: java5, state: done }
+          - { from: java5, to: open, state: done }
+          - { from: open, to: java8, state: done }
+          - { from: java8, to: java9, state: done }
+          - { from: java9, to: java11, state: done }
+          - { from: java11, to: java17, state: flow }
+          - { from: java17, to: java21 }
+          - { from: java21, to: java25 }
+    - title: "2023: Java 21 and virtual threads"
+      body: "**Virtual threads** let a server handle a very large number of tasks at once without one operating-system thread for each. Pattern matching for `switch` and record patterns complete the data-handling features begun in 17. From here LTS releases come every two years instead of three."
+      metrics:
+        - { label: "Steward", value: "Oracle + OpenJDK" }
+        - { label: "Releases", value: "every 6 months" }
+        - { label: "LTS so far", value: "8, 11, 17, 21", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: oak, label: "Oak", sub: "1991 · Green Project", col: 0, row: 0, tone: blue, state: done }
+          - { id: jdk1, label: "JDK 1.0", sub: "1996 · applets", col: 1, row: 0, tone: blue, state: done }
+          - { id: java2, label: "Java 2 (1.2)", sub: "1998 · collections", col: 2, row: 0, tone: blue, state: done }
+          - { id: java5, label: "Java 5", sub: "2004 · generics", col: 3, row: 0, tone: blue, state: done }
+          - { id: open, label: "OpenJDK", sub: "2006 · open source", col: 4, row: 0, tone: violet, state: done }
+          - { id: java8, label: "Java 8 LTS", sub: "2014 · lambdas", col: 4, row: 1, tone: green, state: done }
+          - { id: java9, label: "Java 9", sub: "2017 · modules", col: 3, row: 1, tone: blue, state: done }
+          - { id: java11, label: "Java 11 LTS", sub: "2018 · HTTP client", col: 2, row: 1, tone: green, state: done }
+          - { id: java17, label: "Java 17 LTS", sub: "2021 · sealed, records", col: 1, row: 1, tone: green, state: done }
+          - { id: java21, label: "Java 21 LTS", sub: "2023 · virtual threads", col: 0, row: 1, tone: green, state: active }
+          - { id: java25, label: "Java 25 LTS", sub: "2025 · simpler main", col: 0, row: 2, tone: green }
+        edges:
+          - { from: oak, to: jdk1, state: done }
+          - { from: jdk1, to: java2, state: done }
+          - { from: java2, to: java5, state: done }
+          - { from: java5, to: open, state: done }
+          - { from: open, to: java8, state: done }
+          - { from: java8, to: java9, state: done }
+          - { from: java9, to: java11, state: done }
+          - { from: java11, to: java17, state: done }
+          - { from: java17, to: java21, state: flow }
+          - { from: java21, to: java25 }
+    - title: "2025: Java 25 lowers the first step"
+      body: "Java 25 makes the opening lines of a first program optional: a **compact source file** can hold just a `main` method. It also finalises scoped values, module imports and more flexible constructors. This is the newest LTS and the right release to learn on."
+      callout: { kind: tip, text: "Everything in this roadmap runs unchanged on Java 21 and Java 25. Where a feature needs 25, the lesson says so." }
+      metrics:
+        - { label: "Steward", value: "Oracle + OpenJDK" }
+        - { label: "Releases", value: "every 6 months" }
+        - { label: "LTS so far", value: "8, 11, 17, 21, 25", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: oak, label: "Oak", sub: "1991 · Green Project", col: 0, row: 0, tone: blue, state: done }
+          - { id: jdk1, label: "JDK 1.0", sub: "1996 · applets", col: 1, row: 0, tone: blue, state: done }
+          - { id: java2, label: "Java 2 (1.2)", sub: "1998 · collections", col: 2, row: 0, tone: blue, state: done }
+          - { id: java5, label: "Java 5", sub: "2004 · generics", col: 3, row: 0, tone: blue, state: done }
+          - { id: open, label: "OpenJDK", sub: "2006 · open source", col: 4, row: 0, tone: violet, state: done }
+          - { id: java8, label: "Java 8 LTS", sub: "2014 · lambdas", col: 4, row: 1, tone: green, state: done }
+          - { id: java9, label: "Java 9", sub: "2017 · modules", col: 3, row: 1, tone: blue, state: done }
+          - { id: java11, label: "Java 11 LTS", sub: "2018 · HTTP client", col: 2, row: 1, tone: green, state: done }
+          - { id: java17, label: "Java 17 LTS", sub: "2021 · sealed, records", col: 1, row: 1, tone: green, state: done }
+          - { id: java21, label: "Java 21 LTS", sub: "2023 · virtual threads", col: 0, row: 1, tone: green, state: done }
+          - { id: java25, label: "Java 25 LTS", sub: "2025 · simpler main", col: 0, row: 2, tone: green, state: active }
+        edges:
+          - { from: oak, to: jdk1, state: done }
+          - { from: jdk1, to: java2, state: done }
+          - { from: java2, to: java5, state: done }
+          - { from: java5, to: open, state: done }
+          - { from: open, to: java8, state: done }
+          - { from: java8, to: java9, state: done }
+          - { from: java9, to: java11, state: done }
+          - { from: java11, to: java17, state: done }
+          - { from: java17, to: java21, state: done }
+          - { from: java21, to: java25, state: flow }
+
+examples:
+  - title: "One task written in three eras"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.Iterator;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> names = new ArrayList<>();
+              names.add("Oak");
+              names.add("Java");
+
+              Iterator<String> iterator = names.iterator();
+              while (iterator.hasNext()) {
+                  System.out.println("1998 style: " + iterator.next());
+              }
+
+              for (String name : names) {
+                  System.out.println("2004 style: " + name);
+              }
+
+              names.forEach(name -> System.out.println("2014 style: " + name));
+          }
+      }
+    notes:
+      - { lines: "11-14", text: "Since Java 1.2: ask the list for an iterator and pull the elements out one at a time. You will see this in old code." }
+      - { lines: "16-18", text: "Since Java 5: the for-each loop does the same thing with the bookkeeping hidden." }
+      - { lines: "20", text: "Since Java 8: a lambda hands the list the action to perform on each element." }
+      - { lines: "7", text: "All three still compile today. Old styles are never switched off; newer ones are simply shorter and harder to get wrong." }
+    output: |
+      1998 style: Oak
+      1998 style: Java
+      2004 style: Oak
+      2004 style: Java
+      2014 style: Oak
+      2014 style: Java
+  - title: "Features from Java 10, 14 and 16 in one small program"
+    runnable: true
+    code: |
+      public class Main {
+          record Release(int version, int year) {}
+
+          public static void main(String[] args) {
+              var release = new Release(21, 2023);
+              String kind = switch (release.version()) {
+                  case 8, 11, 17, 21, 25 -> "long-term support";
+                  default -> "feature release";
+              };
+              System.out.println("Java " + release.version() + " (" + release.year() + "): " + kind);
+          }
+      }
+    notes:
+      - { lines: "2", text: "A **record** (Java 16): one line declares a small data class with two values and the methods to read them." }
+      - { lines: "5", text: "`var` (Java 10): the compiler works out the type from the right-hand side." }
+      - { lines: "6-9", text: "A **switch expression** (Java 14): it produces a value, and `case` labels can list several constants." }
+    output: |
+      Java 21 (2023): long-term support
+  - title: "Ask the running JVM which Java it is"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("Feature release: " + Runtime.version().feature());
+              System.out.println("Full version: " + System.getProperty("java.version"));
+          }
+      }
+    notes:
+      - { lines: "3", text: "`Runtime.version()` (Java 9) describes the JVM that is running the program; `feature()` (Java 10) is the main number, such as 21 or 25." }
+      - { lines: "4", text: "The output depends on the Java you run it with, so none is shown here." }
+
+useCases:
+  - "Choosing a version for a new project: pick the newest LTS your tools and libraries support."
+  - "Reading older code: recognising pre-Java 5 and pre-Java 8 styles tells you what can be modernised safely."
+  - "Judging an article or answer you found: if it predates the feature you need, look for a newer one."
+  - "Planning upgrades: moving from one LTS to the next every couple of years keeps each step small."
+
+mistakes:
+  - title: "Learning from material that predates Java 8"
+    detail: "Old tutorials teach raw types, `Vector`, `java.util.Date` and applets. They still compile, so nothing warns you, but professional code has not been written that way for many years."
+    fix: "Check the date and the Java version of anything you read. Prefer material written for Java 17 or later."
+  - title: "Reading 1.8 as version 1"
+    detail: "Java 8 reports its version as `1.8.0_…`. Seeing `1.8` in a build file or a `java -version` output and concluding that it is an ancient version 1 is a common misreading."
+    fix: "Up to Java 8, drop the leading `1.`. From Java 9 on, the first number is the version."
+  - title: "Assuming a non-LTS release is unstable"
+    detail: "Every six-monthly release is production quality and passes the same tests. The difference is how long it receives updates: about six months for a non-LTS release, years for an LTS."
+    fix: "Use non-LTS releases freely for learning and experiments. For software you must maintain, stay on an LTS or commit to upgrading every six months."
+  - title: "Using preview features without knowing it"
+    detail: "A preview feature only compiles with `--enable-preview` and may change or disappear in the next release. Code that depends on one is tied to a single Java version."
+    fix: "Treat previews as something to try, not to ship. This roadmap labels them wherever they appear."
+
+bestPractices:
+  - "Install the newest LTS release (Java 25) unless a project tells you otherwise."
+  - "When you meet a feature, note the version that introduced it; it tells you where it can be used."
+  - "Read the release notes of each LTS at least once. The list of JEPs is short and readable."
+  - "Upgrade in LTS-sized steps and read deprecation warnings: they announce removals years in advance."
+
+interview:
+  - q: "Who created Java and when was it first released?"
+    a: "James Gosling's team at Sun Microsystems started it in 1991 as a language called Oak. It was announced as Java in 1995 and JDK 1.0 was released in January 1996. Oracle has been its steward since acquiring Sun in 2010."
+  - q: "What is an LTS release?"
+    a: "A feature release for which vendors provide updates for several years, as opposed to roughly six months for the others. LTS releases are 8, 11, 17, 21 and 25; since 21 they arrive every two years. It is a support commitment, not a different kind of build."
+  - q: "Which releases changed the language most?"
+    a: "Java 5 (generics, enums, annotations, for-each, autoboxing), Java 8 (lambdas, streams, java.time), Java 9 (modules), the 14–17 range (switch expressions, text blocks, records, sealed classes) and Java 21 (virtual threads, pattern matching for switch)."
+  - q: "How does the release cadence work today?"
+    a: "A feature release ships every March and September. Features that are finished go in; unfinished ones ship as preview or incubator features that must be enabled explicitly and can still change. Every two years the September release is an LTS."
+  - q: "Why does Java 8 call itself 1.8?"
+    a: "Releases up to 8 kept the original 1.x internal numbering while being marketed as 5, 6, 7 and 8. The scheme was simplified in Java 9, where the version string became the feature number followed by interim, update and patch numbers."
+
+exercise:
+  title: "Put the timeline in order"
+  prompt: |
+    The program prints five milestones, but in the wrong order. Rearrange the lines so that they print from the earliest year to the latest, exactly as in the expected output.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("2014 Java 8: lambdas and streams");
+            System.out.println("1996 JDK 1.0: the first release");
+            System.out.println("2025 Java 25: compact source files");
+            System.out.println("2004 Java 5: generics and enums");
+            System.out.println("2017 Java 9: modules and a six-month cadence");
+        }
+    }
+  expectedOutput: |
+    1996 JDK 1.0: the first release
+    2004 Java 5: generics and enums
+    2014 Java 8: lambdas and streams
+    2017 Java 9: modules and a six-month cadence
+    2025 Java 25: compact source files
+  hints:
+    - "Statements run from top to bottom, so the order of the lines is the order of the output."
+    - "Move whole lines; each one must still end with a semicolon."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which list contains only long-term-support releases?"
+    options:
+      - "8, 9, 10, 11"
+      - "8, 11, 17, 21, 25"
+      - "5, 8, 14, 21"
+      - "11, 15, 19, 23"
+    answer: 1
+    explain: "The LTS releases are 8, 11, 17, 21 and 25. Java 9, 10, 14, 15, 19 and 23 were ordinary feature releases, each superseded six months later."
+  - type: mcq
+    prompt: "What changed about Java releases in 2017?"
+    options:
+      - "Java stopped being free"
+      - "A feature release started shipping every six months"
+      - "Old programs stopped compiling on new versions"
+      - "Releases were renamed from numbers to years"
+    answer: 1
+    explain: "Java moved to a time-based schedule: a release every March and September containing whatever is ready. Compatibility with old programs was kept, and OpenJDK builds remain free."
+  - type: mcq
+    prompt: "A project's build file says the code targets Java `1.8`. Which release is that?"
+    options:
+      - "The second release after JDK 1.0"
+      - "Java 18"
+      - "Java 8"
+      - "A preview of Java 2"
+    answer: 2
+    explain: "Before Java 9 the internal numbering was 1.x, so 1.8 is Java 8. Java 18 would be written `18`."
+
+related: [what-is-java, java-features, installing-java]
+references:
+  - { label: "JDK release schedule and projects — OpenJDK", url: "https://openjdk.org/projects/jdk/" }
+  - { label: "JEP 322: Time-Based Release Versioning", url: "https://openjdk.org/jeps/322" }
+  - { label: "JEP 12: Preview Features", url: "https://openjdk.org/jeps/12" }
+  - { label: "Oracle Java SE support roadmap", url: "https://www.oracle.com/java/technologies/java-se-support-roadmap.html" }

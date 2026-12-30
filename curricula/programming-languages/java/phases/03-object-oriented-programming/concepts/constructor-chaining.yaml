@@ -1,0 +1,502 @@
+id: constructor-chaining
+title: "Constructor chaining with this()"
+summary: "One constructor can hand the work to another with `this(...)`. Watch three constructor frames stack up for a single object and unwind again."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Use `this(...)` to make one constructor call another constructor of the same class."
+  - "Trace the order in which chained constructors start and finish."
+  - "State the rules for `this(...)`: where it may appear, how many times and what it cannot be combined with."
+  - "Explain why a recursive constructor call is a compile-time error while a recursive method call is not."
+prerequisites: [constructors, this-keyword, object-creation]
+covers:
+  - r03.constructor-chaining
+  - n06.overloaded-constructors
+  - n06.recursive-method-calls
+
+why: |
+  A class with several constructors usually wants each of them to do the same basic setup, with some arguments filled in by default. Copying the assignments into every constructor works until someone adds a field or a validation rule and updates only two of the three copies. From then on, objects behave differently depending on which constructor built them.
+
+  **Constructor chaining** removes the copies. One constructor does the real work; the others supply default values and pass everything on with `this(...)`. There is then exactly one place where an object of the class is initialized.
+
+analogy: |
+  A coffee shop takes three kinds of order: "a coffee", "a large coffee" and "a large coffee with oat milk". The barista does not keep three recipes. "A coffee" is rewritten as "a medium coffee", that becomes "a medium coffee with regular milk", and the one full recipe is then followed.
+
+  Each shorter order is a constructor with fewer parameters. Rewriting it into the longer order is the `this(...)` call. The full recipe is the one constructor that actually assigns the fields.
+
+explain:
+  beginner: |
+    Inside a constructor, `this(...)` with arguments in the parentheses means: "first run another constructor of this same class, the one that matches these arguments".
+
+    `Pizza() { this("medium"); }`
+
+    This no-argument constructor does not set any field itself. It calls the constructor that takes a size and passes `"medium"`. That one can in turn call a constructor that takes a size and a topping.
+
+    The result is that `new Pizza()`, `new Pizza("large")` and `new Pizza("large", "olives")` all end up in the same final constructor, and the fields are assigned in one place only.
+
+    However many constructors take part in the chain, **only one object** is created. They all work on the same new object.
+  intermediate: |
+    **Rules for `this(...)`**
+
+    - It may appear only in a constructor, never in a method.
+    - It must be the first statement of the constructor. (Java 25 relaxes this a little; the advanced notes say how.)
+    - A constructor may contain at most one explicit constructor call: either `this(...)` or `super(...)`, never both.
+    - The arguments may not use instance fields or instance methods of the object being built, because it is not initialized yet. Static members and the constructor's own parameters are fine.
+
+    **Order of execution.** A chained constructor runs like a nested method call. The body of the *last* constructor in the chain finishes first, then control returns to the one that called it, which runs its remaining statements, and so on back to the constructor `new` selected.
+
+    **Where the chain ends.** At least one constructor in the class must not start with `this(...)`. That constructor starts with `super(...)`, written out or inserted by the compiler, and so reaches the parent class. The instance initializers of the class run exactly once, in that constructor.
+
+    **Recursion.** If constructors call each other in a circle (`A()` calls `this(1)` and `A(int)` calls `this()`), the compiler reports `recursive constructor invocation`. The cycle is visible in the source because a `this(...)` call is always the same fixed call. An ordinary method that calls itself without an end compiles without complaint; it fails only at run time, with a `StackOverflowError`, when the stack of frames runs out of room.
+
+    Do not confuse `this(...)`, a constructor call, with `this`, the reference to the current object. They share a keyword and nothing else.
+  advanced: |
+    Constructors are not inherited and cannot be overridden, so chaining is the only reuse mechanism between them. A subclass constructor reaches the superclass through `super(...)`. If the parent class has no no-argument constructor, the implicit `super();` cannot be compiled and every subclass constructor must call `super(...)` with arguments explicitly. If a parent constructor declares a checked exception, each subclass constructor that reaches it must declare that exception too: the call cannot be wrapped in `try`, because nothing using the object may come before it. The `super` lesson works through these cases.
+
+    In bytecode, `this(...)` is an `invokespecial` of another `<init>` method of the same class on the same reference. The verifier treats the object as *uninitialized* until some `<init>` of the class or its superclass has been invoked on it, and rejects any other use before then. This is the JVM-level reason behind the source-level rule.
+
+    Java 25 finalized **flexible constructor bodies** (JEP 513): statements may now precede `this(...)` or `super(...)`, as long as they neither read fields nor call instance methods of the object under construction (the JEP has the exact rules). Validating an argument before delegating no longer needs a static helper method. Code that must compile on Java 21 still has to keep the call first.
+
+    A long ladder of overloads, each adding one parameter, is called **telescoping constructors**. Past three or four parameters it becomes unreadable at the call site, especially when several parameters share a type. Static factory methods with descriptive names, or a builder, scale better; records with their single canonical constructor are another way to keep one initialization point.
+
+walkthrough:
+  title: "Three constructors, one object"
+  intro: "Count the frames on the stack and the objects on the heap as the chain runs."
+  code: |
+    class Pizza {
+        String size;
+        String topping;
+
+        Pizza() {
+            this("medium");
+        }
+
+        Pizza(String size) {
+            this(size, "cheese");
+        }
+
+        Pizza(String size, String topping) {
+            this.size = size;
+            this.topping = topping;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Pizza p = new Pizza();
+            System.out.println(p.size + " with " + p.topping);
+        }
+    }
+  steps:
+    - title: "new allocates exactly one object"
+      body: "`new Pizza()` reserves memory for one `Pizza` with both fields at `null`. The constructors that follow will all work on this single object."
+      lines: [21]
+      metrics:
+        - { label: "Pizza objects", value: "1", tone: green }
+        - { label: "constructor frames", value: "0" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars: []
+        heap:
+          - id: pz
+            type: Pizza
+            state: new
+            fields:
+              - { name: size, type: String, value: "null" }
+              - { name: topping, type: String, value: "null" }
+    - title: "The no-argument constructor starts"
+      body: "No arguments were given, so the constructor on line 5 is selected. Its frame holds `this`, the reference to the new object."
+      lines: [5]
+      metrics:
+        - { label: "Pizza objects", value: "1" }
+        - { label: "constructor frames", value: "1", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Pizza()"
+            state: new
+            vars:
+              - { name: this, type: Pizza, ref: pz }
+        heap:
+          - id: pz
+            type: Pizza
+            fields:
+              - { name: size, type: String, value: "null" }
+              - { name: topping, type: String, value: "null" }
+    - title: "this(\"medium\") calls the next constructor"
+      body: "Line 6 passes the work on. A second frame is pushed for the one-parameter constructor. Its `this` is the same object: `this(...)` never creates a new one."
+      lines: [6, 9]
+      callout: { kind: insight, text: "`this(...)` means: run another constructor on the object I am already building." }
+      metrics:
+        - { label: "Pizza objects", value: "1" }
+        - { label: "constructor frames", value: "2", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Pizza()"
+            vars:
+              - { name: this, type: Pizza, ref: pz }
+          - frame: "Pizza(size)"
+            state: new
+            vars:
+              - { name: this, type: Pizza, ref: pz }
+              - { name: size, type: String, ref: s1 }
+        heap:
+          - id: pz
+            type: Pizza
+            fields:
+              - { name: size, type: String, value: "null" }
+              - { name: topping, type: String, value: "null" }
+          - { id: s1, type: String, value: "\"medium\"", region: pool }
+    - title: "this(size, \"cheese\") goes one level deeper"
+      body: "Line 10 adds the default topping and calls the two-parameter constructor. Three constructor frames are now stacked, and nothing has been assigned yet."
+      lines: [10, 13]
+      metrics:
+        - { label: "Pizza objects", value: "1" }
+        - { label: "constructor frames", value: "3", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Pizza()"
+            vars:
+              - { name: this, type: Pizza, ref: pz }
+          - frame: "Pizza(size)"
+            vars:
+              - { name: this, type: Pizza, ref: pz }
+              - { name: size, type: String, ref: s1 }
+          - frame: "Pizza(size, topping)"
+            state: new
+            vars:
+              - { name: this, type: Pizza, ref: pz }
+              - { name: size, type: String, ref: s1 }
+              - { name: topping, type: String, ref: s2 }
+        heap:
+          - id: pz
+            type: Pizza
+            fields:
+              - { name: size, type: String, value: "null" }
+              - { name: topping, type: String, value: "null" }
+          - { id: s1, type: String, value: "\"medium\"", region: pool }
+          - { id: s2, type: String, value: "\"cheese\"", region: pool }
+    - title: "The last constructor does the real work"
+      body: "This constructor does not delegate any further. It is the one place in the class where fields are assigned, and it runs for every `Pizza`, whichever constructor `new` started with."
+      lines: [14, 15]
+      metrics:
+        - { label: "Pizza objects", value: "1" }
+        - { label: "constructor frames", value: "3" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Pizza()"
+            vars:
+              - { name: this, type: Pizza, ref: pz }
+          - frame: "Pizza(size)"
+            vars:
+              - { name: this, type: Pizza, ref: pz }
+              - { name: size, type: String, ref: s1 }
+          - frame: "Pizza(size, topping)"
+            state: active
+            vars:
+              - { name: this, type: Pizza, ref: pz }
+              - { name: size, type: String, ref: s1 }
+              - { name: topping, type: String, ref: s2 }
+        heap:
+          - id: pz
+            type: Pizza
+            state: changed
+            fields:
+              - { name: size, type: String, ref: s1, state: changed }
+              - { name: topping, type: String, ref: s2, state: changed }
+          - { id: s1, type: String, value: "\"medium\"", region: pool }
+          - { id: s2, type: String, value: "\"cheese\"", region: pool }
+    - title: "The frames unwind in reverse"
+      body: "The two-parameter constructor returns to line 10, the one-parameter constructor returns to line 6, and the no-argument constructor returns to `new`. Any statements written after a `this(...)` call would run now, innermost constructor first."
+      lines: [16, 11, 7]
+      metrics:
+        - { label: "Pizza objects", value: "1" }
+        - { label: "constructor frames", value: "0", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars: []
+        heap:
+          - id: pz
+            type: Pizza
+            fields:
+              - { name: size, type: String, ref: s1 }
+              - { name: topping, type: String, ref: s2 }
+          - { id: s1, type: String, value: "\"medium\"", region: pool }
+          - { id: s2, type: String, value: "\"cheese\"", region: pool }
+    - title: "One finished object comes back"
+      body: "The reference is stored in `p`. Three constructors ran, one object exists, and it has the defaults that the shorter constructors filled in."
+      lines: [21, 22]
+      output: "medium with cheese"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: p, type: Pizza, ref: pz, state: new }
+        heap:
+          - id: pz
+            type: Pizza
+            fields:
+              - { name: size, type: String, ref: s1 }
+              - { name: topping, type: String, ref: s2 }
+          - { id: s1, type: String, value: "\"medium\"", region: pool }
+          - { id: s2, type: String, value: "\"cheese\"", region: pool }
+
+examples:
+  - title: "The order constructors start and finish"
+    runnable: true
+    code: |
+      class Timer {
+          int minutes;
+          String label;
+
+          Timer() {
+              this(5);
+              System.out.println("Timer() done");
+          }
+
+          Timer(int minutes) {
+              this(minutes, "untitled");
+              System.out.println("Timer(int) done");
+          }
+
+          Timer(int minutes, String label) {
+              this.minutes = minutes;
+              this.label = label;
+              System.out.println("Timer(int, String) done");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Timer timer = new Timer();
+              System.out.println(timer.minutes + " min, " + timer.label);
+          }
+      }
+    notes:
+      - { lines: "6", text: "The delegation happens before anything else in this constructor." }
+      - { lines: "7", text: "This line runs last of the three messages: it waits until the whole chain below has returned." }
+      - { lines: "15-19", text: "The innermost constructor completes first." }
+    output: |
+      Timer(int, String) done
+      Timer(int) done
+      Timer() done
+      5 min, untitled
+  - title: "A cycle of constructor calls does not compile"
+    runnable: false
+    code: |
+      class Loop {
+          Loop() {
+              this(1);
+          }
+
+          Loop(int value) {
+              this();
+          }
+      }
+    notes:
+      - { lines: "3", text: "Calls the second constructor." }
+      - { lines: "7", text: "Calls the first one back. The compiler reports `recursive constructor invocation` because no constructor ever reaches the superclass." }
+  - title: "Only one constructor call, and no instance state in its arguments"
+    runnable: false
+    code: |
+      class Parcel {
+          int weight;
+          String note;
+
+          Parcel(int weight) {
+              this.weight = weight;
+          }
+
+          Parcel(String note) {
+              super();
+              this(1);
+          }
+
+          Parcel() {
+              this(weight);
+          }
+      }
+    notes:
+      - { lines: "10-11", text: "Rejected: a constructor may contain one explicit constructor call, `super(...)` or `this(...)`, never both." }
+      - { lines: "15", text: "Rejected: the argument reads the instance field `weight` of an object that is not initialized yet (`cannot reference weight before supertype constructor has been called`)." }
+
+useCases:
+  - "Supplying default arguments: `new Connection(host)` delegating to `new Connection(host, 5432)`."
+  - "Keeping validation in one constructor so that no path can skip it."
+  - "Adding a parameter to a class without breaking existing callers: keep the old constructor and make it delegate with a default."
+
+mistakes:
+  - title: "Copying the assignments instead of delegating"
+    detail: "Three constructors that each assign the fields will drift apart: a later change reaches one of them and not the others."
+    fix: "Let the constructor with the most parameters do the work and make the others call it with `this(...)`."
+  - title: "Putting statements in front of this(...)"
+    detail: "On Java 21, any statement before `this(...)` is an error. On Java 25 some statements are allowed there, but they may not read the object's fields or call its instance methods."
+    fix: "Make `this(...)` the first statement. Compute a tricky argument in a static helper method called inside the parentheses."
+  - title: "Confusing this(...) with new"
+    detail: "`new Pizza(\"medium\");` inside a constructor creates a second, unrelated object and throws it away. The object being built stays uninitialized."
+    fix: "Use `this(\"medium\");` to run another constructor on the same object."
+  - title: "Expecting the outer constructor's statements to run first"
+    detail: "Code after a `this(...)` call runs only when the whole chain below has finished, so messages or counters appear in the reverse of the order in which the constructors were entered."
+    fix: "Trace chained constructors as nested calls: last entered, first finished."
+
+bestPractices:
+  - "Chain from fewer parameters to more, ending in one constructor that assigns every field."
+  - "Put argument checks in that final constructor only."
+  - "Keep delegating constructors to a single line: the `this(...)` call."
+  - "Beyond three or four parameters, switch to named static factory methods or a builder."
+
+comparison:
+  title: "this(...) and super(...)"
+  columns: ["Aspect", "this(...)", "super(...)"]
+  rows:
+    - ["Calls", "Another constructor of the same class", "A constructor of the parent class"]
+    - ["Inserted by the compiler if absent", "Never", "Yes, as `super();` when neither call is written"]
+    - ["Position", "First statement (Java 25 allows limited statements before it)", "The same rule"]
+    - ["Both in one constructor", "Not allowed", "Not allowed"]
+    - ["Instance initializers run after it", "No: they ran in the constructor it leads to", "Yes"]
+
+interview:
+  - q: "What is constructor chaining?"
+    a: "Calling one constructor from another. Within a class it is done with `this(...)`; between a class and its parent with `super(...)`. It lets several constructors share one piece of initialization code."
+  - q: "Can a constructor contain both this() and super()?"
+    a: "No. A constructor has at most one explicit constructor invocation. A constructor that starts with `this(...)` reaches `super(...)` indirectly, through the constructor at the end of the chain."
+  - q: "In what order do chained constructors execute?"
+    a: "They are entered from the one `new` selected down to the last in the chain, and their bodies complete in the reverse order: the last constructor finishes first, and the statements after each `this(...)` call run as control returns."
+  - q: "What happens if two constructors call each other?"
+    a: "The compiler rejects the class with `recursive constructor invocation`. An endlessly recursive method, by contrast, compiles and fails at run time with `StackOverflowError`."
+  - q: "How many objects are created when new invokes a constructor that chains through two others?"
+    a: "One. `new` allocates a single object and every constructor in the chain initializes that same object."
+
+exercise:
+  title: "One place to initialize"
+  prompt: |
+    The `Booking` class has three constructors that each assign the fields themselves, and one of them contains a mistake: `new Booking("Asha")` reports 0 nights although the default should be 1.
+
+    Rewrite the first two constructors so that each contains a single `this(...)` call and only the three-parameter constructor assigns fields. The defaults are 1 night and room type `"standard"`. Do not change `main`.
+  starter: |
+    class Booking {
+        String guest;
+        int nights;
+        String room;
+
+        Booking(String guest) {
+            this.guest = guest;
+            this.room = "standard";
+        }
+
+        Booking(String guest, int nights) {
+            this.guest = guest;
+            this.nights = nights;
+            this.room = "standard";
+        }
+
+        Booking(String guest, int nights, String room) {
+            this.guest = guest;
+            this.nights = nights;
+            this.room = room;
+        }
+
+        String summary() {
+            return guest + ": " + nights + " night(s), " + room;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println(new Booking("Asha").summary());
+            System.out.println(new Booking("Ben", 3).summary());
+            System.out.println(new Booking("Chen", 2, "suite").summary());
+        }
+    }
+  expectedOutput: |
+    Asha: 1 night(s), standard
+    Ben: 3 night(s), standard
+    Chen: 2 night(s), suite
+  hints:
+    - "`Booking(String guest) { this(guest, 1); }` passes the default number of nights on."
+    - "The two-parameter constructor can add the default room and call the three-parameter one."
+    - "After the change, no field is assigned outside the last constructor."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Box {
+          int size;
+
+          Box() {
+              this(3);
+              size = size + 1;
+          }
+
+          Box(int size) {
+              this.size = size * 2;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(new Box().size);
+          }
+      }
+    options:
+      - "3"
+      - "4"
+      - "6"
+      - "7"
+    answer: 3
+    explain: "`new Box()` enters the no-argument constructor, which first runs `Box(3)`: `size` becomes 6. Control then returns and `size = size + 1` makes it 7. The answer 4 assumes the outer statement ran before the delegated constructor, but `this(...)` always completes first."
+  - type: mcq
+    prompt: "A class has constructors `A()`, which calls `this(1)`, and `A(int)`, which calls `this(1, 2)`, and `A(int, int)`, which assigns fields. How many objects does `new A()` create?"
+    options:
+      - "Three"
+      - "Two"
+      - "One"
+      - "None until the last constructor returns"
+    answer: 2
+    explain: "Only `new` allocates. The three constructors run one after another on the same object, each receiving the same `this`."
+  - type: mcq
+    prompt: "Which statement about `this(...)` is true?"
+    options:
+      - "It can be used in any instance method"
+      - "It can appear together with `super(...)` in one constructor"
+      - "It creates a second object and copies its fields into the first"
+      - "It runs another constructor of the same class on the object being built"
+    answer: 3
+    explain: "`this(...)` is legal only in constructors and excludes `super(...)` in the same constructor. It never allocates anything: `new` created the one object, and the delegated constructor initializes that same object."
+  - type: mcq
+    prompt: "A method calls itself with no stopping condition. What happens?"
+    options:
+      - "The compiler rejects it, just as it rejects recursive constructor calls"
+      - "It compiles, and fails at run time with StackOverflowError"
+      - "It compiles and runs forever without error"
+      - "The JVM converts it into a loop"
+    answer: 1
+    explain: "The compiler does not analyse method recursion. Each call pushes a frame until the thread's stack is exhausted, and the JVM throws `StackOverflowError`. Only cycles of `this(...)` calls between constructors are detected at compile time."
+
+related: [constructors, object-creation, this-keyword, super-keyword, static-factory-methods]
+references:
+  - { label: "JLS 8.8.7.1: Explicit constructor invocations", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.8.7.1" }
+  - { label: "JLS 12.5: Creation of new class instances", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.5" }
+  - { label: "JEP 513: Flexible Constructor Bodies", url: "https://openjdk.org/jeps/513" }

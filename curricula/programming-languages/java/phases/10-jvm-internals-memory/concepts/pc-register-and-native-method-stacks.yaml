@@ -1,0 +1,18 @@
+id: "pc-register-and-native-method-stacks"
+title: "PC register and native method stacks"
+summary: "Complete the per-thread picture with the two smallest areas: the program counter that records which bytecode instruction a thread is executing, and the stack used while a thread runs native code."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 10
+status: "outline"
+objectives:
+  - "State what a thread's PC register holds, and why it is undefined while a native method runs."
+  - "Explain why every thread needs its own program counter."
+  - "Describe the purpose of native method stacks and how HotSpot shares one stack between Java and native frames."
+prerequisites:
+  - "jvm-stacks-and-frames"
+covers:
+  - "r10.program-counter"
+  - "r10.native-method-stacks"
+  - "n22.pc-registers"
+  - "n22.native-method-stacks"

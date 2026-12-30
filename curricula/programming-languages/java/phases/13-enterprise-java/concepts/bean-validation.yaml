@@ -1,0 +1,16 @@
+id: "bean-validation"
+title: "Validation with Jakarta Validation"
+summary: "Declare the rules on the data itself: `@NotNull`, `@Size`, `@Email`, `@Positive`. Validate an incoming object graph with `@Valid`, read the constraint violations, and write a custom constraint for a rule the standard set does not cover."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Annotate a request class or record with built-in constraints and trigger validation."
+  - "Cascade validation into nested objects and collections with `@Valid`."
+  - "Implement a custom constraint annotation and its `ConstraintValidator`."
+  - "Separate input validation at the boundary from business rules in the domain."
+prerequisites:
+  - "jakarta-rest"
+covers:
+  - "r13.validation"

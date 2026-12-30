@@ -1,0 +1,16 @@
+id: "event-sourcing"
+title: "Event sourcing"
+summary: "Store every change as an immutable event and derive current state by replaying them. You gain a complete audit trail and the ability to build new views of the past; you take on event versioning, snapshots and a model that is hard to query directly."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Rebuild an aggregate's state by folding its event stream."
+  - "Use snapshots to bound replay time."
+  - "Evolve event schemas that can never be rewritten."
+  - "Explain why event sourcing is usually paired with CQRS and when not to adopt it."
+prerequisites:
+  - "cqrs"
+covers:
+  - "r15.event-sourcing"

@@ -1,0 +1,18 @@
+id: "generics-wildcards"
+title: "Wildcards"
+summary: "`List<Integer>` is not a `List<Number>`, so how does one method accept both? With a wildcard. Learn the three forms — `?`, `? extends T` and `? super T` — and what each lets you read from and write to the collection."
+classification: "core"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Explain why generic types are invariant and what would break if they were not."
+  - "State what can be read from and added to a `List<?>`, a `List<? extends Number>` and a `List<? super Integer>`."
+  - "Tell which declarations with wildcards compile, and why a wildcard cannot appear after `new`."
+  - "Choose between a wildcard and a named type parameter for a method signature."
+prerequisites:
+  - "bounded-type-parameters"
+covers:
+  - "r07.wildcards"
+  - "n16.generic-methods-and-wildcards"
+  - "n16.wildcard-declarations"

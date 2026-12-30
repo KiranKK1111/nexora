@@ -1,0 +1,17 @@
+id: "spring-caching"
+title: "Caching with the Spring cache abstraction"
+summary: "Put `@Cacheable` on a slow lookup and the second call with the same argument never reaches the method. Covers keys, eviction with `@CacheEvict` and `@CachePut`, expiry, choosing a provider, and the hard part: knowing when cached data is wrong."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Enable caching and cache a method result under a chosen key."
+  - "Keep a cache consistent with updates using eviction and put operations."
+  - "Compare an in-process cache such as Caffeine with a shared remote cache."
+  - "Identify what should not be cached and the effect of a cache stampede."
+prerequisites:
+  - "spring-aop"
+  - "spring-data-jpa"
+covers:
+  - "r14.caching"

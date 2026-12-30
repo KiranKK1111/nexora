@@ -1,0 +1,17 @@
+id: "capstone-core-services"
+title: "Capstone 2: domain, persistence, API and security"
+summary: "Build the core of the system: a tested domain model, persistence with versioned migrations, a validated and documented REST API with consistent errors, and authentication and authorization on every endpoint."
+classification: "core"
+difficulty: "advanced"
+minutes: 120
+status: "outline"
+objectives:
+  - "Implement an aggregate and its use cases independently of the framework."
+  - "Persist it with migrations, correct transaction boundaries and no N+1 queries."
+  - "Expose it through a versioned, documented API that rejects invalid input."
+  - "Secure the API with token-based authentication and role and ownership checks, covered by tests."
+prerequisites:
+  - "capstone-architecture-and-planning"
+  - "owasp-top-ten"
+covers:
+  - "r15.enterprise-project-development"

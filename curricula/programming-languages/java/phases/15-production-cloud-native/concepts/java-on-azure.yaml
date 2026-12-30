@@ -1,0 +1,16 @@
+id: "java-on-azure"
+title: "Java on Azure"
+summary: "The Azure counterparts: app hosting, container apps, managed Kubernetes and functions for compute; managed databases, messaging and a key vault around them; and Microsoft Entra ID for identity. Deploy a containerized service and connect it to a database with a managed identity."
+classification: "specialized"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Choose an Azure compute service for a containerized Java application."
+  - "Identify the managed data, messaging and secret-storage services a typical service uses."
+  - "Use a managed identity so that no credential is stored in configuration."
+  - "Translate an architecture drawn with AWS services into Azure equivalents."
+prerequisites:
+  - "kubernetes-for-java-services"
+covers:
+  - "r15.azure"

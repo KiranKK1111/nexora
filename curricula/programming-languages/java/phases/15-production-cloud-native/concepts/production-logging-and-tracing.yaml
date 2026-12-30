@@ -1,0 +1,16 @@
+id: "production-logging-and-tracing"
+title: "Logging and tracing in production"
+summary: "A hundred pods write logs that vanish when the pod does. Ship structured logs to a central store, tie every line to a trace id, and collect traces with OpenTelemetry so that one request can be followed across services, queues and databases."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Describe the path of a log line from standard output to a searchable store."
+  - "Correlate logs, metrics and traces through shared identifiers."
+  - "Instrument a service with the OpenTelemetry agent or SDK and export through a collector."
+  - "Control cost with log levels, sampling and retention."
+prerequisites:
+  - "application-monitoring"
+covers:
+  - "r15.logging-and-tracing"

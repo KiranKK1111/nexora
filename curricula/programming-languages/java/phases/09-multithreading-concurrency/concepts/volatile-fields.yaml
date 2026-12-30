@@ -1,0 +1,18 @@
+id: "volatile-fields"
+title: "volatile"
+summary: "Without synchronisation, a thread may never see a value another thread wrote: a loop can spin forever on a flag that was set long ago. `volatile` guarantees that every read sees the latest write. It does not make `count++` atomic."
+classification: "core"
+difficulty: "advanced"
+minutes: 25
+status: "outline"
+objectives:
+  - "Explain why a write by one thread may stay invisible to another without `volatile` or a lock."
+  - "Use a volatile boolean as a stop flag."
+  - "Explain why `volatile` gives visibility and ordering but not atomicity for compound actions."
+  - "Decide between `volatile`, an atomic variable and a lock for a given field."
+  - "Explain why double-checked locking needs a volatile field."
+prerequisites:
+  - "race-conditions"
+  - "intrinsic-locks"
+covers:
+  - "r09.volatile"

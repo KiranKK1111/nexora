@@ -1,0 +1,218 @@
+id: ide-setup
+title: "Setting up an IDE"
+summary: "What an integrated development environment does for you beyond a text editor, and how to create, run and debug a first project in IntelliJ IDEA, Eclipse or VS Code."
+classification: core
+difficulty: beginner
+minutes: 25
+status: guide
+objectives:
+  - "Explain what an IDE adds on top of an editor and the command-line tools."
+  - "Create a Java project, add a class with a `main` method and run it in an IDE."
+  - "Read the IDE's error markers and use a breakpoint to pause a running program."
+  - "Describe what the Run button does in terms of `javac` and `java`."
+  - "Choose between IntelliJ IDEA, Eclipse and VS Code for your situation."
+prerequisites: [installing-java, compile-and-run]
+covers:
+  - r01.ide-setup
+
+why: |
+  You can write Java in any text editor and build it with `javac`. For a five-line program that is fine. For a real project — hundreds of files, thousands of library classes you cannot possibly memorise — it is slow and error-prone: you find a typing mistake only after compiling, and you look up every method name by hand.
+
+  An **integrated development environment (IDE)** puts the editor, the compiler, the launcher and a debugger in one window and keeps them working continuously. It marks an error as you type it, suggests what you can write next, and runs your program at the press of a key. Professional Java is written in an IDE almost without exception. The reason to learn the command line first is so that the IDE is a convenience you understand, not a box that occasionally does something mysterious.
+
+analogy: |
+  A text editor with `javac` is a typewriter plus a proofreader you must post each page to. An IDE is a word processor: it underlines the misspelling while your finger is still on the key, offers to complete the word, and can rename a character throughout the whole manuscript in one step. The words are still yours; the tool removes the waiting.
+
+explain:
+  beginner: |
+    An IDE is a program for writing programs. Three are widely used for Java, and all are free to start with.
+
+    - **IntelliJ IDEA** (JetBrains). The most popular choice among professional Java developers; its free edition covers everything in this roadmap's early phases.
+    - **Eclipse IDE** (Eclipse Foundation). Free and open source, long established, common in large companies.
+    - **Visual Studio Code** with the **Extension Pack for Java**. A lightweight editor that becomes a Java IDE when you add the extensions. A good choice if you already use it for other languages.
+
+    Install a JDK first; the IDE needs one. Then the first session is the same in all three:
+
+    - **Create a project.** Choose *New Project*, pick Java, select your JDK, give the project a name.
+    - **Create a class.** In the project's `src` folder, create a new class called `Main` and write a `main` method in it.
+    - **Run it.** Press the green run arrow beside `main`. A panel opens at the bottom of the window and shows your program's output.
+
+    While you type, watch for two things. A **red underline** is a compile error: the IDE has already run the compiler for you. A **pop-up list** after you type a dot is code completion: the things you are allowed to write next.
+  intermediate: |
+    What the IDE does for you, and what is underneath.
+
+    - **Continuous compilation.** The IDE compiles in the background as you type, so errors and warnings appear immediately and the Run button starts at once.
+    - **Run configurations.** Pressing Run executes an ordinary `java` command with a classpath pointing at the project's output folder. IntelliJ IDEA prints that command as the first line of the Run panel; reading it once removes the mystery. Program arguments, JVM options and environment variables are set in the run configuration.
+    - **Project layout.** Sources live in `src`. Compiled classes go to a separate output folder — `out` in IntelliJ IDEA, `bin` in Eclipse — which you never edit. Projects managed by a build tool use `src/main/java` for code and `src/test/java` for tests.
+    - **The project JDK.** Each project records which JDK and which language level it uses. This is independent of your PATH: the IDE can build with Java 25 while your terminal's default is something else.
+    - **Navigation and refactoring.** Jump to the definition of any class or method, including the JDK's own source. Rename a method and every call to it is updated safely. Generate constructors, getters and other routine code.
+    - **Debugger.** Click in the margin beside a line to set a **breakpoint**, start the program in debug mode, and it pauses there. You can inspect every variable's value and step through the code one line at a time.
+
+    Per tool, in brief: **IntelliJ IDEA** — New Project, choose Java and a JDK (it can also download one for you), run from the arrow in the editor margin. **Eclipse** — pick a workspace folder at start-up, create a *Java Project*, add a class, and choose *Run As → Java Application*. **VS Code** — install the Extension Pack for Java, open a folder, create `Main.java`, and click the *Run* link that appears above `main`.
+  advanced: |
+    The three tools analyse your code with different engines, which occasionally matters. IntelliJ IDEA has its own code model for editing and delegates real builds to `javac` or to your build tool. Eclipse uses its own incremental compiler, ECJ, which can compile a file that still contains errors elsewhere and occasionally accepts or rejects a corner case differently from `javac`. VS Code's Java support runs the Eclipse language tooling as a background **language server** and talks to it over the Language Server Protocol. When the IDE and the command-line build disagree, the build tool running `javac` is the authority.
+
+    For anything beyond a single-folder exercise, the project should be defined by a **build tool** — Maven or Gradle — and the IDE should import that definition. The build file then states the Java version, the dependencies and the layout, every IDE and the build server derive the same configuration from it, and IDE-specific settings need not be shared. Files such as `.idea/`, `.classpath`, `.project` and `.vscode/` describe one person's IDE; whether to commit them is a team decision, and the output folders never belong in version control.
+
+    Debuggers attach through the Java Debug Wire Protocol. Starting a JVM with `-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005` lets an IDE connect to a process running elsewhere — a container, a test server — and debug it as if it were local. Conditional breakpoints, watches, evaluating an expression while paused and hot-swapping a changed method body are all worth learning early; they replace a great many `println` calls.
+
+    IDE inspections go beyond compiler errors: unused variables, possible `null` dereferences, code that can be simplified with a newer language feature. Read them. They are a continuous, free code review, and applying the suggested fix is how many developers learn new idioms.
+
+examples:
+  - title: "A first class to type into your IDE"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String language = "Java";
+              int year = 1995;
+              System.out.println(language + " was announced in " + year);
+              System.out.println("That name has " + language.length() + " letters");
+          }
+      }
+    notes:
+      - { lines: "2", text: "Most IDEs will write this line for you. In IntelliJ IDEA type `psvm` or `main` and press Tab; in Eclipse type `main` and press Ctrl+Space; in VS Code type `main` and accept the suggestion." }
+      - { lines: "5", text: "Type `sout` and Tab in IntelliJ IDEA, or `sysout` and Ctrl+Space in Eclipse and VS Code, to expand to `System.out.println()`." }
+      - { lines: "6", text: "After typing `language.` pause for a moment: the completion list shows every method a `String` offers, `length` among them." }
+    output: |
+      Java was announced in 1995
+      That name has 4 letters
+  - title: "What the IDE underlines before you ever press Run"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String language = "Java";
+              int year = "1995";
+              System.out.println(langauge + " was announced in " + year)
+          }
+      }
+    notes:
+      - { lines: "4", text: "Red underline: text is being stored in an `int`. Hover over it to read the message — the same one `javac` would print." }
+      - { lines: "5", text: "Two more: the misspelt name `langauge` cannot be resolved, and the semicolon is missing. The IDE offers quick fixes for each; on the command line you would discover them one compile at a time." }
+  - title: "A program worth pausing in the debugger"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int total = 0;
+              for (int day = 1; day <= 4; day++) {
+                  total = total + day * 10;
+              }
+              System.out.println("Total: " + total);
+          }
+      }
+    notes:
+      - { lines: "5", text: "Set a breakpoint on this line and start the program with Debug instead of Run. Execution pauses here each time round the loop." }
+      - { lines: "4-6", text: "In the Variables panel, watch `day` go 1, 2, 3, 4 and `total` go 10, 30, 60, 100 as you resume. Seeing the values change is the fastest way to understand a loop." }
+    output: |
+      Total: 100
+
+useCases:
+  - "Day-to-day development: writing, running and debugging code with immediate feedback."
+  - "Exploring an unfamiliar codebase by jumping to definitions and finding every use of a method."
+  - "Safe large changes: renaming or moving classes across hundreds of files."
+  - "Debugging a problem by pausing the program and inspecting its state instead of guessing."
+
+mistakes:
+  - title: "No JDK configured for the project"
+    detail: "The IDE shows every Java name in red, or reports that no SDK or JRE is defined. The IDE is installed but has not been told where a JDK is."
+    fix: "Open the project settings and select your installed JDK as the project SDK (IntelliJ IDEA), installed JRE (Eclipse) or Java runtime (VS Code)."
+  - title: "Putting source files outside the source folder"
+    detail: "A class created at the top of the project instead of under `src` is treated as a plain text file: no error checking, no completion, no Run arrow."
+    fix: "Create classes inside the folder the IDE marks as the source root."
+  - title: "Ignoring red marks and pressing Run anyway"
+    detail: "The IDE either refuses to start or, in some configurations, runs the last version that compiled, which no longer matches what is on screen."
+    fix: "Clear every error first. Hover over the underline, read the message, and use the suggested fix when it is correct."
+  - title: "Learning only the IDE"
+    detail: "If the only way you can run Java is a green arrow, you are stuck the first time code must run on a server, in a container or in an automated build, where there is no IDE."
+    fix: "Keep practising the command line alongside. Read the `java` command the IDE prints when it runs your program."
+  - title: "Accepting every suggestion without reading it"
+    detail: "Quick fixes and completions are guesses. Accepting an import of a similarly named class from the wrong package, or a cast that silences an error, compiles and misbehaves."
+    fix: "Read what a fix will change before applying it."
+
+bestPractices:
+  - "Pick one IDE and learn it properly; the skills transfer if you change later."
+  - "Learn a few shortcuts in the first week: run, complete, rename, go to definition, reformat."
+  - "Use the debugger as soon as a program does something you did not expect."
+  - "Let the IDE format your code and organise imports, so that style is consistent without effort."
+  - "For real projects, define the build in Maven or Gradle and import it into the IDE."
+
+comparison:
+  title: "Three common choices"
+  columns: ["Aspect", "IntelliJ IDEA", "Eclipse IDE", "VS Code + Java extensions"]
+  rows:
+    - ["Maker", "JetBrains", "Eclipse Foundation", "Microsoft, with Red Hat's Java support"]
+    - ["Cost", "Free for core Java work; paid features for some frameworks", "Free and open source", "Free"]
+    - ["Character", "Full IDE, strong code analysis out of the box", "Full IDE, highly configurable, workspace based", "Light editor that grows by extension"]
+    - ["Compiler behind the editor", "Own analysis, builds with `javac`", "Its own incremental compiler (ECJ)", "Eclipse tooling as a language server"]
+    - ["Good fit", "Most Java-focused work", "Teams already standardised on it", "Small projects and people working in several languages"]
+
+interview:
+  - q: "What does an IDE give you that a text editor and the JDK do not?"
+    a: "Integration and immediacy: background compilation with errors shown as you type, code completion driven by an understanding of the types, navigation to definitions and usages, automated refactoring, a graphical debugger, and integration with build tools, testing and version control."
+  - q: "What happens when you press Run in an IDE?"
+    a: "The IDE makes sure the project is compiled — incrementally, into its output folder — and then starts a JVM with an ordinary `java` command whose classpath contains that folder and the project's libraries, passing the main class and any configured arguments."
+  - q: "Why might code compile in the IDE but fail in the command-line build?"
+    a: "The two can use different JDKs, language levels, classpaths or even compilers. The IDE's project settings are separate from PATH and from the build file. The build tool's result is the authoritative one, so the IDE should import its configuration from the build file."
+  - q: "What is a breakpoint?"
+    a: "A marker on a line that makes the debugger suspend the program just before that line executes. While suspended you can inspect variables and the call stack, evaluate expressions and step through the code line by line."
+
+exercise:
+  title: "Fix what the IDE would underline"
+  prompt: |
+    This program has three mistakes of the kind an IDE marks in red before you run anything: a misspelt name, a missing semicolon and a value of the wrong type.
+
+    Find and fix all three so that the program prints the expected output. In the Coding Lab you will see them as compiler errors, one run at a time. If you have an IDE installed, paste the program into a new project and watch all three appear at once.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String tool = "IDE";
+            int errors = "3";
+            System.out.println("An " + tol + " found " + errors + " errors")
+            System.out.println("All fixed.");
+        }
+    }
+  expectedOutput: |
+    An IDE found 3 errors
+    All fixed.
+  hints:
+    - "An `int` holds a number, so its value is written without quotation marks."
+    - "Java names must match exactly: the variable is called `tool`."
+    - "Every statement ends with a semicolon."
+
+checkpoint:
+  - type: mcq
+    prompt: "A line in your IDE has a red underline. What does that mean?"
+    options:
+      - "The line will run slowly"
+      - "The compiler would reject this code; it is an error found as you typed"
+      - "The line has been executed"
+      - "The IDE wants you to add a comment"
+    answer: 1
+    explain: "IDEs compile continuously in the background. A red mark is a compile error reported early — the same error `javac` would give — so the program cannot be built until it is fixed."
+  - type: mcq
+    prompt: "Where does an IDE put the `.class` files it produces?"
+    options:
+      - "Next to each `.java` file inside `src`"
+      - "In a separate output folder such as `out` or `bin`"
+      - "Nowhere: IDEs run source code directly"
+      - "In the JDK's installation folder"
+    answer: 1
+    explain: "Sources and compiled output are kept apart, so the source folder contains only what you wrote. The IDE still compiles to class files and runs them with the JVM, exactly like the command line."
+  - type: mcq
+    prompt: "Your terminal's `java -version` says 17, but your IDE project runs with Java 25. How is that possible?"
+    options:
+      - "It is not possible; one of them is misreporting"
+      - "The IDE uses the JDK selected in the project's settings, not the one found on PATH"
+      - "The IDE converts Java 17 into Java 25"
+      - "IDEs always include the newest Java"
+    answer: 1
+    explain: "A project records its own JDK. PATH only decides what the terminal finds. The two are independent, which is useful — and a common source of 'works in the IDE, fails in the build' confusion."
+
+related: [installing-java, jshell-basics, environment-variables, javac-and-java-commands]
+references:
+  - { label: "IntelliJ IDEA: create your first Java application", url: "https://www.jetbrains.com/help/idea/creating-and-running-your-first-java-application.html" }
+  - { label: "Eclipse IDE downloads and documentation", url: "https://www.eclipse.org/downloads/" }
+  - { label: "Java in Visual Studio Code", url: "https://code.visualstudio.com/docs/languages/java" }
+  - { label: "Building with an IDE — dev.java", url: "https://dev.java/learn/intellij-idea/" }

@@ -1,0 +1,15 @@
+id: "virtual-threads-overview"
+title: "Virtual threads: the overview"
+summary: "Place virtual threads in the story of the language: previews in Java 19 and 20, final in Java 21, with pinning inside `synchronized` removed in Java 24. A short orientation; the mechanics are taught in the concurrency phase."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Explain the problem virtual threads solve: one platform thread per blocked request does not scale."
+  - "Create a virtual thread and a virtual-thread-per-task executor."
+  - "State what virtual threads do not change: the `Thread` API, and the speed of CPU-bound work."
+  - "Give the release history, and name structured concurrency as a related API that is still a preview in Java 25."
+prerequisites: []
+covers:
+  - "r11.java-21-virtual-threads-record-patterns-and-pattern-matching-for-switch"

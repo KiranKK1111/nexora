@@ -1,0 +1,16 @@
+id: "kubernetes-fundamentals"
+title: "Kubernetes fundamentals"
+summary: "You declare the state you want and controllers work to make it true. Meet the objects a service needs: Pods, Deployments and ReplicaSets, Services and ingress, ConfigMaps and Secrets. Watch a deleted pod get replaced."
+classification: "core"
+difficulty: "intermediate"
+minutes: 50
+status: "outline"
+objectives:
+  - "Explain the reconciliation loop between desired and actual state."
+  - "Write manifests for a Deployment and a Service and apply them."
+  - "Describe how a Service gives a stable name and address to changing pods."
+  - "Inspect a failing pod with `kubectl describe`, `logs` and events."
+prerequisites:
+  - "containerizing-java-applications"
+covers:
+  - "r15.kubernetes"

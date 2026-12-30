@@ -1,0 +1,16 @@
+id: "openapi-documentation"
+title: "API documentation with OpenAPI"
+summary: "An OpenAPI document is a machine-readable contract for an HTTP API: paths, parameters, schemas and responses. Generate one from code, or write it first and generate the code, then browse it in Swagger UI and produce a client from it."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Read an OpenAPI document and locate an operation's parameters, request body and responses."
+  - "Compare the code-first and contract-first workflows."
+  - "Enrich generated documentation with descriptions, examples and error responses."
+  - "Use the contract to generate a client and to detect breaking changes."
+prerequisites:
+  - "jakarta-rest"
+covers:
+  - "r13.api-documentation"

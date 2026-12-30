@@ -1,0 +1,16 @@
+id: "service-boundaries"
+title: "Service boundaries"
+summary: "Where to cut is the decision that matters most and is hardest to undo. Draw boundaries around business capabilities that change together, test them by counting the calls and data that cross, and migrate an existing system gradually with the strangler approach."
+classification: "core"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Derive candidate boundaries from business capabilities instead of technical layers or entities."
+  - "Evaluate a boundary by the coupling it leaves: chatty calls, shared data and coordinated releases."
+  - "Assign each piece of data a single owning service."
+  - "Plan an incremental extraction from a monolith."
+prerequisites:
+  - "microservices-architecture"
+covers:
+  - "r15.service-boundaries"

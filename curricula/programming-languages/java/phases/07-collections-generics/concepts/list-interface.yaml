@@ -1,0 +1,18 @@
+id: "list-interface"
+title: "The List interface"
+summary: "A `List` is a collection with positions: it keeps insertion order, allows duplicates and lets you read, insert, replace and remove by index. Learn the index-based methods and what the `RandomAccess` marker says about an implementation."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Use `get`, `set`, `add(index, e)`, `remove(index)`, `indexOf`, `lastIndexOf` and `subList`."
+  - "State the three promises of a List: ordered, indexed, duplicates allowed."
+  - "Explain why `subList` is a view of the original list and what that implies."
+  - "Explain what the `RandomAccess` marker interface tells an algorithm about the cost of `get(i)`."
+prerequisites:
+  - "collection-interface"
+covers:
+  - "r07.list"
+  - "n15.list-interface"
+  - "n15.randomaccess-marker"

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs a jar made by nx-kotlinc. The jar names the class that holds `main`; the
+# Kotlin standard library comes from the image, so it is not packed into every
+# program's jar (packing it cost a third of a second per run).
+main=$(unzip -p "$1" META-INF/MANIFEST.MF 2>/dev/null | sed -n 's/^Main-Class: *//p' | tr -d '\r')
+if [ -z "$main" ]; then
+  echo "No main function found. A Kotlin program starts at: fun main() { ... }" >&2
+  exit 1
+fi
+exec java -XX:+UseSerialGC -Xmx256m -Xss512k -XX:TieredStopAtLevel=1 -cp "$1:/opt/kotlinc/lib/kotlin-stdlib.jar" "$main"

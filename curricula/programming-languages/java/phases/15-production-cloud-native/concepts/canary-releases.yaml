@@ -1,0 +1,16 @@
+id: "canary-releases"
+title: "Canary releases"
+summary: "Send a small share of real traffic to the new version, compare its error rate and latency with the old one, and widen the share only while the numbers stay healthy. A bad release is caught by a few percent of users instead of all of them."
+classification: "modern"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Plan the traffic steps and the metrics that decide promotion or rollback."
+  - "Explain how traffic is split at a load balancer, ingress or service mesh."
+  - "Automate canary analysis so that promotion does not depend on someone watching a dashboard."
+  - "Choose between rolling, blue-green and canary for a given service and risk."
+prerequisites:
+  - "blue-green-deployments"
+covers:
+  - "r15.canary-releases"

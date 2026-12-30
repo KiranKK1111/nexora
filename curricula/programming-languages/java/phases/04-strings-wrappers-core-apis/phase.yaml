@@ -1,0 +1,44 @@
+id: 04-strings-wrappers-core-apis
+number: 4
+title: "Strings, Wrappers and Core APIs"
+summary: "Text, numbers, dates and patterns are in every program you will write. After this phase you know what a String really is in memory, why it cannot change and what that buys you, how to build and format text efficiently, how primitives turn into objects and back, and how to use the JDK's everyday toolkit — exact arithmetic, Optional, dates and time zones, regular expressions and locale-aware formatting — without falling into its well-known traps."
+outcomes:
+  - "Draw what a String looks like in memory and predict when two references point at the same object."
+  - "Compare, search, slice, build and format text with the right tool for the job, and say what each choice costs."
+  - "Convert between primitives, wrapper objects and strings, and spot the boxing bugs before they ship."
+  - "Do money and big-number arithmetic that is exactly right, and use the Math API without silent overflow."
+  - "Model dates, times, durations and time zones with java.time, and read the legacy Date and Calendar code you will still meet."
+  - "Write, test and harden regular expressions, and format numbers and dates for a given locale."
+modules:
+  - id: string-fundamentals
+    title: "What a String really is"
+    summary: "The object behind every piece of text: its bytes, why it never changes, when it is shared and how to compare and query it."
+    concepts: [string-internals, string-immutability, string-pool, string-comparison, string-methods, modern-string-methods]
+  - id: building-and-formatting-text
+    title: "Building and formatting text"
+    summary: "What `+` really does, the mutable builders behind it, format strings, and the legacy tokenizer that `split` replaced."
+    concepts: [string-concatenation, stringbuilder, stringbuffer, string-formatting, stringtokenizer]
+  - id: wrappers-and-boxing
+    title: "Wrapper classes and boxing"
+    summary: "Primitives as objects: the eight wrapper classes, the conversions the compiler inserts for you, and the cache that makes `==` lie."
+    concepts: [wrapper-classes, autoboxing-and-unboxing, integer-cache]
+  - id: numbers-and-math
+    title: "Numbers and maths"
+    summary: "The Math toolbox, integers with no upper limit and decimals that add up exactly."
+    concepts: [math-api, biginteger, bigdecimal]
+  - id: everyday-utilities
+    title: "Everyday utilities"
+    summary: "Small classes that remove whole categories of bugs: null checks, absent values and unique identifiers."
+    concepts: [objects-utility, optional, uuid]
+  - id: date-and-time
+    title: "Date and time"
+    summary: "The java.time API for dates, times, instants, zones and formatting — and the legacy classes it replaced."
+    concepts: [date-time-api, instants-and-time-zones, date-time-formatting, legacy-date-and-calendar]
+  - id: regular-expressions
+    title: "Regular expressions"
+    summary: "Describe a shape of text once, then find it, check it, split on it and replace it — safely."
+    concepts: [regular-expressions, regex-syntax, regex-in-practice]
+  - id: internationalization
+    title: "Internationalization"
+    summary: "One program, many regions: locales and locale-aware number, currency and date formatting."
+    concepts: [locale, numberformat, dateformat]

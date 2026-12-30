@@ -1,0 +1,18 @@
+id: "nio-buffers"
+title: "NIO buffers"
+summary: "NIO reads and writes blocks of data through buffers. A `ByteBuffer` is an array with three markers — position, limit and capacity — and `flip`, `clear`, `compact` and `rewind` move them. Step through the write-flip-read cycle until it is second nature."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Trace position, limit and capacity through `put`, `flip`, `get`, `clear` and `compact`."
+  - "Explain what goes wrong when `flip` is forgotten before reading."
+  - "Distinguish a heap buffer from a direct buffer and say where each one's memory lives."
+  - "Read and write multi-byte values with a chosen byte order."
+  - "Explain how stream-oriented `java.io` and buffer-oriented `java.nio` differ in approach."
+prerequisites:
+  - "byte-streams"
+covers:
+  - "r08.nio"
+  - "r08.buffers"

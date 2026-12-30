@@ -1,0 +1,15 @@
+id: "factory-method-pattern"
+title: "Factory Method pattern"
+summary: "Let a creator class defer the choice of which concrete product to instantiate to its subclasses or to a supplied function, so that calling code depends only on the product interface."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Distinguish the Factory Method pattern from a plain static factory method and from a simple factory class."
+  - "Implement a creator whose subclasses decide the product type."
+  - "Replace subclassing with a `Supplier` when the only thing that varies is which constructor is called."
+prerequisites:
+  - "design-patterns-overview"
+covers:
+  - "r12.factory"

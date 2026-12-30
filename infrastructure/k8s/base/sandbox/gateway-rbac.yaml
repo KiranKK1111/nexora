@@ -1,0 +1,60 @@
+# What the gateway may do, and where: ONLY in `nexora-sandbox`, ONLY these verbs.
+#
+# The Role lives in the sandbox namespace; the RoleBinding points at the
+# gateway's ServiceAccount in the `nexora` namespace. There is no ClusterRole:
+# the gateway cannot list namespaces, read Secrets, see nodes, or touch
+# anything in its own namespace.
+#
+#   jobs        create/get/list/watch/delete   one Job per execution
+#   configmaps  create/get/delete              the learner's source files
+#   pods        get/list/watch                 find the Job's pod, follow its state
+#   pods/log    get                            read the program's output
+#
+# NOT granted, on purpose: pods/exec, pods create/delete, secrets, update/patch
+# on anything.
+#
+# If you add a rule here, mirror it in bootstrap/deployer.yaml (see the comment
+# there) and re-apply bootstrap/ as an admin before the next deploy.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: sandbox-gateway-runner
+  namespace: nexora-sandbox
+  labels:
+    app.kubernetes.io/name: nexora-sandbox-gateway
+    app.kubernetes.io/component: sandbox-gateway
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+rules:
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create", "get", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: sandbox-gateway-runner
+  namespace: nexora-sandbox
+  labels:
+    app.kubernetes.io/name: nexora-sandbox-gateway
+    app.kubernetes.io/component: sandbox-gateway
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: sandbox-gateway-runner
+subjects:
+  - kind: ServiceAccount
+    name: sandbox-gateway
+    namespace: nexora

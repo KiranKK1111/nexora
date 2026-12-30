@@ -1,0 +1,16 @@
+id: "object-memory-layout"
+title: "Object memory layout"
+summary: "Measure what an object really costs: a header with a mark word and a class pointer, fields reordered and padded to an 8-byte boundary, compressed references on heaps below 32 GB, and the 8-byte compact object header that became a product feature in Java 25."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 25
+status: "outline"
+objectives:
+  - "Describe the parts of an object header and what the mark word is used for."
+  - "Calculate the approximate size of a small object, including alignment padding."
+  - "Explain compressed ordinary object pointers and why they stop working at a 32 GB heap."
+  - "State what compact object headers change and that they are opt-in in Java 25."
+prerequisites:
+  - "jvm-heap"
+covers:
+  - "r10.object-memory-layout"

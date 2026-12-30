@@ -1,0 +1,350 @@
+id: common-exceptions
+title: "Common built-in exceptions and who throws them"
+summary: "The exceptions and errors you will meet most often: what each one means, whether the JVM raises it or code throws it on purpose, and what to do when you see it."
+classification: core
+difficulty: beginner
+minutes: 30
+status: guide
+objectives:
+  - "Recognise the most common exceptions and errors and state what causes each."
+  - "Tell exceptions raised by the JVM itself from exceptions thrown by a `throw` statement in library or application code."
+  - "Distinguish `ClassNotFoundException` from `NoClassDefFoundError`."
+  - "Pick the right standard exception to throw from your own methods."
+prerequisites: [throw-statement, checked-vs-unchecked]
+covers:
+  - n07.top-10-exceptions
+  - n20.classnotfound-vs-noclassdeffound
+
+why: |
+  A handful of exception classes account for nearly every stack trace you will read in your first years of Java. Each has one or two typical causes, and once you know them, the class name alone tells you where to look: a `NullPointerException` sends you hunting for a reference that was never assigned, an `IllegalStateException` for a method called at the wrong time.
+
+  The same knowledge works in the other direction. When your own method has to reject something, Java already has a well-understood exception for the common cases. Throwing the expected one means every Java developer who calls your code knows what happened without reading your documentation.
+
+explain:
+  beginner: |
+    The common exceptions fall into two groups, according to who creates them.
+
+    **Raised by the JVM** while it executes an ordinary operation that cannot be completed:
+
+    - `NullPointerException` — a method was called or a field read through a reference that is `null`.
+    - `ArrayIndexOutOfBoundsException` — an array index is negative or not less than the array's length.
+    - `ArithmeticException` — an integer was divided by zero.
+    - `ClassCastException` — an object was cast to a class it is not an instance of.
+    - `StackOverflowError` — method calls are nested too deeply, nearly always because recursion never stops.
+    - `OutOfMemoryError` — the heap is full and the garbage collector cannot free enough.
+    - `NoClassDefFoundError` — a class that was present when the code was compiled cannot be found or used at run time.
+    - `ExceptionInInitializerError` — a static initialiser or static field initialiser threw an exception.
+
+    **Thrown on purpose** by a `throw` statement in the JDK's libraries or in your own code, to reject something:
+
+    - `IllegalArgumentException` — a method was given an argument it cannot accept.
+    - `NumberFormatException` — text that should be a number is not. It is a kind of `IllegalArgumentException`.
+    - `IllegalStateException` — the method was called at the wrong time for the object's current state.
+    - `UnsupportedOperationException` — the object does not support this operation at all, such as adding to an unmodifiable list.
+    - `AssertionError` — an `assert` statement failed, or code reached a place it claimed was unreachable.
+  intermediate: |
+    **What to do with each.** The runtime exceptions in the first group are bug reports; the fix is in the code, not in a handler.
+
+    - `NullPointerException`: find out why the reference is `null`. Either it should never have been — fix where it was produced — or `null` is a legitimate value and the code needs a check.
+    - `ArrayIndexOutOfBoundsException` and its relatives `StringIndexOutOfBoundsException` and `IndexOutOfBoundsException` (lists): check loop bounds; `<=` where `<` was meant is the classic cause.
+    - `ClassCastException`: test with `instanceof` before casting, or better, restructure so the cast is not needed. Generics exist largely to remove these.
+    - `ArithmeticException`: only **integer** division and remainder by zero throw. Floating-point division by zero gives `Infinity` or `NaN` and throws nothing.
+    - `NumberFormatException`: the one runtime exception you routinely **catch**, because the bad text usually came from a user or a file and there is no method that tests a string in advance.
+
+    **`ClassNotFoundException` and `NoClassDefFoundError`** sound alike and are different things.
+
+    - `ClassNotFoundException` is a **checked exception**. It is thrown when code asks for a class **by name at run time** — `Class.forName("com.acme.Plugin")`, a class loader's `loadClass` — and no such class is on the classpath. The name was a string, so the compiler could not check it, and the caller is expected to handle the failure.
+    - `NoClassDefFoundError` is an **error**. The class was referred to directly in source code, was present at compile time, and is missing at run time — typically a JAR left off the classpath — or it was found but its static initialisation failed earlier.
+
+    **Two errors that travel together.** When a static initialiser throws, the first use of the class fails with `ExceptionInInitializerError`, whose cause is the real exception. The class is then marked as unusable, and every later use fails with `NoClassDefFoundError: Could not initialize class …` — with no cause attached. If you see the second, search the log backwards for the first.
+
+    **Choosing what to throw.** Bad argument: `IllegalArgumentException` (or `NullPointerException` for a `null` that is not allowed, which is what `Objects.requireNonNull` throws). Wrong moment: `IllegalStateException`. Bad index: `IndexOutOfBoundsException`. Operation not offered: `UnsupportedOperationException`.
+  advanced: |
+    The JVM-raised exceptions are **implicit**: no `throw` statement exists for them. They are part of the defined behaviour of individual bytecode instructions — `idiv` and `irem` for division, the array load and store instructions for index checks, `checkcast` for casts, and every instruction that dereferences a reference for `NullPointerException`. HotSpot implements the null check without a test on the normal path: it lets the processor fault on the invalid address and converts the signal into the exception. That is also where the computed "helpful" message comes from, built by analysing the bytecode at the failure point (since Java 14).
+
+    Other implicit ones worth recognising: `ArrayStoreException` (storing the wrong element type through an array reference of a supertype, a consequence of array covariance), `NegativeArraySizeException`, and `ArithmeticException` thrown *programmatically* by `Math.addExact` and its siblings when an `int` or `long` overflows — plain `+` overflows silently.
+
+    `StackOverflowError` depends on the thread's stack size (`-Xss`) and on how large each frame is, so the depth at which it strikes is not a constant; code must never rely on catching it at a predictable point. `OutOfMemoryError` has several messages that point to different causes: `Java heap space`, `Metaspace`, `GC overhead limit exceeded`, and `unable to create native thread`, which is about operating-system limits, not the heap.
+
+    `ConcurrentModificationException` is thrown by collection iterators when the collection changes underneath them, usually in a single thread that removes inside a for-each loop. `InterruptedException` is the checked exception of blocking methods such as `Thread.sleep`; it is a request to stop, and swallowing it breaks cancellation. Both are covered with collections and threads.
+
+    A `LinkageError` family sits beside `NoClassDefFoundError`: `NoSuchMethodError`, `NoSuchFieldError`, `IncompatibleClassChangeError`, `UnsupportedClassVersionError`. They all mean the classes present at run time are not the versions the code was compiled against — a dependency problem, never something to catch.
+
+examples:
+  - title: "Four exceptions the JVM raises by itself"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] numbers = new int[3];
+              Object text = "hello";
+              String missing = null;
+
+              try {
+                  numbers[5] = 1;
+              } catch (ArrayIndexOutOfBoundsException e) {
+                  System.out.println("1 " + e.getMessage());
+              }
+              try {
+                  Integer number = (Integer) text;
+                  System.out.println(number);
+              } catch (ClassCastException e) {
+                  System.out.println("2 ClassCastException");
+              }
+              try {
+                  System.out.println(missing.length());
+              } catch (NullPointerException e) {
+                  System.out.println("3 NullPointerException");
+              }
+              try {
+                  System.out.println(10 / numbers[0]);
+              } catch (ArithmeticException e) {
+                  System.out.println("4 " + e.getMessage());
+              }
+          }
+      }
+    notes:
+      - { lines: "8", text: "No `throw` anywhere: the JVM checks the index as part of the array store and raises the exception itself." }
+      - { lines: "13", text: "The compiler accepts the cast because an `Object` variable *could* hold an `Integer`. At run time it holds a `String`, and the cast fails." }
+      - { lines: "19", text: "`missing` is `null`, so there is no object to ask for its length." }
+      - { lines: "24", text: "A new `int` array is filled with zeros, so this is `10 / 0`." }
+      - { lines: "7-27", text: "These handlers exist only to show each failure in turn. In real code all four are bugs to fix, not conditions to catch." }
+    output: |
+      1 Index 5 out of bounds for length 3
+      2 ClassCastException
+      3 NullPointerException
+      4 / by zero
+  - title: "Four exceptions thrown on purpose"
+    runnable: true
+    code: |
+      import java.util.List;
+
+      public class Main {
+          static boolean shipped = false;
+
+          public static void main(String[] args) {
+              try {
+                  Integer.parseInt("abc");
+              } catch (NumberFormatException e) {
+                  System.out.println("1 " + e.getMessage());
+              }
+              try {
+                  reserve(-2);
+              } catch (IllegalArgumentException e) {
+                  System.out.println("2 " + e.getMessage());
+              }
+              try {
+                  ship();
+                  ship();
+              } catch (IllegalStateException e) {
+                  System.out.println("3 " + e.getMessage());
+              }
+              try {
+                  List<String> fixed = List.of("a");
+                  fixed.add("b");
+              } catch (UnsupportedOperationException e) {
+                  System.out.println("4 UnsupportedOperationException");
+              }
+          }
+
+          static void reserve(int seats) {
+              if (seats <= 0) {
+                  throw new IllegalArgumentException("seats must be positive: " + seats);
+              }
+          }
+
+          static void ship() {
+              if (shipped) {
+                  throw new IllegalStateException("already shipped");
+              }
+              shipped = true;
+          }
+      }
+    notes:
+      - { lines: "8", text: "Inside `parseInt` is an ordinary `throw` statement. The library decided the text was unacceptable; the JVM had no opinion." }
+      - { lines: "33", text: "The argument is the problem, whatever state the program is in: `IllegalArgumentException`." }
+      - { lines: "39", text: "The call itself is fine; it came at the wrong time. The second `ship()` finds the order already shipped: `IllegalStateException`." }
+      - { lines: "25", text: "`List.of` returns a list that cannot be changed. Its `add` method exists only to throw." }
+    output: |
+      1 For input string: "abc"
+      2 seats must be positive: -2
+      3 already shipped
+      4 UnsupportedOperationException
+  - title: "A failed static initialiser: two errors, one cause"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  System.out.println(Config.LIMIT);
+              } catch (ExceptionInInitializerError e) {
+                  System.out.println("First use: " + e.getCause().getMessage());
+              }
+              try {
+                  System.out.println(Config.LIMIT);
+              } catch (NoClassDefFoundError e) {
+                  System.out.println("Second use: NoClassDefFoundError");
+              }
+          }
+      }
+
+      class Config {
+          static final int LIMIT = Integer.parseInt("ten");
+      }
+    notes:
+      - { lines: "17", text: "The initialiser runs the first time the class is used. `parseInt` throws a `NumberFormatException` in the middle of it." }
+      - { lines: "5-6", text: "The JVM wraps that exception in an `ExceptionInInitializerError`. The real reason is its cause." }
+      - { lines: "10", text: "The class is now permanently unusable in this JVM. Every later use fails with `NoClassDefFoundError`, and this time no cause is attached." }
+      - { lines: "3-12", text: "Errors are caught here only to make both visible. In an application, the fix is to correct the initialiser." }
+    output: |
+      First use: For input string: "ten"
+      Second use: NoClassDefFoundError
+
+useCases:
+  - "Triage: going from the exception class in a trace to the two or three likely causes."
+  - "Validating arguments and state in your own methods with exceptions every Java developer recognises."
+  - "Diagnosing deployment problems: a missing JAR shows up as `NoClassDefFoundError`, a wrong version as `NoSuchMethodError`."
+  - "Handling user input, where `NumberFormatException` and `DateTimeParseException` are expected events."
+
+mistakes:
+  - title: "Catching NullPointerException instead of fixing the null"
+    detail: "A handler around the failing line makes the trace go away and leaves the cause — a value that was never set — in place. The program continues with missing data."
+    fix: "Find where the `null` came from. Validate early with `Objects.requireNonNull(value, \"name\")` so the failure points at the real culprit."
+  - title: "Throwing IllegalArgumentException for a state problem, or the reverse"
+    detail: "Calling `next()` on an exhausted iterator or `ship()` on a shipped order is not about the argument. The wrong class sends the reader looking in the wrong place."
+    fix: "Ask whether a different argument would have worked. If yes, `IllegalArgumentException`. If nothing the caller passed could have worked right now, `IllegalStateException`."
+  - title: "Searching for a missing class when the trace says “Could not initialize class”"
+    detail: "That form of `NoClassDefFoundError` means the class file was found and its static initialisation failed earlier. Checking the classpath finds nothing wrong."
+    fix: "Look further back in the log for the first failure: an `ExceptionInInitializerError` with the real cause."
+  - title: "Expecting integer overflow or floating-point division by zero to throw"
+    detail: "`Integer.MAX_VALUE + 1` wraps to a negative number and `1.0 / 0` is `Infinity`. No exception is raised, so the wrong value flows on."
+    fix: "Use `Math.addExact`, `Math.multiplyExact` and friends where overflow must be detected, and check divisors and results explicitly in floating-point code."
+
+bestPractices:
+  - "Throw the standard exception when one fits; create your own class only when callers need to tell your failure apart."
+  - "Put the offending value in the message: `seats must be positive: -2`."
+  - "Validate arguments at the top of public methods with `Objects.requireNonNull` and `Objects.checkIndex`."
+  - "Treat runtime exceptions raised by the JVM as bugs to fix, with `NumberFormatException` on external input as the usual exception to the rule."
+  - "Never catch linkage errors; fix the classpath or the dependency versions."
+
+comparison:
+  title: "Ten to know by heart"
+  columns: ["Throwable", "Raised by", "Typical cause"]
+  rows:
+    - ["`NullPointerException`", "JVM", "Using a reference that is `null`"]
+    - ["`ArrayIndexOutOfBoundsException`", "JVM", "Index below 0 or not less than the length"]
+    - ["`ClassCastException`", "JVM", "Casting an object to a class it is not an instance of"]
+    - ["`StackOverflowError`", "JVM", "Recursion without a reachable base case"]
+    - ["`NoClassDefFoundError`", "JVM", "Class present at compile time is missing at run time, or its initialisation failed"]
+    - ["`ExceptionInInitializerError`", "JVM", "An exception inside a static initialiser"]
+    - ["`IllegalArgumentException`", "Code (`throw`)", "A method rejects an argument"]
+    - ["`NumberFormatException`", "Code (`throw`)", "Text passed to `parseInt` and similar is not a number"]
+    - ["`IllegalStateException`", "Code (`throw`)", "A method is called at the wrong time for the object's state"]
+    - ["`AssertionError`", "Code (`assert`, `throw`)", "A failed assertion or a supposedly unreachable branch"]
+
+interview:
+  - q: "What is the difference between ClassNotFoundException and NoClassDefFoundError?"
+    a: "`ClassNotFoundException` is a checked exception thrown when a class is requested by name at run time — `Class.forName`, `ClassLoader.loadClass` — and cannot be found. `NoClassDefFoundError` is an error thrown by the JVM when a class that the code refers to directly, and that existed at compile time, cannot be loaded at run time, or when its static initialisation has already failed. The first is an expected condition to handle; the second is a packaging or initialisation problem to fix."
+  - q: "Which exceptions are raised by the JVM and which are thrown programmatically?"
+    a: "The JVM raises exceptions as part of executing an operation: `NullPointerException`, `ArrayIndexOutOfBoundsException`, `ArithmeticException`, `ClassCastException`, `StackOverflowError`, `OutOfMemoryError`, `NoClassDefFoundError`, `ExceptionInInitializerError`. Programmatic exceptions come from a `throw` statement in library or application code: `IllegalArgumentException`, `NumberFormatException`, `IllegalStateException`, `UnsupportedOperationException`, `AssertionError`."
+  - q: "When do you throw IllegalArgumentException and when IllegalStateException?"
+    a: "`IllegalArgumentException` when the value passed in is unacceptable regardless of the object's state. `IllegalStateException` when the call would be acceptable at another time but the object is not currently in a state that allows it — using a closed resource, starting something twice."
+  - q: "What causes a StackOverflowError and how do you fix it?"
+    a: "Each method call pushes a frame on the thread's stack, which has a fixed maximum size. Recursion that never reaches its base case, or reaches it too late for a very large input, fills the stack. The fix is to correct the base case or to rewrite the algorithm with a loop and an explicit data structure; raising `-Xss` only postpones the failure."
+
+exercise:
+  title: "Reject a bad port"
+  prompt: |
+    `parsePort` turns text into a port number. Text that is not a number already fails inside `parseInt`. Add the missing check: a port must be between 1 and 65535.
+
+    For a number outside that range, throw the standard exception for an unacceptable argument, with the message `port out of range: ` followed by the number. Do not change `report`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            report("8080");
+            report("80x");
+            report("70000");
+        }
+
+        static void report(String text) {
+            try {
+                System.out.println("port " + parsePort(text));
+            } catch (NumberFormatException e) {
+                System.out.println("not a number: " + text);
+            } catch (IllegalArgumentException e) {
+                System.out.println("rejected: " + e.getMessage());
+            }
+        }
+
+        static int parsePort(String text) {
+            int port = Integer.parseInt(text);
+            // Reject ports outside 1..65535.
+            return port;
+        }
+    }
+  expectedOutput: |
+    port 8080
+    not a number: 80x
+    rejected: port out of range: 70000
+  hints:
+    - "`throw new IllegalArgumentException(\"port out of range: \" + port);`"
+    - "`NumberFormatException` is a subclass of `IllegalArgumentException`, which is why its handler comes first in `report`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which of these is raised by the JVM itself, with no `throw` statement involved?"
+    options:
+      - "`NumberFormatException` from `Integer.parseInt(\"x\")`"
+      - "`ArithmeticException` from `5 / 0`"
+      - "`IllegalStateException` from calling an iterator's `remove()` twice"
+      - "`UnsupportedOperationException` from `List.of(1).add(2)`"
+    answer: 1
+    explain: "Integer division is a single JVM instruction whose defined behaviour is to raise `ArithmeticException` for a zero divisor. The other three come from `throw` statements written in the JDK's library code."
+  - type: mcq
+    prompt: "`Class.forName(\"com.acme.Plugin\")` is executed and no such class is on the classpath. What is thrown?"
+    options:
+      - "`NoClassDefFoundError`"
+      - "`ClassNotFoundException`"
+      - "`ClassCastException`"
+      - "`IllegalArgumentException`"
+    answer: 1
+    explain: "The class was requested by name at run time, so the checked `ClassNotFoundException` is thrown. `NoClassDefFoundError` is for a class the code refers to directly that was there at compile time and is missing, or failed to initialise, at run time."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Object value = "42";
+              try {
+                  Integer number = (Integer) value;
+                  System.out.println(number + 1);
+              } catch (ClassCastException e) {
+                  System.out.println("cast");
+              } catch (RuntimeException e) {
+                  System.out.println("runtime");
+              }
+          }
+      }
+    options:
+      - "43"
+      - "cast"
+      - "runtime"
+      - "It does not compile"
+    answer: 1
+    explain: "The object is a `String`; a cast does not convert it to a number, it only checks the class, and the check fails with `ClassCastException`. The first matching handler runs, so `runtime` is not printed. To get 43 you would parse the text with `Integer.parseInt`."
+  - type: mcq
+    prompt: "A log shows `NoClassDefFoundError: Could not initialize class com.acme.Config`. Where is the real cause?"
+    options:
+      - "The JAR containing `Config` is missing from the classpath"
+      - "Earlier in the log, in an `ExceptionInInitializerError` from the first use of `Config`"
+      - "In the method named on the first `at` line of this trace"
+      - "The class name is misspelt in a `Class.forName` call"
+    answer: 1
+    explain: "“Could not initialize class” means the class was found but its static initialisation failed on first use. That first failure was reported as an `ExceptionInInitializerError` carrying the real exception as its cause; this later error carries none."
+
+related: [throwable-hierarchy, throw-statement, checked-vs-unchecked, reading-stack-traces, assertions]
+references:
+  - { label: "java.lang exception and error summary — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/package-summary.html" }
+  - { label: "JLS 11.1.2: The causes of exceptions", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html#jls-11.1.2" }
+  - { label: "JLS 12.4.2: Detailed initialization procedure", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.4.2" }
+  - { label: "JEP 358: Helpful NullPointerExceptions", url: "https://openjdk.org/jeps/358" }

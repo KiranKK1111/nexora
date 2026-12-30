@@ -1,0 +1,342 @@
+id: non-access-modifiers
+title: "The remaining modifiers: synchronized, volatile, transient, native, strictfp"
+summary: "A field guide to the five modifiers this phase has not used yet: what each one means, where it may be written, which later topic it belongs to, and a table of which modifier fits which declaration."
+classification: specialized
+difficulty: intermediate
+minutes: 15
+status: guide
+objectives:
+  - "State in one sentence what `synchronized`, `volatile`, `transient`, `native` and `strictfp` each do."
+  - "Say which kinds of declaration each modifier may be applied to."
+  - "Explain why `volatile` does not make `count++` safe."
+  - "Explain why `strictfp` no longer has any effect."
+prerequisites: [final-keyword, abstract-classes, static-methods]
+covers:
+  - n05.strictfp-modifier
+  - n05.native-modifier
+  - n05.synchronized-modifier
+  - n05.transient-modifier
+  - n05.volatile-modifier
+  - n05.modifier-applicability-summary
+
+why: |
+  You have now used the access modifiers and `static`, `final` and `abstract`. Java has five more modifier keywords. Each belongs to a specialised area — threads, saving objects, calling code written in other languages, floating-point arithmetic — and is taught properly where that area is taught.
+
+  They are collected here for two reasons. You will see them in real code long before you reach those later phases and should be able to read past them without guessing. And knowing exactly which modifier may go on which kind of declaration turns a whole class of compiler errors into something you can predict.
+
+explain:
+  beginner: |
+    A modifier is a keyword in front of a declaration that changes how the thing declared behaves. These five do the following.
+
+    - `synchronized` — on a method: only one thread at a time may run it on the same object. (A **thread** is an independent path of execution inside a program; programs can run several at once.)
+    - `volatile` — on a field: when one thread writes the field, every other thread is guaranteed to see the new value the next time it reads.
+    - `transient` — on a field: leave this field out when the object is saved as bytes.
+    - `native` — on a method: the body is not written in Java; it is supplied by machine-level code outside the class.
+    - `strictfp` — on a class or method: use strict rules for decimal arithmetic. Modern Java always does, so the word no longer changes anything.
+
+    In a program with a single thread that never saves its objects, the first three have no visible effect. That is why the example in this lesson behaves exactly as it would without them.
+  intermediate: |
+    **`synchronized`** applies to methods and to blocks of statements, never to fields or classes. Every object has a lock, called its monitor. A thread entering a synchronized instance method takes the lock of `this`, and any other thread that calls a synchronized method on the same object waits until the first one leaves. A synchronized static method uses the lock of the class instead. The block form, `synchronized (lock) { ... }`, names the object whose lock is taken. It prevents two threads from interleaving inside the protected code at the price of making them wait. The concurrency phase covers it.
+
+    **`volatile`** applies to fields only. Without it, a thread may keep working with a value it read earlier and never notice another thread's update. A volatile field is always read from and written to shared memory, so a write is visible to all later reads. It does **not** make compound actions atomic: `count++` is a read, an addition and a write, and two threads can still interleave between those steps and lose an update. A field cannot be both `final` and `volatile`; a final field never changes, so there would be nothing to make visible.
+
+    **`transient`** applies to fields only. Java's built-in serialization turns an object into a sequence of bytes and back. Fields marked transient are skipped on the way out and come back holding the default value for their type (`null`, `0`, `false`). It is used for data that must not be stored, such as a password, or that can be recomputed. The serialization phase covers it.
+
+    **`native`** applies to methods only. The declaration ends with a semicolon, like an abstract method, but the method is not abstract: its body exists in a library compiled for the specific machine, which the class typically loads with `System.loadLibrary`. Java reaches that code through the Java Native Interface (JNI). `Object.hashCode()` is declared native in the JDK. A native method is fast or can reach the operating system directly, at the cost of tying the program to platforms the library was built for.
+
+    **`strictfp`** applies to classes, interfaces and methods with a body, not to fields or variables. It once forced floating-point calculations to follow the IEEE 754 standard exactly, so that results were identical on every processor. Since Java 17 all floating-point arithmetic is strict everywhere, and the modifier is accepted but redundant.
+
+    Two blanket rules complete the picture. A **constructor** accepts only access modifiers; it cannot be static, final, abstract, synchronized or native. A **local variable or parameter** accepts only `final`.
+  advanced: |
+    `volatile` is defined by the Java Memory Model as a happens-before relationship: a write to a volatile field happens-before every subsequent read of that field, which guarantees both visibility and ordering with respect to the surrounding actions of the writing thread. It also makes reads and writes of `long` and `double` fields atomic, which the specification does not otherwise promise. It is the right tool for a flag written by one thread and read by others, or for safely publishing a reference; for counters use `java.util.concurrent.atomic` classes or a lock.
+
+    `synchronized` is reentrant: a thread that holds a monitor may enter another synchronized method on the same object without blocking. It is not part of a method's signature and is not inherited, so an override of a synchronized method is unsynchronized unless it says so itself. Constructors cannot be synchronized (the object is not yet shared), and neither abstract nor default interface methods can be.
+
+    `transient` matters only to mechanisms that honour it: Java serialization, and some libraries that follow the same convention. A `static` field is never serialized as part of an object whether or not it is transient.
+
+    `native` and `abstract` cannot be combined (one says the body exists elsewhere, the other says there is none), and a native method cannot be `strictfp`. For calling native libraries from new code, the Foreign Function & Memory API (final in Java 22) is the recommended route: it needs no hand-written C glue and is safer than JNI.
+
+    The history of `strictfp`: early x87 processors computed in 80-bit registers, and from Java 1.2 the default mode allowed intermediate results to use that extra range for speed, with `strictfp` as the opt-in for exact reproducibility. Processors with SSE2 made strict arithmetic cheap, and JEP 306 restored always-strict semantics in Java 17. `javac` now has a lint warning for uses of the keyword. An `abstract strictfp class` was legal; an `abstract strictfp` method never was.
+
+examples:
+  - title: "Three of the modifiers in an ordinary class"
+    runnable: true
+    code: |
+      class Session {
+          private final String user;
+          private transient String token;
+          private volatile boolean active;
+          private int requests;
+
+          Session(String user, String token) {
+              this.user = user;
+              this.token = token;
+              this.active = true;
+          }
+
+          synchronized void recordRequest() {
+              requests++;
+          }
+
+          void close() {
+              active = false;
+              token = null;
+          }
+
+          String summary() {
+              return user + " active=" + active + " requests=" + requests + " token=" + (token != null);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Session session = new Session("asha", "t-91");
+              session.recordRequest();
+              session.recordRequest();
+              System.out.println(session.summary());
+              session.close();
+              System.out.println(session.summary());
+          }
+      }
+    notes:
+      - { lines: "3", text: "`transient`: if a `Session` were serialized, the token would not be written. Read back, the field would be `null`." }
+      - { lines: "4", text: "`volatile`: a thread polling `active` is guaranteed to see the `false` written by `close()` on another thread." }
+      - { lines: "13-15", text: "`synchronized`: two threads calling this on the same session cannot interleave inside `requests++`, so no update is lost." }
+      - { lines: "29-34", text: "With one thread and no serialization, the modifiers change nothing you can observe." }
+    output: |
+      asha active=true requests=2 token=true
+      asha active=false requests=2 token=false
+  - title: "native and strictfp declarations"
+    runnable: false
+    code: |
+      class Clock {
+          static {
+              System.loadLibrary("clock");
+          }
+
+          native long ticks();
+      }
+
+      strictfp class Geometry {
+          double circleArea(double radius) {
+              return Math.PI * radius * radius;
+          }
+      }
+    notes:
+      - { lines: "2-4", text: "A static block loads the machine-level library that contains the method body. If the library is missing, the first use of `Clock` fails with `UnsatisfiedLinkError`." }
+      - { lines: "6", text: "No body and a semicolon, like an abstract method, but `Clock` is a concrete class: the body exists outside Java." }
+      - { lines: "9", text: "Still compiles on current Java, with a lint warning available. The result of `circleArea` is the same with or without the keyword." }
+  - title: "Modifiers in the wrong place"
+    runnable: false
+    code: |
+      class Wrong {
+          synchronized int counter;
+          transient void save() { }
+          volatile final int limit = 10;
+          native void draw() { }
+
+          synchronized Wrong() { }
+
+          void run() {
+              static int calls = 0;
+              volatile boolean done = false;
+              final int max = 3;
+          }
+      }
+    notes:
+      - { lines: "2", text: "Illegal: `synchronized` is for methods and blocks, not fields." }
+      - { lines: "3", text: "Illegal: `transient` is for fields, not methods." }
+      - { lines: "4", text: "Illegal: a field cannot be both `volatile` and `final`." }
+      - { lines: "5", text: "Illegal: a native method cannot have a body." }
+      - { lines: "7", text: "Illegal: constructors take only access modifiers." }
+      - { lines: "10-11", text: "Illegal: local variables cannot be `static` or `volatile`." }
+      - { lines: "12", text: "Legal: `final` is the only modifier a local variable may have." }
+
+useCases:
+  - "`synchronized`: protecting an object's fields when several threads update them."
+  - "`volatile`: a stop flag set by one thread and polled by another."
+  - "`transient`: keeping passwords, caches and derived values out of serialized data."
+  - "`native`: reading JDK source, or binding to an operating-system or hardware library."
+  - "`strictfp`: recognising it in code written before Java 17 and knowing it can be deleted."
+
+mistakes:
+  - title: "Treating volatile as a lock"
+    detail: "`volatile int count; count++;` still loses updates under contention. Visibility of each individual read and write does not make the read-add-write sequence indivisible."
+    fix: "Use `synchronized`, or an atomic class such as `AtomicInteger`, for compound updates."
+  - title: "Describing volatile as giving each thread its own copy"
+    detail: "It is the opposite. Volatile forces every thread to use the one shared value. Per-thread copies are what `ThreadLocal` provides."
+    fix: "Remember volatile as 'always read the latest write'."
+  - title: "Expecting transient to matter without serialization"
+    detail: "The modifier is only a note for the serialization mechanism. In normal execution a transient field is read and written like any other."
+  - title: "Assuming an override stays synchronized"
+    detail: "`synchronized` is not inherited. Overriding a synchronized method with a plain one removes the locking for objects of the subclass."
+    fix: "Repeat the modifier on the override, or lock inside the method."
+  - title: "Adding strictfp for 'more accurate' maths"
+    detail: "It never increased precision; it only made results reproducible across processors, and since Java 17 that is always the case."
+    fix: "Leave it out. For exact decimal arithmetic use `BigDecimal`."
+
+bestPractices:
+  - "Reach for the higher-level tools in `java.util.concurrent` before hand-written `synchronized` and `volatile`."
+  - "Mark every field that holds a secret or a recomputable cache `transient` in classes that are serializable."
+  - "Keep native methods private and wrap them in ordinary Java methods that validate their arguments."
+  - "Remove `strictfp` when you touch old code that still has it."
+  - "Write modifiers in the customary order: access, `abstract`, `static`, `final`, `transient`, `volatile`, `synchronized`, `native`, `strictfp`."
+
+security: |
+  A native method runs outside the JVM's safety checks: a bug in it can corrupt memory or crash the whole process, which pure Java code cannot do. Treat every native library as fully trusted code and validate arguments before they cross the boundary.
+
+  `transient` is a first line of defence against writing secrets into serialized data, but it protects nothing against code that reads the field directly, and Java serialization of untrusted input is dangerous for reasons the serialization phase explains.
+
+comparison:
+  title: "Which modifier goes where"
+  columns: ["Modifier", "Classes", "Methods", "Fields", "Notes"]
+  rows:
+    - ["public", "Top-level and nested", "Yes", "Yes", "Also constructors"]
+    - ["protected, private", "Nested classes only", "Yes", "Yes", "Also constructors; never a top-level class"]
+    - ["static", "Nested classes only", "Yes", "Yes", "Also initializer blocks; never constructors or local variables"]
+    - ["final", "Yes", "Yes", "Yes", "The only modifier allowed on local variables and parameters"]
+    - ["abstract", "Yes", "Yes", "No", "A method cannot combine it with private, static, final, native or synchronized"]
+    - ["synchronized", "No", "Yes", "No", "Also a statement: `synchronized (lock) { }`; not on constructors"]
+    - ["volatile", "No", "No", "Yes", "Cannot be combined with final"]
+    - ["transient", "No", "No", "Yes", "Only meaningful to serialization"]
+    - ["native", "No", "Yes", "No", "No body; cannot be abstract"]
+    - ["strictfp", "Yes", "Yes", "No", "Redundant since Java 17"]
+
+interview:
+  - q: "What does volatile guarantee, and what does it not?"
+    a: "It guarantees that a read of the field sees the most recent write by any thread, and it orders that write before later reads. It does not make compound operations such as `count++` atomic, so it cannot replace a lock or an atomic class for read-modify-write updates."
+  - q: "What is the difference between synchronized and volatile?"
+    a: "`synchronized` applies to methods and blocks and gives mutual exclusion: one thread at a time holds the monitor, and others wait. `volatile` applies to fields and gives visibility only, with no blocking. Synchronization also provides visibility, so it is the stronger and more expensive tool."
+  - q: "What happens to a transient field when an object is serialized and deserialized?"
+    a: "Its value is not written. After deserialization the field holds the default for its type: `null` for references, `0` for numbers, `false` for booleans."
+  - q: "What is a native method?"
+    a: "A method declared in Java with the `native` modifier and no body, whose implementation is in platform-specific code reached through JNI. It allows access to the operating system or to existing libraries, at the cost of portability and of the JVM's safety guarantees."
+  - q: "Is strictfp still useful?"
+    a: "No. Since Java 17 (JEP 306) every floating-point operation follows strict IEEE 754 semantics, so the modifier has no effect. It remains a keyword only so that old code compiles."
+  - q: "Which modifiers can a local variable have? A constructor?"
+    a: "A local variable or parameter can only be `final`. A constructor can have only an access modifier: `public`, `protected` or `private`."
+
+exercise:
+  title: "Put each modifier where it belongs"
+  prompt: |
+    The `Account` class works, but it is about to be used from several threads and saved with serialization. Add three modifiers without changing any other code.
+
+    1. `pin` must never be written out when an account is saved.
+    2. `frozen` is set by a monitoring thread and must be seen immediately by threads that read it.
+    3. `deposit` must not be run by two threads at once on the same account.
+
+    The program has one thread and saves nothing, so its output must be exactly what it was before. Check your choices against the table in this lesson.
+  starter: |
+    class Account {
+        private final String owner;
+        private String pin;
+        private boolean frozen;
+        private int balance;
+
+        Account(String owner, String pin) {
+            this.owner = owner;
+            this.pin = pin;
+        }
+
+        void deposit(int amount) {
+            if (!frozen) {
+                balance += amount;
+            }
+        }
+
+        void freeze() {
+            frozen = true;
+        }
+
+        String summary() {
+            return owner + " balance=" + balance + " frozen=" + frozen + " pinLength=" + pin.length();
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Account account = new Account("Ben", "4821");
+            account.deposit(300);
+            account.deposit(200);
+            account.freeze();
+            account.deposit(1000);
+            System.out.println(account.summary());
+        }
+    }
+  expectedOutput: |
+    Ben balance=500 frozen=true pinLength=4
+  hints:
+    - "Two of the three modifiers go on fields, one on a method."
+    - "The field that must be left out of saved data is `transient`."
+    - "The flag read by other threads is `volatile`; the method becomes `synchronized`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Two threads each run `counter.count++` a thousand times on the same object, where `count` is a `volatile int`. What can be said about the final value?"
+    options:
+      - "It is always 2000, because volatile makes the increment atomic"
+      - "It can be less than 2000, because `count++` is three steps and volatile does not join them"
+      - "It is always 1000, because each thread has its own copy"
+      - "The program does not compile: volatile cannot be applied to an int"
+    answer: 1
+    explain: "Volatile guarantees each read sees the latest write, but a thread can still read, be overtaken by the other thread's increment, and then write back a stale result. Mutual exclusion or an atomic class is needed. Volatile never gives threads separate copies."
+  - type: mcq
+    prompt: "Which declaration compiles?"
+    options:
+      - "`transient void save() { }`"
+      - "`synchronized int total;`"
+      - "`private transient volatile int cache;`"
+      - "`final volatile boolean ready = true;`"
+    answer: 2
+    explain: "`transient` and `volatile` are both field modifiers and may be combined. `transient` cannot go on a method, `synchronized` cannot go on a field, and `final` with `volatile` is rejected."
+  - type: predict
+    prompt: "What does this single-threaded program print?"
+    code: |
+      class Meter {
+          private transient int reading = 5;
+          private volatile int peak;
+
+          synchronized void record(int value) {
+              reading = value;
+              if (value > peak) {
+                  peak = value;
+              }
+          }
+
+          String show() {
+              return reading + "/" + peak;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Meter meter = new Meter();
+              meter.record(9);
+              meter.record(4);
+              System.out.println(meter.show());
+          }
+      }
+    options:
+      - "0/9"
+      - "4/9"
+      - "5/9"
+      - "4/4"
+    answer: 1
+    explain: "None of the three modifiers changes single-threaded behaviour. `reading` is overwritten by each call and ends at 4; `peak` keeps the largest value, 9. `transient` would reset `reading` to 0 only if the object were serialized and read back."
+  - type: mcq
+    prompt: "What is the effect of `strictfp` on a method compiled for Java 21?"
+    options:
+      - "Calculations are done with more decimal digits"
+      - "None: all floating-point arithmetic has been strict since Java 17"
+      - "The method runs more slowly but gives portable results"
+      - "It is a compile-time error: the keyword was removed"
+    answer: 1
+    explain: "JEP 306 made strict IEEE 754 evaluation the only mode. The keyword is still accepted, so old code compiles, but it changes nothing."
+
+related: [final-keyword, static-methods, abstract-classes, access-modifiers, object-class-methods]
+references:
+  - { label: "JLS §8.3.1 — Field modifiers (transient, volatile)", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.3.1" }
+  - { label: "JLS §8.4.3 — Method modifiers (synchronized, native, strictfp)", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.3" }
+  - { label: "JLS §17.4 — The Java Memory Model", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.4" }
+  - { label: "JEP 306: Restore Always-Strict Floating-Point Semantics", url: "https://openjdk.org/jeps/306" }
+  - { label: "JEP 454: Foreign Function & Memory API", url: "https://openjdk.org/jeps/454" }

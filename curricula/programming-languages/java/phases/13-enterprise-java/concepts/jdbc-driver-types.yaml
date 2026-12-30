@@ -1,0 +1,15 @@
+id: "jdbc-driver-types"
+title: "JDBC driver types"
+summary: "The four historical driver types, from the ODBC bridge to the pure-Java driver that speaks the database's own network protocol. Types 1 to 3 are background for reading old material; type 4 is what every current project puts on its classpath."
+classification: "core"
+difficulty: "beginner"
+minutes: 15
+status: "outline"
+objectives:
+  - "Describe what distinguishes a type 4 driver from types 1, 2 and 3."
+  - "Explain how a driver registers itself through the service-provider mechanism, and why `Class.forName` is no longer needed."
+  - "Add the correct driver dependency for a database and read its JDBC URL format."
+prerequisites:
+  - "jdbc-architecture"
+covers:
+  - "r13.jdbc-drivers"

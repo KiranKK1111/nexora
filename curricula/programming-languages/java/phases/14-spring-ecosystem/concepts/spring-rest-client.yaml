@@ -1,0 +1,16 @@
+id: "spring-rest-client"
+title: "Calling HTTP services with RestClient"
+summary: "`RestClient` is the blocking, fluent HTTP client for Spring MVC applications and the successor to `RestTemplate`, which remains only for existing code. Send requests, map responses and errors, set timeouts, and declare a client as an annotated interface."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Perform GET and POST calls and convert the body to a record."
+  - "Handle 4xx and 5xx responses deliberately instead of by default exceptions."
+  - "Configure connect and read timeouts and explain why the defaults are dangerous."
+  - "Define an HTTP interface client and read `RestTemplate` code well enough to migrate it."
+prerequisites:
+  - "spring-exception-handling"
+covers:
+  - "r14.webclient"

@@ -1,0 +1,392 @@
+id: multidimensional-arrays
+title: "Multidimensional arrays"
+summary: "Java has no true grids, only arrays whose elements are arrays. See the separate row objects on the heap, build a jagged array row by row, and walk a table with nested loops."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Create a two-dimensional array with a size, with an initialiser, and row by row."
+  - "Explain why a 2D array is an array of references to row arrays, and count the objects a creation expression makes."
+  - "Traverse a table with nested loops using the correct length for each level."
+  - "Build and use a jagged array whose rows have different lengths."
+prerequisites: [arrays, array-variables-and-aliasing, for-loop]
+covers:
+  - r02.multidimensional-arrays
+  - n01.multidimensional-array-creation
+
+why: |
+  Plenty of data has two directions: the marks of each student in each subject, the squares of a game board, the pixels of an image, a timetable of days and hours. A single array gives you one index; these need two.
+
+  Java's answer is not a new kind of object. It reuses what you already have: an array whose elements are references to other arrays. Knowing that this is what a "2D array" really is explains everything that follows — why `grid.length` and `grid[0].length` are different things, why rows can differ in length, and why two rows can accidentally be the same row.
+
+analogy: |
+  A chest of drawers. The chest is the outer array, and each drawer is a row: a separate container that holds the actual items. To reach an item you first pick a drawer, then a position inside it. Nothing forces the drawers to be equally deep, a slot in the chest can be empty with no drawer fitted yet, and you could pull one drawer out and slide a different one in.
+
+explain:
+  beginner: |
+    A two-dimensional array is declared with two pairs of brackets and used with two indexes.
+
+    - `int[][] grid = new int[2][3];` creates a table with 2 rows and 3 columns, every cell 0.
+    - `grid[1][2] = 7;` stores 7 in row 1, column 2. The **row index comes first**.
+    - `int[][] marks = {{70, 85, 90}, {60, 75, 80}};` lists the values row by row, with a pair of inner braces for each row.
+
+    Both indexes count from 0. To visit every cell, put one loop inside another: the outer loop picks the row, the inner loop walks along it.
+
+    - `grid.length` is the number of rows.
+    - `grid[0].length` is the number of columns in row 0.
+  intermediate: |
+    **Arrays of arrays.** The type `int[][]` means "array of `int[]`". `new int[2][3]` creates **three** objects: one outer array with two slots, and two `int[3]` arrays for the slots to refer to. `grid[1]` is an expression of type `int[]` — a whole row — and `grid[1][2]` is an element of that row.
+
+    **Leaving the rows for later.** Only the first size is mandatory. `new int[2][]` creates just the outer array; its two slots hold `null` until you assign a row to each. Sizes must be given left to right: `new int[2][]` is legal, `new int[][3]` is not, because the outer array has to exist before anything can go into it.
+
+    **Jagged arrays.** Since every row is its own array, rows may have different lengths. Assign each one separately — `jagged[0] = new int[1]; jagged[1] = new int[3];` — or use a nested initialiser with uneven rows: `{{1}, {2, 3, 4}}`. This is why the inner loop must use `grid[row].length`, never the length of row 0.
+
+    **More dimensions** follow the same pattern: `int[][][] cube = new int[2][3][4]` is an array of two arrays of three arrays of four ints.
+
+    **Declarations.** Keep every pair of brackets on the type: `int[][] grid`. The forms `int grid[][]` and even `int[] grid[]` are legal and mean the same; in `int[] a, b[];` the variable `a` is an `int[]` and `b` is an `int[][]`.
+
+    **Printing.** `Arrays.toString(grid)` prints the row references, not their contents. Use `Arrays.deepToString(grid)`.
+  advanced: |
+    **Object count and memory.** `new int[rows][cols]` allocates `1 + rows` objects, and `new int[2][3][4]` allocates 1 + 2 + 6 = 9. Each carries its own header and length, so a table of many short rows has real overhead: a `byte[1000][4]` spends several times more memory on headers and references than on data. The rows are also separate heap objects that need not be adjacent.
+
+    **Traversal order matters.** Walking row by row reads each row's contiguous block from start to end, which processor caches handle well. Walking column by column jumps to a different row object on every step; on large tables that is often several times slower for identical work.
+
+    **The flat alternative.** Numeric code that needs a dense grid commonly uses one array of `rows * cols` elements and computes `index = row * cols + col`. That gives one object, one bounds check and contiguous memory, at the price of doing the index arithmetic yourself.
+
+    **Sharing and copying.** Rows are references, so `board[1] = board[0]` makes two rows aliases of one array, and `grid.clone()` or `Arrays.copyOf(grid, grid.length)` copies only the outer array: the copy shares every row with the original. A real copy clones each row in a loop. Likewise `Arrays.equals` on two 2D arrays compares row references; `Arrays.deepEquals` compares contents.
+
+    **Bytecode.** A creation expression with several sizes compiles to the `multianewarray` instruction; one with only the first size is an ordinary `anewarray` of row references. Sizes are evaluated left to right before anything is allocated, and a negative one throws `NegativeArraySizeException`.
+
+walkthrough:
+  title: "A grid is an array of row arrays"
+  intro: "Count the objects on the heap after each line."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int[][] grid = new int[2][3];
+            grid[1][2] = 7;
+            int[][] jagged = new int[2][];
+            jagged[0] = new int[] {1};
+            jagged[1] = new int[] {2, 3, 4};
+            System.out.println(grid.length + " " + grid[0].length + " " + jagged[1].length);
+        }
+    }
+  steps:
+    - title: "One line, three objects"
+      body: "`new int[2][3]` creates an outer array with two slots and two separate `int[3]` arrays. Each slot of the outer array holds a reference to one row. The numbers live in the rows; the outer array contains only arrows."
+      lines: [3]
+      metrics:
+        - { label: "objects on the heap", value: "3" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: grid, type: "int[][]", ref: outer, state: new }
+        heap:
+          - { id: outer, type: "int[][]", cells: [{ v: "row 0", ref: r0 }, { v: "row 1", ref: r1 }], state: new }
+          - { id: r0, type: "int[]", cells: ["0", "0", "0"], state: new }
+          - { id: r1, type: "int[]", cells: ["0", "0", "0"], state: new }
+    - title: "Two indexes, two hops"
+      body: "`grid[1][2] = 7;` works in two stages. `grid[1]` follows the outer array's slot 1 to a row. `[2]` then selects the third element of that row."
+      lines: [4]
+      callout: { kind: insight, text: "`grid[1]` on its own is a perfectly good `int[]`. You can pass it to a method, take its length or assign it to a variable." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: grid, type: "int[][]", ref: outer }
+        heap:
+          - { id: outer, type: "int[][]", cells: [{ v: "row 0", ref: r0 }, { v: "row 1", ref: r1, state: active }] }
+          - { id: r0, type: "int[]", cells: ["0", "0", "0"] }
+          - { id: r1, type: "int[]", cells: ["0", "0", { v: "7", state: changed }], state: changed }
+    - title: "Only the outer array"
+      body: "`new int[2][]` gives a size for the first dimension only. One object is created: an outer array whose two slots hold `null`. There are no rows yet, so `jagged[0][0]` at this point would throw `NullPointerException`."
+      lines: [5]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: grid, type: "int[][]", ref: outer }
+              - { name: jagged, type: "int[][]", ref: jouter, state: new }
+        heap:
+          - { id: outer, type: "int[][]", cells: [{ v: "row 0", ref: r0 }, { v: "row 1", ref: r1 }], state: dim }
+          - { id: r0, type: "int[]", cells: ["0", "0", "0"], state: dim }
+          - { id: r1, type: "int[]", cells: ["0", "0", "7"], state: dim }
+          - { id: jouter, type: "int[][]", cells: ["null", "null"], state: new }
+    - title: "The first row is fitted"
+      body: "A one-element array is created and its reference stored in slot 0 of the outer array."
+      lines: [6]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: grid, type: "int[][]", ref: outer }
+              - { name: jagged, type: "int[][]", ref: jouter }
+        heap:
+          - { id: outer, type: "int[][]", cells: [{ v: "row 0", ref: r0 }, { v: "row 1", ref: r1 }], state: dim }
+          - { id: r0, type: "int[]", cells: ["0", "0", "0"], state: dim }
+          - { id: r1, type: "int[]", cells: ["0", "0", "7"], state: dim }
+          - { id: jouter, type: "int[][]", cells: [{ v: "row 0", ref: j0, state: changed }, "null"] }
+          - { id: j0, type: "int[]", cells: ["1"], state: new }
+    - title: "A second row of a different length"
+      body: "Slot 1 receives a three-element array. The rows have lengths 1 and 3: a **jagged** array. Nothing in the type `int[][]` says rows must match."
+      lines: [7]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: grid, type: "int[][]", ref: outer }
+              - { name: jagged, type: "int[][]", ref: jouter }
+        heap:
+          - { id: outer, type: "int[][]", cells: [{ v: "row 0", ref: r0 }, { v: "row 1", ref: r1 }], state: dim }
+          - { id: r0, type: "int[]", cells: ["0", "0", "0"], state: dim }
+          - { id: r1, type: "int[]", cells: ["0", "0", "7"], state: dim }
+          - { id: jouter, type: "int[][]", cells: [{ v: "row 0", ref: j0 }, { v: "row 1", ref: j1, state: changed }] }
+          - { id: j0, type: "int[]", cells: ["1"] }
+          - { id: j1, type: "int[]", cells: ["2", "3", "4"], state: new }
+    - title: "Each level has its own length"
+      body: "`grid.length` asks the outer array: 2 rows. `grid[0].length` asks row 0: 3 elements. `jagged[1].length` asks that particular row: 3. A table has no single 'size'; you always ask one specific array."
+      lines: [8]
+      output: "2 3 3"
+      metrics:
+        - { label: "objects on the heap", value: "6" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: grid, type: "int[][]", ref: outer }
+              - { name: jagged, type: "int[][]", ref: jouter }
+        heap:
+          - { id: outer, type: "int[][]", cells: [{ v: "row 0", ref: r0 }, { v: "row 1", ref: r1 }], state: active }
+          - { id: r0, type: "int[]", cells: ["0", "0", "0"], state: active }
+          - { id: r1, type: "int[]", cells: ["0", "0", "7"] }
+          - { id: jouter, type: "int[][]", cells: [{ v: "row 0", ref: j0 }, { v: "row 1", ref: j1 }] }
+          - { id: j0, type: "int[]", cells: ["1"] }
+          - { id: j1, type: "int[]", cells: ["2", "3", "4"], state: active }
+
+examples:
+  - title: "Walking a table with nested loops"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[][] marks = {
+                  {70, 85, 90},
+                  {60, 75, 80}
+              };
+              for (int row = 0; row < marks.length; row++) {
+                  int sum = 0;
+                  for (int col = 0; col < marks[row].length; col++) {
+                      sum += marks[row][col];
+                  }
+                  System.out.println("Student " + row + ": " + sum);
+              }
+          }
+      }
+    notes:
+      - { lines: "3-6", text: "A nested initialiser: the outer braces list the rows, each inner pair lists one row's values." }
+      - { lines: "7", text: "`marks.length` is the number of rows." }
+      - { lines: "9", text: "`marks[row].length` is the length of the current row. Using it, instead of a fixed number or `marks[0].length`, keeps the loop correct for jagged arrays." }
+    output: |
+      Student 0: 245
+      Student 1: 215
+  - title: "A jagged array built row by row"
+    runnable: true
+    code: |
+      import java.util.Arrays;
+
+      public class Main {
+          public static void main(String[] args) {
+              int[][] triangle = new int[4][];
+              for (int row = 0; row < triangle.length; row++) {
+                  triangle[row] = new int[row + 1];
+                  triangle[row][0] = 1;
+                  triangle[row][row] = 1;
+                  for (int col = 1; col < row; col++) {
+                      triangle[row][col] = triangle[row - 1][col - 1] + triangle[row - 1][col];
+                  }
+              }
+              System.out.println(Arrays.toString(triangle[3]));
+              System.out.println(Arrays.deepToString(triangle));
+          }
+      }
+    notes:
+      - { lines: "5", text: "Four row slots, all `null` for now." }
+      - { lines: "7", text: "Row `row` gets exactly `row + 1` elements, so no memory is spent on cells that would never be used." }
+      - { lines: "10-12", text: "Each inner value is the sum of the two values above it — Pascal's triangle." }
+      - { lines: "14", text: "`triangle[3]` is an `int[]`, so the ordinary `Arrays.toString` prints it." }
+      - { lines: "15", text: "`deepToString` descends into the rows." }
+    output: |
+      [1, 3, 3, 1]
+      [[1], [1, 1], [1, 2, 1], [1, 3, 3, 1]]
+  - title: "Rows are references and can be shared by accident"
+    runnable: true
+    code: |
+      import java.util.Arrays;
+
+      public class Main {
+          public static void main(String[] args) {
+              int[][] board = new int[2][2];
+              board[1] = board[0];
+              board[0][0] = 5;
+              System.out.println(Arrays.deepToString(board));
+          }
+      }
+    notes:
+      - { lines: "6", text: "Copies a reference: both slots of the outer array now refer to the same row. The original second row is garbage." }
+      - { lines: "7", text: "One write, and it shows up in 'both' rows because there is only one." }
+    output: |
+      [[5, 0], [5, 0]]
+  - title: "Legal and illegal creation expressions"
+    runnable: false
+    code: |
+      int[][] a = new int[3][4];         // 3 rows of 4: four objects
+      int[][] b = new int[3][];          // 3 row slots, all null
+      int[][] c = {{1, 2}, {3}, {}};     // rows of length 2, 1 and 0
+      int[][][] cube = new int[2][3][4]; // 9 objects holding 24 ints
+
+      // int[][] d = new int[][4];       error: the first size is required
+      // int[][] e = new int[][];        error: no size at all
+      // int[][] f = new int[2][3] {};   error: sizes and an initialiser together
+
+      int[] g[] = new int[2][2];         // legal but confusing: g is an int[][]
+      int[] h, i[];                      // h is an int[], i is an int[][]
+    notes:
+      - { lines: "3", text: "An empty inner pair of braces is a row of length 0 — a real array, not `null`." }
+      - { lines: "6", text: "Sizes are filled in from the left. A later size without the earlier ones makes no sense: there would be no outer array to hold the rows." }
+
+useCases:
+  - "Tables of values: marks by student and subject, sales by region and month."
+  - "Boards and maps: tic-tac-toe, chess, sudoku, a tile map in a game."
+  - "Images and matrices: one number per pixel or per matrix entry."
+  - "Jagged data: a calendar with a different number of days per month, the rows of Pascal's triangle, adjacency lists of a graph."
+
+mistakes:
+  - title: "Using the same length for both loops"
+    detail: "Writing `col < grid.length` in the inner loop works only for square tables. With 2 rows and 3 columns it silently skips the last column; with 3 rows and 2 columns it throws `ArrayIndexOutOfBoundsException`."
+    fix: "Outer loop: `grid.length`. Inner loop: `grid[row].length`."
+  - title: "Swapping row and column"
+    detail: "`grid[col][row]` compiles and, on a non-square table, reads the wrong cell or throws."
+    fix: "The first index is always the row. Name the loop variables `row` and `col`, not `i` and `j`."
+  - title: "Using rows that were never created"
+    detail: "After `int[][] t = new int[3][];` every row slot is `null`. `t[0][0] = 1;` throws `NullPointerException`."
+    fix: "Create each row first: `t[row] = new int[size];`."
+  - title: "Printing with Arrays.toString"
+    detail: "On a 2D array it prints one cryptic entry per row, such as `[[I@6d06d69c, [I@7852e922]`, because each element is itself an array."
+    fix: "Use `Arrays.deepToString(grid)`."
+  - title: "Copying only the outer array"
+    detail: "`int[][] copy = grid.clone();` creates a new outer array whose slots refer to the **same** rows. Changing `copy[0][0]` changes `grid[0][0]`."
+    fix: "Clone every row in a loop: `copy[row] = grid[row].clone();`."
+
+bestPractices:
+  - "Declare with all brackets on the type: `int[][] grid`."
+  - "Name the indexes `row` and `col` and keep the row first everywhere."
+  - "Always take the inner bound from the current row: `grid[row].length`."
+  - "Traverse row by row unless the problem requires otherwise."
+  - "For large numeric grids, consider one flat array indexed by `row * cols + col`."
+  - "When a 'row' has named parts — a name, an age, a score — it is not a row of a table. That is a job for a class or record, covered in the next phase."
+
+performance: |
+  `grid[row][col]` costs two reads and two bounds checks: one to fetch the row reference and one to fetch the element. Inside an inner loop the JIT hoists the row lookup out, so the cost approaches that of a 1D array. Row-by-row traversal is cache friendly; column-by-column traversal touches a different object on every step and can be several times slower on large tables. Memory use is one header and one reference per row on top of the data, which is negligible for long rows and dominant for very short ones.
+
+interview:
+  - q: "How are multidimensional arrays implemented in Java?"
+    a: "As arrays of arrays. An `int[][]` is an array whose elements are references to `int[]` objects. The rows are separate heap objects, need not be contiguous, and may have different lengths or be `null`."
+  - q: "What is a jagged array and how do you create one?"
+    a: "A two-dimensional array whose rows differ in length. Create the outer array with only the first size — `new int[3][]` — and assign each row separately, or use a nested initialiser with uneven rows. It saves memory when the data is triangular or irregular."
+  - q: "How many objects does `new int[3][4]` create? And `new int[3][]`?"
+    a: "The first creates four: one outer array of three references and three `int[4]` rows. The second creates one: the outer array, whose three elements are `null`."
+  - q: "Why is `new int[][5]` illegal while `new int[5][]` is legal?"
+    a: "Dimensions are allocated from the outside in. The outer array must have a size before there is anywhere to put rows; a size for the rows alone would describe elements of an array that does not exist. Leaving the *last* sizes open is fine because the row slots can simply start as `null`."
+  - q: "How do you copy a two-dimensional array?"
+    a: "`clone()` and `Arrays.copyOf` on the outer array are shallow and share the rows. For an independent copy, create a new outer array and clone or copy each row into it."
+
+exercise:
+  title: "Column totals"
+  prompt: |
+    The table holds the units sold by two shops (rows) on three days (columns). Print the total for each **day**, one line per column, in the format shown.
+
+    The outer loop must go over columns this time, and the inner loop over rows.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int[][] sold = {
+                {1, 2, 3},
+                {4, 5, 6}
+            };
+
+            // For each column, add up the values in every row and print the total.
+
+        }
+    }
+  expectedOutput: |
+    Day 0: 5
+    Day 1: 7
+    Day 2: 9
+  hints:
+    - "The number of columns is `sold[0].length`; the number of rows is `sold.length`."
+    - "Inside both loops the cell is still `sold[row][col]` — row first — even though the column loop is the outer one."
+    - "Reset the sum to 0 at the start of each column."
+
+checkpoint:
+  - type: mcq
+    prompt: "How many array objects does `new int[3][4]` create?"
+    options:
+      - "1"
+      - "3"
+      - "4"
+      - "12"
+    answer: 2
+    explain: "One outer array with three slots, plus three row arrays of four ints each. Twelve is the number of `int` values stored, not the number of objects."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[][] t = {{1, 2}, {3}, {4, 5, 6}};
+              System.out.println(t.length + " " + t[2].length + " " + t[1][0]);
+          }
+      }
+    options:
+      - "3 3 3"
+      - "3 2 3"
+      - "6 3 3"
+      - "3 3 1"
+    answer: 0
+    explain: "`t.length` counts rows: 3. `t[2]` is the row `{4, 5, 6}`, length 3. `t[1][0]` is the first element of the row `{3}`, which is 3. The answer 6 counts all the numbers, but the outer array knows only about its three rows."
+  - type: predict
+    prompt: "What happens when this runs?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[][] grid = new int[2][];
+              grid[0][0] = 9;
+              System.out.println(grid[0][0]);
+          }
+      }
+    options:
+      - "It prints 9"
+      - "It prints 0"
+      - "It throws NullPointerException"
+      - "It throws ArrayIndexOutOfBoundsException"
+    answer: 2
+    explain: "`new int[2][]` creates only the outer array; both row slots are `null`. `grid[0]` yields `null`, and indexing into `null` throws `NullPointerException`. It is not an index problem — index 0 of the outer array exists — the row it should lead to does not."
+
+related: [arrays, array-variables-and-aliasing, enhanced-for-loop, pattern-programming, for-loop]
+references:
+  - { label: "JLS Chapter 10 — Arrays", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-10.html" }
+  - { label: "JLS §15.10.1 — Array creation expressions", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.10.1" }
+  - { label: "Arrays — dev.java", url: "https://dev.java/learn/language-basics/arrays/" }

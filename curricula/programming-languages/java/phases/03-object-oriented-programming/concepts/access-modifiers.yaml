@@ -1,0 +1,328 @@
+id: access-modifiers
+title: "Access modifiers"
+summary: "The four levels of visibility in Java: private, package-private, protected and public. Learn exactly who can see what, and how to choose the narrowest level that works."
+classification: core
+difficulty: beginner
+minutes: 25
+status: guide
+objectives:
+  - "List the four access levels from most to least restrictive and say who can see a member at each."
+  - "Explain what a member with no access modifier is visible to."
+  - "State which access modifiers a top-level class may carry."
+  - "Choose an access level for a field, a helper method and a public operation."
+  - "Explain the special rule for using a protected member from another package."
+prerequisites: [encapsulation, fields-and-methods]
+covers:
+  - r03.access-modifiers
+  - n05.public-members
+  - n05.default-members
+  - n05.private-members
+  - n05.protected-members
+  - n05.access-levels-comparison
+  - n05.public-and-default-classes
+  - n05.access-specifier-vs-modifier
+  - n05.class-modifiers-overview
+
+why: |
+  Encapsulation depends on being able to say "this part is mine, that part is for you". A single on/off switch would be too crude. A helper method should be invisible to everybody. A field may need to be shared with a few closely related classes and nobody else. An operation the whole program relies on must be open to all.
+
+  Java gives every class and every member one of four visibility levels, and the compiler enforces them. Whatever you expose becomes something other code depends on, and you can no longer change it freely. Choosing the level deliberately is how you keep that set of promises small.
+
+analogy: |
+  Think of an office building. Your desk drawer is yours alone. The team room is open to everyone on your team. Some company records are open to your team and also to branch offices that descend from your department, wherever they are. The reception desk is open to anyone who walks in from the street.
+
+  The drawer is `private`. The team room is package-private. The records shared with descendants are `protected`. Reception is `public`.
+
+explain:
+  beginner: |
+    An access modifier is a keyword in front of a field, method or constructor that says who may use it.
+
+    - `private` — only code inside the same class.
+    - *(no keyword)* — only classes in the same package. This level is called **package-private**.
+    - `protected` — the same package, plus subclasses anywhere.
+    - `public` — everyone.
+
+    Two words need a short introduction. A **package** is a named group of related classes; classes in one folder with no `package` line share one unnamed package, which is why your single-file programs have worked so far. A **subclass** is a class built on top of another one with the keyword `extends`. Both get full lessons later.
+
+    A good habit from the first day: fields `private`, the methods other classes are meant to call `public`, everything else as hidden as it can be.
+  intermediate: |
+    The levels are nested: each one allows everything the previous one allows and a little more.
+
+    `private` < package-private < `protected` < `public`
+
+    **private.** Visible only within the top-level class that contains the declaration. It is per class, not per object: a method may read the private fields of another object of the same class.
+
+    **Package-private.** What you get by writing nothing. It has no keyword of its own; do not confuse it with the `default` keyword used in `switch` and in interfaces. A package-private member is invisible to every class in any other package, including subclasses there.
+
+    **protected.** Package-private access plus access from subclasses in other packages. It is meant for members a class offers to the classes that extend it.
+
+    **public.** Visible to all code that can see the class itself. A public method inside a class that is not public is still out of reach for other packages.
+
+    **Classes have access levels too**, with fewer choices. A top-level class is either `public` or package-private. It cannot be `private` or `protected`: there would be no meaning for "private to" at the top level. A public class must be declared in a file with the same name, so a file has at most one. A package-private class can only be named from inside its own package.
+
+    Older languages distinguish *access specifiers* (`public`, `private`) from other *modifiers*. The Java language specification has no such split. `public`, `static`, `final` and the rest are all simply **modifiers**; the four above are the *access* modifiers.
+  advanced: |
+    The `protected` rule has a part most people learn by being surprised. Outside the declaring package, a subclass may use an inherited protected instance member only **through a reference whose type is that subclass or one of its own subclasses**. Inside `Book extends Product`, the expressions `discount`, `this.discount` and `otherBook.discount` compile; `someProduct.discount`, through a plain `Product` reference, does not. A subclass is trusted with its own kind of object, not with every object of the parent type (JLS §6.6.2). The best-known victim is `Object.clone()`, which is protected: you cannot call it on an arbitrary object. Protected constructors follow a similar rule: from another package they can be called with `super(...)`, but not with `new`.
+
+    The modifiers a declaration may carry depend on where it sits. A **top-level class** may be `public` or package-private, and additionally `abstract`, `final`, `strictfp`, and since Java 17 `sealed` or `non-sealed`. A class **nested** inside another is a member, so it may also be `private`, `protected` and `static`. Enum, record and interface declarations have their own, shorter lists.
+
+    Access is checked twice: by the compiler, and again by the JVM when a class is linked. Code compiled against an old version of a library that has since made a member private fails at run time with `IllegalAccessError`.
+
+    Two later additions refine the picture. Since Java 9, **modules** put a level above `public`: a public class is usable outside its module only if the module exports its package. Since Java 11, a top-level class and the classes nested inside it are **nestmates** and the JVM lets them reach one another's private members directly.
+
+    When a method is overridden in a subclass, its access may stay the same or become wider, never narrower. Interface members are implicitly `public`.
+
+examples:
+  - title: "The levels at work in one file"
+    runnable: true
+    code: |
+      class Wallet {
+          private int cash = 100;
+          int cards = 2;
+          public String owner = "Asha";
+
+          private void audit() {
+              System.out.println("audit: " + cash);
+          }
+
+          void open() {
+              audit();
+          }
+
+          boolean hasMoreThan(Wallet other) {
+              return cash > other.cash;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Wallet mine = new Wallet();
+              Wallet yours = new Wallet();
+              System.out.println(mine.owner);
+              System.out.println(mine.cards);
+              mine.open();
+              System.out.println(mine.hasMoreThan(yours));
+          }
+      }
+    notes:
+      - { lines: "2", text: "`private`: usable only inside `Wallet`. Writing `mine.cash` in `Main` gives the error `cash has private access in Wallet`." }
+      - { lines: "3", text: "No keyword: package-private. `Main` is in the same package as `Wallet`, so line 24 compiles." }
+      - { lines: "6-8", text: "A private helper. Other classes cannot call it." }
+      - { lines: "10-12", text: "A method of the same class may call the private helper." }
+      - { lines: "15", text: "`other.cash` is a private field of a different object, and it compiles. Private means private to the class." }
+    output: |
+      Asha
+      2
+      audit: 100
+      false
+  - title: "Across two packages"
+    runnable: false
+    code: |
+      // File shop/Product.java
+      package shop;
+
+      public class Product {
+          private int cost;
+          int stock;
+          protected int discount;
+          public String name;
+      }
+
+      // File app/Report.java
+      package app;
+
+      import shop.Product;
+
+      public class Report {
+          void print(Product product) {
+              System.out.println(product.name);
+              System.out.println(product.stock);
+              System.out.println(product.discount);
+              System.out.println(product.cost);
+          }
+      }
+    notes:
+      - { lines: "2", text: "The `package` line puts `Product` in the package `shop`. `Report` lives in a different package, `app`." }
+      - { lines: "18", text: "Compiles: `name` is public." }
+      - { lines: "19", text: "Error: `stock` is package-private and `Report` is in another package." }
+      - { lines: "20", text: "Error: `discount` is protected, and `Report` is neither in `shop` nor a subclass of `Product`." }
+      - { lines: "21", text: "Error: `cost` is private." }
+  - title: "protected from a subclass in another package"
+    runnable: false
+    code: |
+      // File shop/Product.java
+      package shop;
+
+      public class Product {
+          protected int discount = 10;
+      }
+
+      // File app/Book.java
+      package app;
+
+      import shop.Product;
+
+      public class Book extends Product {
+          int ownDiscount() {
+              return discount;
+          }
+
+          int discountOf(Book other) {
+              return other.discount;
+          }
+
+          int discountOfAny(Product other) {
+              return other.discount;
+          }
+      }
+    notes:
+      - { lines: "13", text: "`Book extends Product` makes `Book` a subclass, so it inherits `discount`." }
+      - { lines: "15", text: "Compiles: the inherited member, used on the current object." }
+      - { lines: "19", text: "Compiles: the reference has type `Book`." }
+      - { lines: "23", text: "Error: `discount has protected access in Product`. Through a plain `Product` reference, a subclass in another package gets no special access." }
+
+useCases:
+  - "`private` for all fields and for helper methods that are details of one class."
+  - "Package-private for classes and methods that a few collaborating classes share but the rest of the program should not depend on."
+  - "`protected` for methods a class deliberately offers to its subclasses as extension points."
+  - "`public` for the small set of operations a class or library promises to its users."
+
+mistakes:
+  - title: "Making things public by default"
+    detail: "Every public member is a promise. Other code starts to depend on it, and changing or removing it later breaks that code."
+    fix: "Start with `private`. Widen one step at a time, and only when a real caller needs it."
+  - title: "Assuming no modifier means private, or public"
+    detail: "A member without an access modifier is package-private: open to every class in the same package and closed to everything else. In a single-file exercise all classes share a package, so it behaves as if it were public, and the difference only appears when the code is split into packages."
+    fix: "Write the modifier you mean. Leave it off only when package-private is the intention."
+  - title: "Marking a top-level class private or protected"
+    detail: "`private class Helper { }` at the top level does not compile: `modifier private not allowed here`. Only nested classes may be private or protected."
+    fix: "Use no modifier to keep a top-level class inside its package."
+  - title: "Using protected fields as a shortcut"
+    detail: "A protected field can be assigned by every subclass and by every class in the package. The declaring class can no longer guarantee anything about its value."
+    fix: "Keep the field private and offer a protected or public method instead."
+  - title: "Expecting protected to work through a parent-type reference"
+    detail: "In a subclass in another package, `parentRef.member` does not compile even though the subclass inherited that same member."
+    fix: "Use the member on `this` or on a reference of the subclass type, or give the parent class a public method."
+
+bestPractices:
+  - "Give every declaration the most restrictive access that still lets the program work."
+  - "Keep fields private. The only common exception is `public static final` constants."
+  - "Make one public class per file the entry point to a package, and keep its helpers package-private."
+  - "Treat `protected` as part of your public promise: unknown subclasses will rely on it."
+  - "Remember that a public class makes its public members reachable; if the class is package-private, they are not."
+
+comparison:
+  title: "Who can use a member at each access level"
+  columns: ["Modifier", "Same class", "Same package", "Subclass in another package", "Any other class"]
+  rows:
+    - ["`private`", "Yes", "No", "No", "No"]
+    - ["(none) package-private", "Yes", "Yes", "No", "No"]
+    - ["`protected`", "Yes", "Yes", "Yes, through its own type", "No"]
+    - ["`public`", "Yes", "Yes", "Yes", "Yes"]
+
+interview:
+  - q: "What are the access modifiers in Java, from most to least restrictive?"
+    a: "`private` (the declaring class only), package-private, which is the level you get with no keyword (classes in the same package), `protected` (the same package plus subclasses in other packages) and `public` (everywhere the class itself is visible)."
+  - q: "What is the difference between protected and package-private?"
+    a: "Both allow access from the same package. `protected` additionally allows a subclass in a different package to use the member, on itself or through a reference of its own type. Package-private gives a subclass in another package no access at all."
+  - q: "Can a top-level class be private or protected?"
+    a: "No. A top-level class can only be `public` or package-private. `private` and `protected` describe access relative to an enclosing class, so they apply only to nested classes and other members."
+  - q: "Is private access per object or per class?"
+    a: "Per class. Any code inside the class can access the private members of any instance of that class, not just `this`. That is what lets `equals(Object other)` compare private fields of two objects."
+  - q: "A subclass in another package inherits a protected field. Can it read that field through a reference of the parent type?"
+    a: "No. Outside the declaring package, protected access is allowed only when the object is accessed through a reference of the subclass's own type or a subtype of it. Through a parent-type reference the compiler reports that the member has protected access."
+
+exercise:
+  title: "Lock the locker"
+  prompt: |
+    Right now `main` opens the locker by assigning its field directly, without knowing the code.
+
+    - Make `code` and `open` private.
+    - The line `locker.open = true;` will stop compiling. Replace it with two attempts through the `unlock` method: first with the wrong code `1111`, then with the right code `4321`.
+    - Print `locker.isOpen()` after each attempt.
+  starter: |
+    class Locker {
+        int code = 4321;
+        boolean open = false;
+
+        void unlock(int attempt) {
+            if (attempt == code) {
+                open = true;
+            }
+        }
+
+        boolean isOpen() {
+            return open;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Locker locker = new Locker();
+            locker.open = true;
+            System.out.println(locker.isOpen());
+        }
+    }
+  expectedOutput: |
+    false
+    true
+  hints:
+    - "Add `private` in front of both field declarations."
+    - "`unlock` and `isOpen` are inside `Locker`, so they may still use the private fields."
+    - "Call `locker.unlock(1111);` then print, then `locker.unlock(4321);` then print."
+
+checkpoint:
+  - type: mcq
+    prompt: "A field is declared as `int stock;` with no access modifier. Which classes can use it?"
+    options:
+      - "Only the class that declares it"
+      - "Classes in the same package"
+      - "Classes in the same package and subclasses in other packages"
+      - "All classes"
+    answer: 1
+    explain: "No modifier means package-private: the same package and nothing more. Subclasses in other packages are added only by `protected`. It is not private, although people often assume so."
+  - type: predict
+    prompt: "What happens when this program is compiled and run?"
+    code: |
+      class Safe {
+          private int code;
+
+          Safe(int code) {
+              this.code = code;
+          }
+
+          boolean sameCode(Safe other) {
+              return code == other.code;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Safe a = new Safe(7);
+              Safe b = new Safe(7);
+              System.out.println(a.sameCode(b));
+          }
+      }
+    options:
+      - "It does not compile: `other.code` is private to the object `other`"
+      - "It prints true"
+      - "It prints false"
+      - "It compiles but fails at run time with an access error"
+    answer: 1
+    explain: "`private` restricts access to the class `Safe`, not to one object. `sameCode` is code inside `Safe`, so it may read `other.code`. Both codes are 7, so it prints true."
+  - type: mcq
+    prompt: "Which access modifiers are legal on a top-level class?"
+    options:
+      - "`public` or none"
+      - "`public`, `protected` or `private`"
+      - "`private` or none"
+      - "Any of the four levels"
+    answer: 0
+    explain: "A top-level class is either public or package-private. `private` and `protected` only make sense for members of a class, so they are allowed on nested classes but not at the top level."
+
+related: [encapsulation, final-keyword, inheritance, non-access-modifiers, static-nested-classes]
+references:
+  - { label: "JLS §6.6 — Access control", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html#jls-6.6" }
+  - { label: "JLS §6.6.2 — Details on protected access", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html#jls-6.6.2" }
+  - { label: "JLS §8.1.1 — Class modifiers", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.1.1" }
+  - { label: "More on classes — dev.java", url: "https://dev.java/learn/classes-objects/more-on-classes/" }

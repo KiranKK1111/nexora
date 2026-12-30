@@ -1,0 +1,17 @@
+id: "caching-in-hibernate"
+title: "Caching in Hibernate: first and second level"
+summary: "The persistence context is a first-level cache: within one session, the same row is the same object and is fetched once. The optional second-level cache shares entity data across sessions. See what each saves, and how the second level can serve stale data."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Explain why two `find` calls for the same id in one session issue a single query."
+  - "Enable the second-level cache for a read-mostly entity and choose a concurrency strategy."
+  - "Describe the query cache and why it is rarely worth enabling."
+  - "Identify the situations in which cached data goes stale, such as updates made outside Hibernate."
+prerequisites:
+  - "entity-lifecycle"
+  - "n-plus-one-queries"
+covers:
+  - "r13.caching"

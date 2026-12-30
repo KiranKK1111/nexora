@@ -1,0 +1,16 @@
+id: "choosing-a-collection"
+title: "Choosing the right collection"
+summary: "Turn requirements into a choice. Ask a short series of questions — keys or elements, duplicates, order, lookup by what, how many threads — and arrive at one class. Then see where Big-O misleads and constant factors and memory layout decide instead."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Pick an implementation from a description of the data and the operations performed on it."
+  - "Explain why ArrayList usually beats LinkedList even for insertions, in terms of memory locality."
+  - "Weigh HashMap against TreeMap, and HashSet against TreeSet, for a given workload."
+  - "Decide when a concurrent or an unmodifiable collection is the right default."
+prerequisites:
+  - "collection-internals-and-complexity"
+covers:
+  - "r07.performance-comparisons"

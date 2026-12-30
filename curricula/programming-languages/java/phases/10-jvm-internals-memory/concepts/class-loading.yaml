@@ -1,0 +1,18 @@
+id: "class-loading"
+title: "Class loading: from bytes to a Class object"
+summary: "Follow the loading step itself: a loader locates the binary form of a class, the JVM parses it into the method area and creates exactly one `java.lang.Class` object per class per loader — the object behind `getClass()` and reflection."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Name the three activities of the class loader subsystem — loading, linking, initialization — and the order they happen in."
+  - "Describe what loading produces: class data in the method area and a `Class` object on the heap."
+  - "Explain why classes are loaded lazily and list the events that trigger loading."
+  - "Tell ClassNotFoundException from NoClassDefFoundError by which request failed."
+prerequisites:
+  - "jvm-architecture"
+  - "class-file-structure"
+covers:
+  - "n22.classloader-subsystem"
+  - "n22.class-loading"

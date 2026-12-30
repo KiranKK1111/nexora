@@ -1,0 +1,15 @@
+id: "spring-cloud-overview"
+title: "Spring Cloud"
+summary: "Spring Cloud is a set of projects for the problems that appear when one application becomes many services: locating each other, routing, configuration and failure. Map each project to its problem, and to the platform feature that solves the same problem on Kubernetes."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "List the main Spring Cloud projects and the problem each addresses."
+  - "Explain how a Spring Cloud release train is matched to a Spring Boot version."
+  - "Decide, for a given platform, which concerns belong in the application and which in the infrastructure."
+prerequisites:
+  - "spring-rest-client"
+covers:
+  - "r14.spring-cloud"

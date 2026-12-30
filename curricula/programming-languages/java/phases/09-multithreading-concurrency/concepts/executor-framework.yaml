@@ -1,0 +1,19 @@
+id: "executor-framework"
+title: "The Executor framework"
+summary: "Creating a thread for every task is expensive and unbounded. An `ExecutorService` separates what you want done from the threads that do it: you submit tasks, a pool of reusable workers runs them. Create one, submit work and shut it down properly."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Explain why reusing worker threads beats one new thread per task."
+  - "Create pools with `Executors.newFixedThreadPool`, `newCachedThreadPool` and `newSingleThreadExecutor`."
+  - "Submit tasks with `execute` and `submit` and explain the difference."
+  - "Shut down with `shutdown`, `awaitTermination` and `shutdownNow`, or with try-with-resources (an ExecutorService is AutoCloseable since Java 19)."
+  - "Explain why a forgotten executor keeps the JVM from exiting."
+prerequisites:
+  - "runnable"
+  - "thread-interruption"
+covers:
+  - "r09.executor-framework"
+  - "n09.thread-pools"

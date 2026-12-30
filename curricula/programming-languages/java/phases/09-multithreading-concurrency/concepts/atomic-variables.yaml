@@ -1,0 +1,17 @@
+id: "atomic-variables"
+title: "Atomic variables and compare-and-set"
+summary: "`AtomicInteger`, `AtomicLong` and `AtomicReference` update a value in one indivisible step without a lock. Underneath is compare-and-set: write the new value only if the variable still holds the value you read, and try again if it does not."
+classification: "core"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Replace a synchronized counter with `incrementAndGet`, `addAndGet` and `updateAndGet`."
+  - "Trace a compare-and-set retry loop for two competing threads."
+  - "Explain the ABA problem and how `AtomicStampedReference` addresses it."
+  - "Choose `LongAdder` for a counter that many threads update and few read."
+  - "Explain why two atomic variables do not make a two-variable update atomic."
+prerequisites:
+  - "volatile-fields"
+covers:
+  - "r09.atomic-variables"

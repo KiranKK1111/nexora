@@ -1,0 +1,463 @@
+id: if-else
+title: "if, else and the conditional operator"
+summary: "Make a program choose. Follow a value through an if / else-if / else chain, see which tests run and which are skipped, and learn when the one-line conditional operator is the better tool."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Write if, if/else and else-if chains whose conditions are boolean expressions."
+  - "Trace which branch of a chain runs for a given value, and which tests are never evaluated."
+  - "Explain the dangling-else rule and why braces prevent the bugs it causes."
+  - "Use the conditional operator to choose between two values, and say what type the result has."
+  - "Name the three families of flow-control statements in Java."
+prerequisites: [expressions-and-statements, comparison-operators, logical-operators]
+covers:
+  - r02.conditional-statements
+  - n04.flow-control-overview
+  - n04.if-else
+  - n20.conditional-operator
+
+why: |
+  Without flow control a program is a list of statements that run once each, top to bottom, the same way every time. It could add two numbers but could not decide whether a customer gets a discount or whether a password is long enough.
+
+  The `if` statement is the first tool that changes this: it runs a block of code only when a condition is true. Every other decision-making feature in Java — `switch`, loops that stop when a condition fails, the conditional operator — is a variation on that one idea.
+
+analogy: |
+  A road with a barrier and a guard. The guard asks one yes/no question. On "yes" you drive through the side road and rejoin the main road afterwards; on "no" you stay on the main road, or take the other side road if there is an `else`. An else-if chain is a line of guards: the first one who says "yes" sends you down their road, and you never meet the guards behind them.
+
+explain:
+  beginner: |
+    By default statements run in the order they are written. **Flow-control statements** change that order. Java has three families:
+
+    - **Selection** — choose what to run: `if`, `switch`.
+    - **Iteration** — run something repeatedly: `while`, `do-while`, `for`.
+    - **Transfer** — jump somewhere else: `break`, `continue`, `return`.
+
+    The simplest selection statement is `if`:
+
+    - `if (condition) { statements }` runs the statements only when the condition is `true`.
+    - Add `else { other statements }` to say what happens when it is `false`. Exactly one of the two blocks runs.
+    - Chain more tests with `else if`. Java checks them from the top and runs the block of the **first** test that is true. The rest of the chain is skipped. A final `else` catches everything that matched no test.
+
+    The condition must be a `boolean`: a comparison such as `age >= 18`, a boolean variable, or several of them joined with `&&` and `||`.
+  intermediate: |
+    **Only boolean conditions.** In C, `if (count)` means "if count is not zero". In Java it is a compile-time error: an `int` is not a `boolean`. The same rule catches the classic typo `if (count = 5)`, because the assignment has type `int`. The one case it cannot catch is a boolean variable: `if (done = true)` compiles, assigns `true` and always takes the branch.
+
+    **Braces and the single-statement rule.** The braces are optional when a branch is exactly one statement. That statement may not be a variable declaration — `if (ok) int x = 1;` does not compile, because the variable would be out of scope the moment it was created. A lone semicolon is a statement too: `if (ok);` controls an *empty statement*, so whatever follows runs unconditionally.
+
+    **Dangling else.** Without braces, an `else` belongs to the **nearest** `if` that does not already have one, whatever the indentation suggests.
+
+    **`else if` is not a keyword.** It is an `else` whose single statement is another `if`. That is why a chain stops at the first true test: every later `if` sits inside the `else` of the one before.
+
+    **The conditional operator.** `condition ? a : b` is an *expression*: it evaluates the condition, then evaluates and yields `a` if it was true, otherwise `b`. Only the chosen operand is evaluated. It is Java's only operator with three operands, so it is also called the *ternary* operator. Because it produces a value it can go where a statement cannot: on the right of an assignment, inside an argument, in a `return`. It can be nested — `a ? x : b ? y : z` groups as `a ? x : (b ? y : z)` — but past one level an if/else chain is easier to read.
+  advanced: |
+    **Definite assignment.** The compiler tracks every path through an if statement. A local variable assigned in *every* branch of a chain that ends in `else` counts as definitely assigned afterwards; leave out the final `else` and using the variable is a compile-time error, even if you can see that the tests cover every case. The compiler does not reason about values, only about structure.
+
+    **Constant conditions.** `if (false) { ... }` compiles, although `while (false) { ... }` is rejected as unreachable. The exception is deliberate: it lets a `static final boolean DEBUG = false;` flag switch code off, and `javac` then omits the dead branch from the class file altogether.
+
+    **The type of a conditional expression** follows rules that occasionally surprise. If both operands are numeric but of different types, binary numeric promotion applies: `true ? 1 : 2.0` has type `double` and yields `1.0`. If one operand is a `char` and the other an `int` *constant* that fits in a char, the type is `char`: `true ? 'a' : 0` prints `a`, while the same expression with an `int` variable in place of `0` prints `97`. If one operand is a primitive and the other a wrapper type that happens to be `null`, the automatic unboxing throws `NullPointerException` — a well-known production bug.
+
+    **Cost.** A branch the processor predicts correctly is almost free; a mispredicted one costs a pipeline flush. The JIT compiler profiles which way each `if` usually goes, lays out the common path as straight-line code and can turn simple `x = c ? a : b` selections into branch-free conditional moves. None of this is a reason to contort source code. Write the clearest condition.
+
+    Since Java 16 an `if` condition can also bind a variable: `if (obj instanceof String s && !s.isEmpty())`. That is pattern matching, covered with the object model.
+
+walkthrough:
+  title: "Through an else-if chain"
+  intro: "One value meets three possible branches. Watch which tests run and which are never reached."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int marks = 72;
+            String grade;
+            if (marks >= 90) {
+                grade = "A";
+            } else if (marks >= 60) {
+                grade = "B";
+            } else {
+                grade = "C";
+            }
+            System.out.println("Grade " + grade);
+        }
+    }
+  steps:
+    - title: "One value, three roads"
+      body: "`marks` holds 72. `grade` is declared without a value: one of the three branches will supply it. The chain has two tests and a final `else`."
+      lines: [3, 4]
+      metrics:
+        - { label: "marks", value: "72" }
+        - { label: "grade", value: "not assigned" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "marks = 72", col: 0, row: 0, tone: blue, state: active }
+          - { id: t1, label: "marks >= 90 ?", col: 1, row: 0 }
+          - { id: ga, label: 'grade = "A"', col: 2, row: 0 }
+          - { id: t2, label: "marks >= 60 ?", col: 1, row: 1 }
+          - { id: gb, label: 'grade = "B"', col: 2, row: 1 }
+          - { id: gc, label: 'grade = "C"', sub: "else", col: 2, row: 2 }
+          - { id: out, label: "println", sub: "after the chain", col: 3, row: 1 }
+        edges:
+          - { from: init, to: t1 }
+          - { from: t1, to: ga, label: "true" }
+          - { from: t1, to: t2, label: "false" }
+          - { from: t2, to: gb, label: "true" }
+          - { from: t2, to: gc, label: "false" }
+          - { from: ga, to: out }
+          - { from: gb, to: out }
+          - { from: gc, to: out }
+    - title: "First test: false"
+      body: "`72 >= 90` is `false`, so the block on line 6 is skipped. Control moves to the `else`, whose content is the next `if`."
+      lines: [5]
+      metrics:
+        - { label: "marks", value: "72" }
+        - { label: "72 >= 90", value: "false", tone: rose }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "marks = 72", col: 0, row: 0, tone: blue, state: done }
+          - { id: t1, label: "marks >= 90 ?", col: 1, row: 0, tone: amber, state: active }
+          - { id: ga, label: 'grade = "A"', col: 2, row: 0, state: dim }
+          - { id: t2, label: "marks >= 60 ?", col: 1, row: 1 }
+          - { id: gb, label: 'grade = "B"', col: 2, row: 1 }
+          - { id: gc, label: 'grade = "C"', sub: "else", col: 2, row: 2 }
+          - { id: out, label: "println", sub: "after the chain", col: 3, row: 1 }
+        edges:
+          - { from: init, to: t1, state: done }
+          - { from: t1, to: ga, label: "true" }
+          - { from: t1, to: t2, label: "false", state: flow }
+          - { from: t2, to: gb, label: "true" }
+          - { from: t2, to: gc, label: "false" }
+          - { from: ga, to: out }
+          - { from: gb, to: out }
+          - { from: gc, to: out }
+    - title: "Second test: true"
+      body: "`72 >= 60` is `true`. Notice what this test did not have to say: it did not check `marks < 90`. Reaching it at all already proves the first test failed."
+      lines: [7]
+      callout: { kind: insight, text: "Each test in a chain can rely on every test above it having been false. Order the tests so that this works for you." }
+      metrics:
+        - { label: "marks", value: "72" }
+        - { label: "72 >= 60", value: "true", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "marks = 72", col: 0, row: 0, tone: blue, state: done }
+          - { id: t1, label: "marks >= 90 ?", col: 1, row: 0, tone: amber, state: done }
+          - { id: ga, label: 'grade = "A"', col: 2, row: 0, state: dim }
+          - { id: t2, label: "marks >= 60 ?", col: 1, row: 1, tone: amber, state: active }
+          - { id: gb, label: 'grade = "B"', col: 2, row: 1 }
+          - { id: gc, label: 'grade = "C"', sub: "else", col: 2, row: 2 }
+          - { id: out, label: "println", sub: "after the chain", col: 3, row: 1 }
+        edges:
+          - { from: init, to: t1, state: done }
+          - { from: t1, to: ga, label: "true" }
+          - { from: t1, to: t2, label: "false", state: done }
+          - { from: t2, to: gb, label: "true", state: flow }
+          - { from: t2, to: gc, label: "false" }
+          - { from: ga, to: out }
+          - { from: gb, to: out }
+          - { from: gc, to: out }
+    - title: "The matching block runs"
+      body: "Line 8 assigns `\"B\"` to `grade`. This is the only block of the chain that executes."
+      lines: [8]
+      metrics:
+        - { label: "marks", value: "72" }
+        - { label: "grade", value: "B", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "marks = 72", col: 0, row: 0, tone: blue, state: done }
+          - { id: t1, label: "marks >= 90 ?", col: 1, row: 0, tone: amber, state: done }
+          - { id: ga, label: 'grade = "A"', col: 2, row: 0, state: dim }
+          - { id: t2, label: "marks >= 60 ?", col: 1, row: 1, tone: amber, state: done }
+          - { id: gb, label: 'grade = "B"', col: 2, row: 1, tone: green, state: active }
+          - { id: gc, label: 'grade = "C"', sub: "else", col: 2, row: 2 }
+          - { id: out, label: "println", sub: "after the chain", col: 3, row: 1 }
+        edges:
+          - { from: init, to: t1, state: done }
+          - { from: t1, to: ga, label: "true" }
+          - { from: t1, to: t2, label: "false", state: done }
+          - { from: t2, to: gb, label: "true", state: done }
+          - { from: t2, to: gc, label: "false" }
+          - { from: ga, to: out }
+          - { from: gb, to: out }
+          - { from: gc, to: out }
+    - title: "The rest of the chain is skipped"
+      body: "After one block has run, control jumps past everything that remains. The `else` block on line 10 is never looked at, and execution continues on line 12."
+      lines: [12]
+      output: "Grade B"
+      callout: { kind: tip, text: "Because every path through the chain assigns `grade`, the compiler accepts reading it here. Remove the final `else` and line 12 no longer compiles." }
+      metrics:
+        - { label: "tests evaluated", value: "2" }
+        - { label: "blocks run", value: "1", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "marks = 72", col: 0, row: 0, tone: blue, state: done }
+          - { id: t1, label: "marks >= 90 ?", col: 1, row: 0, tone: amber, state: done }
+          - { id: ga, label: 'grade = "A"', col: 2, row: 0, state: dim }
+          - { id: t2, label: "marks >= 60 ?", col: 1, row: 1, tone: amber, state: done }
+          - { id: gb, label: 'grade = "B"', col: 2, row: 1, tone: green, state: done }
+          - { id: gc, label: 'grade = "C"', sub: "else", col: 2, row: 2, state: dim }
+          - { id: out, label: "println", sub: "after the chain", col: 3, row: 1, tone: green, state: active }
+        edges:
+          - { from: init, to: t1, state: done }
+          - { from: t1, to: ga, label: "true" }
+          - { from: t1, to: t2, label: "false", state: done }
+          - { from: t2, to: gb, label: "true", state: done }
+          - { from: t2, to: gc, label: "false" }
+          - { from: ga, to: out }
+          - { from: gb, to: out, state: flow }
+          - { from: gc, to: out }
+
+examples:
+  - title: "The three shapes of if"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int temperature = 31;
+
+              if (temperature > 30) {
+                  System.out.println("Hot");
+              }
+
+              if (temperature % 2 == 0) {
+                  System.out.println("Even");
+              } else {
+                  System.out.println("Odd");
+              }
+
+              if (temperature < 0) {
+                  System.out.println("Freezing");
+              } else if (temperature < 20) {
+                  System.out.println("Cool");
+              } else if (temperature < 30) {
+                  System.out.println("Warm");
+              } else {
+                  System.out.println("Very warm");
+              }
+          }
+      }
+    notes:
+      - { lines: "5-7", text: "A plain `if`: the block runs or it does not. Nothing happens on the false side." }
+      - { lines: "9-13", text: "`if`/`else`: exactly one of the two blocks runs." }
+      - { lines: "15-23", text: "A chain. Three tests fail for 31, so the final `else` runs. `temperature < 30` needs no lower bound: the tests above have already ruled out everything below 20." }
+    output: |
+      Hot
+      Odd
+      Very warm
+  - title: "The conditional operator chooses a value"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int a = 14;
+              int b = 9;
+              int max = (a > b) ? a : b;
+              String parity = (max % 2 == 0) ? "even" : "odd";
+              System.out.println(max + " is " + parity);
+
+              int score = 55;
+              String band = score >= 80 ? "high" : score >= 50 ? "middle" : "low";
+              System.out.println(band);
+          }
+      }
+    notes:
+      - { lines: "5", text: "Read it as: is `a > b`? Then `a`, otherwise `b`. The parentheses around the condition are optional but help the eye." }
+      - { lines: "6", text: "The two candidate values must have compatible types, because the whole expression has one type — here `String`." }
+      - { lines: "10", text: "Nested: the second conditional is the 'otherwise' value of the first. One level of nesting is the practical limit for readability." }
+    output: |
+      14 is even
+      middle
+  - title: "Dangling else: indentation lies"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int stock = 5;
+              boolean vip = false;
+
+              if (stock > 0)
+                  if (vip)
+                      System.out.println("VIP order");
+              else
+                  System.out.println("Out of stock");
+          }
+      }
+    notes:
+      - { lines: "9", text: "The indentation claims this `else` belongs to `if (stock > 0)`. The compiler ignores indentation: an `else` attaches to the nearest `if` without one, which is `if (vip)`." }
+      - { lines: "10", text: "So with 5 items in stock the program announces that it is out of stock. Braces around the outer branch fix it." }
+    output: |
+      Out of stock
+  - title: "Conditions the compiler rejects — and two it should have"
+    runnable: false
+    code: |
+      int count = 5;
+      boolean done = false;
+
+      if (count) { }                  // error: int cannot be converted to boolean
+      if (count = 5) { }              // error: the assignment has type int
+      if (done = true) { }            // compiles: assigns true, then tests it
+      if (count > 3) int bonus = 1;   // error: a declaration is not allowed here
+
+      if (count > 9);                 // compiles: the if controls an empty statement
+      {
+          System.out.println("always runs");
+      }
+    notes:
+      - { lines: "4-5", text: "Java has no 'zero is false' rule. A condition must have type `boolean`." }
+      - { lines: "6", text: "The one typo the type rule cannot catch. Write `if (done)`; never compare a boolean with `true`." }
+      - { lines: "9-12", text: "The semicolon ends the `if`. The block below it is an ordinary block that runs every time." }
+
+useCases:
+  - "Validating input before using it: reject an empty name, a negative quantity, an age outside the allowed range."
+  - "Business rules: discounts, eligibility checks, permission checks."
+  - "Guard clauses at the top of a method that handle the unusual cases first and leave the main path unindented."
+  - "Choosing a value inline with the conditional operator: a label, a singular or plural word, a default."
+
+mistakes:
+  - title: "A semicolon after the condition"
+    detail: "`if (total > 100); { applyDiscount(); }` compiles. The `if` controls an empty statement, and the block runs for every customer."
+    fix: "Never put a semicolon after the closing parenthesis of an `if`. Put the opening brace on the same line so there is no room for one."
+  - title: "Leaving out braces, then adding a second line"
+    detail: "Without braces only the next single statement belongs to the `if`. A second, equally indented line looks conditional but always runs."
+    fix: "Always use braces, even for one statement."
+  - title: "Tests in the wrong order"
+    detail: "In `if (marks >= 60) ... else if (marks >= 90) ...` the second branch can never run: every value that is at least 90 is also at least 60 and is caught by the first test."
+    fix: "Put the most specific test first, or the largest threshold first when the tests are `>=`."
+  - title: "Separate ifs where a chain was meant"
+    detail: "Three independent `if` statements are all tested, so several of them can run for the same value. An else-if chain runs at most one."
+    fix: "Use `else if` when the cases are mutually exclusive."
+  - title: "Comparing a boolean with true or false"
+    detail: "`if (ready == true)` is redundant, and the near-identical `if (ready = true)` compiles and silently changes the variable."
+    fix: "Write `if (ready)` and `if (!ready)`."
+  - title: "Using the conditional operator as a statement"
+    detail: "`ok ? save() : cancel();` does not compile when used for its side effects alone: a conditional expression is not one of the expressions allowed to stand as a statement."
+    fix: "Use `if`/`else` to choose an action. Use `? :` to choose a value."
+
+bestPractices:
+  - "Always write the braces."
+  - "Keep conditions positive and simple; give a complicated one a name by storing it in a boolean variable first."
+  - "Handle the special cases first and return early instead of nesting three levels deep."
+  - "End a chain with a plain `else`, even if it only reports an unexpected value."
+  - "Use the conditional operator for short, side-effect-free choices between two values, and never nest it more than once."
+  - "When many branches compare the same variable against fixed values, use `switch`."
+
+comparison:
+  title: "if/else and the conditional operator"
+  columns: ["Aspect", "if / else", "condition ? a : b"]
+  rows:
+    - ["What it is", "A statement", "An expression"]
+    - ["Produces a value", "No", "Yes — it has a type and a result"]
+    - ["Can contain", "Any statements, any number", "Exactly two candidate expressions"]
+    - ["Can stand alone", "Yes", "No — the value must be used"]
+    - ["Use it to", "Choose what to do", "Choose which value to use"]
+
+interview:
+  - q: "Why does `if (x = 5)` fail to compile in Java when it is legal in C?"
+    a: "A Java condition must be of type `boolean`, and there is no conversion from numbers to boolean. `x = 5` is an assignment expression of type `int`, so the compiler rejects it. The only form of the typo that survives is assigning to a boolean variable, as in `if (flag = true)`."
+  - q: "What is the dangling-else problem and how does Java resolve it?"
+    a: "With nested ifs and no braces, it is ambiguous which `if` an `else` belongs to. Java attaches the `else` to the nearest preceding `if` in the same block that has no `else` yet. Indentation plays no part, so the fix is to use braces."
+  - q: "What is the difference between an if/else statement and the conditional operator?"
+    a: "`if`/`else` is a statement: it chooses which statements run and has no value. `? :` is an expression: it evaluates the condition and then only one of its two operands, and the result has a type determined from both operands. It can be used wherever a value is needed, but cannot stand alone as a statement."
+  - q: "What does `System.out.println(true ? 1 : 2.0)` print, and why?"
+    a: "`1.0`. When the two operands have different numeric types, binary numeric promotion gives the whole expression the wider type, `double`, regardless of which operand is selected."
+  - q: "What are the kinds of flow-control statements in Java?"
+    a: "Selection statements (`if`/`else`, `switch`), iteration statements (`while`, `do-while`, `for` and the enhanced `for`), and transfer statements (`break`, `continue`, `return`, and `throw` together with `try`/`catch`/`finally`)."
+
+exercise:
+  title: "Leap year"
+  prompt: |
+    A year is a leap year if it is divisible by 4 — except century years (divisible by 100), which are leap years only if they are also divisible by 400.
+
+    Complete the program so that for the year in the variable it prints either `1900 is a leap year` or `1900 is not a leap year`.
+
+    Then change the year to 2000 and to 2024 and check that both are reported as leap years.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int year = 1900;
+
+            // Decide whether year is a leap year, then print the sentence.
+
+        }
+    }
+  expectedOutput: |
+    1900 is not a leap year
+  hints:
+    - "`year % 4 == 0` is true when the year is divisible by 4."
+    - "One condition is enough: divisible by 400, or divisible by 4 and not by 100."
+    - "Store the result in a `boolean leap` and use it to choose the words to print."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int x = 3;
+              if (x > 5)
+                  System.out.println("big");
+                  System.out.println("checked");
+          }
+      }
+    options:
+      - "Nothing"
+      - "checked"
+      - "big, then checked"
+      - "It does not compile"
+    answer: 1
+    explain: "Without braces only the first statement belongs to the `if`. `3 > 5` is false, so `big` is skipped, but the second `println` is an ordinary statement that always runs. The indentation is misleading, not meaningful."
+  - type: mcq
+    prompt: "`int n = 0;` Which of these compiles?"
+    options:
+      - "`if (n) { }`"
+      - "`if (n = 0) { }`"
+      - "`if (n == 0) { }`"
+      - "`if (!n) { }`"
+    answer: 2
+    explain: "A condition must be a `boolean`. `n == 0` is a comparison and yields one. `n` and `n = 0` are both of type `int`, and `!` cannot be applied to an `int`."
+  - type: predict
+    prompt: "What does this print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int marks = 95;
+              if (marks >= 50) {
+                  System.out.println("Pass");
+              } else if (marks >= 90) {
+                  System.out.println("Distinction");
+              } else {
+                  System.out.println("Fail");
+              }
+          }
+      }
+    options:
+      - "Distinction"
+      - "Pass"
+      - "Pass, then Distinction"
+      - "Fail"
+    answer: 1
+    explain: "A chain runs the block of the first true test and skips the rest. `95 >= 50` is true, so `Pass` is printed and the `marks >= 90` test is never evaluated. The tests are in the wrong order: the stricter one must come first."
+  - type: predict
+    prompt: "What does this print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(true ? 1 : 2.0);
+          }
+      }
+    options:
+      - "1"
+      - "1.0"
+      - "2.0"
+      - "It does not compile: the types differ"
+    answer: 1
+    explain: "The expression has a single type, worked out from both operands. An `int` and a `double` promote to `double`, so the selected value 1 is delivered as `1.0`. It is tempting to answer `1` because only the first operand is evaluated — true, but its value is still converted."
+
+related: [switch-statement, switch-expressions, comparison-operators, logical-operators, while-and-do-while-loops]
+references:
+  - { label: "JLS §14.9 — The if statement", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.9" }
+  - { label: "JLS §15.25 — Conditional operator ? :", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.25" }
+  - { label: "Control flow statements — dev.java", url: "https://dev.java/learn/language-basics/controlling-flow/" }

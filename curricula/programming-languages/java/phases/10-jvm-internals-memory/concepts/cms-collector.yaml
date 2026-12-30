@@ -1,0 +1,15 @@
+id: "cms-collector"
+title: "CMS: the Concurrent Mark Sweep collector"
+summary: "Understand the first mostly-concurrent collector in HotSpot, why its lack of compaction led to fragmentation and long fallback pauses, and how it ended: deprecated in Java 9 and removed in Java 14, replaced by G1."
+classification: "legacy"
+difficulty: "advanced"
+minutes: 15
+status: "outline"
+objectives:
+  - "Outline the phases of a CMS cycle and which of them paused the application."
+  - "Explain concurrent mode failure and the fragmentation that caused it."
+  - "State when CMS was deprecated and removed, and what happens when `-XX:+UseConcMarkSweepGC` is passed to a current JVM."
+  - "Map a legacy CMS configuration to G1 or ZGC."
+prerequisites:
+  - "serial-and-parallel-collectors"
+covers: []

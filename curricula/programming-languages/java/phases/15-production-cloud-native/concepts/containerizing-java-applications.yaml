@@ -1,0 +1,16 @@
+id: "containerizing-java-applications"
+title: "Containerizing Java applications"
+summary: "Package a JVM service well: a multi-stage build, a slim runtime base image, dependencies in their own layer, a non-root user. Then make the JVM respect the container: heap sized as a share of the memory limit and thread pools sized from the CPU limit."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Write a multi-stage Dockerfile that separates the build from the runtime image."
+  - "Order layers so that a code change does not re-upload the dependencies."
+  - "Explain how the JVM derives heap size and processor count from container limits and override them."
+  - "Build an image without a Dockerfile using buildpacks or Jib, and trim the runtime with `jlink`."
+prerequisites:
+  - "docker-fundamentals"
+covers:
+  - "r15.docker"

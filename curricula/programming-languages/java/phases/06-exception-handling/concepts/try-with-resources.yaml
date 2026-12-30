@@ -1,0 +1,587 @@
+id: try-with-resources
+title: "try-with-resources"
+summary: "Declare a resource in the `try` header and Java closes it for you on every path, in reverse order of opening. Follow two resources through a failing block and see exactly when `close`, `catch` and `finally` run."
+classification: modern
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Use try-with-resources with one and with several resources."
+  - "Implement `AutoCloseable` for your own resource."
+  - "State the order in which resources are closed and when `catch` and `finally` run."
+  - "Explain what happens when a resource fails to open."
+  - "Use an existing effectively final variable as a resource (since Java 9)."
+prerequisites: [finally-block, throws-clause]
+covers:
+  - r06.try-with-resources
+  - n07.try-with-resources
+
+why: |
+  A file handle, a network socket, a database connection: the operating system or a server lends each of these to your program, and there are only so many. A program that takes them and does not give them back runs fine in testing and stops working in production after a few hours, when the last one is gone.
+
+  Before Java 7 the only tool was `finally`. Closing one resource correctly took a `try`, a `finally`, a null check and another `try` around `close()` because closing can fail too. Two resources doubled it. People got the pattern wrong so often that the language took the job over: you declare the resource in the `try` header, and the compiler generates the closing code — correct on every path, including the ones you would not have thought of.
+
+analogy: |
+  A hotel key card that stops working when you check out is easy to forget in your pocket. A hotel where the receptionist hands you the card on the way in and stands at the exit to take it back on the way out — whether you leave by the front door, the side door or the fire escape — never loses a card.
+
+  The `try` header is the reception desk, the block is your stay, and the compiler-generated `close()` call is the receptionist at every exit. If you were given two cards, they are taken back in the opposite order: the last one handed out is the first one returned.
+
+explain:
+  beginner: |
+    A **resource** is an object that must be closed when you are finished with it. In Java such a class implements the interface `AutoCloseable`, which has a single method: `close()`.
+
+    You declare the resource in parentheses after `try`:
+
+    `try (Connection connection = new Connection()) { ... }`
+
+    When the block ends, Java calls `connection.close()` for you. It does this however the block ends: by reaching the last line, by `return`, or because an exception was thrown. You never write the call yourself and you cannot forget it.
+
+    A try-with-resources does not need a `catch` or a `finally`. It may have them, and they work as you already know — but by the time they run, the resource has been closed.
+  intermediate: |
+    The rules, in the order you meet them:
+
+    - **The type must implement `AutoCloseable`.** Anything else in the header is a compile error.
+    - **Several resources** are separated by semicolons. They are opened left to right and closed in **reverse** order, because a later resource often depends on an earlier one.
+    - **The variable is implicitly final.** Assigning to it inside the block does not compile.
+    - **Scope.** A resource declared in the header exists only inside the `try` block. It is not visible in `catch` or `finally`.
+    - **Order of events when the body throws:** the body stops, every resource is closed, then a matching `catch` runs, then `finally`.
+    - **A resource that fails to open** stops the header there. Resources opened before it are closed, the body does not run, and the exception goes to `catch` as usual.
+    - **Existing variables (since Java 9).** A variable that is final or effectively final can be named directly: `try (timer) { ... }`. Before Java 9 you had to declare a new variable in the header.
+    - **`close()` and checked exceptions.** `AutoCloseable.close()` is declared `throws Exception`. If your resource's `close` keeps a checked exception in its signature, the try-with-resources statement must catch or declare it. An implementation may narrow the clause, even to nothing.
+  advanced: |
+    The compiler rewrites the statement (JLS §14.20.3). For each resource it generates a `try` whose hidden `finally`-like code closes the resource if it is not `null`; a resource initialised to `null` is simply skipped. If the body threw and `close()` throws as well, the second exception is attached to the first with `addSuppressed` instead of replacing it. A statement with `catch` or `finally` is translated as the basic form nested inside an ordinary `try`, which is why those blocks run after closing.
+
+    `Closeable` (from Java 5, in `java.io`) was retrofitted to extend `AutoCloseable` in Java 7. It narrows `close()` to `throws IOException` and requires it to be idempotent: a second call has no effect. `AutoCloseable` only recommends idempotence, and it advises implementers not to throw `InterruptedException` from `close()`.
+
+    One declaration closes one object. In `try (Outer o = new Outer(new Inner()))` only `o` is a resource; if the `Outer` constructor throws, the `Inner` is never closed. Declare each object that owns something as its own resource.
+
+    More types are resources than first appears: every stream, reader and writer, JDBC connections, statements and result sets, a `Stream` backed by a file, `ExecutorService` (since Java 19) and `HttpClient` (since Java 21). Locks are not `AutoCloseable`; `ReentrantLock` is still released in a `finally` block.
+
+walkthrough:
+  title: "Two resources and a failing body"
+  intro: "`Res` prints a line when it is opened and when it is closed, so the output shows the order of events."
+  code: |
+    public class Main {
+        static class Res implements AutoCloseable {
+            private final String name;
+
+            Res(String name) {
+                this.name = name;
+                System.out.println("open " + name);
+            }
+
+            @Override
+            public void close() {
+                System.out.println("close " + name);
+            }
+        }
+
+        public static void main(String[] args) {
+            try (Res a = new Res("A"); Res b = new Res("B")) {
+                System.out.println("body");
+                throw new IllegalStateException("boom");
+            } catch (IllegalStateException e) {
+                System.out.println("caught " + e.getMessage());
+            } finally {
+                System.out.println("finally");
+            }
+        }
+    }
+  steps:
+    - title: "The header opens A"
+      body: "The declarations in the parentheses run before the block, left to right. The first one constructs `A`."
+      lines: [17, 5, 6, 7]
+      output: "open A"
+      scene:
+        kind: flow
+        nodes:
+          - { id: openA, label: "open A", sub: "new Res(\"A\")", col: 0, row: 1, tone: blue, state: active }
+          - { id: openB, label: "open B", sub: "new Res(\"B\")", col: 1, row: 1 }
+          - { id: body, label: "try body", sub: "uses a and b", col: 2, row: 1 }
+          - { id: closeB, label: "b.close()", sub: "closed first", col: 3, row: 1 }
+          - { id: closeA, label: "a.close()", sub: "closed second", col: 4, row: 1 }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 5, row: 0 }
+          - { id: fin, label: "finally", sub: "runs last", col: 5, row: 2 }
+        edges:
+          - { from: openA, to: openB }
+          - { from: openB, to: body }
+          - { from: body, to: closeB }
+          - { from: closeB, to: closeA }
+          - { from: closeA, to: catchN }
+          - { from: catchN, to: fin }
+        groups:
+          - { label: "try header", nodes: [openA, openB], tone: blue }
+          - { label: "generated by the compiler", nodes: [closeB, closeA], tone: cyan }
+    - title: "Then B"
+      body: "The second declaration constructs `B`. Both resources are now open, and both variables are final: the block cannot point `a` or `b` at something else."
+      lines: [17]
+      output: |
+        open A
+        open B
+      scene:
+        kind: flow
+        nodes:
+          - { id: openA, label: "open A", sub: "new Res(\"A\")", col: 0, row: 1, tone: blue, state: done }
+          - { id: openB, label: "open B", sub: "new Res(\"B\")", col: 1, row: 1, tone: blue, state: active }
+          - { id: body, label: "try body", sub: "uses a and b", col: 2, row: 1 }
+          - { id: closeB, label: "b.close()", sub: "closed first", col: 3, row: 1 }
+          - { id: closeA, label: "a.close()", sub: "closed second", col: 4, row: 1 }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 5, row: 0 }
+          - { id: fin, label: "finally", sub: "runs last", col: 5, row: 2 }
+        edges:
+          - { from: openA, to: openB, state: flow }
+          - { from: openB, to: body }
+          - { from: body, to: closeB }
+          - { from: closeB, to: closeA }
+          - { from: closeA, to: catchN }
+          - { from: catchN, to: fin }
+        groups:
+          - { label: "try header", nodes: [openA, openB], tone: blue }
+          - { label: "generated by the compiler", nodes: [closeB, closeA], tone: cyan }
+    - title: "The body runs"
+      body: "With every resource open, the block starts. This is the only place where `a` and `b` can be used."
+      lines: [18]
+      output: |
+        open A
+        open B
+        body
+      scene:
+        kind: flow
+        nodes:
+          - { id: openA, label: "open A", sub: "new Res(\"A\")", col: 0, row: 1, tone: blue, state: done }
+          - { id: openB, label: "open B", sub: "new Res(\"B\")", col: 1, row: 1, tone: blue, state: done }
+          - { id: body, label: "try body", sub: "uses a and b", col: 2, row: 1, tone: amber, state: active }
+          - { id: closeB, label: "b.close()", sub: "closed first", col: 3, row: 1 }
+          - { id: closeA, label: "a.close()", sub: "closed second", col: 4, row: 1 }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 5, row: 0 }
+          - { id: fin, label: "finally", sub: "runs last", col: 5, row: 2 }
+        edges:
+          - { from: openA, to: openB, state: done }
+          - { from: openB, to: body, state: flow }
+          - { from: body, to: closeB }
+          - { from: closeB, to: closeA }
+          - { from: closeA, to: catchN }
+          - { from: catchN, to: fin }
+        groups:
+          - { label: "try header", nodes: [openA, openB], tone: blue }
+          - { label: "generated by the compiler", nodes: [closeB, closeA], tone: cyan }
+    - title: "The body throws"
+      body: "Line 19 throws. The block is abandoned at once — but control does not jump to `catch` yet. The exception is held while the resources are dealt with."
+      lines: [19]
+      output: |
+        open A
+        open B
+        body
+      callout: { kind: insight, text: "Closing happens between the failure and its handler. That is the whole point: no path out of the block skips it." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: openA, label: "open A", sub: "new Res(\"A\")", col: 0, row: 1, tone: blue, state: done }
+          - { id: openB, label: "open B", sub: "new Res(\"B\")", col: 1, row: 1, tone: blue, state: done }
+          - { id: body, label: "try body", sub: "throws boom", col: 2, row: 1, tone: rose, state: error }
+          - { id: closeB, label: "b.close()", sub: "closed first", col: 3, row: 1 }
+          - { id: closeA, label: "a.close()", sub: "closed second", col: 4, row: 1 }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 5, row: 0 }
+          - { id: fin, label: "finally", sub: "runs last", col: 5, row: 2 }
+        edges:
+          - { from: openA, to: openB, state: done }
+          - { from: openB, to: body, state: done }
+          - { from: body, to: closeB, state: error }
+          - { from: closeB, to: closeA }
+          - { from: closeA, to: catchN }
+          - { from: catchN, to: fin }
+        groups:
+          - { label: "try header", nodes: [openA, openB], tone: blue }
+          - { label: "generated by the compiler", nodes: [closeB, closeA], tone: cyan }
+    - title: "B is closed first"
+      body: "The resource opened last is closed first. `b.close()` runs and prints its line."
+      lines: [11, 12]
+      output: |
+        open A
+        open B
+        body
+        close B
+      scene:
+        kind: flow
+        nodes:
+          - { id: openA, label: "open A", sub: "new Res(\"A\")", col: 0, row: 1, tone: blue, state: done }
+          - { id: openB, label: "open B", sub: "new Res(\"B\")", col: 1, row: 1, tone: blue, state: done }
+          - { id: body, label: "try body", sub: "throws boom", col: 2, row: 1, tone: rose, state: error }
+          - { id: closeB, label: "b.close()", sub: "closed first", col: 3, row: 1, tone: cyan, state: active }
+          - { id: closeA, label: "a.close()", sub: "closed second", col: 4, row: 1 }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 5, row: 0 }
+          - { id: fin, label: "finally", sub: "runs last", col: 5, row: 2 }
+        edges:
+          - { from: openA, to: openB, state: done }
+          - { from: openB, to: body, state: done }
+          - { from: body, to: closeB, state: flow }
+          - { from: closeB, to: closeA }
+          - { from: closeA, to: catchN }
+          - { from: catchN, to: fin }
+        groups:
+          - { label: "try header", nodes: [openA, openB], tone: blue }
+          - { label: "generated by the compiler", nodes: [closeB, closeA], tone: cyan }
+    - title: "Then A"
+      body: "`a.close()` runs second. Reverse order is deliberate: if `B` were a statement created from connection `A`, `B` has to be finished before `A` goes away."
+      lines: [11, 12]
+      output: |
+        open A
+        open B
+        body
+        close B
+        close A
+      callout: { kind: tip, text: "Opened A then B, closed B then A — the same order in which nested blocks would unwind." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: openA, label: "open A", sub: "new Res(\"A\")", col: 0, row: 1, tone: blue, state: done }
+          - { id: openB, label: "open B", sub: "new Res(\"B\")", col: 1, row: 1, tone: blue, state: done }
+          - { id: body, label: "try body", sub: "throws boom", col: 2, row: 1, tone: rose, state: error }
+          - { id: closeB, label: "b.close()", sub: "closed first", col: 3, row: 1, tone: cyan, state: done }
+          - { id: closeA, label: "a.close()", sub: "closed second", col: 4, row: 1, tone: cyan, state: active }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 5, row: 0 }
+          - { id: fin, label: "finally", sub: "runs last", col: 5, row: 2 }
+        edges:
+          - { from: openA, to: openB, state: done }
+          - { from: openB, to: body, state: done }
+          - { from: body, to: closeB, state: done }
+          - { from: closeB, to: closeA, state: flow }
+          - { from: closeA, to: catchN }
+          - { from: catchN, to: fin }
+        groups:
+          - { label: "try header", nodes: [openA, openB], tone: blue }
+          - { label: "generated by the compiler", nodes: [closeB, closeA], tone: cyan }
+    - title: "Only now does catch run"
+      body: "With both resources closed, the held exception is delivered to the matching `catch`. Inside it `a` and `b` are out of scope, and the objects they named are already closed."
+      lines: [20, 21]
+      output: |
+        open A
+        open B
+        body
+        close B
+        close A
+        caught boom
+      callout: { kind: warn, text: "A `catch` on a try-with-resources cannot use the resource to recover. If the handler needs it, the handling belongs inside the block." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: openA, label: "open A", sub: "new Res(\"A\")", col: 0, row: 1, tone: blue, state: dim }
+          - { id: openB, label: "open B", sub: "new Res(\"B\")", col: 1, row: 1, tone: blue, state: dim }
+          - { id: body, label: "try body", sub: "throws boom", col: 2, row: 1, tone: rose, state: error }
+          - { id: closeB, label: "b.close()", sub: "closed first", col: 3, row: 1, tone: cyan, state: done }
+          - { id: closeA, label: "a.close()", sub: "closed second", col: 4, row: 1, tone: cyan, state: done }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 5, row: 0, tone: amber, state: active }
+          - { id: fin, label: "finally", sub: "runs last", col: 5, row: 2 }
+        edges:
+          - { from: openA, to: openB, state: done }
+          - { from: openB, to: body, state: done }
+          - { from: body, to: closeB, state: done }
+          - { from: closeB, to: closeA, state: done }
+          - { from: closeA, to: catchN, state: flow }
+          - { from: catchN, to: fin }
+        groups:
+          - { label: "try header", nodes: [openA, openB], tone: blue }
+          - { label: "generated by the compiler", nodes: [closeB, closeA], tone: cyan }
+    - title: "finally comes last"
+      body: "`finally` runs after everything else, as in any `try` statement. With try-with-resources it is rarely needed: the cleanup it used to hold has already happened."
+      lines: [22, 23]
+      output: |
+        open A
+        open B
+        body
+        close B
+        close A
+        caught boom
+        finally
+      scene:
+        kind: flow
+        nodes:
+          - { id: openA, label: "open A", sub: "new Res(\"A\")", col: 0, row: 1, tone: blue, state: dim }
+          - { id: openB, label: "open B", sub: "new Res(\"B\")", col: 1, row: 1, tone: blue, state: dim }
+          - { id: body, label: "try body", sub: "throws boom", col: 2, row: 1, tone: rose, state: dim }
+          - { id: closeB, label: "b.close()", sub: "closed first", col: 3, row: 1, tone: cyan, state: done }
+          - { id: closeA, label: "a.close()", sub: "closed second", col: 4, row: 1, tone: cyan, state: done }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 5, row: 0, tone: amber, state: done }
+          - { id: fin, label: "finally", sub: "runs last", col: 5, row: 2, tone: green, state: active }
+        edges:
+          - { from: openA, to: openB, state: done }
+          - { from: openB, to: body, state: done }
+          - { from: body, to: closeB, state: done }
+          - { from: closeB, to: closeA, state: done }
+          - { from: closeA, to: catchN, state: done }
+          - { from: catchN, to: fin, state: flow }
+        groups:
+          - { label: "try header", nodes: [openA, openB], tone: blue }
+          - { label: "generated by the compiler", nodes: [closeB, closeA], tone: cyan }
+
+examples:
+  - title: "One resource, closed automatically"
+    runnable: true
+    code: |
+      public class Main {
+          static class Connection implements AutoCloseable {
+              Connection() {
+                  System.out.println("connection opened");
+              }
+
+              void send(String text) {
+                  System.out.println("sending " + text);
+              }
+
+              @Override
+              public void close() {
+                  System.out.println("connection closed");
+              }
+          }
+
+          public static void main(String[] args) {
+              try (Connection connection = new Connection()) {
+                  connection.send("hello");
+              }
+              System.out.println("done");
+          }
+      }
+    notes:
+      - { lines: "2", text: "Implementing `AutoCloseable` is what makes a class usable in a `try` header." }
+      - { lines: "12", text: "This `close` declares no exception. `AutoCloseable.close()` allows `throws Exception`, and an implementation may narrow that — here to nothing, so callers need no `catch`." }
+      - { lines: "18", text: "The resource is declared and created in the parentheses. Its scope is the block that follows." }
+      - { lines: "20", text: "The closing brace is where `connection.close()` is called. No `catch` or `finally` is required." }
+    output: |
+      connection opened
+      sending hello
+      connection closed
+      done
+  - title: "When the second resource fails to open"
+    runnable: true
+    code: |
+      public class Main {
+          static class Res implements AutoCloseable {
+              private final String name;
+
+              Res(String name, boolean fail) {
+                  if (fail) {
+                      throw new IllegalStateException("cannot open " + name);
+                  }
+                  this.name = name;
+                  System.out.println("open " + name);
+              }
+
+              @Override
+              public void close() {
+                  System.out.println("close " + name);
+              }
+          }
+
+          public static void main(String[] args) {
+              try (Res a = new Res("A", false); Res b = new Res("B", true)) {
+                  System.out.println("body");
+              } catch (IllegalStateException e) {
+                  System.out.println("caught: " + e.getMessage());
+              }
+          }
+      }
+    notes:
+      - { lines: "7", text: "The constructor of `B` throws, so `B` never exists and there is nothing of it to close." }
+      - { lines: "20", text: "`A` was opened successfully before `B` failed. It is closed before the exception leaves the statement." }
+      - { lines: "21", text: "The body never runs: it starts only when every resource in the header is open." }
+    output: |
+      open A
+      close A
+      caught: cannot open B
+  - title: "An existing variable as the resource (Java 9)"
+    runnable: true
+    code: |
+      public class Main {
+          static class Timer implements AutoCloseable {
+              private final String label;
+              private int ticks;
+
+              Timer(String label) {
+                  this.label = label;
+              }
+
+              void tick() {
+                  ticks++;
+              }
+
+              @Override
+              public void close() {
+                  System.out.println(label + " closed after " + ticks + " ticks");
+              }
+          }
+
+          public static void main(String[] args) {
+              Timer timer = new Timer("import");
+              timer.tick();
+              try (timer) {
+                  timer.tick();
+                  timer.tick();
+              }
+              System.out.println("timer is still in scope, but it is closed");
+          }
+      }
+    notes:
+      - { lines: "21", text: "`timer` is never assigned again, which makes it effectively final." }
+      - { lines: "23", text: "Since Java 9 the header may name such a variable instead of declaring a new one. Assigning to `timer` anywhere in the method would make this line a compile error." }
+      - { lines: "27", text: "Unlike a resource declared in the header, the variable outlives the block. Using the closed object here is a bug waiting to happen, which is why declaring the resource in the header remains the safer habit." }
+    output: |
+      import closed after 3 ticks
+      timer is still in scope, but it is closed
+
+useCases:
+  - "Reading or writing a file: the stream is closed even when a line cannot be parsed."
+  - "JDBC work: connection, statement and result set declared as three resources and closed in reverse."
+  - "Any object of your own that holds something limited — a temporary directory, a pooled buffer, a measurement that must be recorded when a block ends."
+  - "Shutting down an `ExecutorService` at the end of a block (it is `AutoCloseable` since Java 19)."
+
+mistakes:
+  - title: "Nesting constructors inside one resource declaration"
+    detail: "In `try (Outer o = new Outer(new Inner()))` only `o` is managed. If the `Outer` constructor throws, the `Inner` object was created, is referenced by nothing and is never closed."
+    fix: "Declare each one separately: `try (Inner i = new Inner(); Outer o = new Outer(i))`."
+  - title: "Using the resource in catch or finally"
+    detail: "A resource declared in the header is out of scope in `catch` and `finally`, so the code does not compile. With the Java 9 variable form it compiles, but the object has already been closed."
+    fix: "Do everything that needs the open resource inside the block. Use `catch` only to report or translate the failure."
+  - title: "Returning the resource from the block"
+    detail: "`try (Res r = open()) { return r; }` closes `r` before the caller receives it. The caller gets an object that fails on first use."
+    fix: "Return the data you read, not the resource. If the caller must own the resource, do not open it in a try-with-resources; document that the caller closes it."
+  - title: "Putting a non-closeable type in the header"
+    detail: "`try (String s = text)` or `try (Lock lock = ...)` does not compile: the type must implement `AutoCloseable`."
+    fix: "Use try-with-resources for `AutoCloseable` types only. Release a lock in `finally`."
+
+bestPractices:
+  - "Open every `AutoCloseable` you create in a try-with-resources, unless you are deliberately handing ownership to someone else."
+  - "One declaration per object that owns something; never rely on an outer wrapper to close an inner object it might never receive."
+  - "Make `close()` in your own classes idempotent and quick, and narrow its `throws` clause to what it can really throw."
+  - "Keep the block small: open late, close early."
+  - "Prefer declaring the resource in the header over the Java 9 variable form, so a closed object cannot be used afterwards."
+
+comparison:
+  title: "Closing with finally and with try-with-resources"
+  columns: ["Aspect", "try / finally", "try-with-resources"]
+  rows:
+    - ["Who writes the `close()` call", "You, in `finally`, with a null check", "The compiler"]
+    - ["Several resources", "Nested `try` blocks or careful ordering", "One header; closed in reverse order"]
+    - ["Body and `close()` both throw", "The exception from `close()` replaces the original", "The original is thrown; the other is attached as suppressed"]
+    - ["Works with", "Any cleanup code", "`AutoCloseable` objects only"]
+    - ["Available since", "Java 1.0", "Java 7; existing variables since Java 9"]
+
+interview:
+  - q: "What can be used as a resource in try-with-resources?"
+    a: "Any object whose type implements `java.lang.AutoCloseable`, which includes everything that implements `java.io.Closeable`. The resource is either declared in the header, where it is implicitly final, or — since Java 9 — it is an existing final or effectively final variable."
+  - q: "In what order are resources closed, and when do catch and finally run?"
+    a: "Resources are closed in the reverse of the order in which they were opened. Closing happens as soon as the block ends, normally or by an exception, and before any `catch` or `finally` of the same statement runs."
+  - q: "What is the difference between AutoCloseable and Closeable?"
+    a: "`AutoCloseable` (Java 7, `java.lang`) declares `close() throws Exception` and is the type try-with-resources requires. `Closeable` (Java 5, `java.io`) extends it, narrows the exception to `IOException` and requires `close` to be idempotent. I/O classes implement `Closeable`; other resources implement `AutoCloseable` directly."
+  - q: "What happens if a resource is null, or if opening one of several resources fails?"
+    a: "A resource initialised to `null` is skipped: no `close` call, no `NullPointerException` from the statement itself. If the initialiser of a resource throws, the resources already opened are closed in reverse order, the body is not executed and the exception propagates to the statement's `catch` blocks or to the caller."
+
+exercise:
+  title: "Two steps, closed in reverse"
+  prompt: |
+    `Step` prints a line when it starts and when it ends. Complete `main` so that it:
+
+    - opens a step named `download` and then a step named `unpack` in **one** try-with-resources;
+    - prints `working` in the body and then throws `new IllegalStateException("disk full")`;
+    - catches that exception and prints `failed: ` followed by its message;
+    - prints `cleanup done` in a `finally` block.
+
+    Do not call `close()` yourself.
+  starter: |
+    public class Main {
+        static class Step implements AutoCloseable {
+            private final String name;
+
+            Step(String name) {
+                this.name = name;
+                System.out.println("start " + name);
+            }
+
+            @Override
+            public void close() {
+                System.out.println("end " + name);
+            }
+        }
+
+        public static void main(String[] args) {
+            // Open "download" and "unpack" in one try-with-resources,
+            // fail in the body, then catch and finish as described.
+        }
+    }
+  expectedOutput: |
+    start download
+    start unpack
+    working
+    end unpack
+    end download
+    failed: disk full
+    cleanup done
+  hints:
+    - "Two declarations go in the same parentheses, separated by a semicolon."
+    - "`catch` and `finally` are written after the block exactly as on an ordinary `try`."
+    - "The two `end` lines appear before `failed:` without any code from you — that is the compiler's closing code."
+
+checkpoint:
+  - type: mcq
+    prompt: "Three resources are declared as `try (A a = new A(); B b = new B(); C c = new C())`. In which order are they closed?"
+    options:
+      - "a, b, c"
+      - "c, b, a"
+      - "The order is not specified"
+      - "All at the same time, after `finally`"
+    answer: 1
+    explain: "Resources are closed in the reverse of their opening order, so the last one opened is the first one closed. Closing happens before `catch` and `finally`, not after."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static class Door implements AutoCloseable {
+              @Override
+              public void close() {
+                  System.out.print("C ");
+              }
+          }
+
+          public static void main(String[] args) {
+              try (Door door = new Door()) {
+                  System.out.print("T ");
+                  int x = 1 / 0;
+                  System.out.print("U ");
+              } catch (ArithmeticException e) {
+                  System.out.print("X ");
+              } finally {
+                  System.out.print("F ");
+              }
+          }
+      }
+    options:
+      - "T C X F"
+      - "T X C F"
+      - "T X F C"
+      - "T U C X F"
+    answer: 0
+    explain: "The division throws after `T` is printed, so `U` never appears. The resource is closed (`C`) before the handler runs (`X`), and `finally` is last (`F`). The tempting `T X C F` is the order a hand-written `finally` would give; try-with-resources closes first."
+  - type: mcq
+    prompt: "Why does `try (StringBuilder text = new StringBuilder()) { }` not compile?"
+    options:
+      - "A try-with-resources must have a `catch` block"
+      - "The block is empty"
+      - "`StringBuilder` does not implement `AutoCloseable`"
+      - "Resources must be declared `final` explicitly"
+    answer: 2
+    explain: "Only `AutoCloseable` types may appear in the header. No `catch` is needed, an empty block is legal, and resource variables are final without being marked so."
+  - type: mcq
+    prompt: "Since Java 9 you can write `try (reader) { ... }` with a variable declared earlier. What must be true of `reader`?"
+    options:
+      - "It must be a field, not a local variable"
+      - "It must be final or effectively final"
+      - "It must be assigned `null` after the block"
+      - "It must be declared with `var`"
+    answer: 1
+    explain: "The compiler has to be sure the object it closes is the one you opened, so the variable may not be reassigned. Fields work too, if they are final; `var` is irrelevant."
+
+related: [suppressed-exceptions, finally-block, final-finally-finalize]
+references:
+  - { label: "The try-with-resources statement — Java Language Specification §14.20.3", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.20.3" }
+  - { label: "AutoCloseable — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/AutoCloseable.html" }
+  - { label: "Closeable — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/Closeable.html" }
+  - { label: "Catching and handling exceptions — dev.java", url: "https://dev.java/learn/exceptions/catching-handling/" }

@@ -1,0 +1,6 @@
+#!/bin/sh
+# The Kotlin compiler, started the fast way: straight on the JVM with the
+# start-up cache made when this image was built. Everything except the cache
+# flag comes from one arguments file, because the cache is only used when the
+# JVM is started exactly as it was when the cache was recorded.
+exec java -XX:AOTCache=/opt/kotlinc/kotlinc.aot @/opt/kotlinc/nx-kotlinc.args "$@"

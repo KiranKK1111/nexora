@@ -1,0 +1,15 @@
+id: "debugging"
+title: "Debugging"
+summary: "Find a defect by narrowing down where reality departs from expectation. Use breakpoints, conditional and exception breakpoints, stepping, watches and expression evaluation, and attach a debugger to a JVM running somewhere else."
+classification: "core"
+difficulty: "beginner"
+minutes: 30
+status: "outline"
+objectives:
+  - "Reproduce a bug reliably before changing any code."
+  - "Step into, over and out of calls and inspect the stack frames and variables at each stop."
+  - "Stop only when a condition holds or a specific exception is thrown."
+  - "Start a JVM with the JDWP agent and attach to it remotely."
+prerequisites: []
+covers:
+  - "r12.debugging"

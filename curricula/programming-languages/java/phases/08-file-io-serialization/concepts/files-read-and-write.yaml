@@ -1,0 +1,19 @@
+id: "files-read-and-write"
+title: "Reading and writing files with Files"
+summary: "Most file tasks are one line. Read a whole file with `readString` or `readAllLines`, stream a huge one lazily with `lines`, write with `writeString` and `write`, and control create, truncate and append behaviour through `StandardOpenOption`."
+classification: "core"
+difficulty: "beginner"
+minutes: 25
+status: "outline"
+objectives:
+  - "Read and write small text files in one call with `Files.readString` and `Files.writeString` (Java 11)."
+  - "Process a large file line by line with `Files.lines` inside try-with-resources, and explain why the stream must be closed."
+  - "Open buffered readers, writers and streams with `Files.newBufferedReader`, `newBufferedWriter`, `newInputStream` and `newOutputStream`."
+  - "Choose open options: `CREATE`, `CREATE_NEW`, `APPEND`, `TRUNCATE_EXISTING`."
+  - "Decide when loading a whole file into memory is acceptable and when it is not."
+prerequisites:
+  - "nio2-path-and-files"
+  - "buffered-streams"
+  - "character-encodings"
+covers:
+  - "r08.files"

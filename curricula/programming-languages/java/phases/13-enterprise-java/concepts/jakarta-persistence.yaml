@@ -1,0 +1,16 @@
+id: "jakarta-persistence"
+title: "Jakarta Persistence (JPA)"
+summary: "JPA is the standard: annotations for mapping and the `EntityManager` API for loading and saving. Map a class with `@Entity`, `@Id` and `@Column`, choose an identifier generation strategy, and persist and find an entity inside a transaction."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Distinguish the specification from its providers, and the `jakarta.persistence` namespace from the older `javax.persistence`."
+  - "Map an entity with a primary key, column names, an enum and an embedded value object."
+  - "Compare identity, sequence and application-assigned identifier strategies."
+  - "Use `persist`, `find`, `merge` and `remove` through an `EntityManager`."
+prerequisites:
+  - "orm-fundamentals"
+covers:
+  - "r13.jpa"

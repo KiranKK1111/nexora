@@ -1,0 +1,19 @@
+id: "jvm-flags"
+title: "JVM flags: heap sizing and collector selection"
+summary: "Learn the small set of options that matter: `-Xms`, `-Xmx` and `-Xss`, percentage-based heap sizing for containers, the flags that select a collector, and how to see every option the JVM is actually running with."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Distinguish standard options, `-X` options and `-XX` options and their stability."
+  - "Set initial heap, maximum heap and thread stack size, and explain the default heap size inside a container."
+  - "Select a collector by flag and name the one a given JVM picks by default."
+  - "List the flags in effect with `-XX:+PrintFlagsFinal` or `jcmd <pid> VM.flags`."
+  - "Explain why copying flags from old tuning guides is harmful."
+prerequisites:
+  - "jvm-heap"
+  - "g1-collector"
+covers:
+  - "r10.jvm-flags"
+  - "n22.heap-size-options"

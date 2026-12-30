@@ -1,0 +1,469 @@
+id: hashset
+title: "HashSet"
+summary: "Open a HashSet and find a HashMap: every element is stored as a key, with one shared dummy object as the value. Everything you know about buckets, collisions, load factor and `hashCode` applies unchanged."
+classification: core
+difficulty: intermediate
+minutes: 20
+status: interactive
+objectives:
+  - "Explain how `add`, `contains` and `remove` delegate to the backing HashMap."
+  - "Predict when two objects count as the same element from their `equals` and `hashCode`."
+  - "State the defaults — 16 buckets, load factor 0.75 — and that one `null` element is allowed."
+  - "Remove duplicates from a list with a set, and say what happens to the order."
+prerequisites:
+  - set-interface
+  - hashmap
+covers:
+  - r07.hashset
+  - n15.hashset
+
+why: |
+  A set has to answer "is this element already here?" on every `add` and every `contains`. Searching the elements one by one would make a set of a million elements a million times slower than a set of one.
+
+  `HashMap` already solves exactly that problem for keys: it calculates where a key must be and looks only there. So the JDK did not write a second hash table. `HashSet` stores its elements as the keys of a private `HashMap` and ignores the values. It is the default set: use it whenever you need uniqueness and fast membership tests and do not care about order.
+
+analogy: |
+  A cloakroom that only needs to know whether a coat is checked in. The attendant already has a wall of numbered hooks with a rule that turns a ticket name into a hook number. For the "is it here?" question the same wall works unchanged; what hangs on the hook does not matter, so the attendant hangs the same blank tag on every one.
+
+  The wall of hooks is the `HashMap`, the name is the element, and the blank tag is the dummy value shared by every entry.
+
+explain:
+  beginner: |
+    A `HashSet` is the everyday set. It keeps each element once and answers `contains` quickly no matter how many elements it holds.
+
+    - `add(x)` puts `x` in and returns `true`, or returns `false` if an equal element is already there.
+    - `contains(x)` tells you whether `x` is in the set.
+    - `remove(x)` takes it out.
+    - It accepts one `null`.
+
+    A `HashSet` does **not** remember the order in which you added things. When you loop over it or print it, the elements can come out in any order. Passing a list to `new HashSet<>(list)` is the quickest way to drop its duplicates — and also loses its order.
+  intermediate: |
+    The whole class is a wrapper around one field, `HashMap<E, Object> map`, and one shared constant, `PRESENT`, an empty `Object` used as the value of every entry:
+
+    - `add(e)` is `map.put(e, PRESENT) == null`. `put` returns the previous value for the key; `null` means the key was not there, so the element is new.
+    - `contains(e)` is `map.containsKey(e)`.
+    - `remove(e)` is `map.remove(e) == PRESENT`.
+    - `size()`, `isEmpty()` and `clear()` forward to the map, and `iterator()` is the iterator of `map.keySet()`.
+
+    So the rules of `HashMap` keys are the rules of `HashSet` elements. The bucket is chosen from `hashCode()`; within the bucket, an element with the same hash that `equals` the new one is the same element. Two objects are duplicates exactly when they are equal **and** return the same hash code — which a correct class guarantees and a class that overrides only `equals` does not.
+
+    The defaults are the map's: 16 buckets, load factor 0.75, so the table doubles when the 13th element arrives. `new HashSet<>(n)` sets the initial number of buckets and `new HashSet<>(n, loadFactor)` both values.
+  advanced: |
+    Every element costs a full `HashMap` node — hash, key, value, next — even though the value reference is never used; that is the price of reusing the map. A `HashSet<Integer>` of a million numbers uses many times the memory of an `int[]`.
+
+    `new HashSet<>(collection)` sizes the map for the collection (at least 16 buckets) before adding. `new HashSet<>(100)` creates 128 buckets with a limit of 96, exactly like `new HashMap<>(100)`; `HashSet.newHashSet(100)`, added in Java 19, sizes the table so that 100 elements fit without a resize.
+
+    Iteration walks the table, so it costs O(capacity + size) and the order is the bucket order: it depends on the hash codes, on the table size and therefore on how many elements were ever added. It can differ between JDK versions.
+
+    Tree bins apply here too: a bucket that collects more than 8 elements in a table of at least 64 becomes a red-black tree, which bounds the damage a poor `hashCode` can do.
+
+    `HashSet` is not synchronised and its iterators are fail-fast. For a concurrent set use `ConcurrentHashMap.newKeySet()`. `LinkedHashSet` extends `HashSet` and swaps the backing map for a `LinkedHashMap` through a package-private constructor.
+
+walkthrough:
+  title: "A HashMap in disguise"
+  intro: "The set is created with 8 buckets so that the whole table fits on the stage. The bucket numbers are the ones Java really computes for these strings."
+  code: |
+    import java.util.HashSet;
+    import java.util.Set;
+
+    public class Main {
+        public static void main(String[] args) {
+            Set<String> fruit = new HashSet<>(8);
+            System.out.println(fruit.add("kiwi"));
+            System.out.println(fruit.add("fig"));
+            System.out.println(fruit.add("pear"));
+            System.out.println(fruit.add("kiwi"));
+            System.out.println(fruit.contains("plum"));
+            System.out.println(fruit.size());
+        }
+    }
+  steps:
+    - title: "Creating the set creates a map"
+      body: "`new HashSet<>(8)` does one thing: it creates a `HashMap` with 8 buckets and keeps it in a private field. The table drawn here belongs to that map; the set has no storage of its own."
+      lines: [6]
+      metrics:
+        - { label: "size", value: "0" }
+        - { label: "buckets", value: "8" }
+      scene:
+        kind: buckets
+        caption: "the backing HashMap: index = hash & 7"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+    - title: "add is put with a dummy value"
+      body: "`add(\"kiwi\")` runs `map.put(\"kiwi\", PRESENT)`. The map hashes the key: `hashCode()` is 3292336, spreading gives 3292290, and `3292290 & 7` is **2**. Bucket 2 is empty, so the entry goes in and `put` returns `null`. `null` means “this key is new”, so `add` returns `true`."
+      lines: [7]
+      output: "true"
+      metrics:
+        - { label: "put returned", value: "null" }
+        - { label: "add returns", value: "true", tone: green }
+      scene:
+        kind: buckets
+        caption: "\"kiwi\" → 3292290 & 7 = 2"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { state: active, entries: [{ k: "kiwi", v: "PRESENT", state: new }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+    - title: "Every entry has the same value"
+      body: "`\"fig\"` hashes to bucket **5**. Its value is the very same `PRESENT` object that `kiwi` has: one object shared by every entry of every `HashSet`, there only because a map entry needs a value."
+      lines: [8]
+      output: |
+        true
+        true
+      metrics:
+        - { label: "size", value: "2", tone: green }
+      scene:
+        kind: buckets
+        caption: "\"fig\" → 101381 & 7 = 5"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "kiwi", v: "PRESENT" }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { state: active, entries: [{ k: "fig", v: "PRESENT", state: new }] }
+          - { entries: [] }
+          - { entries: [] }
+    - title: "A collision is not a duplicate"
+      body: "`\"pear\"` spreads to 3436754, and `3436754 & 7` is **2** — the bucket `kiwi` is in. The stored hashes differ (3292290 against 3436754), so these are different keys. `pear` is chained behind `kiwi`, `put` returns `null` and `add` returns `true`."
+      lines: [9]
+      output: |
+        true
+        true
+        true
+      callout: { kind: insight, text: "Sharing a bucket only costs a comparison. Being rejected takes an equal hash and equals() returning true." }
+      metrics:
+        - { label: "size", value: "3", tone: green }
+        - { label: "longest chain", value: "2", tone: amber }
+      scene:
+        kind: buckets
+        caption: "\"pear\" → 3436754 & 7 = 2"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { state: active, entries: [{ k: "kiwi", v: "PRESENT", state: compare }, { k: "pear", v: "PRESENT", state: new }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "fig", v: "PRESENT" }] }
+          - { entries: [] }
+          - { entries: [] }
+    - title: "The duplicate is found, not stored"
+      body: "The second `add(\"kiwi\")` lands in bucket 2 again. This time the first entry has the same hash and `equals` says yes: the key is already there. `put` overwrites `PRESENT` with `PRESENT` and returns the old value, which is not `null` — so `add` returns `false`. The set is unchanged."
+      lines: [10]
+      output: |
+        true
+        true
+        true
+        false
+      metrics:
+        - { label: "put returned", value: "PRESENT" }
+        - { label: "add returns", value: "false", tone: rose }
+        - { label: "size", value: "3" }
+      scene:
+        kind: buckets
+        caption: "\"kiwi\" → 3292290 & 7 = 2"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { state: active, entries: [{ k: "kiwi", v: "PRESENT", state: found }, { k: "pear", v: "PRESENT" }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "fig", v: "PRESENT" }] }
+          - { entries: [] }
+          - { entries: [] }
+    - title: "contains looks in one bucket"
+      body: "`contains(\"plum\")` is `map.containsKey(\"plum\")`. The key hashes to bucket **0**, which is empty, so the answer is `false` without a single comparison. The three stored elements were never looked at."
+      lines: [11]
+      output: |
+        true
+        true
+        true
+        false
+        false
+      metrics:
+        - { label: "buckets searched", value: "1" }
+        - { label: "elements compared", value: "0" }
+      scene:
+        kind: buckets
+        caption: "\"plum\" → 3444128 & 7 = 0"
+        buckets:
+          - { state: active, entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "kiwi", v: "PRESENT" }, { k: "pear", v: "PRESENT" }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "fig", v: "PRESENT" }] }
+          - { entries: [] }
+          - { entries: [] }
+    - title: "Size and order come from the map"
+      body: "`size()` is the map's size: 3. A loop over the set walks the buckets from 0 upwards and would visit kiwi, pear, fig — bucket order, not the order of the `add` calls, and liable to change when the table resizes."
+      lines: [12]
+      output: |
+        true
+        true
+        true
+        false
+        false
+        3
+      callout: { kind: warn, text: "Never rely on the iteration order of a HashSet. Use LinkedHashSet for insertion order or TreeSet for sorted order." }
+      scene:
+        kind: buckets
+        caption: "iteration visits bucket 0, 1, 2, …"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "kiwi", v: "PRESENT", state: active }, { k: "pear", v: "PRESENT", state: active }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "fig", v: "PRESENT", state: active }] }
+          - { entries: [] }
+          - { entries: [] }
+
+playground:
+  simulator: hash-table
+  title: "Try it: the table under a HashSet"
+  intro: "Put a few keys and ignore the values — that is all a HashSet does. Put the same key twice and watch the entry being found instead of added, then keep adding keys until the table doubles."
+  config: { capacity: 8, loadFactor: 0.75 }
+
+examples:
+  - title: "Removing duplicates from a list"
+    runnable: true
+    code: |
+      import java.util.HashSet;
+      import java.util.List;
+      import java.util.Set;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> visits = List.of("home", "cart", "home", "pay", "cart", "home");
+              Set<String> pages = new HashSet<>(visits);
+
+              System.out.println(visits.size());
+              System.out.println(pages.size());
+              System.out.println(pages.contains("pay"));
+              System.out.println(pages.contains("help"));
+          }
+      }
+    notes:
+      - { lines: "8", text: "The copy constructor adds every element of the list; equal strings collapse into one." }
+      - { lines: "11", text: "Three distinct pages. Their order inside the set is unspecified, which is why the program prints the size and not the set." }
+    output: |
+      6
+      3
+      true
+      false
+  - title: "What makes two objects the same element"
+    runnable: true
+    code: |
+      import java.util.HashSet;
+      import java.util.Set;
+
+      public class Main {
+          record Point(int x, int y) {}
+
+          static class Marker {
+              final int x;
+              final int y;
+
+              Marker(int x, int y) {
+                  this.x = x;
+                  this.y = y;
+              }
+          }
+
+          public static void main(String[] args) {
+              Set<Point> points = new HashSet<>();
+              points.add(new Point(1, 2));
+              System.out.println(points.add(new Point(1, 2)));
+              System.out.println(points.contains(new Point(1, 2)));
+
+              Set<Marker> markers = new HashSet<>();
+              markers.add(new Marker(1, 2));
+              System.out.println(markers.add(new Marker(1, 2)));
+              System.out.println(markers.contains(new Marker(1, 2)));
+          }
+      }
+    notes:
+      - { lines: "5", text: "A record gets `equals` and `hashCode` from its components. Two `Point(1, 2)` objects are equal and hash alike." }
+      - { lines: "20", text: "The second point is a duplicate of the first, so `add` returns `false`." }
+      - { lines: "7-15", text: "`Marker` inherits `equals` and `hashCode` from `Object`: every instance is equal only to itself." }
+      - { lines: "25-26", text: "The set accepts a second marker with the same coordinates and cannot find a third. Nothing is wrong with the set; the class never said what “equal” means." }
+    output: |
+      false
+      true
+      true
+      false
+  - title: "One null, and sizing up front"
+    runnable: true
+    code: |
+      import java.util.HashSet;
+      import java.util.Set;
+
+      public class Main {
+          public static void main(String[] args) {
+              Set<String> codes = HashSet.newHashSet(1_000);
+              System.out.println(codes.add(null));
+              System.out.println(codes.add(null));
+              System.out.println(codes.contains(null));
+              System.out.println(codes.size());
+          }
+      }
+    notes:
+      - { lines: "6", text: "`HashSet.newHashSet(n)` (Java 19 and later) creates a set that can take `n` elements without resizing." }
+      - { lines: "7-8", text: "`null` is an ordinary element here: it is stored once, in bucket 0, and the second `add` is a duplicate." }
+    output: |
+      true
+      false
+      true
+      1
+
+useCases:
+  - "Deduplicating ids, emails or words where the order of the result does not matter."
+  - "A “seen” set in graph searches, crawlers and message processors."
+  - "Fast lookups against an allow list or block list that is loaded once."
+  - "Set algebra on large groups, where O(1) `contains` makes `retainAll` and `removeAll` practical."
+
+mistakes:
+  - title: "Overriding equals but not hashCode"
+    detail: "Two equal elements get different hash codes, land in different buckets and are both stored. `contains` with an equal object looks in the wrong bucket and returns `false`."
+    fix: "Override both from the same fields, or use a record."
+  - title: "Expecting insertion order or sorted order"
+    detail: "Small sets of integers or short strings often *look* ordered because of how their hash codes fall into buckets. The order breaks as soon as the data or the table size changes."
+    fix: "Use `LinkedHashSet` or `TreeSet` when order is part of the requirement."
+  - title: "Mutating an element inside the set"
+    detail: "If a field used by `hashCode` changes, the element stays in its old bucket and can no longer be found or removed."
+    fix: "Store immutable elements, or remove the element before changing it and add it back afterwards."
+  - title: "Sharing a HashSet between threads"
+    detail: "It is a `HashMap` underneath and does no locking: concurrent `add` calls can lose elements or corrupt the table."
+    fix: "Use `ConcurrentHashMap.newKeySet()` for a set that several threads modify."
+
+bestPractices:
+  - "Reach for `HashSet` first; switch to `LinkedHashSet` or `TreeSet` only when you need their ordering."
+  - "Store immutable elements with consistent `equals` and `hashCode`."
+  - "Size a large set up front with `HashSet.newHashSet(expectedElements)`."
+  - "Never print or compare a `HashSet` in a test that depends on element order; compare sets with `equals` instead."
+  - "Convert a list to a set once before repeated `contains` calls instead of searching the list each time."
+
+performance: |
+  `add`, `contains` and `remove` are O(1) on average and, like `HashMap`, O(log n) in the worst case once a crowded bucket has become a tree. Iteration is O(capacity + size).
+
+  One trap: `set.removeAll(list)` chooses its strategy by size. When the set is not larger than the argument it walks the *set* and calls `list.contains` for each element, which is O(n × m) for a list argument. Pass a set, or call `list.forEach(set::remove)`.
+
+comparison:
+  title: "HashSet operations and the HashMap calls behind them"
+  columns: ["HashSet", "Backing HashMap", "How the result is derived"]
+  rows:
+    - ["add(e)", "put(e, PRESENT)", "true when put returned null"]
+    - ["contains(e)", "containsKey(e)", "Passed through"]
+    - ["remove(e)", "remove(e)", "true when the removed value was PRESENT"]
+    - ["size()", "size()", "Passed through"]
+    - ["iterator()", "keySet().iterator()", "Elements are the map's keys"]
+
+interview:
+  - q: "How is HashSet implemented?"
+    a: "It holds a private `HashMap<E, Object>`. Each element is stored as a key and every key maps to the same static dummy object, `PRESENT`. `add` calls `put` and returns whether the previous value was `null`; `contains` calls `containsKey`; `remove` calls the map's `remove`. All hashing, collision handling and resizing is the map's."
+  - q: "How does HashSet detect a duplicate?"
+    a: "Through `HashMap.put`: the element's hash code picks a bucket, and an entry in it with the same hash whose key `equals` the element is the same key. `put` then returns the old value, which is non-null, and `add` returns `false`."
+  - q: "Why does a HashSet of your own class accept two equal-looking objects?"
+    a: "The class does not override `hashCode` (and possibly `equals`), so each object has its own identity-based hash code and is compared by reference. Override both consistently, or make the class a record."
+  - q: "What are HashSet's default capacity and load factor, and does it allow null?"
+    a: "16 buckets and 0.75, inherited from `HashMap`, so it resizes when the 13th element is added. It allows a single `null` element."
+
+exercise:
+  title: "Words two documents share"
+  prompt: |
+    Each string is a line of text. Split both on spaces, ignore case, and work out how many **distinct** words each line has and how many distinct words appear in both.
+
+    Use sets and `retainAll`; do not write nested loops.
+  starter: |
+    import java.util.HashSet;
+    import java.util.List;
+    import java.util.Set;
+
+    public class Main {
+        public static void main(String[] args) {
+            String first = "the quick brown fox jumps over the lazy dog";
+            String second = "The dog sleeps while the Fox runs";
+
+            Set<String> a = new HashSet<>(List.of(first.toLowerCase().split(" ")));
+            Set<String> b = new HashSet<>();
+            Set<String> shared = new HashSet<>();
+
+            // 1. Fill b with the lower-case words of the second line.
+            // 2. Make shared hold the words that are in both a and b.
+
+            System.out.println("First: " + a.size());
+            System.out.println("Second: " + b.size());
+            System.out.println("Shared: " + shared.size());
+            System.out.println("fox shared: " + shared.contains("fox"));
+        }
+    }
+  expectedOutput: |
+    First: 8
+    Second: 6
+    Shared: 3
+    fox shared: true
+  hints:
+    - "`List.of(array)` turns the result of `split` into a list you can pass to `addAll`."
+    - "Start `shared` as a copy of `a`: `shared.addAll(a)`."
+    - "`shared.retainAll(b)` keeps only the elements that are also in `b`."
+
+checkpoint:
+  - type: mcq
+    prompt: "What does a HashSet store in its backing HashMap for the element `\"kiwi\"`?"
+    options:
+      - "Key `\"kiwi\"`, value `\"kiwi\"`"
+      - "Key `\"kiwi\"`, value a shared dummy object"
+      - "Key the hash code of `\"kiwi\"`, value `\"kiwi\"`"
+      - "Key `\"kiwi\"`, value `null`"
+    answer: 1
+    explain: "The element is the key and every key maps to the same `PRESENT` object. The value cannot be `null`, because `add` tells a new element from a duplicate by whether `put` returned `null`."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.HashSet;
+      import java.util.Set;
+
+      public class Main {
+          public static void main(String[] args) {
+              Set<StringBuilder> set = new HashSet<>();
+              set.add(new StringBuilder("a"));
+              set.add(new StringBuilder("a"));
+              Set<String> text = new HashSet<>();
+              text.add(new String("a"));
+              text.add(new String("a"));
+              System.out.println(set.size() + " " + text.size());
+          }
+      }
+    options:
+      - "1 1"
+      - "2 2"
+      - "2 1"
+      - "1 2"
+    answer: 2
+    explain: "`StringBuilder` does not override `equals` or `hashCode`, so two builders with the same text are different elements. `String` compares by content, so the two strings are one element even though they are separate objects."
+  - type: mcq
+    prompt: "A list of 1,000 strings with many repeats is passed to `new HashSet<>(list)`. What is guaranteed about the result?"
+    options:
+      - "It holds each distinct string once, in the order of first appearance"
+      - "It holds each distinct string once, in alphabetical order"
+      - "It holds each distinct string once, in no guaranteed order"
+      - "It holds 1,000 elements"
+    answer: 2
+    explain: "Duplicates collapse, but the iteration order is the table's bucket order. First-appearance order needs `LinkedHashSet` and alphabetical order needs `TreeSet`."
+
+related: [set-interface, hashmap, linkedhashset, treeset, equals-and-hashcode, concurrenthashmap]
+references:
+  - { label: "HashSet — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/HashSet.html" }
+  - { label: "Object.hashCode and its contract — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html#hashCode()" }

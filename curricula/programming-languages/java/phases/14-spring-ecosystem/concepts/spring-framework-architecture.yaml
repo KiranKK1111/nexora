@@ -1,0 +1,14 @@
+id: "spring-framework-architecture"
+title: "Spring Framework architecture"
+summary: "Spring is a core container with modules layered on top: web, data access, messaging, testing. Map the modules and the wider projects (Boot, Data, Security, Cloud) and see which standards from the previous phase each one builds on."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Name the core modules of the Spring Framework and what each depends on."
+  - "Distinguish the Spring Framework from Spring Boot and from the other Spring projects."
+  - "State the baseline a current Spring application assumes: a modern Java LTS release and the `jakarta.*` namespace."
+prerequisites: []
+covers:
+  - "r14.spring-framework-architecture"

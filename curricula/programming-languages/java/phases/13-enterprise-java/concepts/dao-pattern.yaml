@@ -1,0 +1,16 @@
+id: "dao-pattern"
+title: "DAO pattern"
+summary: "Put all SQL for one kind of data behind an interface, so that business code calls `findById` and never sees a `ResultSet`. Build a JDBC-backed DAO, test the service above it with a fake, and compare the DAO with the repository idea."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Define a DAO interface and implement it with JDBC, keeping resource handling inside the implementation."
+  - "Decide where transaction boundaries belong: in the service that uses several DAOs, not inside each DAO."
+  - "Translate `SQLException` into exceptions meaningful to the caller."
+  - "Distinguish a table-oriented DAO from a domain-oriented repository."
+prerequisites:
+  - "transactions-in-jdbc"
+covers:
+  - "r13.dao-pattern"

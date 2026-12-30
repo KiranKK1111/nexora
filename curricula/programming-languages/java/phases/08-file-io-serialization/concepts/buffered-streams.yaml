@@ -1,0 +1,20 @@
+id: "buffered-streams"
+title: "Buffered streams, readers and writers"
+summary: "A buffer collects many small reads or writes into a few large ones. Watch the internal array fill and drain, wrap a file stream to make it fast, and gain the two methods everyone uses: `readLine` on BufferedReader and `newLine` on BufferedWriter."
+classification: "core"
+difficulty: "beginner"
+minutes: 25
+status: "outline"
+objectives:
+  - "Explain how an in-memory buffer cuts the number of operating-system calls."
+  - "Read a text file line by line with `readLine` and detect the end by its `null` result."
+  - "Write lines with `newLine` so that the right separator is used on every platform."
+  - "Explain why a buffered class wraps another stream and never opens a file itself, and why closing the outer stream closes the inner one."
+  - "Identify data lost because a buffered writer was never flushed or closed."
+prerequisites:
+  - "fileinputstream-and-fileoutputstream"
+  - "filereader-and-filewriter"
+covers:
+  - "r08.buffered-streams"
+  - "n12.bufferedwriter"
+  - "n12.bufferedreader"

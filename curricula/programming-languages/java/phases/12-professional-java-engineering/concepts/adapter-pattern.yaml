@@ -1,0 +1,15 @@
+id: "adapter-pattern"
+title: "Adapter pattern"
+summary: "Wrap a class whose interface you cannot change so that it fits the interface your code expects. `InputStreamReader` turning bytes into characters is the adapter every Java developer has already used."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Write an object adapter that translates calls from a target interface to an incompatible class."
+  - "Explain why adapting by composition is usually preferred to adapting by inheritance."
+  - "Use an adapter to keep a third-party API out of your domain code."
+prerequisites:
+  - "design-patterns-overview"
+covers:
+  - "r12.adapter"

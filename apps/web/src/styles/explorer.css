@@ -1,0 +1,178 @@
+/* The subject explorer: coloured domain sections of subject cards. Colour comes from [data-hue]. */
+
+.domain-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--hue);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--hue) 22%, transparent);
+}
+
+.domain-head {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid color-mix(in oklab, var(--hue) 30%, var(--nx-line));
+  border-radius: var(--nx-r-lg);
+  background:
+    linear-gradient(100deg, color-mix(in oklab, var(--hue) 16%, transparent), transparent 62%),
+    var(--nx-surface);
+  overflow: hidden;
+}
+.domain-head::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 4px;
+  background: var(--hue);
+}
+.domain-count {
+  font: 700 clamp(26px, 2.6vw, 34px) / 1 var(--nx-font-display);
+  letter-spacing: -0.04em;
+  color: color-mix(in oklab, var(--hue) 70%, var(--nx-text));
+  font-variant-numeric: tabular-nums;
+}
+
+.subject-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
+  gap: 12px;
+}
+.subject-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 132px;
+  padding: 14px;
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-lg);
+  background:
+    radial-gradient(130% 100% at 0% 0%, color-mix(in oklab, var(--hue) 11%, transparent), transparent 58%),
+    var(--nx-surface);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.3s,
+    translate 0.3s var(--nx-ease);
+}
+/* A planned subject is honest about it: quieter, and it does not pretend to be clickable. */
+.subject-card.is-planned {
+  background: color-mix(in oklab, var(--nx-surface) 55%, transparent);
+  border-style: dashed;
+}
+.subject-card.is-planned .tile {
+  border-color: var(--nx-line-strong);
+  background: var(--nx-surface-2);
+  color: var(--nx-muted);
+}
+a.subject-card:hover {
+  border-color: color-mix(in oklab, var(--hue) 60%, transparent);
+  translate: 0 -4px;
+  box-shadow: var(--nx-lift);
+}
+a.subject-card:hover .tile {
+  transform: rotate(-6deg) scale(1.06);
+}
+.subject-card .tile {
+  transition: transform 0.35s var(--nx-ease-pop);
+}
+.subject-go {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--hue) 18%, transparent);
+  color: var(--hue);
+  transition:
+    transform 0.3s var(--nx-ease),
+    background-color 0.2s,
+    color 0.2s;
+}
+a.subject-card:hover .subject-go,
+.featured:hover .subject-go {
+  background: var(--hue);
+  color: var(--nx-on-accent);
+  transform: translateX(3px);
+}
+
+/* The open subject, at the top: its real scope and how much of each phase is written. */
+.featured {
+  position: relative;
+  display: grid;
+  gap: 22px 36px;
+  padding: clamp(18px, 2.4vw, 28px);
+  border: 1px solid color-mix(in oklab, var(--hue) 40%, var(--nx-line));
+  border-radius: var(--nx-r-xl);
+  background:
+    radial-gradient(90% 130% at 100% 0%, color-mix(in oklab, var(--nx-violet) 16%, transparent), transparent 60%),
+    radial-gradient(80% 120% at 0% 0%, color-mix(in oklab, var(--hue) 20%, transparent), transparent 62%),
+    var(--nx-surface);
+  box-shadow: var(--nx-lift);
+  overflow: hidden;
+  transition:
+    border-color 0.2s,
+    translate 0.35s var(--nx-ease),
+    box-shadow 0.35s;
+}
+.featured:hover {
+  border-color: color-mix(in oklab, var(--hue) 70%, transparent);
+  translate: 0 -3px;
+  box-shadow:
+    0 26px 48px -30px color-mix(in oklab, var(--hue) 90%, transparent),
+    var(--nx-lift);
+}
+@media (min-width: 900px) {
+  .featured {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 0.8fr);
+    align-items: center;
+  }
+}
+.featured-stat b {
+  display: block;
+  font: 700 clamp(24px, 2.4vw, 32px) / 1 var(--nx-font-display);
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+.featured-stat span {
+  display: block;
+  margin-top: 5px;
+  color: var(--nx-muted);
+  font-size: 13px;
+}
+/* One bar per phase; its fill is the share of that phase that is written. */
+.track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  align-items: end;
+  gap: 5px;
+  height: 92px;
+}
+.track-bar {
+  position: relative;
+  height: 100%;
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--nx-text) 8%, transparent);
+  overflow: hidden;
+}
+.track-bar i {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: calc(var(--v) * 100%);
+  border-radius: inherit;
+  background: linear-gradient(180deg, color-mix(in oklab, var(--bar) 100%, white 0%), color-mix(in oklab, var(--bar) 70%, transparent));
+  transform-origin: bottom;
+  animation: nx-grow-y 0.9s var(--nx-ease) both;
+  animation-delay: calc(var(--i) * 45ms + 250ms);
+}
+@keyframes nx-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}

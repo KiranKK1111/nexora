@@ -1,0 +1,653 @@
+id: lambda-variable-capture
+title: "Variable capture and effectively final"
+summary: "Work out exactly what a lambda can see: fields of the enclosing object through `this`, static fields, and local variables only when they are effectively final — and watch in memory why the three behave differently."
+classification: modern
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Decide whether a local variable is effectively final."
+  - "Explain why a lambda may modify a field but not a captured local variable."
+  - "Explain why a lambda cannot declare instance variables of its own and what `this` refers to inside it."
+  - "Replace mutation of a captured variable with a value-returning operation, and recognise the array and AtomicInteger workarounds as shared mutable state."
+prerequisites: [lambda-expressions]
+covers:
+  - n03.lambda-variable-capture
+
+why: |
+  A lambda is written in one place and run in another — later, by other code, sometimes on another thread, often after the method that created it has returned. Yet its body freely mentions variables from the surrounding code. Something has to keep those variables available when the lambda finally runs.
+
+  Java's answer differs by kind of variable, and the difference explains the compile error every Java developer meets: *local variables referenced from a lambda expression must be final or effectively final*. Once you can picture what the lambda object holds — a copy of each local it uses, and a reference to the enclosing object — the rule stops looking arbitrary, and you can tell at a glance which code is safe and which merely compiles.
+
+analogy: |
+  Before leaving the office you write a note for the night shift: *"Call the client on 555-0142. For anything else, use the phone list on the wall."*
+
+  The phone number is **copied onto the note**. If you changed your own record of it afterwards, the note would still say the old number and nobody would notice — so the rule is that a number, once copied onto a note, is never changed. That is a **captured local variable**: the lambda carries a copy of the value, and the variable must be effectively final.
+
+  The phone list on the wall is **not copied**; the note only says where it is. Whoever reads the note sees the list as it is at that moment, and can even add a line to it. That is a **field**: the lambda holds a reference to the enclosing object and reads and writes the one shared variable.
+
+explain:
+  beginner: |
+    The body of a lambda can use four kinds of variables.
+
+    - **Its own parameters and the variables declared inside its body.** These belong to the lambda; it can do anything with them.
+    - **Local variables and parameters of the method around it.** The lambda may *read* them, but only if they never change after their first assignment. It may not assign to them.
+    - **Fields of the object** whose method contains the lambda. The lambda may read and change them.
+    - **Static fields.** The lambda may read and change them too.
+
+    A local variable that is assigned once and never changed is called **effectively final**. You do not have to write the word `final`; the compiler checks what the code actually does. The test is simple: *if adding `final` to the declaration would cause no error, the variable is effectively final.*
+
+    Using a local variable from the enclosing method inside a lambda is called **capturing** it.
+  intermediate: |
+    **Deciding whether a local is effectively final.**
+
+    - Declared with an initialiser and never assigned again, never the target of `++` or `--`: yes.
+    - Declared without an initialiser and assigned exactly once on every path, for example in both branches of an `if`: yes.
+    - Assigned a second time anywhere in its scope — *before or after* the lambda: no.
+    - The variable of an enhanced `for` is a new variable on every iteration, so it is effectively final. The counter of a classic `for (int i = 0; ...; i++)` is modified by `i++`, so it is not; copy it into a fresh local inside the loop body.
+
+    **Why locals are copied.** A local variable lives in the stack frame of its method and disappears when the method returns. The lambda may run long after that, so when the lambda expression is evaluated, the *value* of each captured local is copied into the lambda object. If either side could change its copy, there would be two values with one name. Requiring the variable never to change makes the copy indistinguishable from the original.
+
+    **Why fields are different.** A field is not copied. The lambda captures `this` — a reference to the enclosing object — and reaches the field through it. There is one variable, and everyone who holds the object sees its current value. Static fields are reached through the class, with no capture at all.
+
+    **No fields of its own.** A lambda is not a class body: it has nowhere to declare an instance variable, and `this` inside it is the enclosing object. Variables declared in its body are ordinary locals, created afresh on every call. State that must survive between calls has to live in a field of the enclosing class, or in a real class.
+
+    **A captured reference is fixed; the object is not.** `List<String> log = new ArrayList<>();` is effectively final, and a lambda may call `log.add(...)`. The variable never changes; the list does.
+  advanced: |
+    **How capture is compiled.** `javac` turns the lambda body into a private synthetic method. Each captured local becomes an extra leading parameter of that method, and the object produced at the lambda expression stores the captured values and passes them on each call. If the body uses `this`, an instance field or an instance method, the synthetic method is an instance method and the lambda object holds a reference to the enclosing instance; otherwise it is static.
+
+    - **Retention.** A lambda that touches any instance member keeps the whole enclosing object reachable for as long as the lambda is. Registering `event -> refresh()` on a long-lived publisher pins the subscriber; this is a common source of leaks.
+    - **Allocation.** A lambda that captures nothing is linked once and reused by HotSpot. A capturing lambda needs a new object per evaluation, though escape analysis often removes it. The specification guarantees neither.
+    - **When the value is taken.** Capture happens when the lambda expression is evaluated, not when the body runs. Since the variable cannot change, the distinction is only visible for the *objects* that captured references point to.
+
+    **The same rule covers inner classes.** Anonymous and local classes capture locals by copy as well. Before Java 8 the captured variable had to be declared `final` explicitly; Java 8 relaxed that to *effectively final* for both. Lambda parameters, `catch` parameters, pattern variables and try-with-resources variables can all be captured under the same condition.
+
+    **Why not capture the variable itself?** Languages that let closures write to captured locals move those locals to the heap. Java chose not to: locals stay on the stack, stay confined to one thread, and never need synchronisation. A lambda can be handed to another thread at any time, so a mutable captured local would be a data race built into the language.
+
+    **The workarounds reintroduce exactly that.** A one-element array or a holder object satisfies the compiler because the reference never changes, but it is shared mutable state with no synchronisation: run the lambda from a parallel stream and updates are lost. `AtomicInteger` makes the individual update safe and still leaves a side effect whose order is undefined. The design the rule is steering you towards is a function that *returns* its result — `sum`, `count`, `reduce`, a collector.
+
+walkthrough:
+  title: "What the lambda carries with it"
+  intro: "One lambda uses a parameter of its enclosing method and a field of its enclosing object. Follow where each of them lives."
+  code: |
+    import java.util.function.IntSupplier;
+
+    public class Main {
+        private int total = 0;
+
+        IntSupplier adder(int step) {
+            return () -> {
+                total += step;
+                return total;
+            };
+        }
+
+        public static void main(String[] args) {
+            Main counter = new Main();
+            IntSupplier addFive = counter.adder(5);
+            System.out.println(addFive.getAsInt());
+            System.out.println(addFive.getAsInt());
+            System.out.println(counter.total);
+        }
+    }
+  steps:
+    - title: "An object with one field"
+      body: "`main` creates a `Main` object. Its field `total` lives inside the object on the heap and starts at 0. The local variable `counter` holds a reference to it."
+      lines: [4, 14]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: counter, type: Main, ref: m1, state: new }
+        heap:
+          - id: m1
+            type: Main
+            state: new
+            fields:
+              - { name: total, type: int, value: "0" }
+    - title: "adder(5) gets a stack frame"
+      body: "Calling `counter.adder(5)` pushes a frame. It holds the parameter `step` with the value 5, and `this`, which refers to the same `Main` object. `step` exists only as long as this frame does."
+      lines: [6, 15]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: counter, type: Main, ref: m1 }
+          - frame: "adder(step)"
+            state: new
+            vars:
+              - { name: this, type: Main, ref: m1 }
+              - { name: step, type: int, value: "5", state: new }
+        heap:
+          - id: m1
+            type: Main
+            fields:
+              - { name: total, type: int, value: "0" }
+    - title: "The lambda captures a copy and a reference"
+      body: "Evaluating the lambda expression creates an object. The body mentions `step`, a local variable, so the **value** 5 is copied into the object. It also mentions the field `total`, which belongs to `this`, so the object stores the **reference** `this`. The field itself is not copied."
+      lines: [7, 8, 9, 10]
+      callout: { kind: insight, text: "Locals are captured by value. Fields are not captured at all: the lambda captures `this` and finds the field through it." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: counter, type: Main, ref: m1 }
+          - frame: "adder(step)"
+            state: active
+            vars:
+              - { name: this, type: Main, ref: m1 }
+              - { name: step, type: int, value: "5" }
+        heap:
+          - id: m1
+            type: Main
+            fields:
+              - { name: total, type: int, value: "0" }
+          - id: lam
+            type: "IntSupplier (lambda)"
+            state: new
+            fields:
+              - { name: this, type: captured, ref: m1, state: new }
+              - { name: step, type: copy, value: "5", state: new }
+    - title: "adder returns and its frame is gone"
+      body: "The method returns the lambda object and its frame is popped. The variable `step` no longer exists. The lambda is unaffected, because it never referred to the variable — it has its own copy of the value."
+      lines: [15]
+      callout: { kind: insight, text: "A lambda regularly outlives the method that created it. That is why it cannot hold a link to a stack variable and must take a copy." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: counter, type: Main, ref: m1 }
+              - { name: addFive, type: IntSupplier, ref: lam, state: new }
+        heap:
+          - id: m1
+            type: Main
+            fields:
+              - { name: total, type: int, value: "0" }
+          - id: lam
+            type: "IntSupplier (lambda)"
+            fields:
+              - { name: this, type: captured, ref: m1 }
+              - { name: step, type: copy, value: "5" }
+    - title: "First call: the body changes the field"
+      body: "`addFive.getAsInt()` runs the body. The lambda object passes its captured `step` to the method `javac` generated from the body, and that method runs with the captured `this`. `total += step` updates the field inside the `Main` object from 0 to 5."
+      lines: [8, 9, 16]
+      output: "5"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: counter, type: Main, ref: m1 }
+              - { name: addFive, type: IntSupplier, ref: lam }
+          - frame: "lambda$adder$0(step)"
+            state: new
+            vars:
+              - { name: this, type: Main, ref: m1 }
+              - { name: step, type: int, value: "5" }
+        heap:
+          - id: m1
+            type: Main
+            state: changed
+            fields:
+              - { name: total, type: int, value: "5", state: changed }
+          - id: lam
+            type: "IntSupplier (lambda)"
+            state: active
+            fields:
+              - { name: this, type: captured, ref: m1 }
+              - { name: step, type: copy, value: "5" }
+    - title: "Second call: the field remembered"
+      body: "The same lambda object runs again. Its copy of `step` is still 5. The field is 5 from the previous call, so it becomes 10. State that survives between calls lives in the object, not in the lambda."
+      lines: [8, 9, 17]
+      output: |
+        5
+        10
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: counter, type: Main, ref: m1 }
+              - { name: addFive, type: IntSupplier, ref: lam }
+          - frame: "lambda$adder$0(step)"
+            state: new
+            vars:
+              - { name: this, type: Main, ref: m1 }
+              - { name: step, type: int, value: "5" }
+        heap:
+          - id: m1
+            type: Main
+            state: changed
+            fields:
+              - { name: total, type: int, value: "10", state: changed }
+          - id: lam
+            type: "IntSupplier (lambda)"
+            state: active
+            fields:
+              - { name: this, type: captured, ref: m1 }
+              - { name: step, type: copy, value: "5" }
+    - title: "One field, seen by everyone"
+      body: "`main` reads `counter.total` and sees 10. `counter` and the lambda's `this` refer to the same object, so there is exactly one `total`. Nothing was copied, and so nothing can disagree — which is why modifying a field from a lambda is allowed."
+      lines: [18]
+      output: |
+        5
+        10
+        10
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: counter, type: Main, ref: m1, state: active }
+              - { name: addFive, type: IntSupplier, ref: lam }
+        heap:
+          - id: m1
+            type: Main
+            state: active
+            fields:
+              - { name: total, type: int, value: "10", state: active }
+          - id: lam
+            type: "IntSupplier (lambda)"
+            fields:
+              - { name: this, type: captured, ref: m1 }
+              - { name: step, type: copy, value: "5" }
+    - title: "Why step may never change"
+      body: "The lambda's `step` is a private copy. If `adder` could assign `step` again after creating the lambda, or the body could write `step++`, the variable and the copy would hold different values under one name. Java forbids both: a captured local must be effectively final."
+      lines: [6, 8]
+      output: |
+        5
+        10
+        10
+      callout: { kind: warn, text: "Writing `step++` in the body, or `step = 0;` anywhere in `adder`, is a compile error: local variables referenced from a lambda expression must be final or effectively final." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: counter, type: Main, ref: m1 }
+              - { name: addFive, type: IntSupplier, ref: lam }
+        heap:
+          - id: m1
+            type: Main
+            fields:
+              - { name: total, type: int, value: "10" }
+          - id: lam
+            type: "IntSupplier (lambda)"
+            state: active
+            fields:
+              - { name: this, type: captured, ref: m1 }
+              - { name: step, type: copy, value: "5", state: active }
+
+examples:
+  - title: "Four kinds of variable in one lambda"
+    runnable: true
+    code: |
+      import java.util.function.Supplier;
+
+      public class Main {
+          static int calls = 0;
+
+          private final String name;
+          private int uses = 0;
+
+          Main(String name) {
+              this.name = name;
+          }
+
+          Supplier<String> describer(String prefix) {
+              String separator = ": ";
+              return () -> {
+                  calls++;
+                  uses++;
+                  return prefix + separator + name + ", use " + uses;
+              };
+          }
+
+          public static void main(String[] args) {
+              Supplier<String> first = new Main("first").describer("Item");
+              Supplier<String> second = new Main("second").describer("Item");
+
+              System.out.println(first.get());
+              System.out.println(first.get());
+              System.out.println(second.get());
+              System.out.println("calls = " + calls);
+          }
+      }
+    notes:
+      - { lines: "16", text: "A static field: one variable for the whole class. The lambda reads and writes it directly." }
+      - { lines: "17", text: "An instance field, reached through the captured `this`. Each `Main` object has its own `uses`, so the two lambdas count separately." }
+      - { lines: "18", text: "`prefix` is a parameter and `separator` a local variable of `describer`. Both are captured by value, and both are effectively final because nothing assigns to them again." }
+      - { lines: "26-29", text: "`first` was called twice and `second` once: their `uses` fields differ, while the shared static `calls` has counted all three." }
+    output: |
+      Item: first, use 1
+      Item: first, use 2
+      Item: second, use 1
+      calls = 3
+  - title: "Effectively final, case by case"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+      import java.util.function.Supplier;
+
+      public class Main {
+          public static void main(String[] args) {
+              int limit = 10;
+
+              String label;
+              if (limit > 5) {
+                  label = "high";
+              } else {
+                  label = "low";
+              }
+
+              int counter = 0;
+              counter++;
+              int snapshot = counter;
+
+              Supplier<String> report = () -> label + " limit " + limit + ", snapshot " + snapshot;
+              System.out.println(report.get());
+
+              List<Supplier<Integer>> values = new ArrayList<>();
+              for (int n : new int[] {1, 2, 3}) {
+                  values.add(() -> n * n);
+              }
+              for (int i = 0; i < 3; i++) {
+                  int base = i;
+                  values.add(() -> base + 10);
+              }
+              System.out.println(values.stream().map(Supplier::get).toList());
+          }
+      }
+    notes:
+      - { lines: "7", text: "Initialised and never assigned again: effectively final." }
+      - { lines: "9-14", text: "No initialiser, but exactly one assignment on each path. Still effectively final — the word `final` could be added to line 9 without an error." }
+      - { lines: "16-18", text: "`counter` is modified by `++`, so no lambda may use it. `snapshot` receives its value once and can be captured." }
+      - { lines: "24-26", text: "The variable of an enhanced `for` is a fresh variable for each element, so each lambda captures its own `n`." }
+      - { lines: "27-30", text: "`i` changes on every pass and cannot be captured. Copying it into `base`, a new local per iteration, is the standard way round." }
+    output: |
+      high limit 10, snapshot 1
+      [1, 4, 9, 10, 11, 12]
+  - title: "A lambda has no fields of its own"
+    runnable: true
+    code: |
+      import java.util.function.IntSupplier;
+
+      public class Main {
+          public static void main(String[] args) {
+              IntSupplier lambda = () -> {
+                  int count = 0;
+                  count++;
+                  return count;
+              };
+
+              IntSupplier anonymous = new IntSupplier() {
+                  private int count = 0;
+
+                  @Override
+                  public int getAsInt() {
+                      count++;
+                      return count;
+                  }
+              };
+
+              System.out.println(lambda.getAsInt() + " " + lambda.getAsInt() + " " + lambda.getAsInt());
+              System.out.println(anonymous.getAsInt() + " " + anonymous.getAsInt() + " " + anonymous.getAsInt());
+          }
+      }
+    notes:
+      - { lines: "6", text: "This is a local variable of the lambda body, not a field. It is created again on every call, so the lambda always returns 1." }
+      - { lines: "12", text: "An anonymous class is a real class and can declare an instance variable. It keeps its value between calls." }
+      - { lines: "5-9", text: "For a lambda to remember something between calls, the state must live outside it: in a field of the enclosing class, or in an object it captured." }
+    output: |
+      1 1 1
+      1 2 3
+  - title: "The workarounds compile, and share mutable state"
+    runnable: true
+    code: |
+      import java.util.List;
+      import java.util.concurrent.atomic.AtomicInteger;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<Integer> prices = List.of(40, 25, 35);
+
+              int[] box = {0};
+              prices.forEach(price -> box[0] += price);
+              System.out.println("array box:     " + box[0]);
+
+              AtomicInteger atomic = new AtomicInteger();
+              prices.forEach(atomic::addAndGet);
+              System.out.println("AtomicInteger: " + atomic.get());
+
+              int total = prices.stream().mapToInt(Integer::intValue).sum();
+              System.out.println("sum():         " + total);
+          }
+      }
+    notes:
+      - { lines: "8-9", text: "`box` is effectively final: it always refers to the same array. The lambda changes the array's *element*, which the rule does not cover. It works here only because `forEach` on a list runs on one thread." }
+      - { lines: "12-13", text: "`AtomicInteger` makes each update thread-safe, but the lambda still works by side effect on an outside object." }
+      - { lines: "16", text: "The version the rule is pushing you towards: nothing outside is modified, and the pipeline returns the answer. It stays correct if the stream is made parallel." }
+    output: |
+      array box:     100
+      AtomicInteger: 100
+      sum():         100
+  - title: "Three captures the compiler rejects"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int attempts = 0;
+              Runnable retry = () -> attempts++;
+
+              String status = "new";
+              Runnable show = () -> System.out.println(status);
+              status = "done";
+
+              for (int i = 0; i < 3; i++) {
+                  Runnable print = () -> System.out.println(i);
+              }
+          }
+      }
+    notes:
+      - { lines: "4", text: "The lambda tries to modify a captured local. Error: `local variables referenced from a lambda expression must be final or effectively final`." }
+      - { lines: "7-8", text: "The lambda only reads `status`, but line 8 assigns it a second time, so it is not effectively final. The error is reported at the use on line 7, even though the offending assignment comes later." }
+      - { lines: "11", text: "The loop counter is changed by `i++`. Declare `int current = i;` inside the loop and capture `current`." }
+
+useCases:
+  - "Configuring behaviour with a value known at creation time: `threshold -> order -> order.total() > threshold`, a comparator built from a chosen sort key."
+  - "Callbacks that update the enclosing object: a listener that sets a field, a handler that adds to the object's list."
+  - "Tasks submitted to an executor that need request-specific values, captured as effectively final locals."
+  - "Factory methods that return a lambda specialised by their parameters, such as `Validator.maxLength(5)`."
+
+mistakes:
+  - title: "Accumulating into a captured local"
+    detail: "`int total = 0; items.forEach(item -> total += item.price());` does not compile. `total` is a local variable; the lambda would only be changing its own copy."
+    fix: "Let the operation return the value: `items.stream().mapToInt(Item::price).sum()`."
+  - title: "Assuming an assignment after the lambda is harmless"
+    detail: "A variable that is assigned again anywhere in its scope is not effectively final, even if the second assignment comes after the lambda was created and would not affect it."
+    fix: "Introduce a new variable for the new value, or copy the value into a fresh local before the lambda and capture that."
+  - title: "Capturing the counter of a classic for loop"
+    detail: "`for (int i = 0; i < n; i++) tasks.add(() -> process(i));` is rejected because `i++` modifies `i`."
+    fix: "Copy it per iteration — `int index = i;` — or use an enhanced `for` or `IntStream.range(0, n)`, whose variable is new for each element."
+  - title: "Treating a holder as a way round the rule"
+    detail: "A one-element array, a mutable holder or an `ArrayList` compiles because the reference is fixed. The mutation is still shared state, unsynchronised, and it produces lost updates the day the lambda runs on more than one thread."
+    fix: "Return a result instead of mutating. If a side effect is truly required, use a thread-safe type and accept that the order of effects is undefined."
+  - title: "Expecting a variable in the lambda body to keep its value"
+    detail: "A variable declared inside the body is a local of that one call. A counter declared there restarts on every invocation."
+    fix: "Keep state in a field of the enclosing class, or use a class when the behaviour needs state of its own."
+  - title: "Forgetting that using a field captures this"
+    detail: "A lambda that reads one field holds a reference to the whole enclosing object. Stored in a static cache or registered with a long-lived publisher, it keeps that object from being collected."
+    fix: "Copy the needed value into a local variable and capture that, or make sure the lambda is unregistered when the object is no longer needed."
+
+bestPractices:
+  - "Treat the effectively-final error as design feedback: restructure so the lambda returns a value."
+  - "Capture small, immutable values; copy a field into a local first when the lambda should not keep the whole object alive."
+  - "Do not mark captured locals `final` by habit — the compiler already enforces it — but do so where it helps the reader of a long method."
+  - "Avoid arrays, holders and atomics whose only purpose is to let a lambda mutate something."
+  - "Keep lambdas that modify fields out of parallel streams and shared executors unless the field is properly synchronised."
+  - "In a classic `for` loop, copy the counter into a new local inside the loop body before capturing it."
+
+performance: |
+  A lambda that captures nothing is created once per call site in HotSpot and reused. A lambda that captures a local or `this` needs an object holding the captured values each time the expression is evaluated; the JIT compiler's escape analysis frequently removes that allocation when the lambda does not leave the method. Neither behaviour is guaranteed, and neither is usually worth restructuring code for.
+
+  The cost that does matter is retention: a capturing lambda keeps everything it captured reachable, including the entire enclosing object when it uses an instance member.
+
+comparison:
+  title: "What a lambda may do with each kind of variable"
+  columns: ["Variable", "Read", "Modify", "How the lambda reaches it"]
+  rows:
+    - ["Its own parameters and locals", "Yes", "Yes", "They belong to each call of the body"]
+    - ["Local or parameter of the enclosing method", "Only if effectively final", "No", "A copy of the value, taken when the lambda is created"]
+    - ["Instance field of the enclosing object", "Yes", "Yes", "Through the captured reference this"]
+    - ["Static field", "Yes", "Yes", "Directly through the class; nothing is captured"]
+    - ["Object that a captured local refers to", "Yes", "Yes, its state", "The copied reference points at the same object"]
+
+interview:
+  - q: "What does effectively final mean?"
+    a: "A local variable or parameter is effectively final if it is never assigned after its initial assignment — so that adding the `final` modifier would not cause a compile error. Since Java 8 such variables can be captured by lambdas and inner classes without being declared `final`."
+  - q: "Why can a lambda modify an instance field but not a local variable of the enclosing method?"
+    a: "A local variable lives on the stack, so the lambda receives a copy of its value; allowing changes on either side would let the copies diverge. A field lives in a heap object that the lambda reaches through the captured `this`, so there is one shared variable and no copy to keep consistent."
+  - q: "A local variable is assigned again after the lambda is created. Does the lambda compile?"
+    a: "No. Effectively final is a property of the variable over its whole scope, not up to the point of capture. Any second assignment, before or after the lambda, makes every capture of that variable an error."
+  - q: "Is using a one-element array or AtomicInteger to count inside a lambda a good idea?"
+    a: "It compiles, because the captured reference never changes, but it reintroduces shared mutable state. The array version is not thread-safe at all; the atomic version is, but still relies on side effects whose order is undefined in parallel execution. Prefer `count`, `sum`, `reduce` or a collector."
+  - q: "What does this refer to inside a lambda, and can a lambda have instance variables?"
+    a: "`this` refers to the instance of the enclosing class, exactly as it does in the surrounding method. A lambda is not a class body, so it cannot declare fields; variables in its body are locals of each invocation. An anonymous class, by contrast, has its own `this` and may declare fields."
+  - q: "Can capturing lambdas cause memory leaks?"
+    a: "Yes. A lambda that uses an instance member holds a reference to the enclosing object, and any captured local reference is held too. If the lambda is stored somewhere long-lived — a static collection, an event bus, a scheduler — everything it captured stays reachable."
+
+exercise:
+  title: "Remove the shared state"
+  prompt: |
+    The program counts the long words and collects the first letters by mutating an array and a `StringBuilder` from inside a lambda. It prints the right answer only because `forEach` happens to run on one thread.
+
+    Rewrite it so that no lambda modifies anything outside itself:
+
+    - compute the number of words longer than three characters with a stream that ends in `count()`;
+    - build the string of first letters with a stream that maps each word to its first letter and ends in `collect(Collectors.joining())`.
+
+    The output must stay the same, and `main` should contain no array and no `StringBuilder`.
+  starter: |
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<String> words = List.of("stream", "map", "filter", "of", "collect");
+
+            int[] longWords = {0};
+            StringBuilder initials = new StringBuilder();
+            words.forEach(word -> {
+                if (word.length() > 3) {
+                    longWords[0]++;
+                }
+                initials.append(word.charAt(0));
+            });
+
+            System.out.println("long words: " + longWords[0]);
+            System.out.println("initials: " + initials);
+        }
+    }
+  expectedOutput: |
+    long words: 3
+    initials: smfoc
+  hints:
+    - "`long longWords = words.stream().filter(word -> word.length() > 3).count();`"
+    - "`word.substring(0, 1)` gives the first letter as a `String`, which is what `Collectors.joining()` needs."
+    - "Import `java.util.stream.Collectors`."
+
+checkpoint:
+  - type: mcq
+    prompt: "In which case can the lambda `() -> System.out.println(x)` capture the local variable `x`?"
+    options:
+      - "`int x = 1; x = 2;` and then the lambda"
+      - "`int x; if (ready) { x = 1; } else { x = 2; }` and then the lambda"
+      - "`int x = 1;`, then the lambda, then `x++;`"
+      - "`for (int x = 0; x < 3; x++) { ... the lambda ... }`"
+    answer: 1
+    explain: "`x` is assigned exactly once on every path, so it is effectively final even without an initialiser. In the other three cases `x` is assigned twice or incremented — and it makes no difference whether that happens before or after the lambda."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+      import java.util.function.Supplier;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> names = new ArrayList<>();
+              names.add("Asha");
+              Supplier<Integer> size = () -> names.size();
+              names.add("Ben");
+              System.out.println(size.get());
+          }
+      }
+    options:
+      - "1"
+      - "2"
+      - "0"
+      - "It does not compile"
+    answer: 1
+    explain: "The lambda captured the *reference* in `names`, which never changes, so the variable is effectively final and the code compiles. The list it points to gained a second element before `get()` ran. The answer 1 assumes the lambda took a snapshot of the list; it only copied the reference."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          private int count = 0;
+
+          Runnable incrementer() {
+              return () -> count++;
+          }
+
+          public static void main(String[] args) {
+              Main main = new Main();
+              Runnable task = main.incrementer();
+              task.run();
+              task.run();
+              System.out.println(main.count);
+          }
+      }
+    options:
+      - "0"
+      - "2"
+      - "1"
+      - "It does not compile"
+    answer: 1
+    explain: "`count` is a field, not a local variable. The lambda captures `this` and modifies the field of that one object, so both runs are visible through `main.count`. The effectively-final rule applies to local variables only."
+  - type: predict
+    prompt: "What happens when this program is compiled and run?"
+    code: |
+      import java.util.function.IntSupplier;
+
+      public class Main {
+          public static void main(String[] args) {
+              int bonus = 5;
+              IntSupplier next = () -> {
+                  int base = 10;
+                  base += bonus;
+                  return base;
+              };
+              System.out.println(next.getAsInt() + " " + next.getAsInt());
+          }
+      }
+    options:
+      - "It prints 15 20"
+      - "It prints 15 15"
+      - "It does not compile, because base is modified inside the lambda"
+      - "It does not compile, because bonus is used inside the lambda"
+    answer: 1
+    explain: "`base` is declared inside the lambda body, so it is the lambda's own local: it may be modified, and it starts at 10 on every call. `bonus` is captured, and legally so, because it is never reassigned. The answer `15 20` assumes `base` survives between calls, which a local variable never does."
+
+related: [lambda-expressions, functional-interfaces, local-and-anonymous-classes, final-keyword, stream-terminal-operations, atomic-variables]
+references:
+  - { label: "JLS 4.12.4 — final Variables (effectively final)", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html#jls-4.12.4" }
+  - { label: "JLS 15.27.2 — Lambda Body", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.27.2" }
+  - { label: "JLS 8.1.3 — Inner Classes and Enclosing Instances", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.1.3" }
+  - { label: "Writing your first lambda expression — dev.java", url: "https://dev.java/learn/lambdas/first-lambdas/" }

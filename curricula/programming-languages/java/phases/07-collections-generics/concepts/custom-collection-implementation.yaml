@@ -1,0 +1,18 @@
+id: "custom-collection-implementation"
+title: "Writing your own collection"
+summary: "Build a working collection from the skeleton classes the JDK provides. Extend `AbstractList` or `AbstractCollection`, supply a handful of methods plus an iterator, and receive the rest of the interface — and for-each support — for free."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 45
+status: "outline"
+objectives:
+  - "Implement a fixed-capacity ring buffer or a simple linked list as a generic class."
+  - "Write an Iterator for it, including a correct `remove` and a fail-fast check."
+  - "Use `AbstractList`, `AbstractCollection` or `AbstractMap` to inherit the bulk of the interface."
+  - "Decide when wrapping an existing collection is better than writing a new one."
+prerequisites:
+  - "iterators"
+  - "generic-classes"
+  - "collection-internals-and-complexity"
+covers:
+  - "r07.custom-collection-implementation"

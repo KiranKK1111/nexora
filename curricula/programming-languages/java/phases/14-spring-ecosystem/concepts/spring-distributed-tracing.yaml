@@ -1,0 +1,17 @@
+id: "spring-distributed-tracing"
+title: "Distributed tracing"
+summary: "One user request crosses five services; a trace ties them together. Each service creates spans and passes a trace id in a standard header. Spring does this through Micrometer Tracing and OpenTelemetry, the successors to Spring Cloud Sleuth."
+classification: "modern"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Define trace, span, parent span and baggage."
+  - "Explain how context is propagated over HTTP and messaging with the W3C trace-context header."
+  - "Put trace and span ids into every log line."
+  - "Configure sampling and export spans to a tracing backend."
+prerequisites:
+  - "micrometer-metrics"
+  - "spring-rest-client"
+covers:
+  - "r14.distributed-tracing"

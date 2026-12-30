@@ -1,0 +1,18 @@
+id: "java-memory-model"
+title: "The Java Memory Model"
+summary: "The JMM is the part of the language specification that says which values a read of a shared variable is allowed to return. It explains why compilers and processors may reorder your code, why that never shows in one thread, and what a data race actually is."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Explain why caches, registers and compiler optimisations make unsynchronised reads unreliable."
+  - "Define a data race in the terms of the JMM."
+  - "Give an example of a reordering that is invisible to one thread and visible to another."
+  - "State the guarantee that `final` fields give once a constructor has finished."
+  - "Explain what a correctly synchronised program is and what it is promised."
+prerequisites:
+  - "volatile-fields"
+  - "atomic-variables"
+covers:
+  - "r09.java-memory-model"

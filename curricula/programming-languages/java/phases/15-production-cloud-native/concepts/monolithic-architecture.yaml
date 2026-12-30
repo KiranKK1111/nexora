@@ -1,0 +1,14 @@
+id: "monolithic-architecture"
+title: "Monolithic architecture"
+summary: "One codebase, one build, one deployable. See why this is the right starting point for most systems, what it makes easy (transactions, refactoring, debugging), and the specific pressures that eventually strain it."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Describe the deployment and runtime shape of a monolith."
+  - "List the strengths of a monolith that are lost when a system is distributed."
+  - "Recognise the symptoms of a monolith under strain: slow builds, coupled releases and unclear ownership."
+prerequisites: []
+covers:
+  - "r15.monolithic-architecture"

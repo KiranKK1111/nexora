@@ -1,0 +1,17 @@
+id: "web-servers-and-application-servers"
+title: "Web and enterprise applications, web servers and application servers"
+summary: "A web application needs only the web specifications and runs in a servlet container such as Tomcat or Jetty. An enterprise application may use the whole platform and needs a full application server. See where that line is drawn today, when most services embed their server in an executable jar."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Distinguish a web application from an enterprise application by the technologies each uses."
+  - "Distinguish a servlet container from a full Jakarta EE application server and name examples of each."
+  - "Explain the roles of a reverse proxy, a servlet container and an embedded server in a current deployment."
+prerequisites:
+  - "jakarta-ee-overview"
+covers:
+  - "n02.web-vs-enterprise-applications"
+  - "n02.web-server-vs-application-server"
+  - "r13.jakarta-ee-overview"

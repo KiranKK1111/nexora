@@ -1,0 +1,349 @@
+id: literals
+title: "Literals"
+summary: "Every way to write a fixed value directly in source code — whole numbers in four bases, decimals, characters, text, true, false and null — and the type the compiler gives each one."
+classification: core
+difficulty: beginner
+minutes: 25
+status: guide
+objectives:
+  - "Write integer literals in decimal, hexadecimal, octal and binary, and say what type each has."
+  - "Choose the right suffix (`L`, `f`) and explain the compile error when it is missing."
+  - "Use underscores in numeric literals and name the places where they are illegal."
+  - "Write character and string literals that contain quotes, backslashes and line breaks."
+prerequisites: [variables, primitive-data-types, integer-types, floating-point-types, char-and-boolean]
+covers:
+  - r02.literals
+  - n01.integral-literals
+  - n01.floating-point-literals
+  - n01.boolean-literals
+  - n01.char-literals
+  - n01.string-literals
+  - n01.java7-literal-enhancements
+
+why: |
+  A program needs fixed values: the 60 in "60 seconds", the 0.18 of a tax rate, the letter `Y` that means yes, the message shown on an error. A value written directly in the source code is called a **literal**.
+
+  A literal looks trivial, but the compiler must decide two things about each one: *what value* it is and *what type* it has. Both decisions follow exact rules, and those rules cause real surprises. `010` is eight, not ten. `3000000000` does not compile although a `long` could hold it. `float f = 1.5;` is rejected. A lesson's worth of rules now saves hours of staring at error messages that seem to accuse correct-looking code.
+
+explain:
+  beginner: |
+    A literal is a value you type as itself. There are six kinds.
+
+    - **Whole numbers:** `42`, `0`, `1000000`. Their type is `int`.
+    - **Numbers with a fraction:** `3.14`, `0.5`, `2.0`. Their type is `double`.
+    - **Characters:** one character in single quotes — `'A'`, `'7'`, `'?'`. Type `char`.
+    - **Text:** any characters in double quotes — `"Hello"`, `""`. Type `String`.
+    - **Truth values:** `true` and `false`, in lower case, without quotes. Type `boolean`.
+    - **`null`:** the one literal that means "no object". It fits any reference type.
+
+    Two suffixes change the type of a number. An `L` at the end makes a whole number a `long`: `3000000000L`. An `f` at the end makes a decimal number a `float`: `1.5f`.
+
+    Some characters cannot be typed directly inside quotes, so they are written with a backslash, as an **escape sequence**: `\n` is a line break, `\t` a tab, `\"` a double quote inside a string, `\'` a single quote inside a char, and `\\` one backslash.
+  intermediate: |
+    **Integer literals** can be written in four bases. The prefix selects the base; the value and the type are the same either way.
+
+    - Decimal: `26`
+    - Hexadecimal, prefix `0x` or `0X`, digits `0`–`9` and `a`–`f`: `0x1A`
+    - Octal, a leading `0`, digits `0`–`7`: `032`
+    - Binary, prefix `0b` or `0B`, since Java 7: `0b11010`
+
+    All four of those are the number twenty-six. The octal rule is a trap: a leading zero is not padding, so `010` is 8, and `09` does not compile because 9 is not an octal digit.
+
+    An integer literal is an `int` unless it ends in `L` (or `l`, which looks like the digit 1 and should not be used). An `int` literal must fit in an `int`, so `3000000000` is an error on its own — *integer number too large* — no matter what variable it is assigned to. Write `3000000000L`.
+
+    There are no `byte`, `short` or `char` literals. Instead, an `int` constant may be assigned to a variable of one of those types when its value fits: `byte b = 100;` and `char c = 65;` compile, `byte b = 128;` does not.
+
+    **Floating-point literals** are `double` unless they end in `f` or `F`. A `d` or `D` suffix is allowed and changes nothing. They may use exponent notation: `1.5e3` means 1.5 × 10³, the `double` 1500.0, and `2.5e-3` is 0.0025. A whole-number literal can initialise a `double` (`double d = 10;` stores 10.0), but a `double` literal cannot initialise a `float`: `float f = 1.5;` fails with *possible lossy conversion from double to float*.
+
+    **Underscores**, since Java 7, may be placed between digits to make long numbers readable: `1_000_000`, `0xFF_EC_DE_5E`, `0b1010_0101`. The compiler ignores them. They must have a digit on both sides, so they are illegal at the start or end of a number, next to a decimal point, right before an `L` or `f` suffix, and inside or right after the `0x` / `0b` prefix.
+
+    **Character literals** hold exactly one character in single quotes. Besides a plain character, the quotes may contain an escape sequence — `\b` backspace, `\t` tab, `\n` line feed, `\f` form feed, `\r` carriage return, `\"`, `\'`, `\\` — or a Unicode escape of exactly four hexadecimal digits: `'\u0041'` is `'A'`.
+
+    **String literals** are zero or more characters in double quotes, on one line, with the same escapes. **Boolean literals** are `true` and `false` only — not `TRUE`, not `0` or `1`, not `"true"`.
+  advanced: |
+    **Negative numbers are not literals.** `-5` is the unary minus operator applied to the literal `5`. This matters at exactly one value: the literal `2147483648` is one too large for an `int`, and is permitted only as the direct operand of unary minus, so that `-2147483648` (the smallest `int`) can be written. The same special case exists for `9223372036854775808L`.
+
+    **Hexadecimal, octal and binary literals describe bit patterns.** `0xFFFFFFFF` is a valid `int` literal even though the number 4294967295 does not fit: it denotes the 32-bit pattern of all ones, which as an `int` is −1. Likewise `0x80000000` is `Integer.MIN_VALUE`. In decimal, the same magnitudes are compile errors.
+
+    **Unicode escapes are processed before anything else** — before the compiler even splits the file into tokens. `\u0041` can therefore appear anywhere, not only in literals, and `\u000a` is a real line break wherever it stands. The consequence is a classic puzzle: the char literal `'\u000a'` does not compile, because by the time the compiler looks at it the quotes have a line break between them. Use `'\n'`. The other escapes, such as `\n` and `\t`, are understood only inside char, string and text-block literals.
+
+    Three less common escapes exist. Octal escapes, `\0` to `\377`, give a character by its code; `'\0'` for the null character is the only one you are likely to meet. `\s` (since Java 15) is a space, added so that trailing spaces can be kept in text blocks. A backslash at the very end of a line inside a **text block** joins that line to the next.
+
+    **Text blocks**, standard since Java 15, are string literals that span lines. They start with three double quotes followed by a line break and end with three double quotes. The compiler removes the indentation shared by all lines, and double quotes inside need no escaping, which makes embedded JSON, SQL and HTML readable. The result is an ordinary `String`.
+
+    **Floating-point literals have limits and one more form.** A nonzero literal that is too large for its type, or so small that it would round to zero, is a compile error. Since Java 5 there is also a hexadecimal floating-point form with a binary exponent — `0x1.8p1` is 1.5 × 2¹ = 3.0 — used when an exact bit pattern matters.
+
+    **Literals are compile-time constants.** Expressions built only from literals and operators (`24 * 60 * 60`, `"a" + 1`) are evaluated by the compiler and stored in the class file as a single constant, which is why `byte b = 10 + 20;` compiles. The words `true`, `false` and `null` are literals, not keywords, but they are reserved all the same: none can be used as a name.
+
+examples:
+  - title: "One number, four ways to write it"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int decimal = 26;
+              int hex = 0x1A;
+              int octal = 032;
+              int binary = 0b11010;
+              System.out.println(decimal);
+              System.out.println(hex);
+              System.out.println(octal);
+              System.out.println(binary);
+
+              long population = 8_100_000_000L;
+              int million = 1_000_000;
+              System.out.println(population);
+              System.out.println(million);
+          }
+      }
+    notes:
+      - { lines: "4", text: "Hexadecimal: 1 × 16 + 10 = 26." }
+      - { lines: "5", text: "The leading zero makes this octal: 3 × 8 + 2 = 26. It is not thirty-two." }
+      - { lines: "6", text: "Binary: 16 + 8 + 2 = 26." }
+      - { lines: "7-10", text: "The base is only a way of writing the value. `println` always shows an `int` in decimal." }
+      - { lines: "12", text: "Too big for an `int`, so the `L` suffix is required. The underscores are ignored by the compiler." }
+    output: |
+      26
+      26
+      26
+      26
+      8100000000
+      1000000
+  - title: "Floating-point literals"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              double price = 19.99;
+              float ratio = 0.75f;
+              double thousand = 1e3;
+              double tiny = 2.5e-3;
+              double whole = 10;
+
+              System.out.println(price);
+              System.out.println(ratio);
+              System.out.println(thousand);
+              System.out.println(tiny);
+              System.out.println(whole);
+          }
+      }
+    notes:
+      - { lines: "4", text: "Without the `f` this line would not compile: `0.75` alone is a `double`." }
+      - { lines: "5", text: "Exponent notation always makes a floating-point literal, even with no decimal point. `1e3` is the `double` 1000.0, not an `int`." }
+      - { lines: "6", text: "A negative exponent moves the point left: 2.5 ÷ 1000." }
+      - { lines: "7", text: "The literal `10` is an `int`. It is widened to `double` on assignment, so 10.0 is stored." }
+    output: |
+      19.99
+      0.75
+      1000.0
+      0.0025
+      10.0
+  - title: "Characters, escapes and strings"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              char letter = 'A';
+              char sameLetter = '\u0041';
+              char alsoSame = 65;
+              char quote = '\'';
+              System.out.println(letter);
+              System.out.println(sameLetter);
+              System.out.println(alsoSame);
+              System.out.println(quote);
+
+              System.out.println("She said \"hi\"");
+              System.out.println("C:\\temp");
+              System.out.println("one\ntwo");
+              System.out.println("");
+              System.out.println("end");
+          }
+      }
+    notes:
+      - lines: "4"
+        text: 'A Unicode escape: backslash, `u` and exactly four hexadecimal digits. Code 0x41 is 65, the letter A.'
+      - lines: "5"
+        text: 'An `int` constant in the range 0–65535 can be assigned to a `char`.'
+      - lines: "6"
+        text: 'A single quote inside single quotes must be escaped, or the literal would end too early.'
+      - lines: "12"
+        text: 'The same idea for double quotes inside a string.'
+      - lines: "13"
+        text: 'Two backslashes in the source produce one backslash in the string.'
+      - lines: "14"
+        text: 'The escape `\n` is one character, a line break, so this single `println` produces two lines.'
+      - lines: "15"
+        text: 'The empty string is a real `String` with no characters. Printing it gives an empty line.'
+    output: |
+      A
+      A
+      A
+      '
+      She said "hi"
+      C:\temp
+      one
+      two
+
+      end
+  - title: "Literals the compiler rejects"
+    runnable: false
+    code: |
+      int big = 3000000000;
+      float f = 1.5;
+      byte b = 128;
+      int nine = 09;
+      double d = 1_.5;
+      long n = 100_L;
+      int x = 0x_FF;
+      char c = 'ab';
+      boolean t = TRUE;
+      String s = 'hello';
+    notes:
+      - { lines: "1", text: "An integer literal without `L` must fit in an `int`. Add the suffix and change the variable to `long`." }
+      - { lines: "2", text: "`1.5` is a `double`. Write `1.5f`." }
+      - { lines: "3", text: "A `byte` goes up to 127. The constant does not fit, so the automatic narrowing does not apply." }
+      - { lines: "4", text: "A leading zero means octal, and 9 is not an octal digit." }
+      - { lines: "5-7", text: "An underscore needs a digit on both sides: not beside the decimal point, not before a suffix, not directly after the `0x` prefix." }
+      - { lines: "8", text: "A char literal is exactly one character." }
+      - { lines: "9", text: "The boolean literals are lower case. `TRUE` is read as the name of a variable that does not exist." }
+      - { lines: "10", text: "Text needs double quotes." }
+
+useCases:
+  - "Binary and hexadecimal literals for bit masks, colours (`0xFF8800`), file permissions and protocol constants, where the bit pattern is the point."
+  - "Underscores in large constants such as timeouts in milliseconds or amounts in the smallest currency unit, so that a missing zero is visible."
+  - "Escape sequences for building output: line breaks in messages, tabs between columns, quotes inside generated JSON."
+
+mistakes:
+  - title: "Padding a number with leading zeros"
+    detail: "`int code = 0123;` stores 83, because the leading zero selects octal. Lining up constants with zeros, or copying a zip code or phone prefix that starts with 0, silently changes the value."
+    fix: "Never write a leading zero on a decimal number. Identifiers such as zip codes are text: store them in a `String`."
+  - title: "Forgetting the L on a large number"
+    detail: "`long big = 3000000000;` fails with *integer number too large*. The literal is checked as an `int` before the assignment is even considered."
+    fix: "Add `L`. Use the upper-case letter: `3000000000l` is legal but reads as 30000000001."
+  - title: "Assigning a decimal literal to a float"
+    detail: "`float f = 3.14;` is rejected: the literal is a `double`, and narrowing a `double` to `float` is never automatic."
+    fix: "Write `3.14f`, or use `double`, which should be your default floating-point type anyway."
+  - title: "Expecting the L to arrive in time"
+    detail: "`long micros = 24 * 60 * 60 * 1000 * 1000;` multiplies five `int` literals with `int` arithmetic, which overflows, and only then widens the wrong answer to `long`."
+    fix: "Make the first operand a `long` so the whole calculation is done in 64 bits: `24L * 60 * 60 * 1000 * 1000`."
+  - title: "Writing a line break as a Unicode escape"
+    detail: 'The char literal for a line feed cannot be written with the Unicode escape for code 000a. Unicode escapes are translated before the compiler reads the tokens, so the quotes end up with a real line break between them and the literal is broken.'
+    fix: 'Use the escape sequences made for the purpose: `\n` and `\r`.'
+  - title: "Single backslash in a Windows path"
+    detail: 'In a string literal such as `"C:\temp\new"`, the `\t` becomes a tab and the `\n` a line break. Other combinations, such as a backslash before `d`, are not escapes at all and do not compile.'
+    fix: 'Double every backslash (`"C:\\temp\\new"`) or use forward slashes, which Java accepts in paths on Windows too.'
+
+bestPractices:
+  - "Group the digits of any number longer than four or five digits with underscores: thousands in decimal, bytes in hexadecimal, nibbles in binary."
+  - "Always use upper-case `L` for long literals."
+  - "Use the base that shows the intent: binary or hexadecimal for bit patterns, decimal for quantities. Avoid octal."
+  - "Write the character, not its code: `'A'` rather than `65`."
+  - "Give a literal that carries meaning a name: `final int SECONDS_PER_HOUR = 3600;` instead of a bare 3600 scattered through the code."
+  - "Use a text block for multi-line text instead of a chain of `\\n` and `+`."
+
+comparison:
+  title: "What type does a literal have?"
+  columns: ["You write", "Type", "Notes"]
+  rows:
+    - ["42, 0x2A, 052, 0b101010", "int", "Must fit in 32 bits; assignable to byte, short or char when the constant is in range"]
+    - ["42L", "long", "Required above 2147483647"]
+    - ["3.14, 1e3, 3.14d", "double", "The default for anything with a point or an exponent"]
+    - ["3.14f", "float", "The suffix is mandatory"]
+    - ["'A', '\\n', '\\u0041'", "char", "Exactly one character or one escape"]
+    - ["\"Asha\", \"\"", "String", "A reference type; may be empty"]
+    - ["true, false", "boolean", "Lower case only; not numbers"]
+    - ["null", "The null type", "Assignable to any reference type, never to a primitive"]
+
+interview:
+  - q: "What does System.out.println(010 + 10) print?"
+    a: "18. A leading zero makes an integer literal octal, so `010` is eight. The second operand is decimal ten."
+  - q: "Why does float f = 1.1; fail to compile while double d = 1; compiles?"
+    a: "`1.1` is a `double` literal, and `double` to `float` is a narrowing conversion that could lose precision, so it needs a cast or the `f` suffix. `1` is an `int` literal, and `int` to `double` is a widening conversion, which the compiler performs automatically."
+  - q: "Why does byte b = 100; compile if 100 is an int?"
+    a: "Assignment has a special rule for compile-time constants: an `int` constant expression may be assigned to a `byte`, `short` or `char` variable if its value is representable in that type. 100 fits in a byte. `byte b = 128;` fails, and so does `byte b = someInt;`, because a variable is not a constant."
+  - q: "Where can an underscore not appear in a numeric literal?"
+    a: "Anywhere it does not have a digit on both sides: at the beginning or end of the number, next to the decimal point, before an `L`, `f` or `d` suffix, and within or immediately after the `0x` or `0b` prefix. `_100` compiles only if a variable of that name exists — it is an identifier, not a number."
+  - q: "Are true, false and null keywords?"
+    a: "Technically they are literals, not keywords: `true` and `false` are the two boolean literals and `null` is the null literal. In practice the difference is invisible, because all three are reserved and cannot be used as identifiers."
+
+exercise:
+  title: "Repair four literals"
+  prompt: |
+    The program has four declarations, each with a problem in its literal. Three stop it from compiling; one compiles but stores the wrong number.
+
+    Fix only the literals — do not change any variable's type — so that the program prints the expected output.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            long lightYearKm = 9460730472580;
+            float half = 0.5;
+            int doorCode = 0755;
+            char quote = ''';
+
+            System.out.println(lightYearKm);
+            System.out.println(half);
+            System.out.println(doorCode);
+            System.out.println(quote);
+        }
+    }
+  expectedOutput: |
+    9460730472580
+    0.5
+    755
+    '
+  hints:
+    - "A whole-number literal is an `int` unless it has a suffix."
+    - "A literal with a decimal point is a `double` unless it has a suffix."
+    - "What does a leading zero do to an integer literal?"
+    - "A single quote inside a char literal has to be escaped with a backslash."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(010 + 10);
+              System.out.println(0x10 + 0b10);
+          }
+      }
+    options:
+      - "20 and then 20"
+      - "18 and then 18"
+      - "18 and then 12"
+      - "20 and then 18"
+    answer: 1
+    explain: "`010` is octal for 8, so the first line is 8 + 10 = 18. `0x10` is hexadecimal for 16 and `0b10` is binary for 2, so the second line is also 18. Reading the prefixed numbers as decimal gives the tempting 20."
+  - type: mcq
+    prompt: "Which declaration compiles?"
+    options:
+      - "`int a = 1_000_000;`"
+      - "`int b = 1000_;`"
+      - "`double c = 1_.5;`"
+      - "`long d = 5_L;`"
+    answer: 0
+    explain: "An underscore must sit between two digits. In the other three it is at the end of the number, next to the decimal point, or in front of the suffix."
+  - type: mcq
+    prompt: "What is the type of the literal `3.0`?"
+    options:
+      - "int, because the value is a whole number"
+      - "float"
+      - "double"
+      - "It depends on the variable it is assigned to"
+    answer: 2
+    explain: "The type of a literal is decided by how it is written, not by its value or its destination. A decimal point with no `f` suffix means `double`. That is why `float x = 3.0;` and `int y = 3.0;` are both compile errors."
+  - type: mcq
+    prompt: "Why does `long big = 5000000000;` fail to compile?"
+    options:
+      - "A long cannot hold five billion"
+      - "The literal has no L suffix, so it is an int literal, and it is out of range for int"
+      - "Large numbers must be written with underscores"
+      - "The variable should be declared as double"
+    answer: 1
+    explain: "The compiler types the literal before it looks at the assignment. Without `L` it is an `int` literal and 5000000000 exceeds 2147483647. `5000000000L` compiles; a `long` holds values up to about 9.2 × 10¹⁸."
+
+related: [integer-types, floating-point-types, char-and-boolean, type-conversion, identifiers-and-keywords]
+references:
+  - { label: "JLS §3.10 — Literals", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-3.html" }
+  - { label: "JEP 378 — Text Blocks", url: "https://openjdk.org/jeps/378" }
+  - { label: "Primitive types and literals — dev.java", url: "https://dev.java/learn/language-basics/primitive-types/" }

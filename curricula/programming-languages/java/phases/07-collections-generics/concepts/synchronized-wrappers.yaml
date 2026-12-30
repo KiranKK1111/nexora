@@ -1,0 +1,19 @@
+id: "synchronized-wrappers"
+title: "Synchronized collection wrappers"
+summary: "`Collections.synchronizedList`, `synchronizedSet` and `synchronizedMap` wrap an ordinary collection so that each method takes one lock. See what that protects, what it leaves open — iteration and any two-step operation — and why concurrent collections are usually the better answer."
+classification: "specialized"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Explain why ordinary collections corrupt or lose data when several threads modify them."
+  - "Wrap a list, set or map and state which lock the wrapper uses."
+  - "Explain why iterating a synchronized wrapper still requires a `synchronized` block held by the caller."
+  - "Identify compound operations that stay unsafe even though each call is synchronized."
+prerequisites:
+  - "arraylist"
+  - "hashmap"
+  - "fail-fast-iterators"
+covers:
+  - "n15.synchronized-wrappers"
+  - "n15.need-for-concurrent-collections"

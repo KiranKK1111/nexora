@@ -1,0 +1,19 @@
+id: "sleep-and-join"
+title: "sleep and join"
+summary: "`Thread.sleep` pauses the current thread for a time; `join` pauses it until another thread has finished. Use `join` to wait for results, give it a timeout, and see how a thread that joins itself — or two that join each other — waits forever."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Pause a thread with `Thread.sleep` and explain why the pause may last longer than requested."
+  - "Wait for one or several threads with `join`, with and without a timeout."
+  - "Handle the `InterruptedException` both methods throw."
+  - "Compare `yield`, `sleep` and `join`: purpose, static or instance, and whether a lock is released."
+  - "Explain why `sleep` is not a way to synchronise two threads."
+prerequisites:
+  - "thread-lifecycle"
+covers:
+  - "n08.sleep-method"
+  - "n08.join-method"
+  - "n08.yield-join-sleep-comparison"

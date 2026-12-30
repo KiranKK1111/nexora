@@ -1,0 +1,17 @@
+id: "jpql-queries"
+title: "Querying with JPQL and the Criteria API"
+summary: "JPQL queries entities and their fields rather than tables and columns. Write selects with joins and parameters, page through results, project into records, build a query dynamically with the Criteria API, and drop to native SQL when needed."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Write JPQL with named parameters, joins and aggregate functions."
+  - "Page a result with `setFirstResult` and `setMaxResults`."
+  - "Select only the needed columns into a DTO or record projection."
+  - "Choose between JPQL, the Criteria API and a native query for a given requirement."
+prerequisites:
+  - "entity-relationships"
+covers:
+  - "r13.jpa"
+  - "r13.hibernate"

@@ -1,0 +1,423 @@
+id: array-variables-and-aliasing
+title: "Array variables, assignment and aliasing"
+summary: "Assigning one array variable to another copies an arrow, not the elements. Watch two names share one array, see an array become garbage, and learn which array assignments the compiler allows."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Predict the effect of assigning one array variable to another and of changing an element through either name."
+  - "Tell a null array reference, an unassigned local array variable and an array full of default values apart."
+  - "State which values may be stored in an element and which array types may be assigned to which variables."
+  - "Make an independent copy of an array and compare two arrays by content."
+  - "Count how many arrays are unreachable after a sequence of assignments."
+prerequisites: [arrays, reference-types, type-conversion]
+covers:
+  - n01.array-element-assignments
+  - n01.array-variable-assignments
+  - n01.uninitialized-arrays
+
+why: |
+  `int b = a;` gives you a second, independent number. `int[] b = a;` looks the same and does something else entirely: it gives you a second *name* for the same array. Change an element through `b` and the change shows through `a`.
+
+  This is not a special rule for arrays — it is the reference rule from earlier, applied where it is most often forgotten. A large share of real bugs come from two parts of a program sharing an array that one of them believed was its own.
+
+analogy: |
+  An array is a whiteboard on a wall; an array variable is a card with that whiteboard's room number on it. Copying the card gives a second person the same room number. Whatever either of them writes on the board, both see. Making an independent copy means buying another whiteboard and copying the contents across, which is real work. A blank card is `null`: no room to go to. And a whiteboard whose number is on nobody's card will be taken down by the caretaker.
+
+explain:
+  beginner: |
+    An array variable holds a reference to an array, not the array itself. So:
+
+    - `int[] c = a;` makes `c` refer to the **same** array as `a`. There is still one array. This is called *aliasing*: two names, one object.
+    - `c[0] = 99;` changes that one array, so `a[0]` is 99 as well.
+    - `a = b;` makes `a` let go of its array and refer to the one `b` refers to. No elements move.
+
+    To get a second array with the same contents you must ask for a copy, for example `int[] copy = Arrays.copyOf(a, a.length);`. After that the two arrays lead separate lives.
+
+    An array variable can also hold `null`, meaning "no array". Using `null` as if it were an array — `scores[0]`, `scores.length` — throws `NullPointerException`.
+  intermediate: |
+    **Three states that are easy to mix up.**
+
+    - `int[] a = new int[3];` — the variable refers to an array, and the array's elements have default values (0, 0, 0).
+    - `int[] a = null;` — the variable has a value, and that value is "no array". Any element access compiles and throws `NullPointerException`.
+    - `int[] a;` as a *local* variable — the variable has no value at all. Reading it is a compile-time error: *variable a might not have been initialized*. A variable declared at class level (a *field*) is different: it gets the default `null` automatically, so the mistake shows up only at run time.
+
+    **What an element will accept.** An element behaves like a variable of the element type. An `int[]` element accepts anything that converts to `int` implicitly — a `byte`, `short`, `char` or `int` — and needs a cast for a `long` or `double`. An element of a reference type accepts that type or any more specific one: an `Object[]` element can hold a `String`, an `Integer` or an array.
+
+    **What an array variable will accept.** Here the rules are stricter, because the whole array type must match.
+
+    - The element type of a primitive array must be identical. An `int[]` variable cannot refer to a `char[]` or a `byte[]`, although a single `char` converts to `int` happily. There is no widening between array types.
+    - The number of dimensions must match: an `int[]` variable cannot refer to an `int[][]`. One row of an `int[][]`, however, is an `int[]`.
+    - The length is not part of the type. A variable that referred to an array of 3 may be reassigned to an array of 50.
+    - For reference element types, a more specific array may be assigned to a more general variable: a `String[]` is acceptable where an `Object[]` is expected. And every array, primitive ones included, is an `Object`.
+
+    **Comparing.** `a == b` asks whether both variables refer to the same array. To compare contents use `Arrays.equals(a, b)`.
+
+    **Garbage.** When the last reference to an array is overwritten or set to `null`, the array is unreachable and the garbage collector will reclaim it. To count garbage after a series of assignments, draw the arrows and look for arrays nothing points at.
+  advanced: |
+    **Array covariance and its price.** Allowing a `String[]` where an `Object[]` is expected means the compiler cannot fully check stores. `Object[] objects = new String[1]; objects[0] = 42;` compiles — an `Integer` is an `Object` — yet the array really is a `String[]`. The JVM therefore checks the actual element type on **every store of a reference into an array** and throws `ArrayStoreException`. This design dates from before generics; generic collections took the opposite decision (`List<String>` is not a `List<Object>`) so that the same error is caught at compile time. Primitive arrays are not covariant at all, which is why `int[]` to `long[]` is rejected.
+
+    **Copies are shallow.** `Arrays.copyOf`, `array.clone()` and `System.arraycopy` copy the elements. For a primitive array that is a complete copy. For an array of references the *references* are copied, so both arrays point at the same element objects; with a two-dimensional array, cloning the outer array still shares every row.
+
+    **equals and hashCode.** Arrays inherit `equals` from `Object`, so `a.equals(b)` is the same as `a == b`. This is why arrays make poor keys in hash-based collections, and why `Arrays.equals`, `Arrays.hashCode` and, for nested arrays, `Arrays.deepEquals` exist.
+
+    **Defensive copying.** A method that stores an array it was given, or returns its own internal array, has created an alias across a boundary: the other side can change the contents later without the object knowing. Classes that must protect their state copy on the way in and on the way out. Declaring the variable `final` does not help — it freezes the reference, never the elements.
+
+walkthrough:
+  title: "Three variables, two arrays"
+  intro: "Follow the arrows. Elements move only when an element is assigned; everything else re-points a variable."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int[] a = {1, 2, 3};
+            int[] b = {7, 8};
+            int[] c = a;
+            c[0] = 99;
+            a = b;
+            c = null;
+            System.out.println(a[0] + " " + b.length);
+        }
+    }
+  steps:
+    - title: "Two separate arrays"
+      body: "Lines 3 and 4 create two array objects of different lengths. Each variable holds a reference to its own array."
+      lines: [3, 4]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: "int[]", ref: first, state: new }
+              - { name: b, type: "int[]", ref: second, state: new }
+        heap:
+          - { id: first, type: "int[]", cells: ["1", "2", "3"], state: new }
+          - { id: second, type: "int[]", cells: ["7", "8"], state: new }
+    - title: "c = a copies the reference"
+      body: "`int[] c = a;` copies what is in `a` — a reference — into `c`. No third array appears on the heap. `a` and `c` are now two names for the same object."
+      lines: [5]
+      callout: { kind: warn, text: "Nothing in the syntax distinguishes this from copying a number. The type of the variable is the only clue." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: "int[]", ref: first }
+              - { name: b, type: "int[]", ref: second }
+              - { name: c, type: "int[]", ref: first, state: new }
+        heap:
+          - { id: first, type: "int[]", cells: ["1", "2", "3"], state: active }
+          - { id: second, type: "int[]", cells: ["7", "8"] }
+    - title: "A change through c is seen through a"
+      body: "`c[0] = 99;` follows the reference in `c` and writes into the array. Since `a` refers to that same array, `a[0]` is now 99 too."
+      lines: [6]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: "int[]", ref: first }
+              - { name: b, type: "int[]", ref: second }
+              - { name: c, type: "int[]", ref: first, state: active }
+        heap:
+          - { id: first, type: "int[]", cells: [{ v: "99", state: changed }, "2", "3"], state: changed }
+          - { id: second, type: "int[]", cells: ["7", "8"] }
+    - title: "a = b re-points a"
+      body: "`a` now refers to the two-element array. The lengths differ and that is fine: the length is not part of the type `int[]`. The first array is untouched and still reachable through `c`."
+      lines: [7]
+      callout: { kind: insight, text: "Assigning to an array variable never copies or moves elements. It only changes where the arrow points." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: "int[]", ref: second, state: changed }
+              - { name: b, type: "int[]", ref: second }
+              - { name: c, type: "int[]", ref: first }
+        heap:
+          - { id: first, type: "int[]", cells: ["99", "2", "3"] }
+          - { id: second, type: "int[]", cells: ["7", "8"], state: active }
+    - title: "c = null leaves an array unreachable"
+      body: "`c` was the last variable referring to the first array. With `c` set to `null` no reference to it remains anywhere, so the program can never use it again. It is garbage, and the collector will reclaim it."
+      lines: [8]
+      metrics:
+        - { label: "arrays created", value: "2" }
+        - { label: "unreachable", value: "1", tone: rose }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: "int[]", ref: second }
+              - { name: b, type: "int[]", ref: second }
+              - { name: c, type: "int[]", value: "null", state: changed }
+        heap:
+          - { id: first, type: "int[]", cells: ["99", "2", "3"], state: garbage, note: "no references left" }
+          - { id: second, type: "int[]", cells: ["7", "8"] }
+    - title: "Both names reach the same array"
+      body: "`a[0]` and `b.length` are answered by the same object: element 0 is 7 and the length is 2."
+      lines: [9]
+      output: "7 2"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: "int[]", ref: second, state: active }
+              - { name: b, type: "int[]", ref: second, state: active }
+              - { name: c, type: "int[]", value: "null" }
+        heap:
+          - { id: first, type: "int[]", cells: ["99", "2", "3"], state: garbage, note: "no references left" }
+          - { id: second, type: "int[]", cells: [{ v: "7", state: active }, "8"], state: active }
+
+examples:
+  - title: "An alias and a real copy"
+    runnable: true
+    code: |
+      import java.util.Arrays;
+
+      public class Main {
+          public static void main(String[] args) {
+              int[] original = {5, 6, 7};
+              int[] alias = original;
+              int[] copy = Arrays.copyOf(original, original.length);
+
+              original[0] = 0;
+
+              System.out.println(Arrays.toString(alias));
+              System.out.println(Arrays.toString(copy));
+              System.out.println(alias == original);
+              System.out.println(copy == original);
+              System.out.println(Arrays.equals(copy, new int[] {5, 6, 7}));
+          }
+      }
+    notes:
+      - { lines: "6", text: "No new array: `alias` and `original` refer to the same one." }
+      - { lines: "7", text: "`Arrays.copyOf` allocates a new array and copies the elements into it." }
+      - { lines: "13-14", text: "`==` on arrays compares references: same object or not." }
+      - { lines: "15", text: "`Arrays.equals` compares length and contents, element by element." }
+    output: |
+      [0, 6, 7]
+      [5, 6, 7]
+      true
+      false
+      true
+  - title: "What an element accepts"
+    runnable: true
+    code: |
+      import java.util.Arrays;
+
+      public class Main {
+          public static void main(String[] args) {
+              int[] numbers = new int[4];
+              byte small = 10;
+              short medium = 300;
+              char letter = 'A';
+              numbers[0] = small;
+              numbers[1] = medium;
+              numbers[2] = letter;
+              numbers[3] = (int) 9.99;
+              System.out.println(Arrays.toString(numbers));
+
+              Object[] things = new Object[3];
+              things[0] = "text";
+              things[1] = 42;
+              things[2] = new int[] {1, 2};
+              System.out.println(things[0] + " " + things[1]);
+          }
+      }
+    notes:
+      - { lines: "9-11", text: "Each value widens to `int` on its own, exactly as it would when assigned to an `int` variable. The `char` becomes its code, 65." }
+      - { lines: "12", text: "A `double` does not convert implicitly. The cast drops the fraction." }
+      - { lines: "15-18", text: "An `Object[]` element can refer to any object: a string, a number (Java wraps the `int` in an `Integer` object, a topic of a later phase) or even another array." }
+    output: |
+      [10, 300, 65, 9]
+      text 42
+  - title: "What an array variable accepts"
+    runnable: false
+    code: |
+      int[] ints = {1, 2, 3};
+      char[] chars = {'a', 'b'};
+      long[] longs;
+      int[][] grid = new int[2][3];
+      String[] names = {"A", "B"};
+      Object[] objects;
+      Object anything;
+
+      // longs = ints;       error: int[] cannot be converted to long[]
+      // ints = chars;       error: char[] cannot be converted to int[]
+      // ints = grid;        error: int[][] cannot be converted to int[]
+      ints = new int[50];    // fine: the length is not part of the type
+      ints = grid[0];        // fine: one row of an int[][] is an int[]
+      objects = names;       // fine: a String[] may be used as an Object[]
+      anything = ints;       // fine: every array is an Object
+      // objects = ints;     error: an int is not an Object, so int[] is not an Object[]
+    notes:
+      - { lines: "9-10", text: "A single `int` widens to `long`, but an array of ints is a different object layout from an array of longs. Converting would mean building a new array, and assignment never does that." }
+      - { lines: "13", text: "After this line `ints` and `grid[0]` are aliases for the same row." }
+      - { lines: "14", text: "Legal, with a run-time check behind it: storing a non-String through `objects` throws `ArrayStoreException`." }
+  - title: "null, unassigned, and default-filled"
+    runnable: true
+    code: |
+      public class Main {
+          static int[] shared;
+
+          public static void main(String[] args) {
+              int[] zeros = new int[2];
+              int[] local;
+
+              System.out.println(shared);
+              System.out.println(zeros[0]);
+              // System.out.println(local);       does not compile: local might not have been initialized
+              // System.out.println(shared[0]);   compiles, then throws NullPointerException
+          }
+      }
+    notes:
+      - { lines: "2", text: "A variable declared in the class, outside every method, is a *field*. Fields receive a default value automatically, and for any array type that default is `null` — no array is created." }
+      - { lines: "5", text: "An array exists, and its elements have their defaults." }
+      - { lines: "6", text: "A local variable gets no default. The compiler refuses any attempt to read it before it is assigned." }
+    output: |
+      null
+      0
+
+useCases:
+  - "Passing a large array to a method without copying it: the method receives a reference and works on the caller's data."
+  - "Swapping two buffers by exchanging references instead of copying their contents."
+  - "Growing storage: allocate a bigger array, copy, and re-point the variable — the technique inside `ArrayList`."
+  - "Taking a snapshot with `Arrays.copyOf` before modifying data that someone else still needs in its old state."
+
+mistakes:
+  - title: "Using assignment to back up an array"
+    detail: "`int[] backup = data;` followed by changes to `data` changes the 'backup' as well, because both names refer to one array."
+    fix: "Copy explicitly: `int[] backup = Arrays.copyOf(data, data.length);` or `data.clone()`."
+  - title: "Comparing arrays with == or equals"
+    detail: "Both `a == b` and `a.equals(b)` are true only when `a` and `b` are the same object. Two arrays holding identical values compare as different."
+    fix: "Use `Arrays.equals(a, b)`, or `Arrays.deepEquals` for arrays of arrays."
+  - title: "Confusing a null array with an empty one"
+    detail: "An empty array is an object with length 0; loops over it simply do nothing. A `null` reference has no length at all, and touching it throws `NullPointerException`."
+    fix: "Use `new int[0]` to mean 'no elements'. Check for `null` only where it can really occur."
+  - title: "Expecting an int[] to fit a long[] variable"
+    detail: "Element-by-element widening does not extend to whole arrays. `long[] big = intArray;` is a compile-time error."
+    fix: "Create a `long[]` of the same length and copy the elements in a loop; each element widens as it is assigned."
+  - title: "Believing final protects the contents"
+    detail: "`final int[] codes = {1, 2, 3};` prevents `codes = other;` but `codes[0] = 99;` is still allowed. `final` applies to the variable, not to the object it refers to."
+    fix: "To prevent changes, do not share the array: hand out copies, or use an unmodifiable collection such as `List.of(...)`."
+
+bestPractices:
+  - "When you assign or pass an array, decide consciously whether sharing is intended. If not, copy."
+  - "Copy with `Arrays.copyOf` or `clone()`; compare with `Arrays.equals`; print with `Arrays.toString`."
+  - "Prefer an empty array to `null` for 'nothing here'."
+  - "Do not keep a reference to an array a caller passed in if your code depends on it staying unchanged — store a copy."
+  - "Draw the stack and heap when a piece of array code confuses you. Arrows settle the question quickly."
+
+performance: |
+  Assigning an array reference costs the same as assigning an `int`, whatever the array's size — which is the reason Java shares instead of copying. `Arrays.copyOf` and `System.arraycopy` are O(n) but run as tightly optimised block copies, far faster than a hand-written loop for large arrays. Every store of a reference into an array carries the covariance check; primitive arrays have no such cost.
+
+security: |
+  Returning an internal array, or keeping one that was passed in, lets outside code alter an object's state after any validation has been done. A class holding a `byte[]` key, a list of permitted values or a validated configuration must copy the array at the boundary in both directions. This is a standard item in secure-coding guidelines for Java.
+
+interview:
+  - q: "What happens when you assign one array variable to another?"
+    a: "The reference is copied. Both variables then refer to the same array object, so a change to an element through one is visible through the other. No elements are copied and no new array is created."
+  - q: "Can an int[] be assigned to a long[] variable? Can a String[] be assigned to an Object[] variable?"
+    a: "The first is a compile-time error: primitive array types are unrelated, even though `int` widens to `long`. The second is allowed, because array types of reference elements are covariant. The cost is a run-time check: storing an object of the wrong class through the `Object[]` variable throws `ArrayStoreException`."
+  - q: "How do you copy an array, and is the copy deep?"
+    a: "`Arrays.copyOf`, `Arrays.copyOfRange`, `clone()` and `System.arraycopy` all copy the elements. The copy is shallow: for an array of references the new array refers to the same element objects, and for a two-dimensional array the rows are shared."
+  - q: "How do you compare two arrays for equality?"
+    a: "`Arrays.equals(a, b)` compares lengths and then elements pairwise. `==` and the inherited `equals` method compare references only. For nested arrays use `Arrays.deepEquals`."
+  - q: "What is the difference between a null array reference and an empty array?"
+    a: "An empty array is an object of length 0 that can be looped over and asked for its length. A `null` reference refers to no object; reading its length or any element throws `NullPointerException`. An unassigned local array variable is a third case, which the compiler rejects before the program can run."
+
+exercise:
+  title: "Sort a copy, keep the original"
+  prompt: |
+    The program is supposed to print the readings in their original order and then in sorted order. It prints the sorted order twice, because `sorted` is only another name for `original`.
+
+    Change one line so that `sorted` is an independent copy.
+  starter: |
+    import java.util.Arrays;
+
+    public class Main {
+        public static void main(String[] args) {
+            int[] original = {3, 1, 2};
+            int[] sorted = original;
+
+            Arrays.sort(sorted);
+
+            System.out.println(Arrays.toString(original));
+            System.out.println(Arrays.toString(sorted));
+        }
+    }
+  expectedOutput: |
+    [3, 1, 2]
+    [1, 2, 3]
+  hints:
+    - "`Arrays.sort` rearranges the array it is given. Which array is that at the moment?"
+    - "`Arrays.copyOf(original, original.length)` returns a new array with the same contents."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] x = {1, 2, 3};
+              int[] y = x;
+              y[1] = 20;
+              y = new int[] {7, 7, 7};
+              y[2] = 30;
+              System.out.println(x[1] + " " + x[2]);
+          }
+      }
+    options:
+      - "2 3"
+      - "20 3"
+      - "20 30"
+      - "7 30"
+    answer: 1
+    explain: "`y[1] = 20` happens while `y` and `x` share one array, so `x[1]` becomes 20. Then `y` is pointed at a brand-new array; `y[2] = 30` changes that one and `x` never sees it. The tempting `20 30` forgets that re-pointing `y` ended the sharing."
+  - type: mcq
+    prompt: "Given `int[] ints = new int[3];` and `char[] chars = {'x'};`, which statement compiles?"
+    options:
+      - "`ints = chars;`"
+      - "`ints[0] = chars[0];`"
+      - "`long[] longs = ints;`"
+      - "`int[][] grid = ints;`"
+    answer: 1
+    explain: "A single `char` value widens to `int`, so it can be stored in an `int` element. Whole arrays do not convert: `char[]`, `int[]`, `long[]` and `int[][]` are four unrelated types."
+  - type: predict
+    prompt: "How many arrays are unreachable (garbage) when the last line has run?"
+    code: |
+      int[] p = new int[3];
+      int[] q = new int[5];
+      int[] r = p;
+      p = q;
+      r = null;
+    options:
+      - "0"
+      - "1"
+      - "2"
+      - "3"
+    answer: 1
+    explain: "Two arrays were created. After `p = q` the 5-element array has two references and the 3-element array is held only by `r`. Setting `r` to `null` removes its last reference, so exactly one array is garbage. The variable `r` itself is not an array."
+  - type: mcq
+    prompt: "A method contains `int[] data;` and, on the next line, `System.out.println(data.length);`. What happens?"
+    options:
+      - "It prints 0"
+      - "It throws NullPointerException"
+      - "It does not compile"
+      - "It prints null"
+    answer: 2
+    explain: "A local variable has no default value, and the compiler rejects any read of a variable that is not definitely assigned. Had `data` been a field it would default to `null` and the line would compile and throw `NullPointerException`."
+
+related: [reference-types, arrays, multidimensional-arrays, method-calls-and-pass-by-value, comparison-operators]
+references:
+  - { label: "JLS §10.5 — Array store exception", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-10.html#jls-10.5" }
+  - { label: "JLS §4.10.3 — Subtyping among array types", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html#jls-4.10.3" }
+  - { label: "java.util.Arrays — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html" }

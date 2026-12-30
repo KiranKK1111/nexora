@@ -1,0 +1,15 @@
+id: "java-10-release"
+title: "Java 10: var and the six-month cadence"
+summary: "Survey the March 2018 release, the first on the six-month schedule: local variable type inference with `var` as its one language feature (final), plus unmodifiable copies with `List.copyOf` and `Optional.orElseThrow()`."
+classification: "modern"
+difficulty: "beginner"
+minutes: 10
+status: "outline"
+objectives:
+  - "State what Java 10 added to the language and that it was final on arrival."
+  - "Use `List.copyOf`, `Set.copyOf`, `Map.copyOf` and `Collectors.toUnmodifiableList`."
+  - "Explain the time-based release model that began with this release."
+prerequisites:
+  - "local-variable-type-inference"
+covers:
+  - "r11.java-10-local-variable-type-inference"

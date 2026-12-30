@@ -1,0 +1,22 @@
+id: "filereader-and-filewriter"
+title: "FileReader and FileWriter"
+summary: "The shortest route to text in a file: characters in, characters out. Write with overwrite or append, read character by character or into an array, and meet the two annoyances that lead to the buffered classes — no line-at-a-time reading and line separators you must add yourself."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Write text to a file with `write`, in overwrite and in append mode."
+  - "Read a text file one character at a time and into a `char[]`."
+  - "Pass a charset to the constructor (possible since Java 11) instead of relying on the default."
+  - "Explain why data can be missing from the file until `flush` or `close` is called."
+  - "State the limitations that motivate BufferedReader and BufferedWriter."
+prerequisites:
+  - "character-streams"
+  - "file-class"
+covers:
+  - "r08.filereader"
+  - "r08.filewriter"
+  - "n12.filewriter"
+  - "n12.filereader"
+  - "n12.filewriter-filereader-limitations"

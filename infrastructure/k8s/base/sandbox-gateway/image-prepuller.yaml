@@ -1,0 +1,209 @@
+# Keeps the sandbox runtime images present on every node.
+#
+# The problem it solves: a sandbox Job has a hard deadline of a few seconds,
+# but pulling a JDK image onto a node that has never seen it takes far longer.
+# Without this, the first run on a fresh (or newly added) node times out.
+#
+# How: one tiny pod per node. Each init container references one runtime image
+# and exits immediately - the kubelet pulls the image as a side effect. The
+# final container just sleeps so the DaemonSet stays "running".
+#
+# KEEP THE IMAGE LIST IN SYNC with the images the gateway launches
+# (apps/sandbox-gateway, runtime definitions). To roll out a new runtime
+# version: add it here first, deploy, then switch the gateway to it.
+#
+# It lives in `nexora`, not `nexora-sandbox`, so it does not consume the
+# sandbox quota. It needs no network (the kubelet pulls images, not the pod)
+# and no API access.
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: sandbox-image-prepuller
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-sandbox-image-prepuller
+    app.kubernetes.io/component: sandbox-image-prepuller
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nexora-sandbox-image-prepuller
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 100% # nothing depends on these pods; update all at once
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nexora-sandbox-image-prepuller
+        app.kubernetes.io/component: sandbox-image-prepuller
+        app.kubernetes.io/part-of: nexora
+        app.kubernetes.io/managed-by: kustomize
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534 # nobody
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      # Also run on nodes reserved for sandbox Jobs (see
+      # cluster-addons/runtime-classes) - those are the nodes that matter most.
+      tolerations:
+        - key: nexora/pool
+          operator: Exists
+          effect: NoSchedule
+      # One entry per PUBLIC image in packages/runtime-contracts/src/adapters/*.ts.
+      # Go and Kotlin are NOT listed: their images (nexora/runtime-go and
+      # nexora/runtime-kotlin, built from infrastructure/docker/runtimes/) exist
+      # only where they were built. Push both to your registry, set those names
+      # in adapters/go.ts and adapters/kotlin.ts, then add them here. Until then
+      # Go and Kotlin runs fail on a cluster with an image-pull error.
+      initContainers:
+        - name: pull-java
+          image: eclipse-temurin:25-jdk-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["true"]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 100m, memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+        - name: pull-node
+          image: node:24-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["true"]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 100m, memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+        - name: pull-gcc
+          image: gcc:14
+          imagePullPolicy: IfNotPresent
+          command: ["true"]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 100m, memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+        - name: pull-rust
+          image: rust:1.100-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["true"]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 100m, memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+        - name: pull-ruby
+          image: ruby:3.4-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["true"]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 100m, memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+        - name: pull-php
+          image: php:8.4-cli-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["true"]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 100m, memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+        - name: pull-bash
+          image: bash:5.2
+          imagePullPolicy: IfNotPresent
+          command: ["true"]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 100m, memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+        - name: pull-csharp
+          image: mono:6.12
+          imagePullPolicy: IfNotPresent
+          command: ["true"]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 100m, memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+        - name: pull-swift
+          image: swift:6.0
+          imagePullPolicy: IfNotPresent
+          command: ["true"]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 100m, memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+        - name: pull-dart
+          image: dart:3.14
+          imagePullPolicy: IfNotPresent
+          command: ["true"]
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { cpu: 100m, memory: 32Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: pull-python-and-idle
+          image: python:3.13-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["sleep", "infinity"]
+          resources:
+            requests: { cpu: 1m, memory: 4Mi }
+            limits: { cpu: 20m, memory: 16Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]

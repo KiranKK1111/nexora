@@ -1,0 +1,18 @@
+id: "static-analysis"
+title: "Static analysis"
+summary: "Programs that read your code and report defects without running it. Checkstyle enforces conventions, PMD finds questionable source constructs, SpotBugs finds bug patterns in bytecode, Error Prone fails the compilation on known mistakes, and SonarQube tracks all of it over time."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Match each tool to what it inspects: source style, source patterns, bytecode or the compiler's syntax tree."
+  - "Wire an analyser into the build so that new violations fail it."
+  - "Suppress a false positive narrowly and with a stated reason."
+  - "Introduce analysis to an existing codebase by gating new code first."
+prerequisites:
+  - "code-quality"
+  - "maven-lifecycle-and-plugins"
+covers:
+  - "r12.static-analysis"
+  - "r12.code-quality"

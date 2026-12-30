@@ -1,0 +1,16 @@
+id: "spring-security-csrf-and-cors"
+title: "CSRF and CORS in Spring Security"
+summary: "Two browser-related mechanisms that are constantly confused. CSRF protection stops another site from submitting requests with your user's cookies; CORS decides which other origins may read your API's responses. Configure each for a session-based app and for a token-based API."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Explain a cross-site request forgery attack and how a CSRF token defeats it."
+  - "Decide when CSRF protection can be disabled safely and when it cannot."
+  - "Describe the same-origin policy and the preflight request."
+  - "Configure allowed origins, methods and headers without resorting to a wildcard."
+prerequisites:
+  - "spring-security-authorization"
+covers:
+  - "r14.spring-security"

@@ -1,0 +1,17 @@
+id: "jvm-heap"
+title: "The heap"
+summary: "Look inside the area where every object and array is allocated: created at start-up, shared by all threads, sized between `-Xms` and `-Xmx`, and filled by fast thread-local allocation."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "State what is stored on the heap and what is not."
+  - "Explain initial and maximum heap size and what happens when the maximum is reached."
+  - "Describe how thread-local allocation buffers make `new` cheap although the heap is shared."
+  - "Explain why the heap need not be one contiguous block of memory."
+prerequisites:
+  - "runtime-data-areas"
+covers:
+  - "r10.heap"
+  - "n22.heap-area"

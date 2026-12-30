@@ -1,0 +1,41 @@
+# The two namespaces Nexora lives in.
+#
+# Namespaces are cluster-scoped objects, so they are created once by a cluster
+# admin (this directory) and NOT by the CI pipeline, whose credentials are
+# deliberately limited to what is inside these namespaces.
+#
+# Pod Security Admission, level "restricted", is ENFORCED on both: the API
+# server rejects any pod that runs as root, allows privilege escalation, keeps
+# Linux capabilities, uses host namespaces/paths, or lacks a seccomp profile.
+# For nexora-sandbox this is the backstop behind the gateway: even if a bug
+# produced a weak Job spec, the pod would be refused rather than started.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nexora
+  labels:
+    app.kubernetes.io/name: nexora
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nexora-sandbox
+  labels:
+    app.kubernetes.io/name: nexora-sandbox
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: latest

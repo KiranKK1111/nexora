@@ -1,0 +1,299 @@
+id: javac-and-java-commands
+title: "The javac and java commands"
+summary: "The two commands behind every build tool and every Run button: their syntax, the options you will use most, compiling several files at once and keeping compiled classes in their own directory."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Write the general form of a `javac` command and of a `java` command and say what goes where."
+  - "Compile several source files in one command and direct the class files to an output directory."
+  - "Run a class by its fully qualified name with options before it and arguments after it."
+  - "Use the most common options: `-d`, `-cp`, `--release`, `-Xlint`, `-D`, `-Xmx`, `-ea` and `--version`."
+  - "Interpret the usual errors from each command."
+prerequisites: [compile-and-run, main-method, source-files]
+covers:
+  - n02.javac-command
+  - n02.java-command
+
+why: |
+  An IDE's Run button, a Maven or Gradle build, a server start-up script and a container image all end up doing the same two things: calling the compiler `javac` and calling the launcher `java`. When a build fails on a server at night, there is no button to press — there is a log containing one of these two commands and its error message.
+
+  Knowing the commands directly means you can reproduce what any tool does, strip a problem down to its smallest form, and read build logs as plain statements of what was run. The commands are small: each has one general shape and a dozen options worth knowing.
+
+explain:
+  beginner: |
+    Two commands, two jobs.
+
+    **`javac` compiles.** You give it source **files**:
+
+    `javac Main.java`
+
+    To compile several files, list them, or use `*` for all of them:
+
+    `javac Main.java Greeter.java` or `javac *.java`
+
+    If there are no mistakes, `javac` prints nothing and writes a `.class` file for each class.
+
+    **`java` runs.** You give it the **name of one class** that has a `main` method:
+
+    `java Main`
+
+    You can compile many files in one command, but you run exactly one class per command. That class then uses the others as it needs them.
+
+    Anything extra you want to tell the commands is written as an **option**, a word starting with a dash. Two are useful from day one:
+
+    - `javac -d out Main.java` puts the class files into a folder called `out` instead of next to your source.
+    - `java -cp out Main` tells `java` to look for classes in the folder `out`.
+  intermediate: |
+    **General forms.**
+
+    - `javac [options] source-files`
+    - `java [options] MainClass [arguments]`
+    - `java [options] -jar file.jar [arguments]`
+    - `java [options] SourceFile.java [arguments]` — source-file mode, since Java 11
+
+    For `java`, position matters: options come **before** the class name and are for the JVM; everything **after** the class name is passed to your program in `args`.
+
+    **`javac` options you will use.**
+
+    - `-d directory` — where to write class files. Package directories are created underneath it. Keeps sources and output apart.
+    - `-cp path` (also `-classpath`, `--class-path`) — where to find classes your code depends on.
+    - `--release N` — compile for Java N: accept only that version's language and library, and produce class files that version can run.
+    - `-Xlint:all` — switch on all warnings. `-Werror` turns warnings into errors.
+    - `-g` — include full debugging information. `-parameters` — keep method parameter names.
+    - `-verbose` — print what is being loaded and written.
+
+    **`java` options you will use.**
+
+    - `-cp path` — where to look for classes; the default is the current directory.
+    - `-Dname=value` — set a system property the program can read.
+    - `-Xmx512m`, `-Xms128m` — maximum and initial heap size.
+    - `-ea` — enable `assert` statements, which are off by default.
+    - `--version` — print the version and exit. (`-version` does the same on the error stream.)
+    - `-verbose:class` — print each class as it is loaded.
+
+    **Classes in packages** are run by their full name from the directory that contains the top package: after `javac -d out src/com/nexora/app/Main.java`, the class file is `out/com/nexora/app/Main.class` and the command is `java -cp out com.nexora.app.Main`.
+
+    `javac` also compiles what your files need: if `Main.java` uses `Greeter` and there is a `Greeter.java` where the compiler can find it, that file is compiled too, even though you did not name it.
+  advanced: |
+    The launcher's options come in three tiers. **Standard options** (`-cp`, `-D`, `--module-path`, `--version`) are supported by every Java implementation. **`-X` options** (`-Xmx`, `-Xss`, `-Xlog`, `-Xshare`) are specific to HotSpot but stable; `java -X` lists them. **`-XX:` options** (`-XX:+UseZGC`, `-XX:MaxRAMPercentage=75`) are tuning and diagnostic switches that can change or disappear between releases; an unrecognised one stops the JVM from starting unless `-XX:+IgnoreUnrecognizedVMOptions` is given.
+
+    `javac`'s search for referenced types uses the class path for class files and the **source path** for source files (`-sourcepath`; when it is not given, the class path is searched for sources too). If it finds both a source and a class file for a type, by default it uses the newer. This implicit compilation is convenient at a prompt and is a reason build tools always pass explicit file lists and a clean output directory.
+
+    `--release N` supersedes the older `-source` and `-target` pair. Those two only restricted syntax and set the class-file version; code could still call a library method that did not exist in the target release and fail at run time. `--release` also checks API usage against the real signatures of release N.
+
+    Preview language features require `--enable-preview` at both ends: `javac --release 25 --enable-preview …` and `java --enable-preview …`. The class files are marked and run only on exactly that Java version.
+
+    Long command lines can be moved into **argument files**: `javac @sources.txt` and `java @run.args`, one argument per line. Both commands signal the result through their exit status — zero for success, non-zero for failure — which is what scripts and build pipelines test. In source-file mode, `java Main.java` compiles in memory with the launcher's own compiler, writes no class file, runs the first top-level class in the file and, since Java 22, resolves other source files the program refers to.
+
+    Modular applications use a parallel set of options — `--module-path`, `--module` (`-m`), `--add-modules` — in place of the class path.
+
+examples:
+  - title: "Compiling several files into an output folder (terminal session, not Java)"
+    runnable: false
+    code: |
+      $ ls
+      Greeter.java  Main.java
+
+      $ javac -d out Main.java Greeter.java
+      $ ls out
+      Greeter.class  Main.class
+
+      $ java -cp out Main
+      Welcome to the shop
+
+      $ java -cp out Main Asha
+      Welcome to the shop, Asha
+    notes:
+      - { lines: "4", text: "Two source files in one command. `-d out` sends the class files to the folder `out`, which is created if it does not exist." }
+      - { lines: "8", text: "The classes are no longer in the current folder, so `-cp out` tells the launcher where to look. One class name is given; `Greeter` is loaded when `Main` uses it." }
+      - { lines: "11", text: "A word after the class name is an argument for the program." }
+  - title: "The program behind that session"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              if (args.length == 0) {
+                  System.out.println(Greeter.welcome());
+              } else {
+                  System.out.println(Greeter.welcome() + ", " + args[0]);
+              }
+          }
+      }
+
+      class Greeter {
+          static String welcome() {
+              return "Welcome to the shop";
+          }
+      }
+    notes:
+      - { lines: "11", text: "On your own machine, put `Greeter` in its own file, `Greeter.java`, and try the commands from the session above. Here both classes share one file so that the Coding Lab can run it." }
+      - { lines: "3-7", text: "The output shown is for a run without arguments." }
+    output: |
+      Welcome to the shop
+  - title: "A class in a package (terminal session, not Java)"
+    runnable: false
+    code: |
+      $ javac -d out src/com/nexora/app/Main.java
+      $ ls out/com/nexora/app
+      Main.class
+
+      $ java -cp out com.nexora.app.Main
+      Started
+
+      $ java -cp out/com/nexora/app Main
+      Error: Could not find or load main class Main
+      Caused by: java.lang.NoClassDefFoundError: Main (wrong name: com/nexora/app/Main)
+    notes:
+      - { lines: "1-3", text: "`-d` recreates the package as directories under `out`." }
+      - { lines: "5", text: "Run with the full class name, and a class path that points at the directory containing `com`." }
+      - { lines: "8-10", text: "Pointing the class path into the package and using the short name fails: the file found there says its class is `com.nexora.app.Main`, not `Main`." }
+  - title: "Options that change how a program runs"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int stock = -5;
+              assert stock >= 0 : "stock must not be negative";
+              System.out.println("Stock: " + stock);
+          }
+      }
+    notes:
+      - { lines: "4", text: "An `assert` is checked only when assertions are enabled. `java Main` skips it and prints `Stock: -5`." }
+      - { lines: "4", text: "`java -ea Main` enables it: the program stops with `java.lang.AssertionError: stock must not be negative`. Same class file, different behaviour, decided by a launcher option." }
+  - title: "Three classic mix-ups (terminal session, not Java)"
+    runnable: false
+    code: |
+      $ java Main.class
+      Error: Could not find or load main class Main.class
+      Caused by: java.lang.ClassNotFoundException: Main.class
+
+      $ javac Main
+      error: Class names, 'Main', are only accepted if annotation processing is explicitly requested
+
+      $ java Main -cp out
+      Error: Could not find or load main class Main
+      Caused by: java.lang.ClassNotFoundException: Main
+    notes:
+      - { lines: "1-3", text: "`java` wants a class name. With the extension it looks for a class called `Main.class`." }
+      - { lines: "5-6", text: "`javac` wants a file name. Without `.java` it does not know what to do with the word." }
+      - { lines: "8-10", text: "Options placed after the class name are not options any more; `-cp out` was handed to the program as two arguments, and the launcher searched only the current directory." }
+
+useCases:
+  - "Reproducing by hand what an IDE or build tool does, to isolate a problem."
+  - "Reading build and deployment logs, which record these commands and their options."
+  - "Writing start-up scripts and container entry points for services."
+  - "Compiling for an older runtime with `--release`, and tuning memory with `-Xmx` at launch."
+
+mistakes:
+  - title: "Swapping file names and class names"
+    detail: "`java Main.class` and `javac Main` are the two most common first errors. The compiler reads files; the launcher loads classes."
+    fix: "`javac Main.java`, then `java Main`."
+  - title: "Putting options after the class name"
+    detail: "`java Main -Xmx1g -cp out` passes those words to `main` in `args`. The JVM does not see them."
+    fix: "Write `java -Xmx1g -cp out Main`. Only program arguments follow the class name."
+  - title: "Running a packaged class by its short name"
+    detail: "For a class declared in `package com.nexora.app`, `java Main` fails even from inside the directory holding `Main.class`."
+    fix: "Go to (or point `-cp` at) the root of the package tree and use the full name: `java com.nexora.app.Main`."
+  - title: "Compiling one file and forgetting the rest"
+    detail: "After editing `Greeter.java`, compiling only `Main.java` can leave the old `Greeter.class` in place, and the program runs with stale code."
+    fix: "Recompile everything that changed — `javac -d out *.java` — or let a build tool track it."
+  - title: "Mixing sources and class files in one folder"
+    detail: "It works, and quickly becomes impossible to tell what is current, what is stale and what can be deleted."
+    fix: "Always compile with `-d out` and run with `-cp out`."
+
+bestPractices:
+  - "Keep sources in `src`, compile with `-d out`, run with `-cp out`."
+  - "Compile with `-Xlint:all` and fix the warnings."
+  - "Use `--release N` when the code must run on an older Java than the one you compile with."
+  - "Give the launcher an explicit `-cp`; do not depend on the current directory."
+  - "For anything beyond a handful of files, move to a build tool — and keep reading the commands it runs."
+
+performance: |
+  Compiling is usually fast, and `javac` compiles every file it is given in a single JVM, so one command with many files is far quicker than many commands with one file each. At launch, `-Xms` and `-Xmx` set how much heap the JVM starts with and may grow to. In containers the JVM sizes its default heap from the container's memory limit, so setting an explicit limit, or `-XX:MaxRAMPercentage`, avoids surprises.
+
+comparison:
+  title: "javac and java side by side"
+  columns: ["Aspect", "javac", "java"]
+  rows:
+    - ["Job", "Translate source to bytecode", "Start a JVM and run a class"]
+    - ["Takes", "One or more file names ending in `.java`", "One class name, or a JAR, or one source file"]
+    - ["Produces", "`.class` files", "The running program's output"]
+    - ["How many per command", "Many files", "One main class"]
+    - ["Words after the main operand", "More files to compile", "Arguments for the program"]
+    - ["Where output or lookup goes", "`-d` chooses the output directory", "`-cp` chooses where classes are found"]
+    - ["Found in", "JDK only", "JDK and any runtime"]
+
+interview:
+  - q: "What is the difference between the javac and java commands?"
+    a: "`javac` is the compiler: it takes source file names and produces class files containing bytecode. `java` is the launcher: it starts a JVM, loads the named main class from the class path and calls its `main` method. `javac` exists only in a JDK; `java` in any runtime."
+  - q: "Can you compile several files at once? Can you run several classes at once?"
+    a: "You can compile any number of source files in one `javac` command. A `java` command starts exactly one main class; other classes are loaded as that program uses them."
+  - q: "What does the -d option of javac do?"
+    a: "It sets the directory where class files are written. The compiler creates subdirectories matching each class's package, so sources and compiled output can be kept apart and the output directory can be used directly as a class path entry."
+  - q: "In a java command, where do JVM options and program arguments go?"
+    a: "JVM options go between `java` and the class name. Everything after the class name is passed unchanged to the program's `main` method as its `String[]` argument."
+  - q: "What is the difference between --release and the older -source and -target options?"
+    a: "`-source` and `-target` only limit the language level and set the class-file version, so code can still link against newer library methods and fail at run time on the older JVM. `--release N` does both and additionally compiles against the API of release N, so such mistakes are compile errors."
+
+exercise:
+  title: "Write the four commands"
+  prompt: |
+    A project has one source file, `Main.java`, in the current folder. Replace each `?` with the exact command for the job described, so that the program prints the expected output.
+
+    Then, if you have a JDK installed, try the four commands for real.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("Compile next to the source: ?");
+            System.out.println("Run it from there: ?");
+            System.out.println("Compile into the folder out: ?");
+            System.out.println("Run it from out: ?");
+        }
+    }
+  expectedOutput: |
+    Compile next to the source: javac Main.java
+    Run it from there: java Main
+    Compile into the folder out: javac -d out Main.java
+    Run it from out: java -cp out Main
+  hints:
+    - "The compiler takes a file name with its extension; the launcher takes a class name without one."
+    - "`-d` tells the compiler where to write. `-cp` tells the launcher where to look."
+    - "Options go before the file name or class name."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which pair of commands correctly compiles and runs a class `Main` in `Main.java`?"
+    options:
+      - "`javac Main` then `java Main.java`"
+      - "`javac Main.java` then `java Main`"
+      - "`javac Main.java` then `java Main.class`"
+      - "`java Main.java` then `javac Main`"
+    answer: 1
+    explain: "The compiler is given the file; the launcher is given the class. `java Main.class` looks for a class literally named `Main.class`, and `javac Main` has no file to read."
+  - type: mcq
+    prompt: "After `javac -d build Main.java`, where is `Main.class`?"
+    options:
+      - "Next to `Main.java`"
+      - "In the folder `build`"
+      - "In the JDK's installation folder"
+      - "Nowhere: `-d` means dry run"
+    answer: 1
+    explain: "`-d` names the destination directory for class files. To run the program you then need `java -cp build Main`, because the class is no longer in the current directory."
+  - type: mcq
+    prompt: "What does the program receive in `args` when started with `java -Xmx256m Main fast -ea`?"
+    options:
+      - "`-Xmx256m`, `fast`, `-ea`"
+      - "`fast`"
+      - "`fast`, `-ea`"
+      - "Nothing"
+    answer: 2
+    explain: "Everything after the class name goes to the program, including words that look like options. `-Xmx256m` precedes the class name and is consumed by the JVM. Assertions are not enabled here, because `-ea` never reached the JVM."
+
+related: [compile-and-run, classpath-basics, system-properties, command-line-arguments]
+references:
+  - { label: "javac — the Java compiler (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/javac.html" }
+  - { label: "java — the launcher (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" }
+  - { label: "JEP 247: Compile for Older Platform Versions (--release)", url: "https://openjdk.org/jeps/247" }
+  - { label: "JEP 458: Launch Multi-File Source-Code Programs", url: "https://openjdk.org/jeps/458" }

@@ -1,0 +1,17 @@
+id: "cqrs"
+title: "CQRS"
+summary: "Use one model to change state and a different one to read it. Commands go through the domain model; queries hit read models shaped for each screen, kept up to date by events. Powerful where reads and writes differ sharply, needless overhead where they do not."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Separate command handling from query handling within one service."
+  - "Build a denormalised read model updated from events."
+  - "Deal with a read model that lags behind a write the user just made."
+  - "Decide whether CQRS is justified for a given feature."
+prerequisites:
+  - "transactional-outbox"
+  - "event-driven-architecture"
+covers:
+  - "r15.cqrs"

@@ -1,0 +1,16 @@
+id: "tls-for-java-services"
+title: "TLS for Java services"
+summary: "TLS gives a connection confidentiality, integrity and proof of who the server is. Follow the handshake and the certificate chain, then configure it in Java: a keystore holds your identity, a truststore holds the authorities you accept. Covers mutual TLS and where TLS is terminated."
+classification: "core"
+difficulty: "advanced"
+minutes: 45
+status: "outline"
+objectives:
+  - "Explain how a client validates a certificate chain and the host name."
+  - "Distinguish a keystore from a truststore and inspect both with `keytool`."
+  - "Diagnose a handshake failure from its exception and a TLS debug log."
+  - "Describe mutual TLS between services and how certificates are renewed automatically."
+prerequisites:
+  - "secrets-management"
+covers:
+  - "r15.tls"

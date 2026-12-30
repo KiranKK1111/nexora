@@ -1,0 +1,524 @@
+id: first-jar
+title: "Your first JAR file"
+summary: "Pack a program's class files into a single archive with the `jar` tool, give it a manifest that names the main class, and run the whole thing with `java -jar`. Follow the files from source to one shippable artefact."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Explain what a JAR file is and what problem it solves."
+  - "Create, list and extract a JAR with the `jar` tool, in both the long and the classic option styles."
+  - "Make a JAR executable by setting `Main-Class` in its manifest, and run it with `java -jar`."
+  - "Use a JAR as a library by putting it on the classpath."
+  - "Diagnose `no main manifest attribute` and related errors."
+prerequisites: [javac-and-java-commands, classpath-basics]
+covers:
+  - n02.jar-files
+  - n02.jar-commands
+  - n02.executable-jar
+
+why: |
+  A real program is not one class file. It is dozens or thousands of them, arranged in folders that mirror their packages, usually with configuration files and images alongside. Handing that to someone means handing over a directory tree and instructions: copy all of it, keep the structure, set the classpath to here, run this class.
+
+  A **JAR** — Java ARchive — collapses all of that into **one file**. It holds every class in its proper folder, can say for itself which class to start, and can be put on a classpath as if it were a directory. Every library you will ever download is a JAR, and most applications are delivered as one. Building one by hand once makes everything build tools do later look familiar.
+
+analogy: |
+  Moving house with loose belongings means a hundred trips and something always left behind. Put everything in **one labelled box** and it travels as a unit. A JAR is that box: the class files are the contents, kept in their compartments, and the **manifest** is the label on the lid — a short note saying what is inside and, for an application, "start here".
+
+explain:
+  beginner: |
+    A **JAR file** is a single file, ending in `.jar`, that contains many class files packed together. It is the standard way to hand a Java program or library to someone else.
+
+    The JDK includes a tool called `jar` for making them. After compiling your classes into a folder `out`, this packs them into `app.jar`:
+
+    `jar --create --file app.jar --main-class Main -C out .`
+
+    Read it as: create an archive, in the file `app.jar`, whose starting class is `Main`, from everything in the folder `out`.
+
+    Now the whole program is one file, and it runs with:
+
+    `java -jar app.jar`
+
+    You no longer name a class, because the JAR itself remembers which one to start. Anyone with Java installed can run that file — on Windows, macOS or Linux.
+
+    To look inside without unpacking: `jar --list --file app.jar`.
+  intermediate: |
+    **What is inside.** A JAR is a ZIP archive with a convention: a folder `META-INF` containing a text file `MANIFEST.MF`. The manifest is a list of `Name: value` lines describing the archive. The `jar` tool always writes one.
+
+    **The three operations**, in the long form (Java 9 and later) and the classic letter form you will see in older material:
+
+    - Create: `jar --create --file app.jar -C out .` — classic `jar cvf app.jar -C out .`
+    - List: `jar --list --file app.jar` — classic `jar tvf app.jar`
+    - Extract: `jar --extract --file app.jar` — classic `jar xvf app.jar`
+
+    In the classic form, `c` is create, `t` is table of contents, `x` is extract, `v` is verbose and `f` means a file name follows. `-C out .` means "change into `out` and add everything there", so that the class files sit at the top of the archive and not under an `out/` folder.
+
+    **Making it executable.** An executable JAR is one whose manifest has a `Main-Class` line naming the class with `main`. Two ways to set it:
+
+    - Let the tool write it: `--main-class Main` (classic: the `e` flag, `jar cvfe app.jar Main -C out .`).
+    - Supply your own manifest lines from a text file: `--manifest manifest.txt` (classic: the `m` flag, `jar cvfm app.jar manifest.txt -C out .`).
+
+    Then `java -jar app.jar` starts it, and words after the file name are program arguments. With `-jar`, the JAR **is** the classpath: `-cp` and the `CLASSPATH` variable are ignored. Other JARs the program needs are named in the manifest's `Class-Path` line, relative to the JAR's own location.
+
+    **A JAR as a library.** A JAR with no `Main-Class` is still useful: put it on the classpath and its classes are available — `javac -cp lib/greet.jar Main.java` and `java -cp .:lib/greet.jar Main`. A JAR that does have a `Main-Class` can be used the same way; `java -cp app.jar Main` works too.
+
+    **Double-clicking.** On a desktop where `.jar` files are associated with Java, double-clicking an executable JAR runs it. That suits programs with a window; a program that only prints to the console will appear to do nothing, because there is no console to print to.
+  advanced: |
+    Because the format is ZIP, any archive tool can open a JAR, and the JVM reads classes straight from it through the archive's index without unpacking. Entries are compressed by default; `--no-compress` stores them as they are.
+
+    The manifest has rules that bite when written by hand. Each line is `Name: value` with a space after the colon, lines are limited to 72 bytes and continue on the next line after a single leading space, and **the file must end with a line break** — a final line without one is silently ignored, which is the classic cause of a hand-made JAR reporting no main class. `Main-Class` takes a fully qualified class name with dots and no `.class` suffix. `Class-Path` entries are separated by spaces and resolved relative to the JAR.
+
+    Several refinements build on the basic format. A **modular JAR** carries a `module-info.class` and can go on the module path. A **multi-release JAR** (Java 9) keeps version-specific class files under `META-INF/versions/N`, so one archive can serve several Java versions. A **signed JAR** adds signature files under `META-INF` that let a consumer verify who built it and that nothing changed. `META-INF/services` holds the provider lists read by `ServiceLoader`.
+
+    Applications with dependencies need those dependencies at run time, and plain JARs cannot contain other JARs on the classpath. The usual answers are a `lib` directory next to the application JAR referenced from `Class-Path`; a **fat** or **uber JAR** in which all dependencies' classes are merged into one archive; or a framework launcher that knows how to load nested JARs, which is how Spring Boot's executable JARs work. For end users without Java, `jlink` and `jpackage` bundle the application with a runtime into a native installer.
+
+    In practice JARs are produced by Maven or Gradle, not by hand. Those tools run the same steps you see here: compile into an output directory, add resources, write a manifest, zip.
+
+walkthrough:
+  title: "From two source files to one runnable file"
+  code: |
+    javac -d out Main.java Greeter.java
+    jar --create --file app.jar --main-class Main -C out .
+    jar --list --file app.jar
+    java -jar app.jar
+  steps:
+    - title: "A program made of two classes"
+      body: "The program has two source files: `Main`, which holds the `main` method, and `Greeter`, which `Main` uses. Nothing has been compiled yet."
+      metrics:
+        - { label: "Files to ship", value: "nothing runnable yet" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: s1, label: "Main.java", sub: "source", col: 0, row: 0, tone: blue, state: active }
+          - { id: s2, label: "Greeter.java", sub: "source", col: 0, row: 1, tone: blue, state: active }
+          - { id: javac, label: "javac", sub: "-d out", col: 1, row: 0.5 }
+          - { id: c1, label: "Main.class", sub: "in out", col: 2, row: 0, state: dim }
+          - { id: c2, label: "Greeter.class", sub: "in out", col: 2, row: 1, state: dim }
+          - { id: tool, label: "jar", sub: "--create", col: 3, row: 0.5, state: dim }
+          - { id: mf, label: "MANIFEST.MF", sub: "the label", col: 4, row: 0, state: dim }
+          - { id: packed, label: "2 class files", sub: "Main, Greeter", col: 4, row: 1, state: dim }
+          - { id: jvm, label: "java -jar", sub: "not started", col: 5, row: 0.5, state: dim }
+        edges:
+          - { from: s1, to: javac }
+          - { from: s2, to: javac }
+          - { from: javac, to: c1 }
+          - { from: javac, to: c2 }
+    - title: "Compile into an output folder"
+      body: "`javac -d out` compiles both files and writes the class files into the folder `out`. This already runs with `java -cp out Main`, but only on a machine that has the whole folder."
+      lines: [1]
+      metrics:
+        - { label: "Files to ship", value: "2, in the right folder", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: s1, label: "Main.java", sub: "source", col: 0, row: 0, tone: blue, state: done }
+          - { id: s2, label: "Greeter.java", sub: "source", col: 0, row: 1, tone: blue, state: done }
+          - { id: javac, label: "javac", sub: "-d out", col: 1, row: 0.5, tone: amber, state: active }
+          - { id: c1, label: "Main.class", sub: "in out", col: 2, row: 0, tone: cyan, state: active }
+          - { id: c2, label: "Greeter.class", sub: "in out", col: 2, row: 1, tone: cyan, state: active }
+          - { id: tool, label: "jar", sub: "--create", col: 3, row: 0.5, state: dim }
+          - { id: mf, label: "MANIFEST.MF", sub: "the label", col: 4, row: 0, state: dim }
+          - { id: packed, label: "2 class files", sub: "Main, Greeter", col: 4, row: 1, state: dim }
+          - { id: jvm, label: "java -jar", sub: "not started", col: 5, row: 0.5, state: dim }
+        edges:
+          - { from: s1, to: javac, state: flow }
+          - { from: s2, to: javac, state: flow }
+          - { from: javac, to: c1, state: flow }
+          - { from: javac, to: c2, state: flow }
+        groups:
+          - { label: "out", nodes: [c1, c2], tone: cyan }
+    - title: "The jar tool gathers the classes"
+      body: "`jar --create --file app.jar` starts a new archive. `-C out .` tells the tool to step into `out` and take everything there, so the class files land at the top level of the archive."
+      lines: [2]
+      scene:
+        kind: flow
+        nodes:
+          - { id: s1, label: "Main.java", sub: "source", col: 0, row: 0, tone: blue, state: dim }
+          - { id: s2, label: "Greeter.java", sub: "source", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "-d out", col: 1, row: 0.5, tone: amber, state: dim }
+          - { id: c1, label: "Main.class", sub: "in out", col: 2, row: 0, tone: cyan, state: done }
+          - { id: c2, label: "Greeter.class", sub: "in out", col: 2, row: 1, tone: cyan, state: done }
+          - { id: tool, label: "jar", sub: "--create", col: 3, row: 0.5, tone: amber, state: active }
+          - { id: mf, label: "MANIFEST.MF", sub: "the label", col: 4, row: 0, state: dim }
+          - { id: packed, label: "2 class files", sub: "Main, Greeter", col: 4, row: 1, state: dim }
+          - { id: jvm, label: "java -jar", sub: "not started", col: 5, row: 0.5, state: dim }
+        edges:
+          - { from: s1, to: javac, state: done }
+          - { from: s2, to: javac, state: done }
+          - { from: javac, to: c1, state: done }
+          - { from: javac, to: c2, state: done }
+          - { from: c1, to: tool, state: flow }
+          - { from: c2, to: tool, state: flow }
+        groups:
+          - { label: "out", nodes: [c1, c2], tone: cyan }
+    - title: "The classes go into the archive"
+      body: "Both class files are copied into `app.jar` and compressed. A JAR is a ZIP file: inside, the files keep their names and any package folders, exactly as they were under `out`."
+      lines: [2]
+      scene:
+        kind: flow
+        nodes:
+          - { id: s1, label: "Main.java", sub: "source", col: 0, row: 0, tone: blue, state: dim }
+          - { id: s2, label: "Greeter.java", sub: "source", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "-d out", col: 1, row: 0.5, tone: amber, state: dim }
+          - { id: c1, label: "Main.class", sub: "in out", col: 2, row: 0, tone: cyan, state: done }
+          - { id: c2, label: "Greeter.class", sub: "in out", col: 2, row: 1, tone: cyan, state: done }
+          - { id: tool, label: "jar", sub: "--create", col: 3, row: 0.5, tone: amber, state: done }
+          - { id: mf, label: "MANIFEST.MF", sub: "the label", col: 4, row: 0, state: dim }
+          - { id: packed, label: "2 class files", sub: "Main, Greeter", col: 4, row: 1, tone: cyan, state: active }
+          - { id: jvm, label: "java -jar", sub: "not started", col: 5, row: 0.5, state: dim }
+        edges:
+          - { from: s1, to: javac, state: done }
+          - { from: s2, to: javac, state: done }
+          - { from: javac, to: c1, state: done }
+          - { from: javac, to: c2, state: done }
+          - { from: c1, to: tool, state: done }
+          - { from: c2, to: tool, state: done }
+          - { from: tool, to: packed, state: flow }
+        groups:
+          - { label: "out", nodes: [c1, c2], tone: cyan }
+          - { label: "app.jar", nodes: [mf, packed], tone: green }
+    - title: "The manifest names the main class"
+      body: "The tool also writes `META-INF/MANIFEST.MF`, a small text file describing the archive. Because of `--main-class Main` it contains the line `Main-Class: Main`. That one line is what makes the JAR **executable**."
+      lines: [2]
+      callout: { kind: insight, text: "A JAR is class files plus a label. The label is the manifest, and Main-Class is the line that says where to start." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: s1, label: "Main.java", sub: "source", col: 0, row: 0, tone: blue, state: dim }
+          - { id: s2, label: "Greeter.java", sub: "source", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "-d out", col: 1, row: 0.5, tone: amber, state: dim }
+          - { id: c1, label: "Main.class", sub: "in out", col: 2, row: 0, tone: cyan, state: done }
+          - { id: c2, label: "Greeter.class", sub: "in out", col: 2, row: 1, tone: cyan, state: done }
+          - { id: tool, label: "jar", sub: "--main-class Main", col: 3, row: 0.5, tone: amber, state: done }
+          - { id: mf, label: "MANIFEST.MF", sub: "Main-Class: Main", col: 4, row: 0, tone: green, state: active }
+          - { id: packed, label: "2 class files", sub: "Main, Greeter", col: 4, row: 1, tone: cyan, state: done }
+          - { id: jvm, label: "java -jar", sub: "not started", col: 5, row: 0.5, state: dim }
+        edges:
+          - { from: s1, to: javac, state: done }
+          - { from: s2, to: javac, state: done }
+          - { from: javac, to: c1, state: done }
+          - { from: javac, to: c2, state: done }
+          - { from: c1, to: tool, state: done }
+          - { from: c2, to: tool, state: done }
+          - { from: tool, to: packed, state: done }
+          - { from: tool, to: mf, state: flow }
+        groups:
+          - { label: "out", nodes: [c1, c2], tone: cyan }
+          - { label: "app.jar", nodes: [mf, packed], tone: green }
+    - title: "Look inside without unpacking"
+      body: "`jar --list --file app.jar` prints the archive's table of contents: the `META-INF` folder with the manifest, then the two class files. One file on disk, four entries inside."
+      lines: [3]
+      output: |
+        META-INF/
+        META-INF/MANIFEST.MF
+        Greeter.class
+        Main.class
+      metrics:
+        - { label: "Files to ship", value: "1", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: s1, label: "Main.java", sub: "source", col: 0, row: 0, tone: blue, state: dim }
+          - { id: s2, label: "Greeter.java", sub: "source", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "-d out", col: 1, row: 0.5, tone: amber, state: dim }
+          - { id: c1, label: "Main.class", sub: "in out", col: 2, row: 0, tone: cyan, state: dim }
+          - { id: c2, label: "Greeter.class", sub: "in out", col: 2, row: 1, tone: cyan, state: dim }
+          - { id: tool, label: "jar", sub: "--list", col: 3, row: 0.5, tone: amber, state: active }
+          - { id: mf, label: "MANIFEST.MF", sub: "Main-Class: Main", col: 4, row: 0, tone: green, state: active }
+          - { id: packed, label: "2 class files", sub: "Main, Greeter", col: 4, row: 1, tone: cyan, state: active }
+          - { id: jvm, label: "java -jar", sub: "not started", col: 5, row: 0.5, state: dim }
+        edges:
+          - { from: s1, to: javac, state: done }
+          - { from: s2, to: javac, state: done }
+          - { from: javac, to: c1, state: done }
+          - { from: javac, to: c2, state: done }
+          - { from: c1, to: tool, state: done }
+          - { from: c2, to: tool, state: done }
+          - { from: tool, to: packed, state: done }
+          - { from: tool, to: mf, state: done }
+        groups:
+          - { label: "out", nodes: [c1, c2], tone: cyan }
+          - { label: "app.jar", nodes: [mf, packed], tone: green }
+    - title: "java -jar reads the label first"
+      body: "`java -jar app.jar` names a file, not a class. The launcher opens the archive, reads the manifest and finds `Main-Class: Main`. Now it knows which class to start."
+      lines: [4]
+      output: |
+        META-INF/
+        META-INF/MANIFEST.MF
+        Greeter.class
+        Main.class
+      scene:
+        kind: flow
+        nodes:
+          - { id: s1, label: "Main.java", sub: "source", col: 0, row: 0, tone: blue, state: dim }
+          - { id: s2, label: "Greeter.java", sub: "source", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "-d out", col: 1, row: 0.5, tone: amber, state: dim }
+          - { id: c1, label: "Main.class", sub: "in out", col: 2, row: 0, tone: cyan, state: dim }
+          - { id: c2, label: "Greeter.class", sub: "in out", col: 2, row: 1, tone: cyan, state: dim }
+          - { id: tool, label: "jar", sub: "finished", col: 3, row: 0.5, tone: amber, state: dim }
+          - { id: mf, label: "MANIFEST.MF", sub: "Main-Class: Main", col: 4, row: 0, tone: green, state: active }
+          - { id: packed, label: "2 class files", sub: "Main, Greeter", col: 4, row: 1, tone: cyan, state: done }
+          - { id: jvm, label: "java -jar", sub: "which class? Main", col: 5, row: 0.5, tone: violet, state: active }
+        edges:
+          - { from: s1, to: javac, state: done }
+          - { from: s2, to: javac, state: done }
+          - { from: javac, to: c1, state: done }
+          - { from: javac, to: c2, state: done }
+          - { from: c1, to: tool, state: done }
+          - { from: c2, to: tool, state: done }
+          - { from: tool, to: packed, state: done }
+          - { from: tool, to: mf, state: done }
+          - { from: mf, to: jvm, label: "Main-Class", state: flow }
+        groups:
+          - { label: "out", nodes: [c1, c2], tone: cyan }
+          - { label: "app.jar", nodes: [mf, packed], tone: green }
+    - title: "The classes load from inside the JAR"
+      body: "The JAR itself is the classpath. The JVM loads `Main` from inside the archive, then `Greeter` when `Main` uses it, and the program runs. The `out` folder and the source files are no longer needed: `app.jar` can be copied to any machine with Java and started with this same command."
+      lines: [4]
+      output: |
+        META-INF/
+        META-INF/MANIFEST.MF
+        Greeter.class
+        Main.class
+        Welcome to the shop
+      callout: { kind: tip, text: "With -jar, the -cp option and the CLASSPATH variable are ignored. The JAR and its manifest decide everything." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: s1, label: "Main.java", sub: "not needed", col: 0, row: 0, tone: blue, state: dim }
+          - { id: s2, label: "Greeter.java", sub: "not needed", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "-d out", col: 1, row: 0.5, tone: amber, state: dim }
+          - { id: c1, label: "Main.class", sub: "not needed", col: 2, row: 0, tone: cyan, state: dim }
+          - { id: c2, label: "Greeter.class", sub: "not needed", col: 2, row: 1, tone: cyan, state: dim }
+          - { id: tool, label: "jar", sub: "finished", col: 3, row: 0.5, tone: amber, state: dim }
+          - { id: mf, label: "MANIFEST.MF", sub: "Main-Class: Main", col: 4, row: 0, tone: green, state: done }
+          - { id: packed, label: "2 class files", sub: "Main, Greeter", col: 4, row: 1, tone: cyan, state: active }
+          - { id: jvm, label: "java -jar", sub: "running Main", col: 5, row: 0.5, tone: green, state: active }
+        edges:
+          - { from: s1, to: javac, state: done }
+          - { from: s2, to: javac, state: done }
+          - { from: javac, to: c1, state: done }
+          - { from: javac, to: c2, state: done }
+          - { from: c1, to: tool, state: done }
+          - { from: c2, to: tool, state: done }
+          - { from: tool, to: packed, state: done }
+          - { from: tool, to: mf, state: done }
+          - { from: mf, to: jvm, label: "Main-Class", state: done }
+          - { from: packed, to: jvm, label: "classes", state: flow }
+        groups:
+          - { label: "out", nodes: [c1, c2], tone: cyan }
+          - { label: "app.jar", nodes: [mf, packed], tone: green }
+
+examples:
+  - title: "The program being packaged"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Greeter.welcome());
+          }
+      }
+
+      class Greeter {
+          static String welcome() {
+              return "Welcome to the shop";
+          }
+      }
+    notes:
+      - { lines: "1", text: "The class the manifest will name as `Main-Class`." }
+      - { lines: "7", text: "On your own machine this class would be in `Greeter.java`. Either way, compiling produces two class files, and both must go into the JAR." }
+    output: |
+      Welcome to the shop
+  - title: "Build, inspect and run (terminal session, not Java)"
+    runnable: false
+    code: |
+      $ javac -d out Main.java Greeter.java
+
+      $ jar --create --file app.jar --main-class Main -C out .
+
+      $ jar --list --file app.jar
+      META-INF/
+      META-INF/MANIFEST.MF
+      Greeter.class
+      Main.class
+
+      $ java -jar app.jar
+      Welcome to the shop
+
+      $ java -cp app.jar Main
+      Welcome to the shop
+    notes:
+      - { lines: "3", text: "Create the archive. The final `.` means everything, taken from the folder named after `-C`." }
+      - { lines: "5-9", text: "The table of contents. The order of the class files may differ on your system." }
+      - { lines: "11", text: "Run the JAR; the manifest supplies the class name." }
+      - { lines: "14", text: "A JAR is also a valid classpath entry. Used this way you name the class yourself and the manifest's `Main-Class` is not consulted." }
+  - title: "The classic letter options and a hand-written manifest (terminal session)"
+    runnable: false
+    code: |
+      $ jar cvf app.jar -C out .
+      $ jar tvf app.jar
+      $ jar xvf app.jar
+
+      $ jar cvfe app.jar Main -C out .
+
+      $ cat manifest.txt
+      Main-Class: Main
+
+      $ jar cvfm app.jar manifest.txt -C out .
+    notes:
+      - { lines: "1-3", text: "Create, list (table of contents) and extract. `v` asks for verbose output and `f` says the archive's file name comes next. These do the same as `--create`, `--list` and `--extract`." }
+      - { lines: "5", text: "`e` sets the entry point: the word after the archive name is the main class." }
+      - { lines: "7-8", text: "A manifest fragment you write yourself. The line must end with a line break, or the tool ignores it." }
+      - { lines: "10", text: "`m` merges your file into the manifest. The letters `f` and `m` must be in the same order as the two file names that follow." }
+  - title: "What the generated manifest looks like"
+    runnable: false
+    code: |
+      Manifest-Version: 1.0
+      Created-By: 25 (Eclipse Adoptium)
+      Main-Class: Main
+    notes:
+      - { lines: "1-2", text: "Written by the tool. The second line records the JDK that built the archive and will differ on your machine." }
+      - { lines: "3", text: "The class to start, by its full name: with a package it would read `Main-Class: com.nexora.shop.Main`. No `.class` at the end." }
+  - title: "When the label is missing (terminal session)"
+    runnable: false
+    code: |
+      $ jar --create --file plain.jar -C out .
+
+      $ java -jar plain.jar
+      no main manifest attribute, in plain.jar
+
+      $ java -cp plain.jar Main
+      Welcome to the shop
+    notes:
+      - { lines: "1", text: "No `--main-class`, so the manifest has no `Main-Class` line." }
+      - { lines: "3-4", text: "`java -jar` has no idea which class to start and says so." }
+      - { lines: "6", text: "The archive is still perfectly good as a classpath entry. This is how every library JAR is used." }
+
+useCases:
+  - "Delivering an application as a single file that runs with `java -jar`."
+  - "Publishing and consuming libraries: every dependency you add to a project is a JAR."
+  - "Deploying to servers and containers, where one versioned artefact is copied and started."
+  - "Inspecting a JAR with `jar --list` to check what was actually packaged."
+
+mistakes:
+  - title: "no main manifest attribute"
+    detail: "`java -jar` needs a `Main-Class` line in the manifest. A JAR created without `--main-class` (or the `e` flag) does not have one."
+    fix: "Recreate the JAR with `--main-class`, or run it as `java -cp app.jar Main`."
+  - title: "Packing the output folder itself"
+    detail: "`jar --create --file app.jar out` stores the entries as `out/Main.class`. The JVM then looks for `Main.class` at the top of the archive and reports that it cannot find or load the main class."
+    fix: "Use `-C out .` so that the contents of `out`, not the folder, are added."
+  - title: "Expecting -cp to work together with -jar"
+    detail: "In `java -cp lib/greet.jar -jar app.jar` the `-cp` option is silently ignored, and classes from `greet.jar` are not found."
+    fix: "List the extra JARs in the manifest's `Class-Path`, or drop `-jar` and write `java -cp app.jar:lib/greet.jar Main`."
+  - title: "A manifest file without a final line break"
+    detail: "The last line of a manifest is only read if it ends with a newline. A hand-written `Main-Class: Main` at the very end of the file disappears without warning."
+    fix: "Press Enter after the last line, or let the tool write the attribute with `--main-class`."
+  - title: "Writing a file name or a path as Main-Class"
+    detail: "`Main-Class: Main.class` or `Main-Class: com/nexora/Main` is not a class name, and the launcher fails to load it."
+    fix: "Use the fully qualified class name with dots: `com.nexora.Main`."
+  - title: "Wondering why a double-clicked JAR does nothing"
+    detail: "A console program started by double-click has no terminal window, so its output goes nowhere and it appears to do nothing."
+    fix: "Run console programs from a terminal with `java -jar`. Double-click suits programs with a graphical window."
+
+bestPractices:
+  - "Compile into a clean output directory and build the JAR from that, so stale classes are not packaged."
+  - "Set `Main-Class` with the tool's option instead of editing manifests by hand."
+  - "Check a new JAR with `jar --list` before you ship it."
+  - "Name JARs with a version, for example `shop-1.2.0.jar`."
+  - "Leave JAR building to Maven or Gradle in real projects; they do these steps repeatably."
+
+security: |
+  A JAR is executable code. Running `java -jar` on a file gives it everything your user account can do, so run only JARs from sources you trust and download libraries from official repositories. JARs can be digitally signed, and a signature lets you verify who produced an archive and that it has not been altered — but a signature says nothing about whether the code is safe. Because a JAR is a ZIP archive, tools that extract one must also guard against entry names that try to write outside the target directory.
+
+comparison:
+  title: "jar tool operations"
+  columns: ["Task", "Long form (Java 9+)", "Classic form"]
+  rows:
+    - ["Create an archive", "`jar --create --file app.jar -C out .`", "`jar cvf app.jar -C out .`"]
+    - ["Create with an entry point", "`jar --create --file app.jar --main-class Main -C out .`", "`jar cvfe app.jar Main -C out .`"]
+    - ["Create with your manifest lines", "`jar --create --file app.jar --manifest m.txt -C out .`", "`jar cvfm app.jar m.txt -C out .`"]
+    - ["List the contents", "`jar --list --file app.jar`", "`jar tvf app.jar`"]
+    - ["Extract everything", "`jar --extract --file app.jar`", "`jar xvf app.jar`"]
+    - ["Add or replace files", "`jar --update --file app.jar -C out .`", "`jar uvf app.jar -C out .`"]
+
+interview:
+  - q: "What is a JAR file?"
+    a: "A Java archive: a ZIP-format file that bundles class files and resources, preserving their package directory structure, together with a `META-INF/MANIFEST.MF` file of metadata. It is the standard unit for distributing Java libraries and applications and can be placed directly on the classpath."
+  - q: "What makes a JAR executable?"
+    a: "A `Main-Class` attribute in its manifest naming the fully qualified class whose `main` method should be run. `java -jar file.jar` reads that attribute, uses the JAR (plus any `Class-Path` entries in the manifest) as the classpath and starts the class."
+  - q: "How do you create, list and extract a JAR from the command line?"
+    a: "`jar --create --file app.jar -C out .` (classic `jar cvf`), `jar --list --file app.jar` (`jar tvf`) and `jar --extract --file app.jar` (`jar xvf`). Adding `--main-class Main`, or the `e` flag, records the entry point."
+  - q: "Why is -cp ignored when you use java -jar?"
+    a: "By specification the `-jar` option makes the JAR file the source of all user classes. The class path is taken from the JAR itself and its manifest's `Class-Path` attribute, and both the `-cp` option and the CLASSPATH variable are disregarded."
+  - q: "What is a fat JAR?"
+    a: "A single JAR that contains an application's own classes together with the classes of all its dependencies, so that it can be run with `java -jar` without a separate library directory. Build-tool plugins create them, and some frameworks use a variant that nests the dependency JARs and loads them with a custom launcher."
+
+exercise:
+  title: "Four steps to a runnable JAR"
+  prompt: |
+    A program consists of `Main.java` and `Greeter.java`. The first step of packaging it is already written. Replace each `?` with the exact command for the step, using the long option style from this lesson, the archive name `app.jar`, the output folder `out` and the main class `Main`.
+
+    If you have a JDK installed, run the four commands for real afterwards.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("1. Compile: javac -d out Main.java Greeter.java");
+            System.out.println("2. Package: ?");
+            System.out.println("3. Inspect: ?");
+            System.out.println("4. Run: ?");
+        }
+    }
+  expectedOutput: |
+    1. Compile: javac -d out Main.java Greeter.java
+    2. Package: jar --create --file app.jar --main-class Main -C out .
+    3. Inspect: jar --list --file app.jar
+    4. Run: java -jar app.jar
+  hints:
+    - "Packaging uses `--create`, `--file`, `--main-class` and `-C out .`, in that order."
+    - "Inspecting uses `--list` and `--file`."
+    - "Running a JAR names the file, not a class: `java -jar` followed by the file name."
+
+checkpoint:
+  - type: mcq
+    prompt: "What is a JAR file?"
+    options:
+      - "A compiled program in machine code"
+      - "A ZIP-format archive of class files and resources with a manifest"
+      - "A text file listing the classes of a program"
+      - "A special kind of Java source file"
+    answer: 1
+    explain: "A JAR packs class files, in their package folders, into one ZIP archive that also contains `META-INF/MANIFEST.MF`. The classes inside are still bytecode, not machine code."
+  - type: mcq
+    prompt: "Which manifest line lets `java -jar app.jar` know what to start?"
+    options:
+      - "`Class-Path: Main`"
+      - "`Start: Main.class`"
+      - "`Main-Class: Main`"
+      - "`Created-By: Main`"
+    answer: 2
+    explain: "`Main-Class` names the entry-point class by its fully qualified name, without `.class`. `Class-Path` lists other JARs the program needs; it does not choose the class to run."
+  - type: mcq
+    prompt: "A JAR was created with `jar --create --file tools.jar -C out .` and nothing else. What does `java -jar tools.jar` do?"
+    options:
+      - "Runs the first class in the archive"
+      - "Runs the class called `Main` if there is one"
+      - "Fails with `no main manifest attribute, in tools.jar`"
+      - "Extracts the archive"
+    answer: 2
+    explain: "Without `--main-class` the manifest has no `Main-Class` line, and the launcher never guesses. The JAR still works on a classpath: `java -cp tools.jar Main`."
+  - type: mcq
+    prompt: "Why is `-C out .` used instead of simply naming the folder `out`?"
+    options:
+      - "It compresses the files more"
+      - "It puts the class files at the top of the archive instead of under an `out/` folder"
+      - "It is required for the manifest to be written"
+      - "It deletes `out` afterwards"
+    answer: 1
+    explain: "The JVM looks for `Main.class` at a path derived from the class name, starting at the root of the archive. `-C out .` changes into `out` first, so the entries are `Main.class` and not `out/Main.class`."
+
+related: [classpath-basics, javac-and-java-commands, ways-to-run-java, java-application-types]
+references:
+  - { label: "jar — the archive tool (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/jar.html" }
+  - { label: "JAR File Specification", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/jar/jar.html" }
+  - { label: "java — the launcher: the -jar option", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" }
+  - { label: "JEP 238: Multi-Release JAR Files", url: "https://openjdk.org/jeps/238" }

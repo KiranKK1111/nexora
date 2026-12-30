@@ -1,0 +1,61 @@
+# Build context for both images is the repository root
+# (see infrastructure/docker/*.Dockerfile). Everything listed here is kept out
+# of the context: smaller uploads, better layer caching, and no chance of
+# copying local-only material into an image.
+#
+# NOT excluded, because the builds need them: apps/, packages/, curricula/,
+# package.json, package-lock.json, tsconfig.base.json, infrastructure/docker/nginx/.
+
+# ---- Dependencies and build output (always rebuilt inside the image)
+**/node_modules
+**/.next
+**/out
+**/dist
+**/.turbo
+**/*.tsbuildinfo
+
+# ---- Version control and CI
+.git
+.gitignore
+.gitattributes
+.github
+
+# ---- Local reference material: third-party copyrighted notes and working
+# roadmaps. Never part of any image.
+Java Notes
+*.docx
+MasterPrompt.md
+
+# ---- Documentation and deployment manifests (not needed to build)
+docs
+infrastructure/k8s
+infrastructure/k3s
+
+# ---- Tests and their output
+**/coverage
+**/test-results
+**/playwright-report
+**/.vitest-cache
+
+# ---- Secrets and local environment files
+.env
+.env.*
+**/.env
+**/.env.*
+!**/.env.example
+**/*.pem
+**/*.key
+**/kubeconfig*
+
+# ---- Editor / OS noise
+.vscode
+.idea
+.claude
+**/.DS_Store
+**/Thumbs.db
+**/*.log
+**/npm-debug.log*
+
+# Working roadmap documents and reference notes now live here. Never part of any image.
+roadmaps
+.taste-skill

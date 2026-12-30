@@ -1,0 +1,275 @@
+id: module-path
+title: "The module path"
+summary: "Compile and launch modular code with `--module-path` and `--module`, and see how the same JAR is treated on the classpath and on the module path."
+classification: modern
+difficulty: intermediate
+minutes: 25
+status: guide
+objectives:
+  - "Compile and run a modular application with `--module-path` and `--module`."
+  - "Compare how the classpath and the module path treat the same JAR."
+  - "Explain how code on the classpath and code on the module path can use each other."
+  - "Inspect modules with `--list-modules` and `--describe-module`."
+prerequisites: [classpath, java-modules]
+covers:
+  - r05.module-path
+
+why: |
+  A `module-info.java` is only a declaration. Whether anyone enforces it depends on **where you put the JAR when you start the JVM**. On the classpath, a JAR is a bag of classes: its module descriptor is ignored, every public class is open to everyone and a missing library is noticed only when a class fails to load. The same JAR on the **module path** is a module: its name, its `requires` and its `exports` are checked before `main` starts.
+
+  Real projects are rarely all one or the other. Your code may be modular while a library is not, or the reverse. To build and run such a mix — and to read the launch commands your build tool generates — you need to know what each path does with a JAR and how the two sides see each other.
+
+analogy: |
+  Think of two ways to stock a workshop. The classpath is a pile of open crates in a fixed order: when you need a part you rummage through the crates from first to last and take the first one that fits, and nobody notices a missing crate until you reach for something that is not there.
+
+  The module path is a set of labelled cabinets. Each has a name plate, a list of the cabinets it depends on and a few drawers marked for general use; the rest are locked. Before work starts, a supervisor walks round and checks that every cabinet on every list is present, once. The same parts can be delivered either way — what changes is how they are stored and checked.
+
+explain:
+  beginner: |
+    The module path is the list of places where the compiler and the JVM look for **modules**, just as the classpath is the list of places where they look for classes.
+
+    - `--module-path mods` (short form `-p mods`) names a directory that contains modules.
+    - `--module com.acme.app/com.acme.app.App` (short form `-m`) says which module to start and which class in it has `main`.
+
+    So the classpath launch `java -cp out com.acme.app.App` becomes `java -p mods -m com.acme.app/com.acme.app.App`.
+
+    Before the program runs, the JVM reads the declaration of the module you named, finds every module it `requires` on the module path, then the ones those require, and so on. If one is missing, it stops with an error that names the missing module.
+  intermediate: |
+    An entry of the module path can be a modular JAR, a directory holding one compiled module (an *exploded* module), or a directory that contains several of either. A directory entry is scanned for JARs by itself — no `*` wildcard as on the classpath.
+
+    **Compiling.** For one module, add `--module-path` so `javac` can find the modules it requires: `javac -d out/com.acme.app -p mods …`. For several modules at once, keep each in a directory named after the module and use `--module-source-path src`; `javac -d out --module-source-path src --module com.acme.app` then compiles that module and the modules it depends on into `out/<module-name>/`.
+
+    **What a JAR becomes** depends on the path it is on:
+
+    - Modular JAR on the module path: a **named module**. Its declaration is enforced.
+    - Plain JAR on the module path: an **automatic module**. Its name comes from the manifest entry `Automatic-Module-Name` or, without one, from the file name: `acme-text-utils-1.4.2.jar` becomes `acme.text.utils`. It exports every package.
+    - Any JAR on the classpath: part of the **unnamed module**. A `module-info.class` inside it is ignored.
+
+    **Who sees whom.** Classpath code can use every exported package of every module that was resolved. A named module can use only the modules it requires and can never use the classpath. An automatic module can use both, which makes it the bridge during a migration.
+
+    **Looking around.** `java --list-modules` prints the modules of the JDK (add `-p mods` to include yours). `java --describe-module java.sql` prints one module's declaration. `jar --describe-module --file some.jar` does the same for a JAR and tells you the automatic name of a plain one.
+  advanced: |
+    Resolution starts from **root modules**. With `-m`, the root is the main module. When the main class comes from the classpath, the roots are the JDK's own API modules, so a module that merely sits on the module path is *not* resolved and its classes cannot be loaded; `--add-modules name` (or `--add-modules ALL-MODULE-PATH`) adds it as a root. This surprises people who put a library on the module path and call it from classpath code.
+
+    The other launcher options that adjust the graph are deliberately explicit: `--add-reads A=B`, `--add-exports A/pkg=B` and `--add-opens A/pkg=B`, where the target may be `ALL-UNNAMED` for classpath code. `--patch-module` overlays extra classes onto a module, which is how build tools run unit tests that live in the same packages as modular production code. `--limit-modules` shrinks the set of observable modules.
+
+    Order matters far less than on the classpath. Each package belongs to exactly one module, so the JVM keeps a map from package to module and goes straight to the right artifact instead of scanning entries in sequence. Two modules with the same name in one directory of the module path are an error; in different entries, the first entry hides the later one. When a package exists both in a named module and on the classpath, the classpath copy is ignored.
+
+    Because an automatic module's derived name depends on a file name, a module that requires it can break when the JAR is renamed or its version suffix changes shape. Published libraries avoid this by declaring `Automatic-Module-Name` until they ship a real descriptor. `jdeps` reports which modules and JDK internals a JAR uses and can draft a `module-info.java` for it.
+
+examples:
+  - title: "Compile several modules and run them"
+    runnable: false
+    code: |
+      // Layout: one directory per module, named after the module
+      //   src/com.acme.orders/module-info.java
+      //   src/com.acme.orders/com/acme/orders/api/OrderService.java
+      //   src/com.acme.orders/com/acme/orders/internal/PriceRules.java
+      //   src/com.acme.app/module-info.java
+      //   src/com.acme.app/com/acme/app/App.java
+      //
+      // Compile the app module and everything it requires:
+      //   javac -d out --module-source-path src --module com.acme.app
+      //
+      // Run from the compiled directories:
+      //   java --module-path out --module com.acme.app/com.acme.app.App
+      //
+      // Or pack each module into a modular JAR (create the mods directory first):
+      //   jar --create --file mods/com.acme.orders.jar -C out/com.acme.orders .
+      //   jar --create --file mods/com.acme.app.jar --main-class com.acme.app.App -C out/com.acme.app .
+      //   java -p mods -m com.acme.app
+    notes:
+      - { lines: "2-6", text: "With `--module-source-path`, the directory directly below `src` is the module name; package directories start below that." }
+      - { lines: "9", text: "`javac` follows `requires com.acme.orders` and compiles both modules into `out/com.acme.orders` and `out/com.acme.app`." }
+      - { lines: "12", text: "`out` is a directory of exploded modules, which is a valid module path entry." }
+      - { lines: "16-17", text: "`--main-class` records the entry point in the module descriptor, so the launch needs only the module name." }
+  - title: "One JAR, three launches"
+    runnable: false
+    code: |
+      // 1. Classpath: descriptors ignored, every class in the unnamed module
+      //   java -cp mods/com.acme.orders.jar:mods/com.acme.app.jar com.acme.app.App
+      //
+      // 2. Module path: descriptors enforced
+      //   java -p mods -m com.acme.app/com.acme.app.App
+      //
+      // 3. Mixed: a classpath program that uses a module
+      //   java -cp legacy-app.jar -p mods --add-modules com.acme.orders legacy.Main
+    notes:
+      - { lines: "2", text: "Works, but `com.acme.orders.internal` is as reachable as any other package. The separator is `:` on Linux and macOS and `;` on Windows." }
+      - { lines: "5", text: "The JVM resolves `com.acme.app`, finds `com.acme.orders` through `requires` and seals the internal package." }
+      - { lines: "8", text: "`legacy.Main` is not in a module, so nothing requires `com.acme.orders`. `--add-modules` asks for it to be resolved; without it the classes are not found." }
+  - title: "Inspecting modules"
+    runnable: false
+    code: |
+      //   java --list-modules
+      //   java --describe-module java.sql
+      //   java -p mods --describe-module com.acme.orders
+      //   jar --describe-module --file libs/acme-text-utils-1.4.2.jar
+    notes:
+      - { lines: "1", text: "Lists every module of this JDK with its version, from `java.base` onwards." }
+      - { lines: "2", text: "Prints the declaration of `java.sql`: the packages it exports, the modules it requires and the service it uses." }
+      - { lines: "4", text: "For a JAR with no descriptor, the tool reports that none was found and shows the automatic module name it derived." }
+  - title: "Classpath code reads modules, not the other way round"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Module mine = Main.class.getModule();
+              Module base = Object.class.getModule();
+
+              System.out.println(mine.getDescriptor() == null);
+              System.out.println(base.getDescriptor().isAutomatic());
+              System.out.println(mine.canRead(base));
+              System.out.println(base.canRead(mine));
+              System.out.println(ModuleLayer.boot().findModule("com.acme.orders").isPresent());
+          }
+      }
+    notes:
+      - { lines: "6", text: "This class was loaded from the classpath. The unnamed module has no descriptor at all." }
+      - { lines: "7", text: "`java.base` has a real `module-info`, so it is an explicit module, not an automatic one." }
+      - { lines: "8-9", text: "The unnamed module reads every module. A named module never reads the unnamed module." }
+      - { lines: "10", text: "The boot layer holds the modules resolved at start-up. Nothing put `com.acme.orders` on the module path, so it is absent." }
+    output: |
+      true
+      false
+      true
+      false
+      false
+
+useCases:
+  - "Launching and packaging an application whose code has module descriptors."
+  - "Migrating a classpath application step by step: libraries first as automatic modules, your own code afterwards."
+  - "Reading the long `java` command an IDE or build tool prints, with its `-p`, `--add-modules` and `--add-opens` options."
+  - "Preparing the input for `jlink`, which builds a runtime image from modules on the module path."
+
+mistakes:
+  - title: "Leaving a dependency of a modular application on the classpath"
+    detail: "A named module cannot read the unnamed module. `requires some.library` fails with `module not found` even though the JAR is on the classpath."
+    fix: "Put the JAR on the module path. If it has no descriptor it becomes an automatic module that you can require."
+  - title: "Forgetting -m"
+    detail: "`java -p mods com.acme.app.App` treats `com.acme.app.App` as a class to find on the classpath, which is empty, and reports that it could not find or load the main class."
+    fix: "Launch a module with `-m module/main.Class`, or `-m module` when the JAR records its main class."
+  - title: "Expecting classpath code to see a module that nothing requires"
+    detail: "A library on the module path is not resolved just because it is there. Classpath code that uses it fails with `NoClassDefFoundError`."
+    fix: "Add `--add-modules the.module`, or keep the library on the classpath if nothing in the program is modular."
+  - title: "Relying on a name derived from a file name"
+    detail: "`requires acme.text.utils;` works while the file is called `acme-text-utils-1.4.2.jar`. Renamed by a build step, the JAR gets a different module name and resolution fails."
+    fix: "Depend on libraries that declare `Automatic-Module-Name` or a module descriptor, and check with `jar --describe-module`."
+
+bestPractices:
+  - "Keep modular JARs together in one directory and pass that directory to `-p`."
+  - "Record the main class in the application's modular JAR so the launch command is `java -p mods -m module.name`."
+  - "Check an unfamiliar JAR with `jar --describe-module` before deciding which path it goes on."
+  - "Migrate from the bottom up: a module can be made explicit once everything it depends on is at least an automatic module."
+  - "Let the build tool assemble the paths, but read the command it produces when a launch fails."
+  - "Keep `--add-exports` and `--add-opens` in one launch script or argument file, each with a comment that says which library needs it."
+
+performance: |
+  Resolving the module graph adds a small fixed cost at start-up, which the JDK offsets for its own modules by storing a pre-computed graph in the runtime image. Class lookup itself is cheaper than on a long classpath: the JVM maps a package directly to the one module that contains it instead of opening each JAR in turn.
+
+comparison:
+  title: "Classpath and module path"
+  columns: ["Question", "Classpath (`-cp`)", "Module path (`-p`)"]
+  rows:
+    - ["What an entry is", "A directory of packages, a JAR, or `dir/*` for all JARs in a directory", "A module (JAR or directory) or a directory that contains modules"]
+    - ["What a JAR becomes", "Part of the unnamed module", "A named module, explicit or automatic"]
+    - ["`module-info.class`", "Ignored", "Enforced"]
+    - ["Visibility", "Every public type of every JAR", "Only exported packages of modules you read"]
+    - ["Missing dependency", "Found when a class fails to load", "Found at start-up"]
+    - ["Same package in two JARs", "First entry wins, silently", "An error"]
+    - ["Launch", "`java -cp … pkg.Main`", "`java -p … -m module/pkg.Main`"]
+
+interview:
+  - q: "What is the difference between the classpath and the module path?"
+    a: "Both tell the tools where to find code. The classpath is an ordered list of directories and JARs searched class by class; everything on it forms the unnamed module, with no encapsulation beyond packages. The module path holds modules: each JAR is one named module whose declaration is enforced, dependencies are resolved and verified before the program starts, and a package may come from only one module."
+  - q: "What happens to a JAR without a module descriptor on the module path?"
+    a: "It becomes an automatic module. Its name is taken from the `Automatic-Module-Name` manifest entry or derived from the file name by dropping the version and turning other separators into dots. It exports and opens all its packages and reads every other module, including the unnamed module."
+  - q: "A modular application needs a library that is still a plain JAR. Where do you put it?"
+    a: "On the module path, as an automatic module, and you `requires` it by its automatic name. Leaving it on the classpath does not work because named modules cannot read the unnamed module."
+  - q: "When do you need `--add-modules`?"
+    a: "When a module must be resolved although no resolved module requires it — typically when the main class is on the classpath and uses a module from the module path, or when a module is found only by reflection or as a service. It adds the module to the root set."
+
+exercise:
+  title: "Derive the automatic module name"
+  prompt: |
+    A plain JAR on the module path gets a module name derived from its file name. Implement a simplified version of the rule in `automaticName`:
+
+    - Remove the `.jar` ending.
+    - Cut the name at the first `-` that is directly followed by a digit: the version starts there.
+    - Replace every character that is neither a letter nor a digit with a dot.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println(automaticName("acme-text-utils-1.4.2.jar"));
+            System.out.println(automaticName("commons-lang3-3.14.0.jar"));
+            System.out.println(automaticName("orders_api.jar"));
+        }
+
+        static String automaticName(String jarFileName) {
+            // Apply the three steps described in the task.
+            return jarFileName;
+        }
+    }
+  expectedOutput: |
+    acme.text.utils
+    commons.lang3
+    orders.api
+  hints:
+    - "`jarFileName.substring(0, jarFileName.length() - 4)` drops the ending."
+    - "Loop over the characters; when `charAt(i) == '-'` and `Character.isDigit(charAt(i + 1))`, keep only `substring(0, i)` and stop."
+    - "Build the result with a `StringBuilder`, appending the character if `Character.isLetterOrDigit` is true and `'.'` otherwise."
+    - "In `commons-lang3-3.14.0` the first hyphen is followed by a letter, so the cut happens at the second one."
+
+checkpoint:
+  - type: mcq
+    prompt: "The directory `mods` holds the modular JARs of an application whose main module is `com.acme.app` with main class `com.acme.app.App`. Which command starts it as a modular application?"
+    options:
+      - "`java -cp mods com.acme.app.App`"
+      - "`java -p mods com.acme.app.App`"
+      - "`java -p mods -m com.acme.app/com.acme.app.App`"
+      - "`java -m mods/com.acme.app.App`"
+    answer: 2
+    explain: "`-p` gives the module path and `-m` names the module and its main class. The second option omits `-m`, so the name is looked up as a class on the empty classpath. The first puts a directory of JARs on the classpath, where JARs inside a directory are not even opened."
+  - type: mcq
+    prompt: "`price-engine-2.1.jar` has no module descriptor and no `Automatic-Module-Name`. On the module path, what is its module name?"
+    options:
+      - "`price-engine`"
+      - "`price.engine`"
+      - "`price.engine.2.1`"
+      - "It has none and joins the unnamed module"
+    answer: 1
+    explain: "The version, starting at the hyphen before the first digit, is cut off, and the remaining hyphen becomes a dot. A hyphen is not legal in a module name. Only classpath JARs join the unnamed module."
+  - type: mcq
+    prompt: "`java -cp legacy-app.jar -p mods legacy.Main` fails with `NoClassDefFoundError` for a class that is in a modular JAR inside `mods`. Why?"
+    options:
+      - "The module path is ignored whenever a classpath is given"
+      - "Classpath code may not use modules"
+      - "No resolved module requires that module, so it was never resolved"
+      - "The JAR in `mods` should have been listed with a `*` wildcard"
+    answer: 2
+    explain: "With a classpath main class the root modules are the JDK's. A module on the module path is loaded only if something requires it or `--add-modules` names it. Classpath code may use any resolved module, and the module path scans directories without a wildcard."
+  - type: predict
+    prompt: "This file is compiled and run from the classpath. What does it print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Module mine = Main.class.getModule();
+              Module base = String.class.getModule();
+              System.out.println(mine.canRead(base) + " " + base.canRead(mine));
+          }
+      }
+    options:
+      - "true true"
+      - "true false"
+      - "false true"
+      - "false false"
+    answer: 1
+    explain: "`Main` is in the unnamed module, which reads every module, so the first call is true. `java.base` is a named module, and named modules do not read the unnamed module, so the second is false."
+
+related: [java-modules, classpath, jar-files, application-packaging]
+references:
+  - { label: "java — the launcher (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" }
+  - { label: "javac — the Java compiler (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/javac.html" }
+  - { label: "ModuleFinder — how modules are found and automatic names derived", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/module/ModuleFinder.html" }
+  - { label: "JEP 261: Module System", url: "https://openjdk.org/jeps/261" }
+  - { label: "Modules — dev.java", url: "https://dev.java/learn/modules/" }

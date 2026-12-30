@@ -1,0 +1,46 @@
+# Per-container rules for sandbox pods.
+#
+#   default / defaultRequest   filled in when the Job spec omits a value. The
+#                              ResourceQuota requires every pod to declare
+#                              CPU, memory and ephemeral-storage; without these
+#                              defaults a spec that forgot one would be refused.
+#   max                        refused outright if exceeded - a bug or a
+#                              tampered request cannot ask for a 16 GB pod.
+#   min                        refuses nonsensical tiny values.
+#
+# The gateway's own per-language limits must stay within `max`. Note the
+# Kubernetes rule: a container that sets a limit but no request gets
+# request = limit (not `defaultRequest`).
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: sandbox-limits
+  namespace: nexora-sandbox
+  labels:
+    app.kubernetes.io/name: nexora-sandbox
+    app.kubernetes.io/component: sandbox-guardrails
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: "1"
+        memory: 512Mi
+        ephemeral-storage: 256Mi
+      defaultRequest:
+        cpu: 250m
+        memory: 256Mi
+        ephemeral-storage: 64Mi
+      max:
+        cpu: "2"
+        memory: 1Gi
+        ephemeral-storage: 512Mi
+      min:
+        cpu: 50m
+        memory: 32Mi
+    - type: Pod
+      max:
+        cpu: "2"
+        memory: 1Gi
+        ephemeral-storage: 512Mi

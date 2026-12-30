@@ -1,0 +1,16 @@
+id: "randomaccessfile"
+title: "RandomAccessFile"
+summary: "Streams run from start to end. `RandomAccessFile` adds a file pointer you can move with `seek`, so a program can read or rewrite record 5,000 without touching the 4,999 before it. In new code `FileChannel` offers the same ability with more control."
+classification: "legacy"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Jump to a byte offset with `seek` and report the position with `getFilePointer`."
+  - "Read and update a fixed-length record in place."
+  - "Choose between the open modes `r`, `rw`, `rws` and `rwd`."
+  - "Name the NIO replacement, `FileChannel` (a `SeekableByteChannel`), and what it adds."
+prerequisites:
+  - "data-streams"
+covers:
+  - "r08.randomaccessfile"

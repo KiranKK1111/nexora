@@ -1,0 +1,15 @@
+id: "blue-green-deployments"
+title: "Blue-green deployments"
+summary: "Run the new version as a complete second environment beside the old one, test it there, then switch all traffic at once. Rolling back is switching again. The costs are double capacity during the release and a database both versions must share."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Describe the switch-over and what happens to in-flight requests and sessions."
+  - "Compare blue-green with a rolling deployment on risk, cost and rollback speed."
+  - "Handle shared state such as the database and message consumers during the switch."
+prerequisites:
+  - "rolling-deployments"
+covers:
+  - "r15.blue-green-deployments"

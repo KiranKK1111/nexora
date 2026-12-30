@@ -1,0 +1,421 @@
+id: arrays
+title: "Arrays"
+summary: "One variable, many values. Watch an array being created on the heap, filled by index and walked with a loop, and see exactly what goes wrong one step past the end."
+classification: core
+difficulty: beginner
+minutes: 30
+status: interactive
+objectives:
+  - "Declare, create and initialise an array in each of the three standard ways."
+  - "Read and write elements by index and explain why the last index is length - 1."
+  - "State the default value an element gets for each element type."
+  - "Explain why an array's length cannot change and what ArrayIndexOutOfBoundsException means."
+  - "Tell the array field length from the String method length()."
+prerequisites: [reference-types, for-loop]
+covers:
+  - r02.arrays
+  - n01.arrays-introduction
+  - n01.array-declaration
+  - n01.array-construction
+  - n01.array-initialization
+  - n01.array-single-line-declaration
+  - n01.length-vs-length-method
+  - n01.anonymous-arrays
+  - n20.new-and-array-operators
+
+why: |
+  Storing the marks of one student takes one variable. Storing the marks of a class of sixty with what you know so far takes sixty variables — `mark1`, `mark2`, … `mark60` — and no loop can walk over them, because a loop cannot build a variable name.
+
+  An **array** solves this. It is a single object that holds a fixed number of values of the same type, each reachable by its position number. The position can be computed, so a three-line loop can process sixty values or six million. Nearly every collection you meet later — `ArrayList`, `HashMap`, `String` itself — is built on top of an array.
+
+analogy: |
+  A row of numbered lockers bolted to a wall. Every locker is the same size, so each holds the same kind of thing. The numbers start at 0. Knowing the number takes you straight to the locker without opening the others. The row was built with a fixed number of lockers: to get more you must build a new, longer row and move everything across.
+
+  The row is the array object, a locker is an element, the number is the index, and the variable is a note that says where the row is.
+
+explain:
+  beginner: |
+    An array is created with a size and holds that many **elements** of one type.
+
+    - `int[] scores = new int[4];` creates an array of four `int`s. Read `int[]` as "array of int".
+    - Elements are numbered from **0**. The four elements are `scores[0]`, `scores[1]`, `scores[2]` and `scores[3]`.
+    - `scores[1] = 85;` stores a value. `scores[1]` reads it back.
+    - `scores.length` is the number of elements: 4. The last index is always `length - 1`.
+
+    When you already know the values, list them in braces and let Java count: `int[] primes = {2, 3, 5, 7};`.
+
+    The number in the brackets may be any `int` expression, which is the whole point: `scores[i]` inside a loop visits a different element each time round.
+
+    Two limits come with the design. All elements have the **same type**, and the **length is fixed** once the array exists.
+  intermediate: |
+    An array is an object, so an array variable is a reference variable. Three separate things happen, and they can be written separately or together.
+
+    **Declaration** creates the variable only. `int[] scores;` is the recommended form. `int scores[];` is also legal, inherited from C. A size never appears here: `int[4] scores;` does not compile, because the type is "array of int", not "array of four ints". In `int[] a, b;` both are arrays; in `int a[], b;` only `a` is.
+
+    **Construction** creates the object: `new int[4]`. The size is mandatory and may be any expression of type `int` (a `byte`, `short` or `char` is promoted; a `long` is rejected). Zero is a legal size and gives an empty array. A negative size compiles and throws `NegativeArraySizeException` when it runs.
+
+    **Initialisation.** Every element of a new array is given a default value before you see it: `0` for the integer types, `0.0` for `float` and `double`, `false` for `boolean`, the character with code 0 for `char`, and `null` for every reference type such as `String`. There is no such thing as an uninitialised element.
+
+    **The initialiser shortcut** `{2, 3, 5, 7}` does all three at once, but only as part of a declaration. To give a variable a new array of listed values later, or to pass one straight to a method, use the full form `new int[] {2, 3, 5, 7}` — an **anonymous array**. It takes no size: the list decides. Writing both a size and a list is an error.
+
+    **Bounds.** Every access is checked. An index below 0 or at or above `length` throws `ArrayIndexOutOfBoundsException` and names the bad index. Java will never read or overwrite memory next to the array.
+
+    **`length` and `length()`.** An array has a `length` *field*: no parentheses, and you cannot assign to it. A `String` has a `length()` *method*. `names.length` counts the elements of an array of strings; `names[0].length()` counts the characters of its first string.
+
+    Printing an array variable directly prints a type code and a hash, such as `[I@1b6d3586`, not the elements. Use `Arrays.toString(array)` from `java.util`.
+  advanced: |
+    **Arrays have classes.** Every array type is a real class created by the JVM on demand, a direct subclass of `Object`. `int[].class.getName()` is `[I`, `double[]` is `[D`, `String[]` is `[Ljava.lang.String;`, and `int[][]` is `[[I` — which is what the odd text printed for an array reference begins with. `length` is specified as a `public final` field, but in bytecode it is a dedicated instruction, `arraylength`, reading a word in the object header.
+
+    **Layout.** A primitive array stores its values side by side in one contiguous block after the header: an `int[1000]` is about 4,016 bytes. An array of a reference type stores only references; the objects are elsewhere. Contiguity is why arrays are fast: `a[i]` is one address calculation, and a sequential scan is the access pattern processor caches and prefetchers handle best.
+
+    **Size limits.** The index type is `int`, so no array can exceed `Integer.MAX_VALUE` elements, and HotSpot's real limit is a few elements below that. Asking for more memory than the heap has throws `OutOfMemoryError`.
+
+    **Costs.** Allocation zeroes the whole block, which is O(n) but extremely fast. The bounds check on each access is a compare and a branch that the JIT removes from most counted loops once it proves the index stays in range. A `for` loop from 0 to `length` over an array is as fast as Java gets.
+
+    **Useful helpers** in `java.util.Arrays`: `toString`, `fill`, `sort`, `copyOf`, `copyOfRange`, `equals`. Arrays do not override `equals` or `toString`, which is why the helpers exist. When the number of elements is not known in advance, the answer is not a cleverly oversized array but a resizable collection — `ArrayList`, in the collections phase — which manages a growing array for you.
+
+walkthrough:
+  title: "An array from declaration to its edge"
+  intro: "The stack frame of `main` is on the left, the heap on the right. Watch where the four numbers actually live."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int[] scores;
+            scores = new int[4];
+            scores[0] = 70;
+            scores[3] = 95;
+            int n = scores.length;
+            for (int i = 0; i < n; i++) {
+                System.out.print(scores[i] + " ");
+            }
+            scores[4] = 60;
+        }
+    }
+  steps:
+    - title: "Declaring creates no array"
+      body: "`int[] scores;` creates a variable that *can* refer to an array of ints. There is no array yet and the variable has no value; reading it now would be a compile-time error."
+      lines: [3]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: scores, type: "int[]", value: "not assigned", state: new }
+        heap: []
+    - title: "new builds the array on the heap"
+      body: "`new int[4]` allocates one object with room for four ints and fills every slot with the default value, 0. The assignment stores a reference to it in `scores`."
+      lines: [4]
+      callout: { kind: insight, text: "The variable holds the arrow, not the numbers. Elements of a new array are never garbage: they start at 0, false or null." }
+      metrics:
+        - { label: "length", value: "4" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: scores, type: "int[]", ref: arr, state: changed }
+        heap:
+          - { id: arr, type: "int[]", cells: ["0", "0", "0", "0"], state: new }
+    - title: "Index 0 is the first element"
+      body: "`scores[0] = 70;` follows the reference to the array and writes into its first slot. Indexes count from 0, not from 1."
+      lines: [5]
+      metrics:
+        - { label: "length", value: "4" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: scores, type: "int[]", ref: arr }
+        heap:
+          - { id: arr, type: "int[]", cells: [{ v: "70", state: changed }, "0", "0", "0"] }
+    - title: "The last index is length - 1"
+      body: "Four elements occupy indexes 0, 1, 2 and 3, so `scores[3]` is the last one. Elements 1 and 2 were never assigned and still hold their default 0."
+      lines: [6]
+      metrics:
+        - { label: "length", value: "4" }
+        - { label: "last index", value: "3", tone: blue }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: scores, type: "int[]", ref: arr }
+        heap:
+          - { id: arr, type: "int[]", cells: ["70", "0", "0", { v: "95", state: changed }] }
+    - title: "length is stored with the array"
+      body: "`scores.length` reads the size that was fixed when the array was created. It is a field, so there are no parentheses, and it can never be changed."
+      lines: [7]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: scores, type: "int[]", ref: arr }
+              - { name: n, type: int, value: "4", state: new }
+        heap:
+          - { id: arr, type: "int[]", cells: ["70", "0", "0", "95"], state: active }
+    - title: "A loop visits every index"
+      body: "`i` runs from 0 while it is less than `n`: 0, 1, 2, 3. Each pass reads `scores[i]`. The condition is `<`, not `<=`, precisely because the last index is one less than the length."
+      lines: [8, 9, 10]
+      output: "70 0 0 95 "
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: scores, type: "int[]", ref: arr }
+              - { name: n, type: int, value: "4" }
+              - { name: i, type: int, value: "0 … 3", state: active }
+        heap:
+          - { id: arr, type: "int[]", cells: [{ v: "70", state: active }, { v: "0", state: active }, { v: "0", state: active }, { v: "95", state: active }] }
+    - title: "One step past the end"
+      body: "There is no element 4. Java checks every index before using it, refuses this one and throws `ArrayIndexOutOfBoundsException: Index 4 out of bounds for length 4`. The program stops here; nothing outside the array was touched."
+      lines: [11]
+      output: "70 0 0 95 "
+      callout: { kind: warn, text: "The compiler cannot catch this. A bad index is a run-time error, found only when that line executes." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: scores, type: "int[]", ref: arr }
+              - { name: n, type: int, value: "4" }
+        heap:
+          - { id: arr, type: "int[]", cells: ["70", "0", "0", "95"], note: "index 4 does not exist" }
+
+examples:
+  - title: "Three ways to create an array"
+    runnable: true
+    code: |
+      import java.util.Arrays;
+
+      public class Main {
+          public static void main(String[] args) {
+              int[] empty = new int[3];
+              int[] primes = {2, 3, 5, 7};
+              String[] days;
+              days = new String[] {"Mon", "Tue"};
+
+              System.out.println(Arrays.toString(empty));
+              System.out.println(Arrays.toString(primes));
+              System.out.println(days[1] + " " + days.length);
+          }
+      }
+    notes:
+      - { lines: "5", text: "Size only. The three elements start at 0." }
+      - { lines: "6", text: "Initialiser list. The compiler counts four values and creates an array of length 4. This short form is allowed only in a declaration." }
+      - { lines: "7-8", text: "Declared first, assigned later, so the full form `new String[] {...}` is required. No size is written: the list supplies it." }
+      - { lines: "10", text: "`Arrays.toString` builds readable text from the elements." }
+    output: |
+      [0, 0, 0]
+      [2, 3, 5, 7]
+      Tue 2
+  - title: "Default values depend on the element type"
+    runnable: true
+    code: |
+      import java.util.Arrays;
+
+      public class Main {
+          public static void main(String[] args) {
+              char[] letters = new char[1];
+              System.out.println(Arrays.toString(new double[2]));
+              System.out.println(Arrays.toString(new boolean[2]));
+              System.out.println(Arrays.toString(new String[2]));
+              System.out.println((int) letters[0]);
+              System.out.println(new int[0].length);
+          }
+      }
+    notes:
+      - { lines: "8", text: "Elements of a reference type start as `null`: the array has two slots for references, and no `String` objects exist yet." }
+      - { lines: "9", text: "The default `char` is the character with code 0, which is invisible when printed, so it is converted to its number here." }
+      - { lines: "10", text: "An array of length 0 is legal. It is a real object with no elements." }
+    output: |
+      [0.0, 0.0]
+      [false, false]
+      [null, null]
+      0
+      0
+  - title: "length and length()"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String[] names = {"Asha", "Bo", "Chen"};
+              System.out.println(names.length);
+              System.out.println(names[0].length());
+              System.out.println(names[names.length - 1]);
+          }
+      }
+    notes:
+      - { lines: "4", text: "The array's `length` field: three elements." }
+      - { lines: "5", text: "The `length()` method of the `String` in slot 0: four characters. `names.length()` and `names[0].length` are both compile-time errors." }
+      - { lines: "6", text: "The standard way to reach the last element, whatever the size." }
+    output: |
+      3
+      4
+      Chen
+  - title: "Declarations that compile and declarations that do not"
+    runnable: false
+    code: |
+      int[] a;                     // recommended: the type reads "array of int"
+      int b[];                     // legal, C style
+      int[] c, d;                  // c and d are both int[]
+      int e[], f;                  // e is int[], f is a plain int
+      int[] g = new int[0];        // an empty array
+      int[] h = new int['a'];      // a char size is promoted to int: 97 elements
+
+      // int[5] i;                         error: no size in a declaration
+      // int[] j = new int[];              error: array dimension missing
+      // int[] k = new int[3] {1, 2, 3};   error: a size and a list together
+      // int[] m = new int[10L];           error: a long cannot be a size
+
+      int[] n;
+      // n = {1, 2, 3};                    error: the short form needs a declaration
+      n = new int[] {1, 2, 3};     // an anonymous array works anywhere
+    notes:
+      - { lines: "3-4", text: "Brackets on the type apply to every variable in the declaration. Brackets on a name apply to that name only — one more reason to keep them on the type." }
+      - { lines: "8-11", text: "Each of these is rejected by the compiler. `new int[-1]`, by contrast, compiles and fails at run time with `NegativeArraySizeException`." }
+
+useCases:
+  - "A fixed set of readings: twelve monthly totals, seven daily temperatures, the pixels of an image."
+  - "Lookup tables indexed by a small number: days in each month, a count for each possible dice face."
+  - "Buffers for reading files and network data, where bytes arrive in fixed-size chunks."
+  - "The storage underneath other structures: `ArrayList`, `HashMap`, `StringBuilder` and `String` all keep their data in arrays."
+
+mistakes:
+  - title: "Looping one step too far"
+    detail: "`for (int i = 0; i <= scores.length; i++)` runs with `i` equal to the length, an index that does not exist, and throws `ArrayIndexOutOfBoundsException` on the last pass."
+    fix: "Start at 0 and continue while `i < array.length`."
+  - title: "Printing the array variable"
+    detail: "`System.out.println(scores)` prints text such as `[I@1b6d3586` — the array's type code and hash, not its contents."
+    fix: "Print `Arrays.toString(scores)`, or loop over the elements."
+  - title: "Writing length() on an array or length on a String"
+    detail: "`scores.length()` does not compile, because arrays have a field. `name.length` does not compile, because strings have a method."
+    fix: "Array: `length`. String: `length()`."
+  - title: "Declaring without creating"
+    detail: "`int[] scores; scores[0] = 5;` is rejected by the compiler for a local variable: the variable was never given an array to refer to."
+    fix: "Create the array with `new` or an initialiser list before using it."
+  - title: "Expecting an array to grow"
+    detail: "An array of length 4 has four slots for its whole life. Assigning to `scores[4]` does not extend it; it throws."
+    fix: "Create a larger array and copy with `Arrays.copyOf`, or use an `ArrayList` when the count is not known in advance."
+  - title: "Counting from 1"
+    detail: "Treating `scores[1]` as the first element skips slot 0 and then overruns at the far end."
+    fix: "The first element is index 0 and the last is `length - 1`."
+
+bestPractices:
+  - "Write the brackets on the type: `int[] scores`, not `int scores[]`."
+  - "Never hard-code a size in a loop condition. Use `array.length`."
+  - "Use an initialiser list when the values are known, and `new type[size]` when they will be computed."
+  - "Give arrays plural names: `scores`, `names`, `prices`."
+  - "Print with `Arrays.toString` while debugging."
+  - "Choose `ArrayList` instead of an array when elements will be added or removed."
+
+performance: |
+  Reading or writing `a[i]` takes constant time regardless of the array's size: the address is the start of the block plus `i` times the element size. Creating an array of n elements costs O(n) because the memory is zeroed. There is no cheap way to insert or remove in the middle; everything after the position must be shifted by hand.
+
+  A primitive array is the most compact way Java has to store many numbers: an `int[]` uses 4 bytes per element plus a small fixed header, with no per-element object.
+
+interview:
+  - q: "What are the default values of array elements?"
+    a: "They depend on the element type: 0 for `byte`, `short`, `int` and `long`; 0.0 for `float` and `double`; `false` for `boolean`; the character `\\u0000` for `char`; and `null` for any reference type. They are assigned when the array is created, for local arrays as well as fields."
+  - q: "Is an array an object or a primitive in Java?"
+    a: "An object, even when its elements are primitives. It is allocated on the heap with `new` or an initialiser, its variable holds a reference, it has a class such as `[I`, it inherits the methods of `Object`, and it can be assigned to a variable of type `Object`."
+  - q: "What is the difference between length and length()?"
+    a: "`length` is a final field of every array giving its number of elements. `length()` is a method of `String` giving its number of characters. They are not interchangeable: each is a compile-time error on the other type."
+  - q: "Can you change the size of an array after creating it?"
+    a: "No. The length is fixed at creation. To get more room you allocate a new array and copy the elements, for example with `Arrays.copyOf`; the variable is then pointed at the new array. That is exactly what `ArrayList` does internally."
+  - q: "What happens with `new int[0]` and `new int[-1]`?"
+    a: "`new int[0]` is legal and creates an empty array whose length is 0. `new int[-1]` compiles, because the size is just an `int` expression, but throws `NegativeArraySizeException` at run time."
+
+exercise:
+  title: "A table of squares"
+  prompt: |
+    Create an `int` array with 6 elements. Using a loop, store in each element the square of its own index, so that element 3 holds 9. Then print the array with `Arrays.toString`.
+
+    Do not type the squares yourself, and do not write the number 6 anywhere except where the array is created.
+  starter: |
+    import java.util.Arrays;
+
+    public class Main {
+        public static void main(String[] args) {
+            int[] squares = new int[6];
+
+            // Fill squares so that squares[i] is i * i.
+
+            System.out.println(Arrays.toString(squares));
+        }
+    }
+  expectedOutput: |
+    [0, 1, 4, 9, 16, 25]
+  hints:
+    - "Loop with `i` from 0 while `i < squares.length`."
+    - "Inside the loop: `squares[i] = i * i;`."
+
+checkpoint:
+  - type: mcq
+    prompt: "What does the array created by `new String[3]` contain?"
+    options:
+      - "Three empty strings"
+      - "Three `null` references"
+      - "Nothing — the slots are uninitialised until assigned"
+      - "Three strings holding a single space"
+    answer: 1
+    explain: "A new array is filled with the default value of its element type, and for every reference type that is `null`. No `String` objects are created; an empty string would be a real object."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] a = {4, 8, 15};
+              a[1] = a[0] + a[2];
+              System.out.println(a[1] + " " + a.length);
+          }
+      }
+    options:
+      - "8 3"
+      - "19 3"
+      - "19 2"
+      - "12 3"
+    answer: 1
+    explain: "`a[0]` is 4 and `a[2]` is 15, so slot 1 becomes 19. Assigning to an element never changes the length, which stays 3. The last index is 2; the length is 3."
+  - type: predict
+    prompt: "What happens when this runs?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] data = {1, 2, 3};
+              for (int i = 0; i <= data.length; i++) {
+                  System.out.print(data[i]);
+              }
+          }
+      }
+    options:
+      - "It prints 123"
+      - "It prints 123, then throws ArrayIndexOutOfBoundsException"
+      - "It prints 1230"
+      - "It does not compile"
+    answer: 1
+    explain: "The condition `i <= data.length` lets `i` reach 3. Indexes 0 to 2 print normally; `data[3]` does not exist, so the fourth pass throws. Java never reads a default 0 from beyond the end."
+  - type: mcq
+    prompt: "Which line does **not** compile?"
+    options:
+      - "`int[] a = new int[0];`"
+      - "`int[] b = {};`"
+      - "`int[] c = new int[2] {1, 2};`"
+      - "`int[] d = new int[] {1, 2};`"
+    answer: 2
+    explain: "A creation expression takes either a size or a list of values, never both. The other three are fine: a zero size and an empty list both create an empty array."
+
+related: [enhanced-for-loop, array-variables-and-aliasing, multidimensional-arrays, reference-types, array-traversal-algorithms]
+references:
+  - { label: "JLS Chapter 10 — Arrays", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-10.html" }
+  - { label: "Arrays — dev.java", url: "https://dev.java/learn/language-basics/arrays/" }
+  - { label: "java.util.Arrays — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html" }

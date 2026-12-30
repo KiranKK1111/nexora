@@ -1,0 +1,594 @@
+id: inner-classes
+title: "Inner classes"
+summary: "A non-static nested class whose every instance is attached to one object of the outer class. See the hidden reference that makes this work, and what it means for memory."
+classification: core
+difficulty: intermediate
+minutes: 22
+status: interactive
+objectives:
+  - "Create an inner class instance with `outer.new Inner()` and explain why an outer object is required."
+  - "Trace how an inner object reads and changes the fields of its outer object."
+  - "Use `Outer.this` to refer to the outer object and to resolve shadowed names."
+  - "Explain how an inner instance can keep its outer object alive."
+prerequisites: [static-nested-classes, this-keyword, object-references]
+covers: []
+
+why: |
+  Some helper objects make sense only in relation to one particular object of another class. A cursor that walks through a playlist has to know **which** playlist, and it needs to see that playlist's private array of songs. With a static nested class you would pass the playlist to the cursor's constructor, store it in a field and write `playlist.songs` everywhere.
+
+  An inner class does that wiring for you. Each inner object is created from an outer object, remembers it automatically, and can use the outer object's fields and methods as if they were its own. The convenience has a cost that is easy to miss, because the link between the two objects is invisible in the source code. This lesson makes it visible.
+
+analogy: |
+  A remote control is paired with one television when it is made. Pressing a button changes that television's volume, not some television in general, and you cannot manufacture a remote without a set to pair it with. Several remotes can be paired with the same set, and all of them change the same volume.
+
+  The television is the outer object, each remote is an inner object, and the pairing is the hidden reference every inner object carries.
+
+explain:
+  beginner: |
+    An **inner class** is a class declared inside another class **without** the word `static`:
+
+    `class Counter { class Clicker { ... } }`
+
+    The difference from a static nested class is that a `Clicker` cannot exist alone. Every `Clicker` belongs to one particular `Counter` object, chosen when the clicker is created:
+
+    `Counter.Clicker clicker = counter.new Clicker();`
+
+    Read `counter.new Clicker()` as "make a new `Clicker` that belongs to `counter`". Inside the outer class's own instance methods you can write plain `new Clicker()`, and the new object belongs to the current outer object, `this`.
+
+    Because a clicker always has its counter, code inside `Clicker` can use the counter's fields directly, including private ones. When `Clicker` says `count++`, it increases the `count` of the counter it belongs to.
+  intermediate: |
+    **The hidden link.** The compiler gives every inner class an extra field that holds a reference to the outer object, and fills it in when the inner object is created. In class files the field is conventionally named `this$0`. A simple name such as `count` that is not found in the inner class is looked up in the outer class and compiled as an access through that reference.
+
+    **Two `this` values.** Inside an inner class, `this` is the inner object. The outer object is written `Outer.this`, for example `Counter.this`. You need it in two situations: to pass the outer object to some other method, and to reach an outer field that is **shadowed** by an inner field or a parameter of the same name. With a field `name` in both classes and a parameter `name`, the three are `name` (parameter), `this.name` (inner field) and `Room.this.name` (outer field).
+
+    **Creating instances.**
+
+    - Inside an instance method or constructor of the outer class: `new Clicker()`. The outer object is `this`.
+    - Anywhere else: `outerReference.new Clicker()`.
+    - Inside a **static** method of the outer class, plain `new Clicker()` does not compile, because a static method has no `this` to attach the new object to. This is the error beginners meet when they declare a nested class in `Main` and forget `static`.
+
+    **Members and modifiers.** An inner class can have any access modifier, like other members. Since Java 16 it may also declare static members; before that, only compile-time constants were allowed.
+
+    **When it is the right tool.** Use an inner class when each instance is a view of, or a cursor over, one specific outer object and needs that object's private state: an iterator over a collection, a handle to one row of a table object. If the nested class does not use the outer instance, make it static.
+  advanced: |
+    The outer instance reaches the inner object as a hidden first parameter of every inner-class constructor: `counter.new Clicker()` compiles to a call of `Clicker(Counter)`, which stores the argument in `this$0` before anything else in the constructor runs. If the expression before `.new` is `null`, a `NullPointerException` is thrown at that point. The field is synthetic and final. Since JDK 18, `javac` leaves it out when the inner class never uses the outer instance, but that is an optimisation of one compiler, not a rule of the language; if you want no link, say `static`.
+
+    The reference is a strong one, so an inner object keeps its outer object reachable. Handing an inner-class instance to something long-lived — a listener registered with a framework, a task waiting in a queue, an entry in a static cache — pins the entire outer object and everything it references for as long as the inner instance is held. This is one of the most common causes of memory leaks in Java programs.
+
+    Serialization interacts badly with inner classes for the same reason: serializing the inner object would have to serialize the outer one through a compiler-generated field whose name is not specified, so the serialization specification strongly discourages it. Static nested classes have no such problem.
+
+    A subclass of an inner class declared outside the outer class must supply the outer instance explicitly, with the unusual form `outerRef.super()` as the first statement of its constructor. It is legal and rare; meeting it is usually a sign that the class should have been static or top-level.
+
+walkthrough:
+  title: "The hidden reference to the outer object"
+  intro: "The field `this$0` is created by the compiler. It never appears in your source code, but it is a real field in every `Clicker` object."
+  code: |
+    class Counter {
+        private int count;
+
+        class Clicker {
+            void click() {
+                count++;
+            }
+
+            int total() {
+                return count;
+            }
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Counter counter = new Counter();
+            Counter.Clicker first = counter.new Clicker();
+            first.click();
+            Counter.Clicker second = counter.new Clicker();
+            second.click();
+            System.out.println(first.total());
+            counter = null;
+            second.click();
+            System.out.println(first.total());
+        }
+    }
+  steps:
+    - title: "An outer object"
+      body: "`new Counter()` creates an ordinary object with one field, `count`, which starts at 0. Nothing about it shows yet that `Counter` contains an inner class."
+      lines: [17]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: counter, type: Counter, ref: c1, state: new }
+        heap:
+          - id: c1
+            type: Counter
+            state: new
+            fields:
+              - { name: count, value: "0" }
+    - title: "An inner object, tied to it"
+      body: "`counter.new Clicker()` creates a `Clicker` that belongs to this counter. The compiler passes `counter` to the constructor, which stores it in the hidden field `this$0`. `Clicker` declares no fields of its own, yet the object is not empty."
+      lines: [18]
+      callout: { kind: insight, text: "Every inner object carries a reference to its outer object. That reference is how inner code finds the outer fields." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: counter, type: Counter, ref: c1 }
+              - { name: first, type: "Counter.Clicker", ref: k1, state: new }
+        heap:
+          - id: c1
+            type: Counter
+            fields:
+              - { name: count, value: "0" }
+          - id: k1
+            type: "Counter.Clicker"
+            state: new
+            fields:
+              - { name: "this$0", ref: c1, state: new }
+    - title: "click() changes the outer field"
+      body: "Inside `click()`, `this` is the clicker. `Clicker` has no field called `count`, so the compiler looks in the outer class and compiles line 6 as `this$0.count++`. The counter's field goes from 0 to 1, even though it is private."
+      lines: [19, 5, 6]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: counter, type: Counter, ref: c1 }
+              - { name: first, type: "Counter.Clicker", ref: k1 }
+          - frame: "Clicker.click()"
+            state: active
+            vars:
+              - { name: this, type: "Counter.Clicker", ref: k1 }
+        heap:
+          - id: c1
+            type: Counter
+            state: changed
+            fields:
+              - { name: count, value: "1", state: changed }
+          - id: k1
+            type: "Counter.Clicker"
+            state: active
+            fields:
+              - { name: "this$0", ref: c1, state: active }
+    - title: "A second inner object, same outer"
+      body: "Any number of inner objects may belong to one outer object. `second` gets its own `this$0`, and it points at the same counter as the first one's."
+      lines: [20]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: counter, type: Counter, ref: c1 }
+              - { name: first, type: "Counter.Clicker", ref: k1 }
+              - { name: second, type: "Counter.Clicker", ref: k2, state: new }
+        heap:
+          - id: c1
+            type: Counter
+            fields:
+              - { name: count, value: "1" }
+          - id: k1
+            type: "Counter.Clicker"
+            fields:
+              - { name: "this$0", ref: c1 }
+          - id: k2
+            type: "Counter.Clicker"
+            state: new
+            fields:
+              - { name: "this$0", ref: c1, state: new }
+    - title: "Both clickers share one count"
+      body: "`second.click()` follows the second clicker's `this$0` to the same counter and raises `count` to 2. There is one `count`, because there is one `Counter`."
+      lines: [21, 6]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: counter, type: Counter, ref: c1 }
+              - { name: first, type: "Counter.Clicker", ref: k1 }
+              - { name: second, type: "Counter.Clicker", ref: k2 }
+          - frame: "Clicker.click()"
+            state: active
+            vars:
+              - { name: this, type: "Counter.Clicker", ref: k2 }
+        heap:
+          - id: c1
+            type: Counter
+            state: changed
+            fields:
+              - { name: count, value: "2", state: changed }
+          - id: k1
+            type: "Counter.Clicker"
+            fields:
+              - { name: "this$0", ref: c1 }
+          - id: k2
+            type: "Counter.Clicker"
+            state: active
+            fields:
+              - { name: "this$0", ref: c1, state: active }
+    - title: "The first clicker sees the change"
+      body: "`first.total()` reads `count` through the first clicker's link and returns 2, including the click made through the other clicker."
+      lines: [22, 9, 10]
+      output: "2"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: counter, type: Counter, ref: c1 }
+              - { name: first, type: "Counter.Clicker", ref: k1, state: active }
+              - { name: second, type: "Counter.Clicker", ref: k2 }
+        heap:
+          - id: c1
+            type: Counter
+            state: active
+            fields:
+              - { name: count, value: "2", state: active }
+          - id: k1
+            type: "Counter.Clicker"
+            state: active
+            fields:
+              - { name: "this$0", ref: c1, state: active }
+          - id: k2
+            type: "Counter.Clicker"
+            fields:
+              - { name: "this$0", ref: c1 }
+    - title: "main lets go of the counter"
+      body: "`counter = null` removes the only reference `main` held to the `Counter`. With any other object this would make it garbage. Here it does not: both clickers still point at it through `this$0`, so it stays reachable and stays in memory."
+      lines: [23]
+      output: "2"
+      callout: { kind: warn, text: "An inner object keeps its whole outer object alive. Storing inner instances in long-lived places is a classic memory leak." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: counter, type: Counter, value: "null", state: changed }
+              - { name: first, type: "Counter.Clicker", ref: k1 }
+              - { name: second, type: "Counter.Clicker", ref: k2 }
+        heap:
+          - id: c1
+            type: Counter
+            note: "still reachable through this$0"
+            fields:
+              - { name: count, value: "2" }
+          - id: k1
+            type: "Counter.Clicker"
+            fields:
+              - { name: "this$0", ref: c1, state: active }
+          - id: k2
+            type: "Counter.Clicker"
+            fields:
+              - { name: "this$0", ref: c1, state: active }
+    - title: "The counter is still fully usable"
+      body: "`second.click()` works exactly as before. `main` can no longer name the counter, but the clicker reaches it and raises `count` to 3."
+      lines: [24, 6]
+      output: "2"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: counter, type: Counter, value: "null" }
+              - { name: first, type: "Counter.Clicker", ref: k1 }
+              - { name: second, type: "Counter.Clicker", ref: k2 }
+          - frame: "Clicker.click()"
+            state: active
+            vars:
+              - { name: this, type: "Counter.Clicker", ref: k2 }
+        heap:
+          - id: c1
+            type: Counter
+            state: changed
+            fields:
+              - { name: count, value: "3", state: changed }
+          - id: k1
+            type: "Counter.Clicker"
+            fields:
+              - { name: "this$0", ref: c1 }
+          - id: k2
+            type: "Counter.Clicker"
+            state: active
+            fields:
+              - { name: "this$0", ref: c1, state: active }
+    - title: "And the other clicker reads 3"
+      body: "`first.total()` prints 3. The outer object lives exactly as long as some inner object that belongs to it can still be reached."
+      lines: [25]
+      output: "2\n3"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: counter, type: Counter, value: "null" }
+              - { name: first, type: "Counter.Clicker", ref: k1, state: active }
+              - { name: second, type: "Counter.Clicker", ref: k2 }
+        heap:
+          - id: c1
+            type: Counter
+            state: active
+            fields:
+              - { name: count, value: "3", state: active }
+          - id: k1
+            type: "Counter.Clicker"
+            state: active
+            fields:
+              - { name: "this$0", ref: c1, state: active }
+          - id: k2
+            type: "Counter.Clicker"
+            fields:
+              - { name: "this$0", ref: c1 }
+
+examples:
+  - title: "A cursor over its outer object's data"
+    runnable: true
+    code: |
+      class Playlist {
+          private final String[] songs;
+
+          Playlist(String[] songs) {
+              this.songs = songs;
+          }
+
+          class Cursor {
+              private int position;
+
+              boolean hasNext() {
+                  return position < songs.length;
+              }
+
+              String next() {
+                  return songs[position++];
+              }
+          }
+
+          Cursor cursor() {
+              return new Cursor();
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Playlist playlist = new Playlist(new String[] { "Intro", "Rise", "Outro" });
+              Playlist.Cursor a = playlist.cursor();
+              Playlist.Cursor b = playlist.cursor();
+
+              System.out.println(a.next());
+              System.out.println(a.next());
+              System.out.println(b.next());
+              while (a.hasNext()) {
+                  System.out.println(a.next());
+              }
+          }
+      }
+    notes:
+      - { lines: "9", text: "Each cursor has its own `position`. That is the inner object's state." }
+      - { lines: "12", text: "`songs` is a private field of the outer `Playlist`. The cursor reads it directly through its hidden link." }
+      - { lines: "21", text: "Inside an instance method of the outer class, plain `new Cursor()` attaches the cursor to `this` playlist." }
+      - { lines: "28-29", text: "Two cursors over the same playlist advance independently." }
+    output: |
+      Intro
+      Rise
+      Intro
+      Outro
+  - title: "Three variables called name"
+    runnable: true
+    code: |
+      class Room {
+          private String name = "room";
+
+          class Lamp {
+              private String name = "lamp";
+
+              void describe(String name) {
+                  System.out.println(name);
+                  System.out.println(this.name);
+                  System.out.println(Room.this.name);
+              }
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Room room = new Room();
+              Room.Lamp lamp = room.new Lamp();
+              lamp.describe("parameter");
+          }
+      }
+    notes:
+      - { lines: "8", text: "The nearest declaration wins: the parameter." }
+      - { lines: "9", text: "`this` is the `Lamp`, so `this.name` is the inner field." }
+      - { lines: "10", text: "`Room.this` is the outer object the lamp belongs to." }
+      - { lines: "18", text: "Outside the outer class, an inner object is created from an outer reference with `.new`." }
+    output: |
+      parameter
+      lamp
+      room
+  - title: "No outer object, no inner object"
+    runnable: false
+    code: |
+      public class Main {
+          class Helper {
+              void help() {
+                  System.out.println("helping");
+              }
+          }
+
+          public static void main(String[] args) {
+              Helper helper = new Helper();
+              helper.help();
+          }
+      }
+    notes:
+      - { lines: "2", text: "No `static`, so `Helper` is an inner class of `Main` and needs a `Main` object." }
+      - { lines: "9", text: "Does not compile: non-static variable `this` cannot be referenced from a static context. `main` is static and has no `Main` object to attach the helper to." }
+      - { lines: "2-6", text: "The fix is almost always to declare the class `static`. `new Main().new Helper()` also compiles, but creates a pointless `Main` object." }
+
+useCases:
+  - "Iterators and cursors that walk the private data of one collection object."
+  - "A handle or view onto part of an outer object, such as one row of a table or one entry of a map."
+  - "Callbacks that must update the state of the object that registered them."
+
+mistakes:
+  - title: "Forgetting static on a nested class that needs no outer object"
+    detail: "The class becomes an inner class. Every instance carries a useless reference, and static methods such as `main` cannot create it with a plain `new`."
+    fix: "Add `static`. Remove it only when the nested class uses the outer object's instance members."
+  - title: "Writing `new Outer.Inner()`"
+    detail: "That is the syntax for a static nested class. An inner class needs an outer object, so the compiler reports that an enclosing instance is required."
+    fix: "Write `outer.new Inner()`, or offer a method on the outer class that creates and returns the inner object."
+  - title: "Keeping the outer object alive by accident"
+    detail: "An inner instance stored in a static field, a long-lived list or a framework's listener registry holds its outer object, and everything that object references, in memory."
+    fix: "Use a static nested class that receives only the data it needs, or remove the inner instance from the long-lived structure when it is no longer wanted."
+  - title: "Reading the wrong variable when names are shadowed"
+    detail: "With the same field name in both classes, a bare name or `this.name` refers to the inner one; the outer field is silently ignored."
+    fix: "Use `Outer.this.name` for the outer field, or better, avoid giving both classes fields with the same name."
+
+bestPractices:
+  - "Choose an inner class only when each instance needs one specific outer object."
+  - "Create inner objects through a method of the outer class (`playlist.cursor()`) so callers never write `.new`."
+  - "Keep inner classes private or return them typed as an interface, so the link to the outer class does not leak into other code."
+  - "Do not store inner instances in static fields or other long-lived structures."
+
+performance: |
+  Each inner instance costs one extra reference field and one extra constructor argument. That is negligible by itself. The cost that matters is retention: the outer object cannot be collected while any of its inner objects is reachable, so a small long-lived inner object can hold a large outer object and everything it references in memory.
+
+interview:
+  - q: "How does an inner class access the fields of its outer class?"
+    a: "The compiler adds a hidden field to the inner class, conventionally `this$0`, that refers to the outer instance, and passes that instance as a hidden constructor parameter. An outer field used in the inner class is compiled as an access through this reference."
+  - q: "How do you create an instance of an inner class from outside the outer class?"
+    a: "With an outer object: `Outer.Inner inner = outer.new Inner();`. Inside an instance method of the outer class, `new Inner()` is enough because the outer object is `this`."
+  - q: "What does `Outer.this` mean?"
+    a: "Inside an inner class, `this` refers to the inner object. `Outer.this` refers to the outer object it is attached to, and is used to pass that object on or to reach an outer member that an inner member or a parameter shadows."
+  - q: "Why can inner classes cause memory leaks?"
+    a: "Every inner instance holds a strong reference to its outer instance. If the inner instance is retained by something long-lived, the outer object and everything reachable from it cannot be garbage collected, even though no code holds an explicit reference to it."
+  - q: "Can an inner class have static members?"
+    a: "Since Java 16, yes. Before that an inner class could declare only static final compile-time constants."
+
+exercise:
+  title: "Players score for their team"
+  prompt: |
+    `Team` keeps a private score. Complete the inner class `Player` so that:
+
+    - `scorePoint()` adds 1 to the score of the team the player belongs to;
+    - `teamLabel()` returns the team's name, a space and the team's current score, for example `Reds 2`.
+
+    Then, in `main`, create two players that belong to `reds` and one that belongs to `blues`, using the `.new` syntax, in place of the three `null` values.
+  starter: |
+    class Team {
+        private final String name;
+        private int score;
+
+        Team(String name) {
+            this.name = name;
+        }
+
+        class Player {
+            void scorePoint() {
+                // Add 1 to this player's team's score.
+            }
+
+            String teamLabel() {
+                return "";
+            }
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Team reds = new Team("Reds");
+            Team blues = new Team("Blues");
+
+            Team.Player asha = null;
+            Team.Player ben = null;
+            Team.Player chen = null;
+
+            asha.scorePoint();
+            ben.scorePoint();
+            chen.scorePoint();
+            asha.scorePoint();
+
+            System.out.println(asha.teamLabel());
+            System.out.println(ben.teamLabel());
+            System.out.println(chen.teamLabel());
+        }
+    }
+  expectedOutput: |
+    Reds 3
+    Reds 3
+    Blues 1
+  hints:
+    - "Inside `Player` you can use `score` and `name` directly; they belong to the outer `Team`."
+    - "`reds.new Player()` creates a player attached to the `reds` team."
+    - "Asha and Ben share one team, so they report the same score."
+
+checkpoint:
+  - type: mcq
+    prompt: "`class Outer { class Inner { } }`. Which statement, written in the `main` method of another class, compiles?"
+    options:
+      - "`Outer.Inner inner = new Outer.Inner();`"
+      - "`Outer.Inner inner = new Inner();`"
+      - "`Outer.Inner inner = new Outer().new Inner();`"
+      - "`Outer.Inner inner = Outer.new Inner();`"
+    answer: 2
+    explain: "An inner object must be attached to an outer object, supplied before `.new`. `new Outer.Inner()` is the form for a static nested class, and `Outer.new` has a class where an object is required."
+  - type: mcq
+    prompt: "A `Report` object holds 50 MB of data. Its method returns an instance of an inner class `Report.Line`, which the caller stores in a static list. The caller drops every reference to the `Report`. What happens to the 50 MB?"
+    options:
+      - "It is collected: nothing refers to the `Report` any more"
+      - "It stays in memory: the `Line` object holds a hidden reference to its `Report`"
+      - "It is copied into the `Line` object"
+      - "It is collected only if `Line` is declared `private`"
+    answer: 1
+    explain: "The inner instance's hidden reference keeps the outer object reachable for as long as the static list holds the `Line`. Declaring `Line` static and giving it only the data it needs would let the `Report` be collected."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Tank {
+          private int level = 10;
+
+          class Tap {
+              void drain(int amount) {
+                  level -= amount;
+              }
+          }
+
+          int level() {
+              return level;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Tank left = new Tank();
+              Tank right = new Tank();
+              Tank.Tap a = left.new Tap();
+              Tank.Tap b = left.new Tap();
+              Tank.Tap c = right.new Tap();
+
+              a.drain(3);
+              b.drain(2);
+              c.drain(4);
+              System.out.println(left.level() + " " + right.level());
+          }
+      }
+    options:
+      - "7 6"
+      - "5 6"
+      - "1 1"
+      - "5 10"
+    answer: 1
+    explain: "Taps `a` and `b` both belong to `left`, so its level drops by 3 and then by 2, to 5. Tap `c` belongs to `right` and drains 4 from its separate level, leaving 6."
+
+related: [static-nested-classes, local-and-anonymous-classes, this-keyword, object-references]
+references:
+  - { label: "JLS §8.1.3 — Inner classes and enclosing instances", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.1.3" }
+  - { label: "JLS §15.9 — Class instance creation expressions", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.9" }
+  - { label: "JLS §15.8.4 — Qualified this", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.8.4" }
+  - { label: "Nested classes — dev.java", url: "https://dev.java/learn/classes-objects/nested-classes/" }

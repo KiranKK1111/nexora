@@ -1,0 +1,497 @@
+id: fields-and-methods
+title: "Fields and methods"
+summary: "Fields are what an object remembers; methods are what it does. Follow one object through several calls and see which values survive between calls and which vanish."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Distinguish a field (instance variable) from a local variable by where it is declared, where it lives and how long it lasts."
+  - "State the default value a field receives and explain why a local variable gets none."
+  - "Write instance methods that read and change the fields of the object they are called on."
+  - "Trace a sequence of method calls and predict the object's state after each one."
+prerequisites: [classes-and-objects]
+covers:
+  - n01.instance-variables
+  - r03.fields-and-methods
+
+why: |
+  An object is only useful if it remembers something between one call and the next, and if there is code that knows how to work with what it remembers. A counter must remember its count; a shopping cart must remember its items. Local variables cannot do that job: they disappear the moment their method returns.
+
+  **Fields** are the object's memory. **Methods** are the operations allowed on that memory. Knowing exactly where each kind of variable lives, and for how long, is what lets you predict what a program does.
+
+analogy: |
+  Think of a pocket calculator. The number on its display stays there between key presses: that is its state. Each key is an operation that reads the display, does something and usually leaves a new number there. While it works out a result the calculator may jot intermediate figures on scratch paper and throw the paper away as soon as it is done.
+
+  The display is a field. The keys are methods. The scratch paper is a local variable.
+
+explain:
+  beginner: |
+    A **field** is a variable declared inside a class but outside every method. Every object of the class gets its own copy, and the copy keeps its value for as long as the object exists.
+
+    A **method** declared in the class (without the word `static`) is an **instance method**. You call it on an object, `c.increment()`, and inside the method the field names mean *that object's* fields.
+
+    A **local variable** is declared inside a method. It exists only while that method is running. When the method returns, it is gone.
+
+    So if a value must still be there the next time a method is called, it has to be a field.
+  intermediate: |
+    Fields without `static` are called **instance variables**, because each instance (object) has its own.
+
+    - **Default values.** A field you do not initialize starts at a default: `0` for `int`, `long`, `short` and `byte`; `0.0` for `double` and `float`; `false` for `boolean`; the character with code 0 for `char`; and `null` for every reference type, including `String` and arrays.
+    - **Initializers.** `int step = 1;` gives the field a starting value in every new object.
+    - **Locals have no default.** The compiler rejects any read of a local variable that might not have been assigned. A field can be read at once because the object's memory is zeroed when it is created.
+
+    A method has a **return type** (or `void`), a name and a parameter list. Parameters behave like local variables that the caller fills in. Inside an instance method you can use the object's fields directly and call its other instance methods directly: `count` means "the `count` of the object this method was called on".
+
+    If a parameter or local variable has the same name as a field, the nearer name wins: the plain name means the local one and the field is **shadowed**. The lesson on `this` shows how to reach the field anyway.
+
+    Methods that only report state without changing it (`doubled()`) are often called *queries* or *accessors*; methods that change state (`increment()`) are *commands* or *mutators*. Keeping the two kinds apart makes a class easier to reason about.
+  advanced: |
+    Fields live inside the object on the heap; local variables and parameters live in the **stack frame** of the method call. A frame is created on each call and discarded on return, which is why locals cannot outlive the call and why each recursive call gets fresh ones.
+
+    The compiler turns field access into the `getfield` and `putfield` bytecodes, which take the object reference from the operand stack. Local variables are numbered slots in the frame; in an instance method slot 0 always holds the reference to the current object. The definite-assignment rule for locals is enforced by the compiler (JLS chapter 16), not at run time, so there is no cost for it.
+
+    The JVM is free to reorder fields to pack them tightly: HotSpot groups them by size so that a `long`, an `int` and a `byte` do not waste padding. The declaration order in your source does not dictate the layout in memory, though it does dictate the order in which initializers run.
+
+    Small accessor methods cost nothing once the JIT has compiled the calling code: they are inlined, so `c.getCount()` becomes a direct memory read. There is no performance argument for exposing fields publicly.
+
+    Fields are also shared between threads whenever the object is, while locals never are: each thread has its own stack. This is why thread-safety problems are always about fields (or array elements) and never about local variables.
+
+walkthrough:
+  title: "State that survives, locals that vanish"
+  code: |
+    class Counter {
+        int count;
+        int step = 1;
+
+        void increment() {
+            count = count + step;
+        }
+
+        int doubled() {
+            int result = count * 2;
+            return result;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Counter c = new Counter();
+            c.increment();
+            c.step = 5;
+            c.increment();
+            int d = c.doubled();
+            System.out.println(c.count + " " + d);
+        }
+    }
+  steps:
+    - title: "A new object with its fields set"
+      body: "`new Counter()` creates the object. `count` has no initializer, so it holds the default 0. `step` has one, so it holds 1. Both values are stored inside the object."
+      lines: [17, 2, 3]
+      metrics:
+        - { label: "count", value: "0" }
+        - { label: "step", value: "1" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: c, type: Counter, ref: c1, state: new }
+        heap:
+          - id: c1
+            type: Counter
+            state: new
+            fields:
+              - { name: count, type: int, value: "0" }
+              - { name: step, type: int, value: "1" }
+    - title: "Calling increment() pushes a frame"
+      body: "The call `c.increment()` creates a stack frame for the method. The frame knows which object it was called on, so every field name inside the method refers to that object."
+      lines: [18, 5]
+      metrics:
+        - { label: "count", value: "0" }
+        - { label: "step", value: "1" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: c, type: Counter, ref: c1 }
+          - frame: "increment()"
+            state: new
+            vars:
+              - { name: this, type: Counter, ref: c1 }
+        heap:
+          - id: c1
+            type: Counter
+            state: active
+            fields:
+              - { name: count, type: int, value: "0" }
+              - { name: step, type: int, value: "1" }
+    - title: "The method changes the object"
+      body: "`count = count + step` reads two fields of the object, adds them and writes the result back into the object: 0 + 1 = 1. The change is made on the heap, not in the frame."
+      lines: [6]
+      metrics:
+        - { label: "count", value: "1", tone: amber }
+        - { label: "step", value: "1" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: c, type: Counter, ref: c1 }
+          - frame: "increment()"
+            state: active
+            vars:
+              - { name: this, type: Counter, ref: c1 }
+        heap:
+          - id: c1
+            type: Counter
+            state: changed
+            fields:
+              - { name: count, type: int, value: "1", state: changed }
+              - { name: step, type: int, value: "1" }
+    - title: "The frame goes, the field stays"
+      body: "`increment` returns and its frame is discarded. The object still holds `count = 1`. Then `main` writes 5 straight into the `step` field."
+      lines: [7, 19]
+      callout: { kind: insight, text: "A field outlives every method call. That is the whole reason to have fields." }
+      metrics:
+        - { label: "count", value: "1" }
+        - { label: "step", value: "5", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: c, type: Counter, ref: c1 }
+        heap:
+          - id: c1
+            type: Counter
+            state: changed
+            fields:
+              - { name: count, type: int, value: "1" }
+              - { name: step, type: int, value: "5", state: changed }
+    - title: "The same method, a different result"
+      body: "`increment()` runs again. The code is identical, but the object's state is not: 1 + 5 = 6. What a method does depends on the state the object is in when it is called."
+      lines: [20, 6]
+      metrics:
+        - { label: "count", value: "6", tone: amber }
+        - { label: "step", value: "5" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: c, type: Counter, ref: c1 }
+          - frame: "increment()"
+            state: active
+            vars:
+              - { name: this, type: Counter, ref: c1 }
+        heap:
+          - id: c1
+            type: Counter
+            state: changed
+            fields:
+              - { name: count, type: int, value: "6", state: changed }
+              - { name: step, type: int, value: "5" }
+    - title: "doubled() uses a local variable"
+      body: "`doubled` declares `result` inside the method. It is a **local variable**: it lives in the frame, not in the object. It receives 6 × 2 = 12. The object is read but not changed."
+      lines: [21, 9, 10]
+      metrics:
+        - { label: "count", value: "6" }
+        - { label: "result (local)", value: "12", tone: cyan }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: c, type: Counter, ref: c1 }
+          - frame: "doubled()"
+            state: active
+            vars:
+              - { name: this, type: Counter, ref: c1 }
+              - { name: result, type: int, value: "12", state: new }
+        heap:
+          - id: c1
+            type: Counter
+            fields:
+              - { name: count, type: int, value: "6" }
+              - { name: step, type: int, value: "5" }
+    - title: "return copies the value out"
+      body: "`return result` hands 12 back to the caller, which stores it in `main`'s own local `d`. Then the frame of `doubled` disappears and `result` with it."
+      lines: [11, 21]
+      callout: { kind: warn, text: "A local variable cannot remember anything for the next call. Each call starts with a fresh frame." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: c, type: Counter, ref: c1 }
+              - { name: d, type: int, value: "12", state: new }
+        heap:
+          - id: c1
+            type: Counter
+            fields:
+              - { name: count, type: int, value: "6" }
+              - { name: step, type: int, value: "5" }
+    - title: "Print the field and the local"
+      body: "`c.count` is read from the object on the heap; `d` is read from `main`'s frame."
+      lines: [22]
+      output: "6 12"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: c, type: Counter, ref: c1 }
+              - { name: d, type: int, value: "12", state: active }
+        heap:
+          - id: c1
+            type: Counter
+            fields:
+              - { name: count, type: int, value: "6", state: active }
+              - { name: step, type: int, value: "5" }
+
+examples:
+  - title: "State and behaviour in one class"
+    runnable: true
+    code: |
+      class WaterTank {
+          int capacity = 100;
+          int level;
+
+          void fill(int litres) {
+              level = level + litres;
+              if (level > capacity) {
+                  level = capacity;
+              }
+          }
+
+          int freeSpace() {
+              return capacity - level;
+          }
+
+          boolean isFull() {
+              return level == capacity;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              WaterTank tank = new WaterTank();
+              System.out.println(tank.level + " " + tank.isFull());
+              tank.fill(70);
+              System.out.println(tank.freeSpace());
+              tank.fill(70);
+              System.out.println(tank.level + " " + tank.isFull());
+          }
+      }
+    notes:
+      - { lines: "2-3", text: "`capacity` has an initializer; `level` starts at the default 0." }
+      - { lines: "5-10", text: "A command: it changes the object's state and applies the rule that a tank cannot overflow." }
+      - { lines: "12-18", text: "Two queries: they compute an answer from the fields and change nothing." }
+      - { lines: "27", text: "The second fill would reach 140, so the method caps the level at 100." }
+    output: |
+      0 false
+      30
+      100 true
+  - title: "Fields have defaults; locals do not"
+    runnable: false
+    code: |
+      class Report {
+          int pages;
+
+          void print() {
+              int copies;
+              System.out.println(pages);
+              System.out.println(copies);
+          }
+      }
+    notes:
+      - { lines: "6", text: "Fine. `pages` is a field, so it has held 0 since the object was created." }
+      - { lines: "7", text: "Does not compile: `variable copies might not have been initialized`. A local variable must be assigned before it is read." }
+  - title: "Methods calling other methods of the same object"
+    runnable: true
+    code: |
+      class Rectangle {
+          int width;
+          int height;
+
+          int area() {
+              return width * height;
+          }
+
+          boolean isLargerThan(Rectangle other) {
+              return area() > other.area();
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Rectangle a = new Rectangle();
+              a.width = 4;
+              a.height = 5;
+              Rectangle b = new Rectangle();
+              b.width = 3;
+              b.height = 6;
+              System.out.println(a.area() + " " + b.area());
+              System.out.println(a.isLargerThan(b));
+          }
+      }
+    notes:
+      - { lines: "10", text: "`area()` with no object in front means the area of the object this method was called on. `other.area()` is the area of the object passed in." }
+    output: |
+      20 18
+      true
+
+useCases:
+  - "Anything that must be remembered between calls: a running total, a connection's state, the items in a cart."
+  - "Putting a rule next to the data it protects, such as a tank that cannot overflow."
+  - "Deriving values on demand (`area()`, `freeSpace()`) instead of storing numbers that could drift out of step."
+
+mistakes:
+  - title: "Using a local variable where a field is needed"
+    detail: "Declaring `int count = 0;` inside `increment()` creates a fresh variable on every call. It is set to 0, incremented and thrown away, and the object remembers nothing."
+    fix: "Declare the variable in the class, outside the methods, so that it is part of the object."
+  - title: "Accidentally declaring a new local with the field's name"
+    detail: "Writing `int level = level + litres;` inside a method declares a new local called `level` that hides the field. The field never changes, and the compiler complains that the local is read before it is assigned."
+    fix: "Assign without a type: `level = level + litres;`. A type in front always declares a new variable."
+  - title: "Relying on a default without meaning to"
+    detail: "A `String` field that is never assigned is `null`. Calling a method on it, such as `name.length()`, fails at run time with a `NullPointerException`."
+    fix: "Give every field a deliberate starting value, in an initializer or a constructor."
+  - title: "Storing a value that can be computed"
+    detail: "Keeping `width`, `height` and also an `area` field means three numbers that must be updated together. Change the width, forget the area, and the object contradicts itself."
+    fix: "Compute derived values in a method. Store only what cannot be worked out from the other fields."
+
+bestPractices:
+  - "Keep fields to the minimum state the object needs; calculate everything else."
+  - "Name methods with verbs (`fill`, `increment`) and fields with nouns (`level`, `count`). A method returning `boolean` reads well as `isFull` or `hasItems`."
+  - "Declare a local variable as close as possible to where it is first used."
+  - "Separate methods that answer a question from methods that change state."
+  - "Do not reuse a field's name for a local variable unless it is a parameter that sets that field."
+
+comparison:
+  title: "Fields and local variables"
+  columns: ["Aspect", "Field (instance variable)", "Local variable"]
+  rows:
+    - ["Declared", "In the class, outside methods", "Inside a method, including its parameters"]
+    - ["Stored", "Inside the object, on the heap", "In the method's stack frame"]
+    - ["Lifetime", "As long as the object", "Until the method returns"]
+    - ["Default value", "Yes: 0, false or null", "None; must be assigned before use"]
+    - ["Visible to", "Every method of the class", "Only the block that declares it"]
+    - ["One copy per", "Object", "Method call"]
+
+interview:
+  - q: "What is the difference between an instance variable and a local variable?"
+    a: "An instance variable is declared in the class body, is stored inside each object on the heap, gets a default value and lives as long as the object. A local variable is declared in a method, is stored in that call's stack frame, has no default and disappears when the method returns."
+  - q: "Why do fields get default values while local variables do not?"
+    a: "An object's memory is zeroed when it is allocated, so every field has a well-defined value from the start, and the compiler could not in general prove when a field is first written anyway, because any method might do it. For a local variable the compiler can follow every path through the one method and prove whether it has been assigned, so it insists on an explicit value and catches the bug at compile time."
+  - q: "Can two objects of the same class have different values in the same field?"
+    a: "Yes. Each object has its own copy of every instance variable. Only `static` fields are shared between all objects of a class."
+  - q: "Do methods take up memory in each object?"
+    a: "No. Method code is stored once per class. An object holds only its fields and a header that identifies its class."
+
+exercise:
+  title: "A scoreboard that remembers"
+  prompt: |
+    Complete the `Scoreboard` class.
+
+    - It needs two `int` fields, `home` and `away`.
+    - `homeGoal()` adds one to `home`; `awayGoal()` adds one to `away`.
+    - `summary()` returns text such as `2 - 1`.
+    - `leader()` returns `"home"`, `"away"` or `"draw"`.
+
+    Do not change `main`.
+  starter: |
+    class Scoreboard {
+        // Declare the fields here.
+
+        void homeGoal() {
+        }
+
+        void awayGoal() {
+        }
+
+        String summary() {
+            return "";
+        }
+
+        String leader() {
+            return "";
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Scoreboard board = new Scoreboard();
+            System.out.println(board.summary() + " " + board.leader());
+            board.homeGoal();
+            board.awayGoal();
+            board.homeGoal();
+            System.out.println(board.summary() + " " + board.leader());
+        }
+    }
+  expectedOutput: |
+    0 - 0 draw
+    2 - 1 home
+  hints:
+    - "The scores must survive between calls, so they are fields, not locals."
+    - "`home + \" - \" + away` builds the summary text."
+    - "Compare the two fields with `if` / `else if` / `else` in `leader()`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Meter {
+          int total;
+
+          void add(int amount) {
+              int bonus = 1;
+              total = total + amount + bonus;
+              bonus = bonus + 10;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Meter m = new Meter();
+              m.add(5);
+              m.add(5);
+              System.out.println(m.total);
+          }
+      }
+    options:
+      - "10"
+      - "12"
+      - "22"
+      - "32"
+    answer: 1
+    explain: "`total` is a field and keeps its value: 0 + 5 + 1 = 6 after the first call, 6 + 5 + 1 = 12 after the second. `bonus` is a local variable, created afresh as 1 on every call, so setting it to 11 at the end of the method has no effect on the next call. The answer 22 would be right only if `bonus` were a field."
+  - type: mcq
+    prompt: "A class has the field `String label;` and no code ever assigns it. What does `label` hold in a new object?"
+    options:
+      - "An empty string"
+      - "`null`"
+      - "The text \"label\""
+      - "Nothing: reading it is a compile-time error"
+    answer: 1
+    explain: "Fields of a reference type default to `null`, meaning no object. An empty string would be an actual `String` object, which nobody created. The compile-time error applies to local variables, not fields."
+  - type: mcq
+    prompt: "Where is the local variable `result` of a method stored while the method runs?"
+    options:
+      - "Inside the object the method was called on"
+      - "In the class, shared by all objects"
+      - "In the stack frame of that method call"
+      - "In the string pool"
+    answer: 2
+    explain: "Locals and parameters belong to one call and live in its stack frame, which is removed when the method returns. Only fields are stored in the object."
+
+related: [classes-and-objects, this-keyword, object-references, encapsulation]
+references:
+  - { label: "Declaring member variables — dev.java", url: "https://dev.java/learn/classes-objects/creating-classes/" }
+  - { label: "JLS 4.12.5: Initial values of variables", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html#jls-4.12.5" }
+  - { label: "JLS chapter 16: Definite assignment", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-16.html" }

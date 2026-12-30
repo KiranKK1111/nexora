@@ -1,0 +1,351 @@
+id: linkedhashset
+title: "LinkedHashSet"
+summary: "A HashSet that iterates in the order its elements were first added. It is backed by a LinkedHashMap, which makes it the standard way to remove duplicates while keeping the original order."
+classification: core
+difficulty: beginner
+minutes: 12
+status: interactive
+objectives:
+  - "Remove duplicates from a list while preserving first-occurrence order."
+  - "Explain where the ordering comes from and what it costs in memory per element."
+  - "Predict the position of an element that is added a second time."
+prerequisites:
+  - hashset
+  - linkedhashmap
+covers:
+  - r07.linkedhashset
+  - n15.linkedhashset
+
+why: |
+  `HashSet` removes duplicates but scrambles the order, and order often carries meaning: the sequence in which a user opened pages, the order of columns in a file, the first time each error appeared in a log. Sorting the result afterwards does not bring that order back, because it was never alphabetical to begin with.
+
+  `LinkedHashSet` keeps the O(1) `add` and `contains` of a hash table and adds one promise: iteration returns the elements in the order they were first inserted. The output is also the same on every run, which makes programs and tests predictable.
+
+analogy: |
+  A sign-in sheet at a workshop with a rule: each person signs once. The sheet lists people in arrival order. Someone who comes back from a break and tries to sign again is told they are already on it — and their line stays where it is.
+
+  The sheet is the linked list that runs through the entries; the quick "are you already on it?" check is the hash table.
+
+explain:
+  beginner: |
+    A `LinkedHashSet` behaves like a `HashSet` in every way but one: when you loop over it or print it, the elements come out in the order you added them.
+
+    - `add`, `contains`, `remove` and `size` work exactly as in `HashSet`.
+    - A duplicate is rejected, and the element that was already there keeps its place.
+    - It accepts one `null`.
+
+    The most common use is one line: `new LinkedHashSet<>(list)` gives you the distinct elements of the list in the order each first appeared.
+  intermediate: |
+    The class extends `HashSet` and changes a single thing: the backing map is a `LinkedHashMap` instead of a `HashMap`. Every entry therefore sits in a bucket, as before, and is also a node in a doubly linked list that runs through all entries from the oldest to the newest.
+
+    - `add` of a new element puts the entry in its bucket and links it at the **tail** of the list.
+    - `add` of an element that is already present changes nothing. The order records *first* insertion; re-adding does not move the element.
+    - `remove` takes the entry out of its bucket and unlinks it from the list. If you add the same value again later, it is a new element and goes to the tail.
+    - Iteration follows the list and ignores the buckets.
+
+    Lookups never use the list, so `contains` is as fast as in a `HashSet`.
+  advanced: |
+    The ordering costs two extra references per element — `before` and `after` in each `LinkedHashMap` entry — and a little work on every insertion and removal to maintain the links. In exchange, iteration is O(size) and independent of the table's capacity, whereas a `HashSet` iterates in O(capacity + size); a `LinkedHashSet` that was once large and is now nearly empty still iterates quickly.
+
+    Unlike `LinkedHashMap`, the set has no access-order mode: there is no constructor that moves an element to the end when it is looked up, so an LRU cache is built on `LinkedHashMap`, not on this class.
+
+    Since Java 21 `LinkedHashSet` implements `SequencedSet`. It gained `getFirst`, `getLast`, `removeFirst`, `removeLast`, a `reversed()` view, and `addFirst`/`addLast`, which — unlike `add` — **do** move an element that is already present to that end.
+
+    It is not synchronised and its iterators are fail-fast. `LinkedHashSet.newLinkedHashSet(n)` (Java 19) sizes it for `n` elements.
+
+walkthrough:
+  title: "Insertion order, kept by a linked list"
+  intro: "The row shows the linked list that runs through the entries, oldest first. The hash table that finds each entry in one step is still there; it is simply not drawn."
+  code: |
+    import java.util.LinkedHashSet;
+    import java.util.Set;
+
+    public class Main {
+        public static void main(String[] args) {
+            Set<String> pages = new LinkedHashSet<>();
+            pages.add("home");
+            pages.add("cart");
+            pages.add("pay");
+            System.out.println(pages.add("cart"));
+            pages.remove("home");
+            pages.add("home");
+            System.out.println(pages);
+        }
+    }
+  steps:
+    - title: "The first element is head and tail"
+      body: "`add(\"home\")` stores the entry in its bucket, exactly as a `HashSet` would, and also makes it the first node of the list. With one element it is both the oldest and the newest."
+      lines: [7]
+      scene:
+        kind: cells
+        rows:
+          - label: "insertion order"
+            linked: true
+            indices: false
+            cells: [{ v: "home", state: new }]
+            pointers: [{ at: 0, label: "head / tail" }]
+    - title: "New elements are linked at the tail"
+      body: "`cart` and `pay` each go into their own bucket and are appended to the end of the list. The list now reads home, cart, pay — the order of the `add` calls, whatever the hash codes are."
+      lines: [8, 9]
+      scene:
+        kind: cells
+        rows:
+          - label: "insertion order"
+            linked: true
+            indices: false
+            cells: ["home", { v: "cart", state: new }, { v: "pay", state: new }]
+            pointers: [{ at: 0, label: "head" }, { at: 2, label: "tail" }]
+    - title: "A duplicate keeps its old place"
+      body: "`add(\"cart\")` finds the entry through the hash table and returns `false`. Nothing is relinked: `cart` stays second. The list remembers when an element *first* arrived."
+      lines: [10]
+      output: "false"
+      callout: { kind: insight, text: "Re-adding an element never moves it. Only removing it and adding it again does." }
+      scene:
+        kind: cells
+        rows:
+          - label: "insertion order"
+            linked: true
+            indices: false
+            cells: ["home", { v: "cart", state: found }, "pay"]
+            pointers: [{ at: 0, label: "head" }, { at: 2, label: "tail" }]
+    - title: "remove unlinks the node"
+      body: "`remove(\"home\")` deletes the entry from its bucket and joins its two neighbours in the list. Because each node knows the node before and after it, no other element has to move. `cart` is the new head."
+      lines: [11]
+      output: "false"
+      scene:
+        kind: cells
+        rows:
+          - label: "insertion order"
+            linked: true
+            indices: false
+            cells: [{ v: "home", state: removed }, "cart", "pay"]
+            pointers: [{ at: 1, label: "head" }, { at: 2, label: "tail" }]
+    - title: "Added again, it is a newcomer"
+      body: "The set no longer knows `home`, so this `add` creates a fresh entry and links it at the tail. Its earlier position is forgotten."
+      lines: [12]
+      output: "false"
+      scene:
+        kind: cells
+        rows:
+          - label: "insertion order"
+            linked: true
+            indices: false
+            cells: ["cart", "pay", { v: "home", state: new }]
+            pointers: [{ at: 0, label: "head" }, { at: 2, label: "tail" }]
+    - title: "Iteration walks the list"
+      body: "Printing the set iterates from head to tail: cart, pay, home. The buckets play no part, so the result is the same on every run and on every JDK."
+      lines: [13]
+      output: |
+        false
+        [cart, pay, home]
+      scene:
+        kind: cells
+        rows:
+          - label: "insertion order"
+            linked: true
+            indices: false
+            cells: [{ v: "cart", state: active }, { v: "pay", state: active }, { v: "home", state: active }]
+            pointers: [{ at: 0, label: "head" }, { at: 2, label: "tail" }]
+
+examples:
+  - title: "Remove duplicates, keep the order"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.LinkedHashSet;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> errors = List.of("timeout", "disk full", "timeout", "bad login", "disk full");
+              List<String> distinct = new ArrayList<>(new LinkedHashSet<>(errors));
+
+              System.out.println(distinct);
+              System.out.println(distinct.get(0));
+          }
+      }
+    notes:
+      - { lines: "8", text: "The set drops the repeats and keeps each error where it first appeared. Copying it into an `ArrayList` gives back a list you can index." }
+    output: |
+      [timeout, disk full, bad login]
+      timeout
+  - title: "The same elements in three sets"
+    runnable: true
+    code: |
+      import java.util.LinkedHashSet;
+      import java.util.List;
+      import java.util.Set;
+      import java.util.TreeSet;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> input = List.of("pear", "fig", "kiwi", "fig", "apple");
+
+              Set<String> linked = new LinkedHashSet<>(input);
+              Set<String> sorted = new TreeSet<>(input);
+
+              System.out.println(linked);
+              System.out.println(sorted);
+              System.out.println(linked.equals(sorted));
+          }
+      }
+    notes:
+      - { lines: "10", text: "Insertion order: the order of first appearance in the input." }
+      - { lines: "11", text: "Sorted order: alphabetical for strings. A `HashSet` would give a third order, decided by hash codes." }
+      - { lines: "15", text: "Set equality ignores order and implementation: the two sets hold the same four elements." }
+    output: |
+      [pear, fig, kiwi, apple]
+      [apple, fig, kiwi, pear]
+      true
+  - title: "First, last and reversed (Java 21)"
+    runnable: true
+    code: |
+      import java.util.LinkedHashSet;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              LinkedHashSet<String> recent = new LinkedHashSet<>(List.of("a.txt", "b.txt", "c.txt"));
+              recent.add("a.txt");
+              System.out.println(recent);
+              recent.addLast("a.txt");
+              System.out.println(recent);
+              System.out.println(recent.getFirst() + " " + recent.getLast());
+              System.out.println(recent.reversed());
+          }
+      }
+    notes:
+      - { lines: "7-8", text: "`add` of an element that is present leaves the order alone." }
+      - { lines: "9-10", text: "`addLast` is different: it moves an element that is already present to the end. This is how a “recently used” list is kept." }
+      - { lines: "12", text: "`reversed()` is a view of the same set in the opposite order, not a copy." }
+    output: |
+      [a.txt, b.txt, c.txt]
+      [b.txt, c.txt, a.txt]
+      b.txt a.txt
+      [a.txt, c.txt, b.txt]
+
+useCases:
+  - "Deduplicating input while keeping it recognisable: column names, command-line arguments, lines of a file."
+  - "Recently-used lists and histories where each item appears once."
+  - "Producing stable output — JSON arrays, reports, test fixtures — from a set."
+  - "Cache-like structures that must drop the oldest element first: the head of the list is always the oldest."
+
+mistakes:
+  - title: "Expecting a re-added element to move to the end"
+    detail: "`add` on an element that is already present returns `false` and changes nothing, so the element keeps its original position."
+    fix: "Use `addLast` (Java 21), or `remove` the element and `add` it again."
+  - title: "Using it where order does not matter"
+    detail: "Every element carries two extra references and every insertion maintains the links. For a set that is only used for `contains`, that is wasted memory."
+    fix: "Use `HashSet` unless something reads the iteration order."
+  - title: "Sorting a HashSet's output to “restore” the order"
+    detail: "Sorting produces alphabetical or numeric order, which is not the order in which the elements arrived. The arrival order was lost when they went into the `HashSet`."
+    fix: "Collect into a `LinkedHashSet` from the start."
+  - title: "Reaching for it to build an LRU cache"
+    detail: "`LinkedHashSet` has no access-order mode and no eviction hook."
+    fix: "Use a `LinkedHashMap` created with `accessOrder = true` and an overridden `removeEldestEntry`."
+
+bestPractices:
+  - "Use `new LinkedHashSet<>(list)` as the idiom for “distinct, in original order”."
+  - "Choose it for any set whose contents are printed, serialised or compared as text."
+  - "Declare the variable as `Set<T>`, or as `SequencedSet<T>` when callers need `getFirst`, `getLast` or `reversed`."
+  - "Prefer `HashSet` for sets that are only queried, never iterated."
+
+performance: |
+  `add`, `contains` and `remove` are O(1) on average, slightly slower than `HashSet` because of the link maintenance. Iteration is O(size), whatever the capacity of the table. Each element costs one `LinkedHashMap` entry: a hash-table node plus the `before` and `after` references.
+
+comparison:
+  title: "HashSet and LinkedHashSet"
+  columns: ["Aspect", "HashSet", "LinkedHashSet"]
+  rows:
+    - ["Backing map", "HashMap", "LinkedHashMap"]
+    - ["Iteration order", "Unspecified (bucket order)", "Order of first insertion"]
+    - ["add / contains / remove", "O(1) average", "O(1) average, small extra constant"]
+    - ["Iteration cost", "O(capacity + size)", "O(size)"]
+    - ["Extra memory per element", "None", "Two references"]
+    - ["Sequenced methods (Java 21)", "No", "getFirst, getLast, addLast, reversed, …"]
+
+interview:
+  - q: "How does LinkedHashSet preserve insertion order?"
+    a: "It extends `HashSet` but is backed by a `LinkedHashMap`. Each entry is in a hash bucket for O(1) lookup and is also a node of a doubly linked list threaded through all entries in insertion order. Iteration follows that list."
+  - q: "If you add an element that is already in a LinkedHashSet, where does it end up?"
+    a: "Where it already was. `add` returns `false` and does not touch the links, because the order records first insertion. To move it you remove and re-add it, or call `addLast` or `addFirst` from `SequencedSet` (Java 21)."
+  - q: "When would you choose LinkedHashSet over HashSet and TreeSet?"
+    a: "When you need uniqueness with O(1) operations *and* a predictable iteration order equal to insertion order. `HashSet` is leaner when order is irrelevant; `TreeSet` is the choice when the order should be sorted or you need range queries, at O(log n) per operation."
+
+exercise:
+  title: "The route without repeats"
+  prompt: |
+    A delivery log lists every stop a driver made, and some places were visited more than once. Print the distinct stops in the order they were first visited, then how many repeat visits there were.
+  starter: |
+    import java.util.LinkedHashSet;
+    import java.util.List;
+    import java.util.Set;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<String> log = List.of("depot", "market", "school", "market", "depot", "harbour", "school");
+            Set<String> route = new LinkedHashSet<>();
+            int repeats = 0;
+
+            // Add each stop to route and count the stops that were already in it.
+
+            System.out.println(route);
+            System.out.println("Repeat visits: " + repeats);
+        }
+    }
+  expectedOutput: |
+    [depot, market, school, harbour]
+    Repeat visits: 3
+  hints:
+    - "`route.add(stop)` returns `false` for a stop that is already in the set."
+    - "Increase `repeats` whenever `add` returns `false`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.LinkedHashSet;
+      import java.util.Set;
+
+      public class Main {
+          public static void main(String[] args) {
+              Set<Integer> set = new LinkedHashSet<>();
+              set.add(3);
+              set.add(1);
+              set.add(2);
+              set.add(3);
+              set.remove(1);
+              set.add(1);
+              System.out.println(set);
+          }
+      }
+    options:
+      - "[1, 2, 3]"
+      - "[3, 2, 1]"
+      - "[2, 3, 1]"
+      - "[3, 1, 2]"
+    answer: 1
+    explain: "After the first three adds the order is 3, 1, 2. Adding 3 again changes nothing. Removing 1 leaves 3, 2, and adding 1 afterwards makes it a new element at the tail: 3, 2, 1. The set is never sorted."
+  - type: mcq
+    prompt: "What does a LinkedHashSet cost compared with a HashSet holding the same elements?"
+    options:
+      - "Lookups become O(n) because of the linked list"
+      - "Two extra references per element and a little work on each insert and remove"
+      - "Nothing; the order is free"
+      - "Elements must implement `Comparable`"
+    answer: 1
+    explain: "Lookups still go through the hash table, so they stay O(1). The list is only used for iteration, and maintaining it costs two references per entry. `Comparable` is a requirement of `TreeSet`, not of this class."
+  - type: mcq
+    prompt: "Which requirement points to LinkedHashSet?"
+    options:
+      - "Unique user names, shown alphabetically"
+      - "Unique tags, shown in the order the author typed them"
+      - "A million ids that are only tested with `contains`"
+      - "Scores, with a lookup of the nearest score below a value"
+    answer: 1
+    explain: "Insertion order plus uniqueness is exactly what the class provides. Alphabetical order and nearest-value lookups are `TreeSet`'s job, and a set that is only queried is best served by the leaner `HashSet`."
+
+related: [hashset, linkedhashmap, treeset, sequenced-collections, set-interface]
+references:
+  - { label: "LinkedHashSet — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/LinkedHashSet.html" }
+  - { label: "JEP 431: Sequenced Collections", url: "https://openjdk.org/jeps/431" }

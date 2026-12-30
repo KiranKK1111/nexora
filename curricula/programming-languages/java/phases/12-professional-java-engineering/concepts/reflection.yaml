@@ -1,0 +1,17 @@
+id: "reflection"
+title: "Reflection"
+summary: "Ask a running program about its own classes: list fields, methods and constructors through `Class`, then read a field, invoke a method, create an instance by name and generate a dynamic proxy. Covers what the module system blocks and what reflection costs compared with method handles and generated code."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Obtain a `Class` object in three ways and enumerate its declared members."
+  - "Invoke a method and construct an object reflectively, handling the checked exceptions involved."
+  - "Generate a proxy at run time with `Proxy.newProxyInstance` and an `InvocationHandler`."
+  - "Explain when `setAccessible(true)` fails with `InaccessibleObjectException` and what `opens` changes."
+prerequisites:
+  - "proxy-pattern"
+covers:
+  - n20.new-vs-newinstance
+  - "r12.reflection"

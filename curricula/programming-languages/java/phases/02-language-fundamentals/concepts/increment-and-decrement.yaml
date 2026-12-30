@@ -1,0 +1,418 @@
+id: increment-and-decrement
+title: "Increment and decrement: ++ and --"
+summary: "Add or subtract one in place. Step through prefix and postfix forms in memory to see the two things each one does — change the variable and produce a value — and the order in which they happen."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Use ++ and -- as statements to count up and down."
+  - "State the value produced by the prefix and postfix forms and trace expressions that mix them."
+  - "Say which operands ++ and -- accept and which the compiler rejects."
+  - "Explain why b++ compiles for a byte when b = b + 1 does not."
+prerequisites: [variables, arithmetic-operators, type-casting]
+covers:
+  - n20.increment-decrement-operators
+
+why: |
+  Adding one to a variable is the most common arithmetic a program does: counting items, moving to the next position, numbering lines. Writing `count = count + 1` every time names the variable twice and invites typing the wrong one.
+
+  `count++` says the same thing with the variable named once. The operators would need no lesson at all if that were their only use — but they can also appear *inside* larger expressions, where the position of the two plus signs changes the result. That is a favourite source of exam questions and of real bugs, and it is entirely predictable once you see the steps.
+
+analogy: |
+  A ticket dispenser at a counter. **Postfix** (`n++`) is the customer's view: you tear off the ticket that is showing, and the machine then advances to the next number. You hold the old number. **Prefix** (`++n`) is pressing the advance button first and then reading the display: you get the new number. Either way the machine ends up one higher; what differs is which number you walked away with.
+
+explain:
+  beginner: |
+    `++` adds 1 to a variable. `--` subtracts 1.
+
+    - `count++;` means the same as `count = count + 1;`
+    - `count--;` means the same as `count = count - 1;`
+
+    Each can be written before the variable (`++count`, **prefix**) or after it (`count++`, **postfix**). Used as a statement on its own, the two forms do exactly the same thing. Most programmers write the postfix form: `i++`.
+
+    These are the operators you will use in almost every loop to move a counter along.
+  intermediate: |
+    An increment expression does two things: it **changes the variable**, and it **produces a value** that the surrounding expression can use. The two forms differ only in which value they produce.
+
+    - **Prefix** `++x`: add 1 first, then produce the *new* value.
+    - **Postfix** `x++`: remember the current value, add 1, then produce the remembered *old* value.
+
+    So with `x` equal to 5, `y = ++x` leaves both at 6, while `y = x++` leaves `x` at 6 and `y` at 5. In both cases `x` itself has been incremented by the time the next operand is evaluated, and operands are evaluated left to right. That is all you need to trace `a++ + ++a`.
+
+    **What the operand must be.** It must be a variable, because the operator stores into it.
+
+    - Not a literal or other value: `5++` and `(a + b)++` do not compile.
+    - Not a `final` variable: it cannot be assigned again.
+    - Not a `boolean`: the operators exist for the numeric types only — `byte`, `short`, `char`, `int`, `long`, `float` and `double`. Incrementing a `char` moves to the next character; incrementing a `double` adds 1.0.
+    - Not the result of another increment: `++(x++)` and `x++ ++` do not compile, because `x++` produces a value, not a variable.
+
+    **The hidden cast.** `b = b + 1` does not compile for a `byte`, because `b + 1` is an `int`. `b++` does compile: it is defined as `b = (byte) (b + 1)`, with the narrowing conversion built in. The same cast makes `byte b = 127; b++;` wrap silently to -128.
+  advanced: |
+    The specification defines postfix increment precisely: the value of the variable is saved, 1 is added after binary numeric promotion, the sum is narrowed back to the variable's type and stored, and the result of the expression is the saved value. The result is a *value*, never a variable, which is why increments cannot be chained.
+
+    This definition explains the notorious `x = x++;`. The old value is saved, `x` is incremented, and then the assignment stores the saved old value back into `x`. The increment is lost and `x` is unchanged. Unlike C and C++, where modifying a variable twice in one expression is undefined behaviour, Java gives every such expression exactly one legal result — but being well defined does not make it readable.
+
+    For a local `int`, `i++` compiles to a single `iinc` bytecode. As a stand-alone statement, prefix and postfix generate identical code, so the old advice to prefer `++i` for speed has no basis in Java.
+
+    Neither form is **atomic**. `count++` on a field is a read, an add and a write; two threads doing it at the same time can both read the same old value and one increment disappears. Shared counters need `AtomicInteger`, `LongAdder` or a lock — a subject for the concurrency phase, and the reason the three steps are worth remembering now.
+
+    On the wrapper types the operators unbox, add and box the result again, which usually means a new object per step; a loop counter declared as `Integer` or `Long` is a classic performance mistake. And an operand with side effects is evaluated only once: in `a[index()]++` the method `index()` is called a single time, which `a[index()] = a[index()] + 1` would not guarantee.
+
+walkthrough:
+  title: "Prefix and postfix in slow motion"
+  intro: "Each step shows one action on the variables in `main`. Watch `a` change at different moments relative to the value that is handed on."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int a = 5;
+            int b = a++;
+            int c = ++a;
+            int d = a-- + --a;
+            System.out.println(a + " " + b + " " + c + " " + d);
+        }
+    }
+  steps:
+    - title: "One variable to start"
+      body: "`a` holds 5. The next three lines each change `a` and at the same time use it to compute something else."
+      lines: [3]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "5", state: new }
+        heap: []
+    - title: "Postfix: hand over the old value"
+      body: "`a++` first remembers the current value, 5. That remembered 5 is what the expression produces, and it is what will be stored in `b`."
+      lines: [4]
+      metrics:
+        - { label: "value of a++", value: "5", tone: blue }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "5", state: active }
+        heap: []
+    - title: "…then increment the variable"
+      body: "`a` becomes 6, and the remembered 5 is assigned to `b`. One line, two changes: `a` went up, and `b` received the value from *before* it went up."
+      lines: [4]
+      callout: { kind: insight, text: "Postfix: use, then change. The variable is still incremented before the statement ends — only the value passed along is the old one." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "6", state: changed }
+              - { name: b, type: int, value: "5", state: new }
+        heap: []
+    - title: "Prefix: increment first"
+      body: "`++a` adds 1 straight away, making `a` 7, and then produces the new value. `c` receives 7. Prefix: change, then use."
+      lines: [5]
+      metrics:
+        - { label: "value of ++a", value: "7", tone: blue }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "7", state: changed }
+              - { name: b, type: int, value: "5" }
+              - { name: c, type: int, value: "7", state: new }
+        heap: []
+    - title: "Left operand first: a--"
+      body: "Line 6 has two operands joined by `+`. Java evaluates the left one first. `a--` is postfix: it produces the current value, 7, and then lowers `a` to 6."
+      lines: [6]
+      metrics:
+        - { label: "left operand", value: "7", tone: blue }
+        - { label: "right operand", value: "not yet evaluated" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "6", state: changed }
+              - { name: b, type: int, value: "5" }
+              - { name: c, type: int, value: "7" }
+        heap: []
+    - title: "Then the right operand: --a"
+      body: "The right operand sees the `a` that the left operand left behind: 6. `--a` is prefix, so it lowers `a` to 5 first and produces 5."
+      lines: [6]
+      callout: { kind: warn, text: "The two operands read the same variable at different moments and get different values. This is legal Java and miserable to read." }
+      metrics:
+        - { label: "left operand", value: "7", tone: blue }
+        - { label: "right operand", value: "5", tone: blue }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "5", state: changed }
+              - { name: b, type: int, value: "5" }
+              - { name: c, type: int, value: "7" }
+        heap: []
+    - title: "Add the two values"
+      body: "Only now does `+` run, on the two values already produced: 7 + 5 = 12. `d` is 12 and `a`, decremented twice, is back at 5."
+      lines: [6]
+      metrics:
+        - { label: "7 + 5", value: "12", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "5" }
+              - { name: b, type: int, value: "5" }
+              - { name: c, type: int, value: "7" }
+              - { name: d, type: int, value: "12", state: new }
+        heap: []
+    - title: "The final values"
+      body: "`a` was incremented twice and decremented twice. `b`, `c` and `d` each captured the value an increment expression produced at one particular instant."
+      lines: [7]
+      output: "5 5 7 12"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "5", state: active }
+              - { name: b, type: int, value: "5", state: active }
+              - { name: c, type: int, value: "7", state: active }
+              - { name: d, type: int, value: "12", state: active }
+        heap: []
+
+examples:
+  - title: "As statements the two forms are the same; inside an expression they are not"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int visits = 0;
+              visits++;
+              ++visits;
+              System.out.println(visits);
+
+              int stock = 10;
+              System.out.println(stock--);
+              System.out.println(stock);
+              System.out.println(--stock);
+          }
+      }
+    notes:
+      - { lines: "4-5", text: "On a line of its own, each form simply adds 1. Nothing uses the value the expression produces." }
+      - { lines: "9", text: "Postfix inside `println`: the old value 10 is printed, and `stock` is 9 afterwards." }
+      - { lines: "11", text: "Prefix: `stock` drops to 8 first, and 8 is printed." }
+    output: |
+      2
+      10
+      9
+      8
+  - title: "Every numeric type, with a built-in cast"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              byte level = 127;
+              level++;
+              System.out.println(level);
+
+              char letter = 'a';
+              letter++;
+              System.out.println(letter);
+
+              double price = 9.5;
+              price++;
+              System.out.println(price);
+          }
+      }
+    notes:
+      - { lines: "4", text: "Shorthand for `level = (byte) (level + 1)`. The sum 128 does not fit in a `byte` and the cast wraps it to -128, without any warning." }
+      - { lines: "8", text: "A `char` is a number underneath: adding 1 gives the next character. Because of the built-in cast the result is still a `char`, so it prints as a letter." }
+      - { lines: "12", text: "On floating-point types the step is 1.0." }
+    output: |
+      -128
+      b
+      10.5
+  - title: "What the compiler rejects"
+    runnable: false
+    code: |
+      int x = 5;
+      final int limit = 10;
+      boolean flag = true;
+      byte b = 10;
+
+      // 5++;          error: the operand must be a variable
+      // limit++;      error: cannot assign a value to final variable limit
+      // flag++;       error: bad operand type boolean
+      // ++(x++);      error: x++ is a value, not a variable
+      // b = b + 1;    error: possible lossy conversion from int to byte
+
+      b++;             // fine: the cast back to byte is built in
+    notes:
+      - { lines: "6", text: "There is nowhere to store the result: a literal is not a storage location." }
+      - { lines: "9", text: "Increments cannot be nested or chained, because the result of one is not something the next can assign to." }
+      - { lines: "10-12", text: "The addition promotes to `int`, which will not go back into a `byte` implicitly. The increment operator hides the cast." }
+  - title: "Two expressions to understand and never write"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int x = 5;
+              x = x++;
+              System.out.println(x);
+
+              int i = 3;
+              int result = i++ * 2 + i;
+              System.out.println(result + " " + i);
+          }
+      }
+    notes:
+      - { lines: "4", text: "`x++` saves 5 and makes `x` 6. Then the assignment stores the saved 5 into `x`, overwriting the 6. The increment has vanished." }
+      - { lines: "8", text: "Left to right: `i++` produces 3 and makes `i` 4; 3 * 2 is 6; the final `i` is read after the increment, so it is 4; 6 + 4 is 10." }
+    output: |
+      5
+      10 4
+
+useCases:
+  - "Loop counters: `for (int i = 0; i < n; i++)`."
+  - "Counting occurrences: `matches++` each time a condition holds."
+  - "Stepping through positions: next index, previous index, next character."
+  - "Compact idioms you will meet when reading code, such as `buffer[size++] = value` — store at the current position, then advance."
+
+mistakes:
+  - title: "Writing x = x++"
+    detail: "The variable keeps its old value: the increment happens and is immediately overwritten by the assignment of the saved value."
+    fix: "Write `x++;` alone. An increment is already an assignment."
+  - title: "Using the same variable twice in an expression with ++"
+    detail: "`total = i++ + i++` or `a[i] = i++` have exactly one defined result in Java, but readers have to simulate the evaluation order to find it, and they will get it wrong."
+    fix: "Put the increment on its own line, before or after the statement that uses the variable."
+  - title: "Assuming postfix delays the increment until the end of the statement"
+    detail: "In `i++ + i` the second `i` already sees the incremented value. Only the value produced by `i++` itself is the old one."
+    fix: "Remember the rule: the variable changes immediately; the expression's value is old (postfix) or new (prefix)."
+  - title: "Overflow through the hidden cast"
+    detail: "`byte b = 127; b++;` yields -128 and `short s = 32767; s++;` yields -32768 with no error. `b = b + 1` would at least have been stopped by the compiler."
+    fix: "Use `int` for counters. Reserve `byte` and `short` for data whose range you control."
+  - title: "Incrementing a shared counter from several threads"
+    detail: "`count++` is three steps: read, add, write. Two threads can interleave and lose an update."
+    fix: "Use `AtomicInteger.incrementAndGet()` or synchronisation when a counter is shared."
+
+bestPractices:
+  - "Use `++` and `--` as stand-alone statements or in the update part of a `for` loop."
+  - "Do not combine an increment with another use of the same variable in one expression."
+  - "Pick one form for stand-alone use and stay with it; `i++` is the convention."
+  - "Write `x = x + 2` or a compound assignment for any step other than 1; do not stack increments."
+  - "Keep counters as `int` or `long`, never the wrapper types."
+
+comparison:
+  title: "Prefix and postfix"
+  columns: ["Aspect", "Prefix: ++x / --x", "Postfix: x++ / x--"]
+  rows:
+    - ["Effect on x", "Changed by 1", "Changed by 1"]
+    - ["Value the expression produces", "The new value", "The old value"]
+    - ["Order", "Change, then use", "Use, then change"]
+    - ["With x = 5: y = …", "x is 6, y is 6", "x is 6, y is 5"]
+    - ["As a stand-alone statement", "Same result", "Same result"]
+
+interview:
+  - q: "What is the difference between i++ and ++i?"
+    a: "Both add 1 to `i`. As an expression, `++i` evaluates to the value after the increment and `i++` to the value before it. As a stand-alone statement they are equivalent and compile to the same bytecode."
+  - q: "What does `int x = 5; x = x++;` leave in x?"
+    a: "5. The postfix expression saves the old value 5, increments `x` to 6, and yields 5. The assignment then stores that 5 back into `x`."
+  - q: "Why does `byte b = 10; b++;` compile when `b = b + 1;` does not?"
+    a: "`b + 1` is an `int` after numeric promotion and cannot be assigned to a `byte` without a cast. The increment operator is defined to include that narrowing cast: `b++` is `b = (byte) (b + 1)`."
+  - q: "On which operands can ++ and -- be used?"
+    a: "On variables of numeric type, including `char` and the floating-point types, and on the wrapper types through unboxing. They cannot be applied to `boolean`, to literals or other non-variable expressions, to `final` variables, or to the result of another increment."
+  - q: "Is i++ thread-safe?"
+    a: "No. It is a read, an addition and a write. Without synchronisation or an atomic class, concurrent increments can overwrite each other and updates are lost."
+
+exercise:
+  title: "Keep score with ++ and --"
+  prompt: |
+    A player starts with 3 lives and a score of 0. During the game the player scores twice and loses one life.
+
+    Add three statements, using only the `++` and `--` operators, so that the program prints the line shown.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int lives = 3;
+            int score = 0;
+
+            // The player scores, scores again, and loses a life.
+
+            System.out.println("lives=" + lives + " score=" + score);
+        }
+    }
+  expectedOutput: |
+    lives=2 score=2
+  hints:
+    - "Each event is one statement: `score++;` or `lives--;`."
+    - "As stand-alone statements, prefix and postfix give the same result."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int n = 4;
+              int m = n++ + ++n;
+              System.out.println(m + " " + n);
+          }
+      }
+    options:
+      - "10 6"
+      - "9 6"
+      - "10 5"
+      - "8 6"
+    answer: 0
+    explain: "Left operand: `n++` produces 4 and makes `n` 5. Right operand: `++n` makes `n` 6 and produces 6. The sum is 10 and `n` ends at 6. The answer 9 forgets that the right operand sees the `n` already incremented by the left one."
+  - type: mcq
+    prompt: "Which statement compiles?"
+    options:
+      - "`10++;`"
+      - "`final int k = 1; k++;`"
+      - "`char c = 'x'; c++;`"
+      - "`boolean on = false; on++;`"
+    answer: 2
+    explain: "`char` is a numeric type, so it can be incremented; `c` becomes `'y'`. A literal is not a variable, a `final` variable cannot be reassigned, and `boolean` is not numeric."
+  - type: predict
+    prompt: "What does this print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int count = 7;
+              System.out.println(count++);
+              System.out.println(++count);
+          }
+      }
+    options:
+      - "7, then 8"
+      - "8, then 9"
+      - "7, then 9"
+      - "8, then 8"
+    answer: 2
+    explain: "The first call prints the old value, 7, and leaves `count` at 8. The second increments to 9 before printing. `7, then 8` overlooks that the postfix increment did take effect after the first print."
+  - type: mcq
+    prompt: "After `byte b = 127; b++;` what is the value of `b`?"
+    options:
+      - "128"
+      - "127 — a byte cannot go higher"
+      - "-128"
+      - "The code does not compile"
+    answer: 2
+    explain: "`b++` means `b = (byte) (b + 1)`. The `int` result 128 is narrowed to 8 bits, which is the bit pattern of -128. The built-in cast is why this compiles, and also why nothing warns you about the overflow."
+
+related: [arithmetic-operators, assignment-operators, operator-precedence, for-loop, type-casting, integer-types]
+references:
+  - { label: "JLS §15.14.2 — Postfix increment operator ++", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.14.2" }
+  - { label: "JLS §15.15.1 — Prefix increment operator ++", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.15.1" }
+  - { label: "Operators — dev.java", url: "https://dev.java/learn/language-basics/using-operators/" }

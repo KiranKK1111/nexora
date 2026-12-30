@@ -1,0 +1,18 @@
+id: "transaction-isolation-levels"
+title: "Transactions and isolation levels"
+summary: "Two transactions running at once can see each other's half-finished work. Step two sessions through dirty reads, non-repeatable reads, phantom reads and lost updates, and see which isolation level prevents which anomaly and at what cost."
+classification: "core"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Reproduce each read anomaly with two interleaved transactions."
+  - "Match the four standard isolation levels to the anomalies they prevent."
+  - "Explain how databases implement isolation with locks or multi-version concurrency control."
+  - "Demarcate a transaction with the `EntityTransaction` API and explain why its boundary should match one business operation."
+prerequisites:
+  - "transactions-in-jdbc"
+  - "entity-lifecycle"
+covers:
+  - "r13.transactions-and-isolation"
+  - "r13.transactions"

@@ -1,0 +1,483 @@
+id: dependency-management-intro
+title: "Dependency management: a first look"
+summary: "Follow a build tool as it turns two lines in a build file into a complete classpath: coordinates, repositories, a transitive dependency and a version conflict."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Read a dependency coordinate: group, artifact and version."
+  - "Explain what a transitive dependency is and how a build tool finds one."
+  - "Describe how a version conflict arises and how Maven and Gradle settle it."
+  - "Say what scopes are for."
+prerequisites: [jar-files, project-structure]
+covers:
+  - r05.dependency-management-introduction
+
+why: |
+  Almost no program is written from nothing. It logs through one library, parses JSON with another and talks to a database through a third. Each of those is a JAR that has to be on the classpath — and each of them needs JARs of its own, which need more. A small web service ends up with a hundred or more.
+
+  Fetching those by hand means finding the right download for each one, in a version that works with all the others, copying them into the project and repeating the whole exercise on every colleague's machine and at every upgrade. Developers called the result *JAR hell*.
+
+  A build tool takes that job over. You write down **what** you need; it works out everything that follows from that, downloads it once and builds the classpath. This lesson shows what happens when it does. Using Maven and Gradle day to day is the subject of a later phase.
+
+analogy: |
+  You hand a shopping assistant a recipe card that says "sponge mix, brand X, version 2". The assistant checks your pantry first. If the mix is not there, they go to the supermarket, bring it back and leave it in the pantry for next time. On the packet is a second list — the mix needs eggs and butter — so the assistant fetches those too, although you never asked for them.
+
+  The recipe card is your build file, the pantry is the local repository, the supermarket is a remote repository and the list on the packet is the library's own dependency list. When two packets ask for different versions of the same baking powder and the shelf holds only one tin, the assistant needs a rule for choosing — and you should know what that rule is.
+
+explain:
+  beginner: |
+    A **dependency** is a library your code needs. You do not download it yourself. You name it in the project's build file, and the build tool fetches it and puts it on the classpath when it compiles, tests and runs your code.
+
+    Every library has an address made of three parts, called its **coordinates**:
+
+    - **group** — who publishes it, written like a package name: `org.slf4j`
+    - **artifact** — the name of the library: `slf4j-api`
+    - **version** — which release: `2.0.13`
+
+    Written in one line: `org.slf4j:slf4j-api:2.0.13`. Those three values identify exactly one JAR.
+
+    Libraries have dependencies too. If you ask for A and A needs B, the tool fetches B as well. B is a **transitive dependency**: you depend on it without having written its name.
+  intermediate: |
+    Resolving a dependency goes through the same steps every time.
+
+    - The tool looks in the **local repository**, a cache on your disk (`~/.m2/repository` for Maven; Gradle keeps its own below `~/.gradle`).
+    - If the artifact is not there, it asks the **remote repositories** — Maven Central by default, often a company repository as well — and stores what it downloads in the local one.
+    - Along with the JAR it downloads the library's **POM**, a small file that lists that library's own dependencies, and repeats the process for each of them. The result is a tree.
+    - If the tree contains two versions of the same group and artifact, it keeps one. **Maven** keeps the one nearest to your project in the tree and, at equal distance, the one declared first. **Gradle** keeps the highest version.
+    - From the surviving artifacts it builds the classpaths for compiling, testing and running.
+
+    A **scope** says which of those classpaths a dependency belongs on. A test library should be available to the tests and absent from the shipped application; a database driver is needed to run but not to compile. Maven calls these `compile`, `test`, `runtime` and `provided`; Gradle uses `implementation`, `testImplementation`, `runtimeOnly` and `compileOnly`.
+
+    You can see the result with `mvn dependency:tree` or `gradle dependencies`. When the automatic choice is wrong, you take control by declaring the version yourself.
+  advanced: |
+    Only one version of a class can be in use on a classpath: the loader takes the first file with the right name and never looks further. That is why the tools must reduce each artifact to a single version, and why a bad choice shows up late and far from its cause — as `NoSuchMethodError` or `NoClassDefFoundError` inside a library that was compiled against a different version than the one it is running with.
+
+    Maven's rule never compares version numbers, so a new dependency added higher in the build file can silently downgrade a transitive library. Gradle's rule avoids downgrades but can pull in a major version nobody tested. Teams therefore pin versions in one place: Maven's `dependencyManagement` section, a Gradle platform or version catalog, or a published **BOM** (bill of materials) that lists versions known to work together. An `exclusion` removes a transitive dependency from one branch of the tree.
+
+    Reproducibility needs more than fixed version strings. A `SNAPSHOT` version changes without changing its name, and version ranges resolve differently as new releases appear; neither belongs in a release build. Gradle can write a lock file with the exact resolved versions, and both tools can verify checksums and signatures of what they download.
+
+    Version numbers usually follow semantic versioning — major for incompatible changes, minor for additions, patch for fixes — but nothing enforces it. Maven also exposes every `compile` dependency of a library to the code that uses the library, which lets projects come to rely on libraries they never declared. Gradle separates `api` (visible to users of your library) from `implementation` (hidden from them) to stop that.
+
+walkthrough:
+  title: "From two declared libraries to a classpath"
+  intro: "The project `shop` declares two libraries. `report-writer` and `mail-sender` each need a small library called `text-utils`, in different versions."
+  code: |
+    <!-- pom.xml of the project "shop" -->
+    <dependencies>
+      <dependency>
+        <groupId>com.acme</groupId>
+        <artifactId>report-writer</artifactId>
+        <version>2.1.0</version>
+      </dependency>
+      <dependency>
+        <groupId>com.acme</groupId>
+        <artifactId>mail-sender</artifactId>
+        <version>1.4.0</version>
+      </dependency>
+    </dependencies>
+  steps:
+    - title: "The project says what it needs"
+      body: "The build file lists two libraries by coordinates: group, artifact and version. It says nothing about where the JARs are or what else they need."
+      lines: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "shop", sub: "your project", col: 0, row: 1, tone: blue, state: active }
+          - { id: tool, label: "Build tool", sub: "Maven or Gradle", col: 1, row: 1, tone: amber }
+          - { id: local, label: "Local repository", sub: "cache on your disk", col: 2, row: 0, tone: cyan }
+          - { id: central, label: "Maven Central", sub: "remote repository", col: 3.5, row: 0, tone: violet }
+          - { id: rw, label: "report-writer", sub: "2.1.0 · declared", col: 2, row: 1 }
+          - { id: ms, label: "mail-sender", sub: "1.4.0 · declared", col: 2, row: 2 }
+          - { id: cp, label: "Classpath", sub: "empty", col: 1, row: 2.5 }
+        edges:
+          - { from: app, to: tool, label: "declares", state: active }
+          - { from: tool, to: local }
+          - { from: local, to: central }
+          - { from: tool, to: rw }
+          - { from: tool, to: ms }
+          - { from: tool, to: cp }
+    - title: "Look in the local repository first"
+      body: "The tool turns the first coordinate into a path — `com/acme/report-writer/2.1.0/` — and looks for it in the cache on your disk. On the first build it is not there."
+      lines: [3, 4, 5, 6, 7]
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "shop", sub: "your project", col: 0, row: 1, tone: blue, state: done }
+          - { id: tool, label: "Build tool", sub: "Maven or Gradle", col: 1, row: 1, tone: amber, state: active }
+          - { id: local, label: "Local repository", sub: "not found here", col: 2, row: 0, tone: cyan, state: active }
+          - { id: central, label: "Maven Central", sub: "remote repository", col: 3.5, row: 0, tone: violet }
+          - { id: rw, label: "report-writer", sub: "2.1.0 · declared", col: 2, row: 1 }
+          - { id: ms, label: "mail-sender", sub: "1.4.0 · declared", col: 2, row: 2 }
+          - { id: cp, label: "Classpath", sub: "empty", col: 1, row: 2.5 }
+        edges:
+          - { from: app, to: tool, label: "declares", state: done }
+          - { from: tool, to: local, label: "look up", state: flow }
+          - { from: local, to: central }
+          - { from: tool, to: rw }
+          - { from: tool, to: ms }
+          - { from: tool, to: cp }
+    - title: "Download it once"
+      body: "The tool asks the remote repository, downloads the JAR together with its POM and stores both in the local repository. The next build, and every other project on this machine, finds them there without touching the network."
+      lines: [3, 4, 5, 6, 7]
+      metrics:
+        - { label: "Downloaded", value: "report-writer-2.1.0.jar and .pom" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "shop", sub: "your project", col: 0, row: 1, tone: blue, state: done }
+          - { id: tool, label: "Build tool", sub: "Maven or Gradle", col: 1, row: 1, tone: amber, state: active }
+          - { id: local, label: "Local repository", sub: "JAR and POM stored", col: 2, row: 0, tone: cyan, state: active }
+          - { id: central, label: "Maven Central", sub: "remote repository", col: 3.5, row: 0, tone: violet, state: active }
+          - { id: rw, label: "report-writer", sub: "2.1.0 · downloaded", col: 2, row: 1, tone: green, state: done }
+          - { id: ms, label: "mail-sender", sub: "1.4.0 · declared", col: 2, row: 2 }
+          - { id: cp, label: "Classpath", sub: "empty", col: 1, row: 2.5 }
+        edges:
+          - { from: app, to: tool, label: "declares", state: done }
+          - { from: tool, to: local, label: "look up", state: done }
+          - { from: local, to: central, label: "download", state: flow }
+          - { from: tool, to: rw, state: done }
+          - { from: tool, to: ms }
+          - { from: tool, to: cp }
+    - title: "The library has needs of its own"
+      body: "The POM of `report-writer` says it depends on `org.example:text-utils:1.2.0`. The tool fetches that the same way. You never wrote its name, but your program cannot run without it: it is a **transitive dependency**."
+      callout: { kind: insight, text: "You declare the top of the tree. The tool discovers the rest from the metadata each library publishes." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "shop", sub: "your project", col: 0, row: 1, tone: blue, state: done }
+          - { id: tool, label: "Build tool", sub: "Maven or Gradle", col: 1, row: 1, tone: amber, state: done }
+          - { id: local, label: "Local repository", sub: "cache on your disk", col: 2, row: 0, tone: cyan }
+          - { id: central, label: "Maven Central", sub: "remote repository", col: 3.5, row: 0, tone: violet }
+          - { id: rw, label: "report-writer", sub: "2.1.0 · downloaded", col: 2, row: 1, tone: green, state: active }
+          - { id: ms, label: "mail-sender", sub: "1.4.0 · declared", col: 2, row: 2 }
+          - { id: tu, label: "text-utils", sub: "1.2.0 · transitive", col: 3.5, row: 1.5, tone: green, state: active }
+          - { id: cp, label: "Classpath", sub: "empty", col: 1, row: 2.5 }
+        edges:
+          - { from: app, to: tool, label: "declares", state: done }
+          - { from: tool, to: local, state: done }
+          - { from: local, to: central, state: done }
+          - { from: tool, to: rw, state: done }
+          - { from: tool, to: ms }
+          - { from: rw, to: tu, label: "needs 1.2.0", state: flow }
+          - { from: tool, to: cp }
+    - title: "A second path to the same library"
+      body: "`mail-sender` is resolved next, and its POM asks for `text-utils` too — version 1.5.0. The tree now holds two versions of one artifact, and a classpath can use only one of them."
+      lines: [8, 9, 10, 11, 12]
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "shop", sub: "your project", col: 0, row: 1, tone: blue, state: done }
+          - { id: tool, label: "Build tool", sub: "Maven or Gradle", col: 1, row: 1, tone: amber, state: done }
+          - { id: local, label: "Local repository", sub: "cache on your disk", col: 2, row: 0, tone: cyan }
+          - { id: central, label: "Maven Central", sub: "remote repository", col: 3.5, row: 0, tone: violet }
+          - { id: rw, label: "report-writer", sub: "2.1.0 · downloaded", col: 2, row: 1, tone: green, state: done }
+          - { id: ms, label: "mail-sender", sub: "1.4.0 · downloaded", col: 2, row: 2, tone: green, state: active }
+          - { id: tu, label: "text-utils", sub: "1.2.0 or 1.5.0?", col: 3.5, row: 1.5, tone: rose, state: error }
+          - { id: cp, label: "Classpath", sub: "empty", col: 1, row: 2.5 }
+        edges:
+          - { from: app, to: tool, label: "declares", state: done }
+          - { from: tool, to: local, state: done }
+          - { from: local, to: central, state: done }
+          - { from: tool, to: rw, state: done }
+          - { from: tool, to: ms, state: done }
+          - { from: rw, to: tu, label: "needs 1.2.0", state: done }
+          - { from: ms, to: tu, label: "needs 1.5.0", state: error }
+          - { from: tool, to: cp }
+    - title: "One version is chosen"
+      body: "Maven keeps the version nearest to your project. Both requests are two steps away, so the first one declared wins: 1.2.0. Gradle would keep the highest, 1.5.0. Either way one library now runs with a version it did not ask for."
+      callout: { kind: warn, text: "With 1.2.0 chosen, `mail-sender` fails with `NoSuchMethodError` the moment it calls something added in 1.5.0. Declare `text-utils` 1.5.0 in your own build file and your choice overrides the rule." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "shop", sub: "your project", col: 0, row: 1, tone: blue, state: done }
+          - { id: tool, label: "Build tool", sub: "applies its rule", col: 1, row: 1, tone: amber, state: active }
+          - { id: local, label: "Local repository", sub: "cache on your disk", col: 2, row: 0, tone: cyan }
+          - { id: central, label: "Maven Central", sub: "remote repository", col: 3.5, row: 0, tone: violet }
+          - { id: rw, label: "report-writer", sub: "2.1.0 · downloaded", col: 2, row: 1, tone: green, state: done }
+          - { id: ms, label: "mail-sender", sub: "1.4.0 · downloaded", col: 2, row: 2, tone: green, state: done }
+          - { id: tu, label: "text-utils", sub: "1.2.0 chosen", col: 3.5, row: 1.5, tone: amber, state: active }
+          - { id: cp, label: "Classpath", sub: "empty", col: 1, row: 2.5 }
+        edges:
+          - { from: app, to: tool, label: "declares", state: done }
+          - { from: tool, to: local, state: done }
+          - { from: local, to: central, state: done }
+          - { from: tool, to: rw, state: done }
+          - { from: tool, to: ms, state: done }
+          - { from: rw, to: tu, label: "needs 1.2.0", state: done }
+          - { from: ms, to: tu, label: "wanted 1.5.0", state: error, dashed: true }
+          - { from: tool, to: cp }
+    - title: "The classpath is assembled"
+      body: "The tool now knows the full set: two declared JARs and one transitive JAR. It passes them to `javac` and `java` as an ordinary `-cp` list that points into the local repository. Nothing was copied into your project."
+      metrics:
+        - { label: "Declared", value: "2" }
+        - { label: "On the classpath", value: "3", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "shop", sub: "your project", col: 0, row: 1, tone: blue, state: done }
+          - { id: tool, label: "Build tool", sub: "Maven or Gradle", col: 1, row: 1, tone: amber, state: done }
+          - { id: local, label: "Local repository", sub: "cache on your disk", col: 2, row: 0, tone: cyan, state: done }
+          - { id: central, label: "Maven Central", sub: "remote repository", col: 3.5, row: 0, tone: violet, state: dim }
+          - { id: rw, label: "report-writer", sub: "2.1.0", col: 2, row: 1, tone: green, state: done }
+          - { id: ms, label: "mail-sender", sub: "1.4.0", col: 2, row: 2, tone: green, state: done }
+          - { id: tu, label: "text-utils", sub: "1.2.0", col: 3.5, row: 1.5, tone: green, state: done }
+          - { id: cp, label: "Classpath", sub: "3 JARs", col: 1, row: 2.5, tone: green, state: active }
+        edges:
+          - { from: app, to: tool, label: "declares", state: done }
+          - { from: tool, to: local, state: done }
+          - { from: local, to: central, state: done }
+          - { from: tool, to: rw, state: done }
+          - { from: tool, to: ms, state: done }
+          - { from: rw, to: tu, state: done }
+          - { from: ms, to: tu, state: done }
+          - { from: tool, to: cp, label: "builds -cp", state: flow }
+
+examples:
+  - title: "Declaring dependencies in Maven and in Gradle"
+    runnable: false
+    code: |
+      <!-- File: pom.xml (Maven) -->
+      <project>
+        <modelVersion>4.0.0</modelVersion>
+        <groupId>com.acme</groupId>
+        <artifactId>shop</artifactId>
+        <version>1.0.0</version>
+
+        <dependencies>
+          <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+            <version>2.0.13</version>
+          </dependency>
+          <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <version>5.10.2</version>
+            <scope>test</scope>
+          </dependency>
+        </dependencies>
+      </project>
+
+      // File: build.gradle.kts (Gradle), the same two dependencies
+      // dependencies {
+      //     implementation("org.slf4j:slf4j-api:2.0.13")
+      //     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
+      // }
+    notes:
+      - { lines: "4-6", text: "Your project has coordinates as well. They are how another project would depend on it." }
+      - { lines: "9-13", text: "One dependency is three values. No file name, no download address, no list of what it needs in turn." }
+      - { lines: "18", text: "Scope `test`: on the classpath when tests are compiled and run, and left out of the shipped application." }
+      - { lines: "25-26", text: "Gradle writes the coordinate as one string. The word in front — `implementation`, `testImplementation` — does the job of the scope." }
+  - title: "From a coordinate to a file in the repository"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String coordinate = "org.slf4j:slf4j-api:2.0.13";
+              String[] parts = coordinate.split(":");
+              String group = parts[0];
+              String artifact = parts[1];
+              String version = parts[2];
+
+              String directory = group.replace('.', '/') + "/" + artifact + "/" + version;
+              String jar = artifact + "-" + version + ".jar";
+
+              System.out.println("group:    " + group);
+              System.out.println("artifact: " + artifact);
+              System.out.println("version:  " + version);
+              System.out.println(directory + "/" + jar);
+          }
+      }
+    notes:
+      - { lines: "4", text: "The three parts of a coordinate are separated by colons." }
+      - { lines: "9", text: "A repository is a directory tree. The dots of the group become directories, exactly as with package names, followed by the artifact and the version." }
+      - { lines: "10", text: "The file is named after the artifact and the version. The same path is used on Maven Central and in the local repository." }
+    output: |
+      group:    org.slf4j
+      artifact: slf4j-api
+      version:  2.0.13
+      org/slf4j/slf4j-api/2.0.13/slf4j-api-2.0.13.jar
+  - title: "Nearest wins, simulated"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              // Every request for text-utils in the tree, in declaration order,
+              // with its distance from the project.
+              String[] requestedBy = {"report-writer", "mail-sender", "shop"};
+              String[] versions = {"1.2.0", "1.5.0", "1.4.0"};
+              int[] depths = {2, 2, 1};
+
+              System.out.println("Without a direct declaration: " + nearest(requestedBy, versions, depths, 2));
+              System.out.println("With a direct declaration:    " + nearest(requestedBy, versions, depths, 3));
+          }
+
+          // Considers the first `count` requests. The smallest depth wins; on a tie, the earliest.
+          static String nearest(String[] requestedBy, String[] versions, int[] depths, int count) {
+              int best = 0;
+              for (int i = 1; i < count; i++) {
+                  if (depths[i] < depths[best]) {
+                      best = i;
+                  }
+              }
+              return versions[best] + " (requested by " + requestedBy[best] + ")";
+          }
+      }
+    notes:
+      - { lines: "9", text: "Two libraries ask for different versions at the same depth. The first one in the build file wins, although 1.5.0 is newer." }
+      - { lines: "10", text: "The project declares `text-utils` itself at depth 1. That is nearer than any transitive request, so it wins — even though it is not the highest version either." }
+      - { lines: "17", text: "The rule compares distances only. Maven never looks at which version number is larger; Gradle's default rule does the opposite and picks the highest." }
+    output: |
+      Without a direct declaration: 1.2.0 (requested by report-writer)
+      With a direct declaration:    1.4.0 (requested by shop)
+  - title: "Seeing what was resolved"
+    runnable: false
+    code: |
+      $ mvn dependency:tree
+
+      com.acme:shop:jar:1.0.0
+      +- com.acme:report-writer:jar:2.1.0:compile
+      |  \- org.example:text-utils:jar:1.2.0:compile
+      \- com.acme:mail-sender:jar:1.4.0:compile
+    notes:
+      - { lines: "1", text: "Prints the resolved tree. The Gradle equivalent is `gradle dependencies`." }
+      - { lines: "5", text: "The transitive dependency, indented below the library that brought it in, with the version that won." }
+      - { lines: "6", text: "`mail-sender` also asked for `text-utils`. The losing request is left out of the normal output; the verbose form of the command shows it as omitted for conflict." }
+
+useCases:
+  - "Adding a library to a project by writing one line instead of downloading files."
+  - "Getting the same build on every developer's machine and on the build server."
+  - "Finding out why a JAR is on the classpath and which library brought it in."
+  - "Upgrading a library and everything it needs in one step."
+  - "Diagnosing a `NoSuchMethodError` that comes from two libraries wanting different versions of a third."
+
+mistakes:
+  - title: "Using a transitive dependency without declaring it"
+    detail: "Your code imports a class from `text-utils`, which is on the classpath only because `report-writer` needs it. When a new version of `report-writer` drops that dependency, your code stops compiling."
+    fix: "Declare every library your own code imports, even if it is already there transitively."
+  - title: "Ignoring a version conflict"
+    detail: "The tool picks one version without stopping the build. The library that wanted the other version fails only when it reaches the missing method or class, often in production."
+    fix: "Inspect the dependency tree after adding or upgrading a library, and pin the version that both sides can work with."
+  - title: "Shipping test libraries"
+    detail: "A test framework declared without the test scope is treated as part of the application. It is packaged, deployed and exposed to users for no reason."
+    fix: "Give test-only libraries the `test` scope (Maven) or `testImplementation` (Gradle)."
+  - title: "Copying JARs into the project by hand"
+    detail: "A JAR dropped into a `lib` folder has no recorded version or origin, brings none of its own dependencies and is invisible to conflict resolution."
+    fix: "Declare it by coordinates. For a library that is not in any repository, publish it to your team's repository first."
+
+bestPractices:
+  - "Declare what your code imports and nothing else."
+  - "Use exact release versions. Avoid version ranges, `LATEST` and, in releases, `SNAPSHOT`."
+  - "Set the version of a library used in several places once, in one central section, instead of in each declaration."
+  - "Read the dependency tree whenever you add or upgrade a library."
+  - "Give every dependency the narrowest scope that works."
+  - "Before adding a library, consider what it brings with it: every transitive JAR is code you now ship and must keep up to date."
+
+security: |
+  Every dependency runs with the full rights of your application, and so does everything it pulls in. The Log4Shell vulnerability of 2021 reached most affected systems through a logging library they had never declared themselves. Keep the set small, upgrade regularly and scan it for known vulnerabilities as part of the build.
+
+  The download itself is an attack surface. Attackers publish packages whose names are one typing error away from popular ones, or public packages with the same name as a company's private library in the hope the tool prefers theirs. Pin exact versions, restrict which repositories may serve which groups, and let the tool verify checksums or signatures.
+
+comparison:
+  title: "How Maven and Gradle resolve dependencies"
+  columns: ["Question", "Maven", "Gradle"]
+  rows:
+    - ["Where dependencies are declared", "`pom.xml`, as XML", "`build.gradle` or `build.gradle.kts`, as code"]
+    - ["Conflict rule", "Nearest to the project; first declared on a tie", "Highest version"]
+    - ["Scopes", "`compile`, `test`, `runtime`, `provided`", "`implementation`, `api`, `testImplementation`, `runtimeOnly`, `compileOnly`"]
+    - ["Local cache", "`~/.m2/repository`", "Below `~/.gradle/caches`"]
+    - ["Show the tree", "`mvn dependency:tree`", "`gradle dependencies`"]
+    - ["Central place for versions", "`dependencyManagement`, BOM", "Platform, version catalog, BOM"]
+
+interview:
+  - q: "What are Maven coordinates?"
+    a: "The three values that identify an artifact in a repository: `groupId` (the publishing organisation or project, in reverse-domain form), `artifactId` (the name of the library) and `version`. Together, usually written `group:artifact:version`, they map to one directory in the repository that holds the JAR and its POM."
+  - q: "What is a transitive dependency?"
+    a: "A dependency of one of your dependencies. You declare A; A's published metadata says it needs B; the build tool adds B to your classpath automatically. It is convenient, and it is also the source of version conflicts and of libraries you ship without having chosen them."
+  - q: "Two of your dependencies need different versions of the same library. What happens?"
+    a: "The build tool keeps exactly one. Maven keeps the version nearest to the root of the dependency tree, and the first declared when the distances are equal; it does not compare version numbers. Gradle keeps the highest version by default. If the chosen version lacks something the other library needs, the failure appears at run time as `NoSuchMethodError` or `NoClassDefFoundError`. You resolve it by pinning a version explicitly."
+  - q: "What is the local repository for?"
+    a: "It is a cache of every artifact the tool has downloaded, kept in the user's home directory and shared by all projects on the machine. A dependency is downloaded once; later builds read it from disk and can work offline. The classpath the tool builds points at the JARs in that cache."
+
+exercise:
+  title: "Which version is newer?"
+  prompt: |
+    Gradle's conflict rule needs to know which of two versions is higher. The method `newer` below compares them as text, which gives the wrong answer as soon as a number has two digits: as text, `1.9.0` comes after `1.10.0`.
+
+    Fix `newer` so that it compares the three numbers of each version — major, then minor, then patch — and returns the higher version. If they are equal, return either.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println(newer("1.9.0", "1.10.0"));
+            System.out.println(newer("2.0.13", "2.0.9"));
+            System.out.println(newer("3.1.0", "3.1.0"));
+        }
+
+        static String newer(String a, String b) {
+            // Wrong: this compares character by character.
+            return a.compareTo(b) >= 0 ? a : b;
+        }
+    }
+  expectedOutput: |
+    1.10.0
+    2.0.13
+    3.1.0
+  hints:
+    - "Split each version at the dots. The dot is special in `split`, so write `split(\"\\\\.\")`."
+    - "Turn each part into a number with `Integer.parseInt`."
+    - "Compare part by part in a loop. The first position where the numbers differ decides."
+
+checkpoint:
+  - type: mcq
+    prompt: "In the coordinate `com.google.guava:guava:33.2.1-jre`, what is `com.google.guava`?"
+    options:
+      - "The artifact"
+      - "The group"
+      - "The Java package you must import"
+      - "The repository it is downloaded from"
+    answer: 1
+    explain: "The first part is the group, the second the artifact (`guava`) and the third the version. A group looks like a package name and often resembles the library's packages, but it is only an address in the repository and tells you nothing reliable about what to import."
+  - type: mcq
+    prompt: "A Maven project declares library A, then library B. A depends on `X:1.0`. B depends on C, and C depends on `X:2.0`. Which version of X ends up on the classpath?"
+    options:
+      - "2.0, because it is the highest"
+      - "1.0, because it is nearer to the project"
+      - "Both, in declaration order"
+      - "Neither: the build fails until you choose"
+    answer: 1
+    explain: "Maven's rule is nearest wins: `X:1.0` is two steps from the project, `X:2.0` is three. Highest-wins is Gradle's default, and neither tool stops the build or keeps two versions of one artifact."
+  - type: mcq
+    prompt: "Your code uses a class from `text-utils`, which you never declared; it arrives through `report-writer`. What is the risk?"
+    options:
+      - "None: transitive dependencies are meant to be used this way"
+      - "The class is loaded twice at run time"
+      - "A future `report-writer` may change or drop that dependency and break your build"
+      - "The build tool refuses to compile code that uses undeclared libraries"
+    answer: 2
+    explain: "The transitive dependency is an implementation detail of `report-writer`. You control neither its presence nor its version. Declaring `text-utils` yourself makes the dependency explicit and puts its version in your hands."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String a = "1.9.0";
+              String b = "1.10.0";
+              System.out.println(a.compareTo(b) > 0 ? a : b);
+          }
+      }
+    options:
+      - "1.10.0"
+      - "1.9.0"
+      - "It throws NumberFormatException"
+      - "It does not compile"
+    answer: 1
+    explain: "`compareTo` on strings compares characters. The first difference is at the third character, `9` against `1`, and `9` is larger, so the text `1.9.0` is treated as greater. Build tools compare versions number by number, where 10 is greater than 9."
+
+related: [project-structure, jar-files, classpath, application-packaging]
+references:
+  - { label: "Introduction to the Dependency Mechanism — Apache Maven", url: "https://maven.apache.org/guides/introduction/introduction-to-dependency-mechanism.html" }
+  - { label: "Dependency resolution — Gradle User Manual", url: "https://docs.gradle.org/current/userguide/dependency_resolution.html" }
+  - { label: "Maven Central repository search", url: "https://central.sonatype.com/" }
+  - { label: "Maven repository layout — Apache Maven", url: "https://maven.apache.org/repositories/layout.html" }

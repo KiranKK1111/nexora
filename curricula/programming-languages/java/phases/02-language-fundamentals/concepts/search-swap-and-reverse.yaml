@@ -1,0 +1,476 @@
+id: search-swap-and-reverse
+title: "First algorithms: linear search, swap and reverse"
+summary: "Find a value by checking each element in turn, exchange two values without losing one, and reverse an array in place with two indexes that walk towards each other."
+classification: core
+difficulty: beginner
+minutes: 30
+status: interactive
+objectives:
+  - "Write a linear search that returns the index of a value, or -1 when it is absent."
+  - "Swap two variables or two array elements using a temporary variable, and explain why two assignments are not enough."
+  - "Reverse an array in place with two indexes and state when the loop must stop."
+  - "Say how many steps each algorithm takes for an array of n elements."
+prerequisites: [array-traversal-algorithms, break-and-continue, method-calls-and-pass-by-value]
+covers:
+  - r02.basic-algorithm-implementation
+
+why: |
+  The previous algorithms only read an array and boiled it down to one number. Two further things come up constantly: asking **where** a particular value is, and **rearranging** the elements.
+
+  Searching is the question behind every lookup — is this user in the list, which position holds this product code. Rearranging is built from one tiny operation, the swap, and every sorting algorithm you will meet is a clever sequence of swaps. Reversal is the simplest rearrangement of all and introduces the two-index technique that returns in palindromes, partitioning and binary search.
+
+analogy: |
+  **Search** is looking for a name on an unsorted attendance sheet: start at the top, read each name, stop when you find it or reach the bottom. **Swap** is exchanging the contents of two full glasses: you need a third, empty glass to hold one drink for a moment. **Reverse** is two people standing at opposite ends of a row of chairs who exchange the chairs they stand at, each take one step inward and repeat until they meet.
+
+explain:
+  beginner: |
+    **Linear search.** Look at the elements one at a time from index 0. If the current element equals the target, you have the answer: its index. If the loop finishes without a match, the target is not there. By convention "not there" is reported as **-1**, because -1 is never a valid index.
+
+    **Swap.** To exchange `a` and `b` you cannot write `a = b; b = a;` — the first assignment destroys the old value of `a`, and both end up holding `b`'s value. Save one value first:
+
+    - `int temp = a;`
+    - `a = b;`
+    - `b = temp;`
+
+    **Reverse.** Keep two indexes: `left` starting at 0 and `right` starting at the last index. Swap the elements at those two positions, move `left` up and `right` down, and repeat while `left < right`. When they meet or cross, every element has been moved to its mirror position.
+  intermediate: |
+    **Search details.**
+
+    - In a method, `return i;` inside the loop ends the search at the first match; a `return -1;` after the loop handles the absent case. Without a method, use `break` and a variable that keeps -1 if nothing was found.
+    - The "not found" decision belongs **after** the loop. An `else return -1;` inside the loop gives up after looking at only the first element.
+    - Scanning from index 0 finds the first occurrence. Scanning from the end finds the last.
+    - Compare primitives with `==`. Compare strings and other objects with `equals`.
+
+    **Swap details.** The three statements form a cycle: each one overwrites a variable whose value has just been saved somewhere else. For array elements the pattern is the same with `a[i]` and `a[j]` in place of the variables. Because a method receives copies of its arguments, a method cannot swap two `int` variables of its caller, but it can swap two elements of an array it was given.
+
+    **Reverse details.**
+
+    - The loop runs while `left < right`. With an odd length the two indexes meet on the middle element, which is already in place. With an even length they cross.
+    - An equivalent single-index form swaps `a[i]` with `a[a.length - 1 - i]` for `i` below `a.length / 2`.
+    - Going all the way to `a.length` swaps every pair **twice** and puts the array back as it was.
+    - This reverses **in place**: no second array is needed. The alternative is to copy the elements into a new array back to front, leaving the original untouched.
+  advanced: |
+    **Cost of linear search.** With n elements a search for an absent value makes n comparisons; a successful search makes about n / 2 on average if every position is equally likely. That is O(n), and it is the best possible for unordered data. When the array is **sorted**, binary search needs only about log₂ n comparisons — 20 for a million elements — by halving the range each step; `Arrays.binarySearch` implements it. When many lookups are made against the same data, a hash-based collection answers each in constant time. Linear search remains the right tool for small or unsorted arrays, where its simplicity and sequential memory access beat anything cleverer.
+
+    **Cost of reversal.** n / 2 swaps, three assignments each, O(n) time and O(1) extra memory. The invariant is: everything before `left` and after `right` is already in its final place.
+
+    **Swap tricks to avoid.** Exchanging without a temporary by arithmetic (`a = a + b; b = a - b; a = a - b;`) or by XOR is a staple of puzzle books. Both are slower to read, the arithmetic form relies on overflow wrapping, and the XOR form applied to two array positions that happen to be the same index sets the element to zero. A temporary variable costs nothing: the JIT keeps it in a processor register.
+
+    **In the library.** `List.indexOf` and `List.contains` are linear searches. `Collections.swap` and `Collections.reverse` work on lists. For primitive arrays the JDK offers sorting, binary search and copying in `java.util.Arrays`, but no reverse — the four-line loop is what everybody writes.
+
+    **Early exit and correctness.** A search with an early `return` has two exits, and each must leave the right answer. A helpful habit is to state what is known at each exit: on the `return i`, element `i` equals the target and no earlier element does; after the loop, no element does.
+
+walkthrough:
+  title: "Reversing an array in place"
+  intro: "Two indexes start at the ends and move towards the middle. Each round is one three-step swap."
+  code: |
+    import java.util.Arrays;
+
+    public class Main {
+        public static void main(String[] args) {
+            int[] a = {10, 20, 30, 40, 50};
+            int left = 0;
+            int right = a.length - 1;
+            while (left < right) {
+                int temp = a[left];
+                a[left] = a[right];
+                a[right] = temp;
+                left++;
+                right--;
+            }
+            System.out.println(Arrays.toString(a));
+        }
+    }
+  steps:
+    - title: "Two indexes at the two ends"
+      body: "`left` starts at index 0 and `right` at the last index, 4. The elements they point at are mirror images of each other and must change places."
+      lines: [6, 7]
+      metrics:
+        - { label: "left", value: "0" }
+        - { label: "right", value: "4" }
+      scene:
+        kind: cells
+        rows:
+          - label: "a"
+            cells: [{ v: "10", state: active }, "20", "30", "40", { v: "50", state: active }]
+            pointers: [{ at: 0, label: "left" }, { at: 4, label: "right" }]
+          - label: "temp"
+            indices: false
+            cells: [{ v: "", state: empty }]
+    - title: "Swap, step 1: save the left value"
+      body: "`left < right` is true, so the body runs. `temp` takes a copy of `a[left]`. The 10 now exists in two places, which makes it safe to overwrite one of them."
+      lines: [8, 9]
+      metrics:
+        - { label: "left", value: "0" }
+        - { label: "right", value: "4" }
+      scene:
+        kind: cells
+        rows:
+          - label: "a"
+            cells: [{ v: "10", state: active }, "20", "30", "40", "50"]
+            pointers: [{ at: 0, label: "left" }, { at: 4, label: "right" }]
+          - label: "temp"
+            indices: false
+            cells: [{ v: "10", state: new }]
+    - title: "Swap, step 2: overwrite the left slot"
+      body: "`a[left] = a[right];` copies 50 into slot 0. For a moment the array holds 50 twice and the 10 survives only in `temp`."
+      lines: [10]
+      callout: { kind: warn, text: "Without `temp` the 10 would be gone for good at this point. This is why a swap takes three assignments, not two." }
+      metrics:
+        - { label: "left", value: "0" }
+        - { label: "right", value: "4" }
+      scene:
+        kind: cells
+        rows:
+          - label: "a"
+            cells: [{ v: "50", state: moved }, "20", "30", "40", { v: "50", state: active }]
+            pointers: [{ at: 0, label: "left" }, { at: 4, label: "right" }]
+          - label: "temp"
+            indices: false
+            cells: ["10"]
+    - title: "Swap, step 3: restore from temp"
+      body: "`a[right] = temp;` writes the saved 10 into slot 4. The two end elements have changed places and no value was lost."
+      lines: [11]
+      metrics:
+        - { label: "left", value: "0" }
+        - { label: "right", value: "4" }
+        - { label: "swaps", value: "1", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "a"
+            cells: [{ v: "50", state: moved }, "20", "30", "40", { v: "10", state: moved }]
+            pointers: [{ at: 0, label: "left" }, { at: 4, label: "right" }]
+          - label: "temp"
+            indices: false
+            cells: [{ v: "10", state: dim }]
+    - title: "Both indexes step inward"
+      body: "`left` becomes 1 and `right` becomes 3. The two outer elements are finished and will not be touched again. `1 < 3`, so another round follows."
+      lines: [12, 13, 8]
+      metrics:
+        - { label: "left", value: "1", tone: amber }
+        - { label: "right", value: "3", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "a"
+            cells: [{ v: "50", state: found }, { v: "20", state: active }, "30", { v: "40", state: active }, { v: "10", state: found }]
+            pointers: [{ at: 1, label: "left" }, { at: 3, label: "right" }]
+          - label: "temp"
+            indices: false
+            cells: [{ v: "", state: empty }]
+            caption: "a new temp is created each round"
+    - title: "Second swap: 20 and 40"
+      body: "The same three assignments exchange the elements at indexes 1 and 3. Then `left` becomes 2 and `right` becomes 2."
+      lines: [9, 10, 11, 12, 13]
+      metrics:
+        - { label: "left", value: "2", tone: amber }
+        - { label: "right", value: "2", tone: amber }
+        - { label: "swaps", value: "2", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "a"
+            cells: [{ v: "50", state: found }, { v: "40", state: moved }, "30", { v: "20", state: moved }, { v: "10", state: found }]
+            pointers: [{ at: 2, label: "left = right" }]
+          - label: "temp"
+            indices: false
+            cells: [{ v: "20", state: dim }]
+    - title: "The indexes meet: stop"
+      body: "`left < right` is `2 < 2`, false. Both indexes are on the middle element, and a middle element is its own mirror image, so it is already where it belongs."
+      lines: [8]
+      callout: { kind: insight, text: "Five elements, two swaps. Reversing n elements takes n / 2 swaps, rounded down." }
+      metrics:
+        - { label: "left", value: "2" }
+        - { label: "right", value: "2" }
+        - { label: "swaps", value: "2" }
+      scene:
+        kind: cells
+        rows:
+          - label: "a"
+            cells: [{ v: "50", state: found }, { v: "40", state: found }, { v: "30", state: found }, { v: "20", state: found }, { v: "10", state: found }]
+            pointers: [{ at: 2, label: "left = right" }]
+          - label: "temp"
+            indices: false
+            cells: [{ v: "", state: empty }]
+    - title: "Reversed in place"
+      body: "The same array object now holds its elements in the opposite order. No second array was created."
+      lines: [15]
+      output: "[50, 40, 30, 20, 10]"
+      scene:
+        kind: cells
+        rows:
+          - label: "a"
+            cells: ["50", "40", "30", "20", "10"]
+          - label: "temp"
+            indices: false
+            cells: [{ v: "", state: empty }]
+
+examples:
+  - title: "Linear search as a method"
+    runnable: true
+    code: |
+      public class Main {
+          static int indexOf(int[] values, int target) {
+              for (int i = 0; i < values.length; i++) {
+                  if (values[i] == target) {
+                      return i;
+                  }
+              }
+              return -1;
+          }
+
+          public static void main(String[] args) {
+              int[] ids = {104, 215, 388, 172, 215};
+              System.out.println(indexOf(ids, 388));
+              System.out.println(indexOf(ids, 215));
+              System.out.println(indexOf(ids, 999));
+          }
+      }
+    notes:
+      - { lines: "5", text: "Found: return the position at once. The rest of the array is not examined." }
+      - { lines: "8", text: "Reached only when the loop has tried every element without a match." }
+      - { lines: "14", text: "215 occurs at indexes 1 and 4. Scanning from the front reports the first." }
+    output: |
+      2
+      1
+      -1
+  - title: "Search with a flag and break"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String[] guests = {"Asha", "Ben", "Chen"};
+              String wanted = "Ben";
+              boolean found = false;
+              int checked = 0;
+              for (String guest : guests) {
+                  checked++;
+                  if (guest.equals(wanted)) {
+                      found = true;
+                      break;
+                  }
+              }
+              System.out.println(found + " after " + checked + " checks");
+          }
+      }
+    notes:
+      - { lines: "5", text: "Assume 'not found' until proven otherwise." }
+      - { lines: "9", text: "Strings are compared with `equals`, which looks at the characters. `==` would compare references." }
+      - { lines: "11", text: "No point in looking further. Without the `break` the answer would still be right, but the loop would check all three." }
+    output: |
+      true after 2 checks
+  - title: "The swap that loses a value, and the one that does not"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int a = 3;
+              int b = 8;
+              a = b;
+              b = a;
+              System.out.println(a + " " + b);
+
+              int x = 3;
+              int y = 8;
+              int temp = x;
+              x = y;
+              y = temp;
+              System.out.println(x + " " + y);
+          }
+      }
+    notes:
+      - { lines: "5-6", text: "After line 5 the value 3 exists nowhere. Line 6 copies 8 back onto 8." }
+      - { lines: "11-13", text: "Save, overwrite, restore. Each assignment overwrites a variable whose value is safely stored elsewhere." }
+    output: |
+      8 8
+      8 3
+  - title: "Two indexes without swapping: a palindrome check"
+    runnable: true
+    code: |
+      public class Main {
+          static boolean isPalindrome(int[] values) {
+              for (int left = 0, right = values.length - 1; left < right; left++, right--) {
+                  if (values[left] != values[right]) {
+                      return false;
+                  }
+              }
+              return true;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(isPalindrome(new int[] {1, 2, 3, 2, 1}));
+              System.out.println(isPalindrome(new int[] {1, 2, 3, 4}));
+              System.out.println(isPalindrome(new int[] {}));
+          }
+      }
+    notes:
+      - { lines: "3", text: "A `for` header may declare two variables of the same type and update both; the parts are separated by commas." }
+      - { lines: "4-6", text: "One mismatched pair is enough to answer no." }
+      - { lines: "8", text: "Every pair matched. An empty array has no pairs at all, so it counts as a palindrome." }
+    output: |
+      true
+      false
+      true
+
+useCases:
+  - "Looking up a value in a small or unsorted list: a command name, an ID, a menu choice."
+  - "Checking membership before adding, to avoid duplicates."
+  - "Sorting: bubble, selection and quick sort are all sequences of comparisons and swaps."
+  - "Reversing the order of results, digits or characters; checking palindromes; any task that works inward from both ends."
+
+mistakes:
+  - title: "Reporting 'not found' inside the loop"
+    detail: "`if (values[i] == target) return i; else return -1;` returns during the very first round, whatever the first element is. The rest of the array is never searched."
+    fix: "Return the index inside the loop; return -1 only after the loop has ended."
+  - title: "Swapping with two assignments"
+    detail: "`a = b; b = a;` leaves both variables equal to the old `b`. The old `a` was overwritten before anyone saved it."
+    fix: "Use a temporary: `int temp = a; a = b; b = temp;`."
+  - title: "Reversing all the way to the end"
+    detail: "A loop that swaps `a[i]` with `a[a.length - 1 - i]` for every `i` up to `a.length` exchanges each pair twice and returns the array to its original order."
+    fix: "Stop at the middle: loop while `i < a.length / 2`, or while `left < right`."
+  - title: "Using the result of a search without checking it"
+    detail: "`values[indexOf(values, x)]` throws `ArrayIndexOutOfBoundsException` when the value is absent, because -1 is not an index."
+    fix: "Test for -1 before using the result as an index."
+  - title: "Comparing strings with =="
+    detail: "A search over a `String[]` using `==` can miss a string with the same characters, because `==` asks whether two references point to the same object."
+    fix: "Use `element.equals(target)`."
+  - title: "Expecting a method to swap the caller's variables"
+    detail: "`static void swap(int a, int b)` exchanges its own copies and returns. The caller's variables are unchanged."
+    fix: "Swap elements of an array passed to the method, or do the three-line swap where the variables live."
+
+bestPractices:
+  - "Return -1 for 'not found' from an index search, as the JDK does, and document it."
+  - "Stop searching at the first match unless you need all matches."
+  - "Write a small `swap(int[] a, int i, int j)` helper once and reuse it."
+  - "Name the two indexes `left` and `right` and write the loop condition as `left < right`."
+  - "Say in a method's name or comment whether it changes its argument: reversing in place alters the caller's array."
+  - "For repeated lookups on large data, sort once and use binary search, or use a hash-based collection."
+
+performance: |
+  Linear search is O(n): n comparisons when the value is absent, about n / 2 on average when it is present. Reversal is O(n) with n / 2 swaps and no extra memory. A swap is three assignments. For lookups on large data, binary search on a sorted array is O(log n) and a hash table is O(1) on average — but for a few dozen elements a linear scan over a primitive array is usually the fastest option, because it touches memory sequentially and has no set-up cost.
+
+comparison:
+  title: "Reversing in place and reversing into a copy"
+  columns: ["Aspect", "In place (two indexes)", "Into a new array"]
+  rows:
+    - ["Extra memory", "One temporary variable", "A second array of the same length"]
+    - ["Original array", "Modified", "Unchanged"]
+    - ["Work", "n / 2 swaps", "n copies"]
+    - ["Seen by other references to the array", "Yes — they share it", "No"]
+    - ["Choose it when", "The data is large or should be changed", "The caller still needs the original order"]
+
+interview:
+  - q: "What is linear search and what is its time complexity?"
+    a: "Examining the elements one by one from the start until the target is found or the array ends. The worst case and the unsuccessful case take n comparisons, so it is O(n). It needs no ordering of the data."
+  - q: "When would you use binary search instead?"
+    a: "When the data is sorted and looked up often. Binary search halves the remaining range at each step, so it needs O(log n) comparisons, but the array must be kept sorted. For unsorted or very small arrays linear search is simpler and often faster."
+  - q: "How do you swap two variables?"
+    a: "With a temporary variable: `temp = a; a = b; b = temp;`. Tricks based on addition and subtraction or on XOR avoid the temporary but are harder to read, the arithmetic version depends on overflow behaviour, and the XOR version zeroes the value when both operands are the same array element."
+  - q: "How do you reverse an array in place, and how many swaps does it take?"
+    a: "Use two indexes starting at the first and last elements. Swap the elements they point to, move them towards each other, and stop when they meet or cross. It takes n / 2 swaps (rounded down) and O(1) extra space."
+  - q: "Why can't a Java method swap two int arguments?"
+    a: "Arguments are passed by value, so the method works on copies in its own stack frame. To have a visible effect the method must change shared state, such as two elements of an array whose reference it was given."
+
+exercise:
+  title: "Rotate left by one"
+  prompt: |
+    Move every element one position to the left; the element that falls off the front goes to the end. `{1, 2, 3, 4, 5}` becomes `{2, 3, 4, 5, 1}`.
+
+    Do it in place, without creating a second array.
+  starter: |
+    import java.util.Arrays;
+
+    public class Main {
+        public static void main(String[] args) {
+            int[] values = {1, 2, 3, 4, 5};
+
+            // 1. Save the first element.
+            // 2. Shift each remaining element one place to the left.
+            // 3. Put the saved element in the last position.
+
+            System.out.println(Arrays.toString(values));
+        }
+    }
+  expectedOutput: |
+    [2, 3, 4, 5, 1]
+  hints:
+    - "It is the swap idea again: save a value before it is overwritten."
+    - "The shifting loop does `values[i] = values[i + 1]`. Which is the last `i` for which `i + 1` is still a valid index?"
+    - "The last position is `values.length - 1`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.Arrays;
+
+      public class Main {
+          public static void main(String[] args) {
+              int[] a = {1, 2, 3, 4};
+              for (int i = 0; i < a.length; i++) {
+                  int t = a[i];
+                  a[i] = a[a.length - 1 - i];
+                  a[a.length - 1 - i] = t;
+              }
+              System.out.println(Arrays.toString(a));
+          }
+      }
+    options:
+      - "[4, 3, 2, 1]"
+      - "[1, 2, 3, 4]"
+      - "[4, 3, 3, 4]"
+      - "It throws ArrayIndexOutOfBoundsException"
+    answer: 1
+    explain: "The loop runs over the whole array. Rounds 0 and 1 reverse it to [4, 3, 2, 1]; rounds 2 and 3 swap the same pairs again and undo the work. The loop must stop at `a.length / 2`. Every index used is valid, so nothing is thrown."
+  - type: predict
+    prompt: "What does this print?"
+    code: |
+      public class Main {
+          static int find(int[] values, int target) {
+              for (int i = 0; i < values.length; i++) {
+                  if (values[i] == target) {
+                      return i;
+                  } else {
+                      return -1;
+                  }
+              }
+              return -1;
+          }
+
+          public static void main(String[] args) {
+              int[] data = {7, 4, 9};
+              System.out.println(find(data, 7) + " " + find(data, 9));
+          }
+      }
+    options:
+      - "0 2"
+      - "0 -1"
+      - "-1 -1"
+      - "0 0"
+    answer: 1
+    explain: "The `else` branch returns during the first round whenever element 0 is not the target. Searching for 7 succeeds because 7 happens to be first; searching for 9 gives up after looking at 7 and returns -1 although 9 is at index 2."
+  - type: mcq
+    prompt: "An unsorted array has 1,000 elements and does not contain the target. How many elements does a linear search compare before answering?"
+    options:
+      - "About 10"
+      - "500"
+      - "1,000"
+      - "1"
+    answer: 2
+    explain: "Only after every element has been checked can the search be sure the target is absent. 500 is the average for a target that *is* present; 10 is roughly what binary search needs, and that requires sorted data."
+  - type: mcq
+    prompt: "After `int a = 5; int b = 9; a = b; b = a;` what are the values of `a` and `b`?"
+    options:
+      - "a = 9, b = 5"
+      - "a = 9, b = 9"
+      - "a = 5, b = 5"
+      - "a = 5, b = 9"
+    answer: 1
+    explain: "`a = b` makes `a` 9 and discards the 5. `b = a` then copies 9 into `b`, which already held 9. A swap needs the 5 to be saved in a third variable before it is overwritten."
+
+related: [array-traversal-algorithms, break-and-continue, method-calls-and-pass-by-value, arrays, comparison-operators]
+references:
+  - { label: "java.util.Arrays — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Arrays.html" }
+  - { label: "Collections.reverse — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Collections.html#reverse(java.util.List)" }
+  - { label: "Arrays — dev.java", url: "https://dev.java/learn/language-basics/arrays/" }

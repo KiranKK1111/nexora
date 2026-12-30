@@ -1,0 +1,697 @@
+id: switch-statement
+title: "The switch statement"
+summary: "Jump straight to the code for one value out of many. Watch the selector pick a case label, see execution fall through the cases below it until a break, and learn the rules every case label must obey."
+classification: core
+difficulty: beginner
+minutes: 30
+status: interactive
+objectives:
+  - "Write a classic switch statement with case labels, break and default."
+  - "Trace fall-through: say exactly which statements run for a given selector value."
+  - "List the types a switch selector may have and the types it may not."
+  - "Explain why a case label must be a unique compile-time constant that fits the selector's type."
+  - "Use deliberate fall-through to share one block of code between several values."
+prerequisites: [if-else]
+covers:
+  - r02.switch-statements-and-modern-switch-expressions
+  - n04.switch-statement
+  - n04.switch-case-labels
+  - n04.switch-fall-through
+  - n04.switch-default-case
+
+why: |
+  Programs often choose between many alternatives by looking at one value: the number of a menu item, a day of the week, a command word. Written with `if` and `else if`, that becomes a ladder that repeats `day == 1`, `day == 2`, `day == 3`… The reader has to check that every rung tests the same variable, and nothing tells the compiler that the rungs are meant to be distinct values.
+
+  A `switch` names the value **once** and lists the alternatives as labels. The compiler checks that no label appears twice and can jump directly to the right one. It is also where one of Java's best-known bugs lives — a forgotten `break` — and twenty-five years of existing code is written in this form, so you need to read it fluently even when you write the newer arrow form yourself.
+
+analogy: |
+  Picture a corridor with numbered doors along one wall. You enter through the door that carries your number, and then you walk down the corridor in one direction. The other doors you pass are only entrances: they do not stop you. You keep walking until you reach a sign that says EXIT, or the end of the corridor.
+
+  The number in your hand is the **selector**. The numbered doors are the **case labels**. Walking past later doors is **fall-through**, and the EXIT sign is **break**. The unnumbered door for everyone whose number is not on the wall is **default**.
+
+explain:
+  beginner: |
+    A `switch` looks at one value and jumps to the matching `case`.
+
+    - Write the value to inspect in parentheses: `switch (day)`. It is called the **selector**.
+    - Inside the braces, each `case 2:` is a **label** — a place to jump to when the selector equals 2.
+    - After the jump, the statements run from that point **downwards**.
+    - `break;` means "leave the switch now". Without it, execution carries on into the next case's statements. This is called **fall-through**.
+    - `default:` is where the jump lands when no case matches. It is optional.
+
+    So the everyday shape is: a label, the statements for that value, then `break` — repeated for each value, with `default` at the bottom for everything else.
+  intermediate: |
+    **What the selector may be.** `byte`, `short`, `char` and `int`; since Java 5 their wrapper types (`Byte`, `Short`, `Character`, `Integer`) and enum types; since Java 7 `String`. It may **not** be `long`, `float`, `double` or `boolean`. Strings are matched with `equals`, so the comparison is case-sensitive.
+
+    **What a case label must be.**
+
+    - A **compile-time constant**: a literal (`5`, `'x'`, `"stop"`), a `final` variable that was initialised with a constant in its declaration, or an expression built only from those (`5 * 6`). An ordinary variable is rejected with "constant expression required".
+    - **Within the range of the selector's type.** With a `byte` selector, `case 200:` does not compile, because no `byte` can ever equal 200.
+    - **Unique.** Two labels with the same value — even written differently, such as `case 20:` and `case 15 + 5:` — are a "duplicate case label" error.
+
+    **Shape rules.** The braces are mandatory. An empty switch, `switch (x) { }`, is legal and does nothing. Every statement in the block must come after some label; a statement placed directly after the opening brace is a syntax error.
+
+    **Fall-through on purpose.** Several labels can sit in front of one block of statements, so that several values share the same code. Since Java 14 you can write them as one label with commas: `case 4, 6, 9, 11:`.
+
+    **default.** At most one per switch. It may be written anywhere — first, in the middle or last — and its position does **not** change the matching: `default` is chosen only when no case matches. Its position does change the fall-through: a `default` that is not last falls into whatever follows it unless it ends with `break`.
+  advanced: |
+    The compiler needs constants because it builds the dispatch at compile time. For `int`-like selectors `javac` emits one of two bytecode instructions: `tableswitch`, a jump table indexed directly by the value, when the labels are dense; or `lookupswitch`, a sorted list of keys that the JVM searches, when they are sparse. Either way the cost does not grow line by line the way an `if` ladder does, and uniqueness of the labels is what makes the table well defined.
+
+    A switch on a `String` is compiled as a switch on `selector.hashCode()`, followed by `equals` calls to confirm the match (two different strings can share a hash code). That is why a `null` selector throws `NullPointerException`: the generated code calls a method on it. The same happens with a `null` wrapper or enum selector. A switch on an enum is compiled to a switch on an `int` looked up from the constant's ordinal.
+
+    "Constant" has a precise meaning (JLS §15.29). `final int z; z = 30;` is final but is not a constant variable, because the value was not given in the declaration, so `case z:` is rejected. Each label must also be assignable to the selector's type, which is the rule behind the `byte` range check.
+
+    The whole switch block is a single scope. A local variable declared under one case is in scope under the later ones — but its initialiser only runs if execution actually passes through it, so the compiler will report "might not have been initialized" if a later case reads it. Braces around a case body (`case 1: { … }`) give that case its own scope.
+
+    Since Java 21 a switch can also match on **patterns** (`case Integer i`), accept any reference type as its selector and handle `case null` explicitly. That is covered in a later phase; everything in this lesson remains true for constant labels.
+
+walkthrough:
+  title: "Jump, run, fall through, break"
+  intro: "The same switch runs three times: `main` calls it with 1, then 2, then 9. Each run starts with an empty console. Look closely at `case 2`: it has no `break`."
+  code: |
+    public class Main {
+        static void show(int day) {
+            switch (day) {
+                case 1:
+                    System.out.println("Mon");
+                    break;
+                case 2:
+                    System.out.println("Tue");
+                case 3:
+                    System.out.println("Wed");
+                    break;
+                default:
+                    System.out.println("Other");
+            }
+            System.out.println("done");
+        }
+
+        public static void main(String[] args) {
+            show(1);
+            show(2);
+            show(9);
+        }
+    }
+  steps:
+    - title: "One value, several entry points"
+      body: "The switch evaluates its selector, `day`, exactly once. The case labels are not conditions to be tested one after another; they are marked places in a single list of statements. The selector decides where in that list to start."
+      lines: [19, 3]
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "selector", col: 0, row: 1.5, tone: blue, state: active }
+          - { id: c1, label: "case 1:", col: 1, row: 0 }
+          - { id: p1, label: 'print "Mon"', col: 2, row: 0 }
+          - { id: b1, label: "break;", col: 3, row: 0 }
+          - { id: c2, label: "case 2:", col: 1, row: 1 }
+          - { id: p2, label: 'print "Tue"', col: 2, row: 1 }
+          - { id: c3, label: "case 3:", col: 1, row: 2 }
+          - { id: p3, label: 'print "Wed"', col: 2, row: 2 }
+          - { id: b3, label: "break;", col: 3, row: 2 }
+          - { id: df, label: "default:", col: 1, row: 3 }
+          - { id: p4, label: 'print "Other"', col: 2, row: 3 }
+          - { id: end, label: 'print "done"', sub: "after the switch", col: 4, row: 3 }
+        edges:
+          - { from: sel, to: c1 }
+          - { from: sel, to: c2 }
+          - { from: sel, to: c3 }
+          - { from: sel, to: df }
+          - { from: c1, to: p1 }
+          - { from: p1, to: b1 }
+          - { from: b1, to: end }
+          - { from: c2, to: p2 }
+          - { from: p2, to: p3, label: "falls through" }
+          - { from: c3, to: p3 }
+          - { from: p3, to: b3 }
+          - { from: b3, to: end }
+          - { from: df, to: p4 }
+          - { from: p4, to: end }
+    - title: "Run 1 — day is 1: jump to case 1"
+      body: "The selector's value is 1, and there is a label `case 1:`. Execution jumps straight to it. Nothing else was compared along the way."
+      lines: [19, 3, 4]
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 1", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: c1, label: "case 1:", col: 1, row: 0, tone: amber, state: active }
+          - { id: p1, label: 'print "Mon"', col: 2, row: 0 }
+          - { id: b1, label: "break;", col: 3, row: 0 }
+          - { id: c2, label: "case 2:", col: 1, row: 1 }
+          - { id: p2, label: 'print "Tue"', col: 2, row: 1 }
+          - { id: c3, label: "case 3:", col: 1, row: 2 }
+          - { id: p3, label: 'print "Wed"', col: 2, row: 2 }
+          - { id: b3, label: "break;", col: 3, row: 2 }
+          - { id: df, label: "default:", col: 1, row: 3 }
+          - { id: p4, label: 'print "Other"', col: 2, row: 3 }
+          - { id: end, label: 'print "done"', sub: "after the switch", col: 4, row: 3 }
+        edges:
+          - { from: sel, to: c1, state: flow }
+          - { from: sel, to: c2 }
+          - { from: sel, to: c3 }
+          - { from: sel, to: df }
+          - { from: c1, to: p1 }
+          - { from: p1, to: b1 }
+          - { from: b1, to: end }
+          - { from: c2, to: p2 }
+          - { from: p2, to: p3, label: "falls through" }
+          - { from: c3, to: p3 }
+          - { from: p3, to: b3 }
+          - { from: b3, to: end }
+          - { from: df, to: p4 }
+          - { from: p4, to: end }
+    - title: "The statements under the label run"
+      body: "From the label, execution continues downwards in the ordinary way. The first statement prints `Mon`."
+      lines: [5]
+      output: "Mon"
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 1", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: c1, label: "case 1:", col: 1, row: 0, tone: amber, state: done }
+          - { id: p1, label: 'print "Mon"', col: 2, row: 0, tone: amber, state: active }
+          - { id: b1, label: "break;", col: 3, row: 0 }
+          - { id: c2, label: "case 2:", col: 1, row: 1 }
+          - { id: p2, label: 'print "Tue"', col: 2, row: 1 }
+          - { id: c3, label: "case 3:", col: 1, row: 2 }
+          - { id: p3, label: 'print "Wed"', col: 2, row: 2 }
+          - { id: b3, label: "break;", col: 3, row: 2 }
+          - { id: df, label: "default:", col: 1, row: 3 }
+          - { id: p4, label: 'print "Other"', col: 2, row: 3 }
+          - { id: end, label: 'print "done"', sub: "after the switch", col: 4, row: 3 }
+        edges:
+          - { from: sel, to: c1, state: done }
+          - { from: sel, to: c2 }
+          - { from: sel, to: c3 }
+          - { from: sel, to: df }
+          - { from: c1, to: p1, state: flow }
+          - { from: p1, to: b1 }
+          - { from: b1, to: end }
+          - { from: c2, to: p2 }
+          - { from: p2, to: p3, label: "falls through" }
+          - { from: c3, to: p3 }
+          - { from: p3, to: b3 }
+          - { from: b3, to: end }
+          - { from: df, to: p4 }
+          - { from: p4, to: end }
+    - title: "break leaves the switch"
+      body: "`break` jumps past the closing brace of the switch. Every case below it is skipped, and the program continues with line 15."
+      lines: [6, 15]
+      output: "Mon\ndone"
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 1", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: c1, label: "case 1:", col: 1, row: 0, tone: amber, state: done }
+          - { id: p1, label: 'print "Mon"', col: 2, row: 0, tone: amber, state: done }
+          - { id: b1, label: "break;", col: 3, row: 0, tone: green, state: done }
+          - { id: c2, label: "case 2:", col: 1, row: 1, state: dim }
+          - { id: p2, label: 'print "Tue"', col: 2, row: 1, state: dim }
+          - { id: c3, label: "case 3:", col: 1, row: 2, state: dim }
+          - { id: p3, label: 'print "Wed"', col: 2, row: 2, state: dim }
+          - { id: b3, label: "break;", col: 3, row: 2, state: dim }
+          - { id: df, label: "default:", col: 1, row: 3, state: dim }
+          - { id: p4, label: 'print "Other"', col: 2, row: 3, state: dim }
+          - { id: end, label: 'print "done"', sub: "after the switch", col: 4, row: 3, tone: green, state: active }
+        edges:
+          - { from: sel, to: c1, state: done }
+          - { from: sel, to: c2 }
+          - { from: sel, to: c3 }
+          - { from: sel, to: df }
+          - { from: c1, to: p1, state: done }
+          - { from: p1, to: b1, state: done }
+          - { from: b1, to: end, state: flow }
+          - { from: c2, to: p2 }
+          - { from: p2, to: p3, label: "falls through" }
+          - { from: c3, to: p3 }
+          - { from: p3, to: b3 }
+          - { from: b3, to: end }
+          - { from: df, to: p4 }
+          - { from: p4, to: end }
+    - title: "Run 2 — day is 2: jump to case 2"
+      body: "The second call, `show(2)`, runs the switch again with `day` equal to 2. This time the jump lands on `case 2:`. The statements of case 1 are above the entry point, so they are never reached."
+      lines: [20, 3, 7]
+      output: "Mon\ndone"
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 2", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: c1, label: "case 1:", col: 1, row: 0, state: dim }
+          - { id: p1, label: 'print "Mon"', col: 2, row: 0, state: dim }
+          - { id: b1, label: "break;", col: 3, row: 0, state: dim }
+          - { id: c2, label: "case 2:", col: 1, row: 1, tone: amber, state: active }
+          - { id: p2, label: 'print "Tue"', col: 2, row: 1 }
+          - { id: c3, label: "case 3:", col: 1, row: 2 }
+          - { id: p3, label: 'print "Wed"', col: 2, row: 2 }
+          - { id: b3, label: "break;", col: 3, row: 2 }
+          - { id: df, label: "default:", col: 1, row: 3 }
+          - { id: p4, label: 'print "Other"', col: 2, row: 3 }
+          - { id: end, label: 'print "done"', sub: "after the switch", col: 4, row: 3 }
+        edges:
+          - { from: sel, to: c1 }
+          - { from: sel, to: c2, state: flow }
+          - { from: sel, to: c3 }
+          - { from: sel, to: df }
+          - { from: c1, to: p1 }
+          - { from: p1, to: b1 }
+          - { from: b1, to: end }
+          - { from: c2, to: p2 }
+          - { from: p2, to: p3, label: "falls through" }
+          - { from: c3, to: p3 }
+          - { from: p3, to: b3 }
+          - { from: b3, to: end }
+          - { from: df, to: p4 }
+          - { from: p4, to: end }
+    - title: "Tue is printed — and no break follows"
+      body: "Line 8 prints `Tue`. The next line is not a `break`; it is the label `case 3:`. A label is only a marker. It does nothing when execution arrives at it from above."
+      lines: [8]
+      output: "Mon\ndone\nTue"
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 2", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: c1, label: "case 1:", col: 1, row: 0, state: dim }
+          - { id: p1, label: 'print "Mon"', col: 2, row: 0, state: dim }
+          - { id: b1, label: "break;", col: 3, row: 0, state: dim }
+          - { id: c2, label: "case 2:", col: 1, row: 1, tone: amber, state: done }
+          - { id: p2, label: 'print "Tue"', col: 2, row: 1, tone: amber, state: active }
+          - { id: c3, label: "case 3:", col: 1, row: 2 }
+          - { id: p3, label: 'print "Wed"', col: 2, row: 2 }
+          - { id: b3, label: "break;", col: 3, row: 2 }
+          - { id: df, label: "default:", col: 1, row: 3 }
+          - { id: p4, label: 'print "Other"', col: 2, row: 3 }
+          - { id: end, label: 'print "done"', sub: "after the switch", col: 4, row: 3 }
+        edges:
+          - { from: sel, to: c1 }
+          - { from: sel, to: c2, state: done }
+          - { from: sel, to: c3 }
+          - { from: sel, to: df }
+          - { from: c1, to: p1 }
+          - { from: p1, to: b1 }
+          - { from: b1, to: end }
+          - { from: c2, to: p2, state: flow }
+          - { from: p2, to: p3, label: "falls through" }
+          - { from: c3, to: p3 }
+          - { from: p3, to: b3 }
+          - { from: b3, to: end }
+          - { from: df, to: p4 }
+          - { from: p4, to: end }
+    - title: "Fall-through into case 3"
+      body: "Execution walks straight past the `case 3:` label and prints `Wed`, even though `day` is 2 and nobody asked whether it equals 3. The selector was consulted once, at the start, and is not consulted again."
+      lines: [9, 10]
+      output: "Mon\ndone\nTue\nWed"
+      callout: { kind: warn, text: "A case label is an entrance, not a wall. Only `break` (or the end of the switch) stops the statements of one case from running into the next." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 2", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: c1, label: "case 1:", col: 1, row: 0, state: dim }
+          - { id: p1, label: 'print "Mon"', col: 2, row: 0, state: dim }
+          - { id: b1, label: "break;", col: 3, row: 0, state: dim }
+          - { id: c2, label: "case 2:", col: 1, row: 1, tone: amber, state: done }
+          - { id: p2, label: 'print "Tue"', col: 2, row: 1, tone: amber, state: done }
+          - { id: c3, label: "case 3:", col: 1, row: 2, state: dim }
+          - { id: p3, label: 'print "Wed"', col: 2, row: 2, tone: rose, state: active }
+          - { id: b3, label: "break;", col: 3, row: 2 }
+          - { id: df, label: "default:", col: 1, row: 3 }
+          - { id: p4, label: 'print "Other"', col: 2, row: 3 }
+          - { id: end, label: 'print "done"', sub: "after the switch", col: 4, row: 3 }
+        edges:
+          - { from: sel, to: c1 }
+          - { from: sel, to: c2, state: done }
+          - { from: sel, to: c3 }
+          - { from: sel, to: df }
+          - { from: c1, to: p1 }
+          - { from: p1, to: b1 }
+          - { from: b1, to: end }
+          - { from: c2, to: p2, state: done }
+          - { from: p2, to: p3, label: "falls through", state: flow }
+          - { from: c3, to: p3 }
+          - { from: p3, to: b3 }
+          - { from: b3, to: end }
+          - { from: df, to: p4 }
+          - { from: p4, to: end }
+    - title: "The next break finally stops it"
+      body: "Line 11 is a `break`, so the fall-through ends here. `default` is skipped and the program prints `done`. For `day = 2` the switch printed two lines, which is almost certainly not what its author meant."
+      lines: [11, 15]
+      output: "Mon\ndone\nTue\nWed\ndone"
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 2", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: c1, label: "case 1:", col: 1, row: 0, state: dim }
+          - { id: p1, label: 'print "Mon"', col: 2, row: 0, state: dim }
+          - { id: b1, label: "break;", col: 3, row: 0, state: dim }
+          - { id: c2, label: "case 2:", col: 1, row: 1, tone: amber, state: done }
+          - { id: p2, label: 'print "Tue"', col: 2, row: 1, tone: amber, state: done }
+          - { id: c3, label: "case 3:", col: 1, row: 2, state: dim }
+          - { id: p3, label: 'print "Wed"', col: 2, row: 2, tone: rose, state: done }
+          - { id: b3, label: "break;", col: 3, row: 2, tone: green, state: done }
+          - { id: df, label: "default:", col: 1, row: 3, state: dim }
+          - { id: p4, label: 'print "Other"', col: 2, row: 3, state: dim }
+          - { id: end, label: 'print "done"', sub: "after the switch", col: 4, row: 3, tone: green, state: active }
+        edges:
+          - { from: sel, to: c1 }
+          - { from: sel, to: c2, state: done }
+          - { from: sel, to: c3 }
+          - { from: sel, to: df }
+          - { from: c1, to: p1 }
+          - { from: p1, to: b1 }
+          - { from: b1, to: end }
+          - { from: c2, to: p2, state: done }
+          - { from: p2, to: p3, label: "falls through", state: done }
+          - { from: c3, to: p3 }
+          - { from: p3, to: b3, state: done }
+          - { from: b3, to: end, state: flow }
+          - { from: df, to: p4 }
+          - { from: p4, to: end }
+    - title: "Run 3 — day is 9: no label matches"
+      body: "The third call, `show(9)`, runs it once more with `day` equal to 9. There is no `case 9:`, so the jump goes to `default:`. If there were no `default` either, the whole switch would be skipped."
+      lines: [21, 3, 12]
+      output: "Mon\ndone\nTue\nWed\ndone"
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 9", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: c1, label: "case 1:", col: 1, row: 0, state: dim }
+          - { id: p1, label: 'print "Mon"', col: 2, row: 0, state: dim }
+          - { id: b1, label: "break;", col: 3, row: 0, state: dim }
+          - { id: c2, label: "case 2:", col: 1, row: 1, state: dim }
+          - { id: p2, label: 'print "Tue"', col: 2, row: 1, state: dim }
+          - { id: c3, label: "case 3:", col: 1, row: 2, state: dim }
+          - { id: p3, label: 'print "Wed"', col: 2, row: 2, state: dim }
+          - { id: b3, label: "break;", col: 3, row: 2, state: dim }
+          - { id: df, label: "default:", col: 1, row: 3, tone: amber, state: active }
+          - { id: p4, label: 'print "Other"', col: 2, row: 3 }
+          - { id: end, label: 'print "done"', sub: "after the switch", col: 4, row: 3 }
+        edges:
+          - { from: sel, to: c1 }
+          - { from: sel, to: c2 }
+          - { from: sel, to: c3 }
+          - { from: sel, to: df, state: flow }
+          - { from: c1, to: p1 }
+          - { from: p1, to: b1 }
+          - { from: b1, to: end }
+          - { from: c2, to: p2 }
+          - { from: p2, to: p3, label: "falls through" }
+          - { from: c3, to: p3 }
+          - { from: p3, to: b3 }
+          - { from: b3, to: end }
+          - { from: df, to: p4 }
+          - { from: p4, to: end }
+    - title: "default runs to the closing brace"
+      body: "`Other` is printed. `default` is the last group here, so there is nothing to fall into: reaching the closing brace ends the switch just as a `break` would."
+      lines: [13, 15]
+      output: "Mon\ndone\nTue\nWed\ndone\nOther\ndone"
+      callout: { kind: tip, text: "A `break` after the last group is not required, but adding one means nothing goes wrong when somebody later appends another case below it." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 9", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: c1, label: "case 1:", col: 1, row: 0, state: dim }
+          - { id: p1, label: 'print "Mon"', col: 2, row: 0, state: dim }
+          - { id: b1, label: "break;", col: 3, row: 0, state: dim }
+          - { id: c2, label: "case 2:", col: 1, row: 1, state: dim }
+          - { id: p2, label: 'print "Tue"', col: 2, row: 1, state: dim }
+          - { id: c3, label: "case 3:", col: 1, row: 2, state: dim }
+          - { id: p3, label: 'print "Wed"', col: 2, row: 2, state: dim }
+          - { id: b3, label: "break;", col: 3, row: 2, state: dim }
+          - { id: df, label: "default:", col: 1, row: 3, tone: amber, state: done }
+          - { id: p4, label: 'print "Other"', col: 2, row: 3, tone: amber, state: done }
+          - { id: end, label: 'print "done"', sub: "after the switch", col: 4, row: 3, tone: green, state: active }
+        edges:
+          - { from: sel, to: c1 }
+          - { from: sel, to: c2 }
+          - { from: sel, to: c3 }
+          - { from: sel, to: df, state: done }
+          - { from: c1, to: p1 }
+          - { from: p1, to: b1 }
+          - { from: b1, to: end }
+          - { from: c2, to: p2 }
+          - { from: p2, to: p3, label: "falls through" }
+          - { from: c3, to: p3 }
+          - { from: p3, to: b3 }
+          - { from: b3, to: end }
+          - { from: df, to: p4, state: done }
+          - { from: p4, to: end, state: flow }
+
+examples:
+  - title: "Several values, one block of code"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int month = 4;
+              int days;
+              switch (month) {
+                  case 4:
+                  case 6:
+                  case 9:
+                  case 11:
+                      days = 30;
+                      break;
+                  case 2:
+                      days = 28;
+                      break;
+                  default:
+                      days = 31;
+              }
+              System.out.println("Month " + month + " has " + days + " days");
+          }
+      }
+    notes:
+      - { lines: "6-9", text: "Four labels in front of one statement. Entering at any of them falls through to line 10. This is the one use of fall-through that is always intended." }
+      - { lines: "11", text: "Without this `break`, the months with 30 days would fall into `case 2` and end up with 28." }
+      - { lines: "15-16", text: "Because `default` assigns `days` too, every path through the switch gives it a value, and the compiler allows line 18 to read it." }
+    output: |
+      Month 4 has 30 days
+  - title: "A String selector"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String command = "stop";
+              switch (command) {
+                  case "start":
+                      System.out.println("Starting the engine");
+                      break;
+                  case "stop":
+                      System.out.println("Stopping the engine");
+                      break;
+                  default:
+                      System.out.println("Unknown command: " + command);
+              }
+          }
+      }
+    notes:
+      - { lines: "4", text: "A `String` selector has been allowed since Java 7. The text is compared exactly: `\"Stop\"` with a capital S would not match and would land on `default`." }
+      - { lines: "11-12", text: "`default` catches every string that is not listed. With text coming from a user, there is always something that is not listed." }
+    output: |
+      Stopping the engine
+  - title: "default written first"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int code = 7;
+              switch (code) {
+                  default:
+                      System.out.println("default");
+                  case 1:
+                      System.out.println("one");
+                      break;
+                  case 2:
+                      System.out.println("two");
+              }
+          }
+      }
+    notes:
+      - { lines: "5", text: "Position does not affect matching. With `code = 2` the jump would still go to `case 2`, never to `default`." }
+      - { lines: "6-8", text: "7 matches no case, so execution enters at `default` — and because there is no `break`, it falls through into `case 1` and prints `one` as well." }
+    output: |
+      default
+      one
+  - title: "What a case label may and may not be"
+    runnable: false
+    code: |
+      int x = 10;
+      final int y = 20;
+      final int z;
+      z = 30;
+      byte b = 10;
+
+      switch (b) {
+          case 10:         // fine: a literal
+          case y:          // fine: a final variable initialised with a constant
+          case 5 * 6:      // fine: a constant expression (30)
+          case x:          // error: constant expression required
+          case z:          // error: z was not given its value in its declaration
+          case 200:        // error: 200 does not fit in a byte
+          case 15 + 5:     // error: duplicate case label (y is already 20)
+      }
+    notes:
+      - { lines: "9", text: "`y` qualifies because it is `final` **and** its declaration assigns a constant. The compiler can replace it with 20." }
+      - { lines: "12", text: "`z` is final, but its value arrives in a separate assignment, so the language does not treat it as a constant." }
+      - { lines: "13", text: "Labels are checked against the selector's type. A `byte` holds -128 to 127, so this case could never be chosen." }
+
+useCases:
+  - "Dispatching on a small fixed set of values: menu choices, command words, status codes, key presses."
+  - "Mapping a code to a description or to a number, such as a month to its length."
+  - "State machines, where the current state selects the code to run and each case sets the next state."
+  - "Reading existing Java: almost every code base written before Java 14 uses this form."
+
+mistakes:
+  - title: "Forgetting break"
+    detail: "Without `break`, execution continues into the statements of the next case. The program compiles, runs and quietly does two or three things instead of one."
+    fix: "End every group of statements with `break`. Compile with `javac -Xlint:fallthrough` to be warned about cases that fall through."
+  - title: "Using a variable as a case label"
+    detail: "`case limit:` where `limit` is an ordinary `int` fails with \"constant expression required\". The compiler must know every label's value before the program runs."
+    fix: "Declare the value as `final int LIMIT = 10;`, or use an `if`/`else if` chain when the values really are only known at run time."
+  - title: "Thinking default must be last, or that it runs first when written first"
+    detail: "`default` can be placed anywhere and is chosen only when no case matches, wherever it is written. Placed above other cases without a `break`, it falls into them."
+    fix: "Write `default` last. It is where every reader will look for it."
+  - title: "Declaring the same variable in two cases"
+    detail: "The switch block is one scope, so `int count` under `case 1:` and again under `case 2:` is \"variable count is already defined\"."
+    fix: "Wrap the case body in braces — `case 1: { int count = 5; … break; }` — or declare the variable before the switch."
+  - title: "Switching on a null String"
+    detail: "`switch (command)` with `command` equal to `null` throws `NullPointerException` at the `switch` line. `null` never reaches `default`."
+    fix: "Check for `null` before the switch when the value comes from outside your code."
+  - title: "Using long, double or boolean as the selector"
+    detail: "`switch` does not accept `long`, `float`, `double` or `boolean`. The code does not compile."
+    fix: "For a `boolean` use `if`/`else`. For a `long` that is known to be small, cast it to `int`; for ranges of floating-point values use an `if`/`else if` chain."
+
+bestPractices:
+  - "Finish every case group with `break` unless the fall-through is the point."
+  - "When fall-through is deliberate and there is code between the labels, say so with a comment such as `// falls through`."
+  - "Always write a `default`, even for values you believe are impossible — that is exactly where the surprising input ends up."
+  - "Put `default` last."
+  - "Keep each case to a few lines. Long case bodies hide the missing `break`."
+  - "In new code prefer the arrow form, which cannot fall through. It is the subject of the next lesson."
+
+performance: |
+  A switch over `int`-like values compiles to a jump table or a search over sorted keys, so its cost stays flat as the number of cases grows, whereas an `if`/`else if` ladder tests the conditions one by one. In practice the JIT compiler optimises both well, and for a handful of cases the difference is not measurable. Choose `switch` because it states the intent — one value, many distinct alternatives — not for speed.
+
+comparison:
+  title: "switch statement and if / else if chain"
+  columns: ["Aspect", "switch", "if / else if"]
+  rows:
+    - ["What is tested", "One value against constants, for equality", "Any boolean conditions, each one different if needed"]
+    - ["Ranges such as `score >= 90`", "Not possible with constant labels", "Natural"]
+    - ["Types", "`byte`, `short`, `char`, `int`, wrappers, enums, `String`", "Anything"]
+    - ["Duplicate alternatives", "Rejected by the compiler", "Compile, and the second one silently never runs"]
+    - ["Typical bug", "A missing `break`", "A missing `else`, or conditions in the wrong order"]
+    - ["How it runs", "One jump to the matching label", "Conditions evaluated top to bottom until one is true"]
+
+interview:
+  - q: "What is fall-through in a switch statement?"
+    a: "After the jump to the matching case label, execution continues through the statements of the following cases until it meets a `break` or the end of the switch. Case labels are only entry points; they do not end the previous case. It is useful for sharing code between several labels and is a bug whenever a `break` was simply forgotten."
+  - q: "Which types can a switch selector have?"
+    a: "`byte`, `short`, `char`, `int`, their wrapper classes `Byte`, `Short`, `Character` and `Integer`, enum types (since Java 5) and `String` (since Java 7). `long`, `float`, `double` and `boolean` are not allowed. With pattern matching for switch, standard since Java 21, the selector can also be any reference type."
+  - q: "What are the rules for a case label?"
+    a: "It must be a compile-time constant — a literal, a `final` variable initialised with a constant, or a constant expression — its value must be assignable to the selector's type, and no two labels in the same switch may have the same value."
+  - q: "Can default appear in the middle of a switch? What happens?"
+    a: "Yes. At most one `default` is allowed and it can be written anywhere. It is selected only when no case matches, regardless of position. If it is not the last group and has no `break`, execution falls through from it into the cases written below it."
+  - q: "How does a switch on a String work, and what happens if the string is null?"
+    a: "The compiler switches on the string's `hashCode()` and then confirms the match with `equals`, because different strings can share a hash code. Since that calls a method on the selector, a `null` string throws `NullPointerException`."
+
+exercise:
+  title: "Month to season"
+  prompt: |
+    Use a classic `switch` statement (labels with colons and `break`) to print the season for the month number in `month`:
+
+    - 12, 1 and 2 print `Winter`
+    - 3, 4 and 5 print `Spring`
+    - 6, 7 and 8 print `Summer`
+    - 9, 10 and 11 print `Autumn`
+    - any other number prints `Invalid month`
+
+    Each season's text must appear in the program only once. Then try `month = 2` and `month = 13` to check the other paths.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int month = 10;
+
+            // Write the switch statement here.
+        }
+    }
+  expectedOutput: |
+    Autumn
+  hints:
+    - "Put several case labels in front of one `println` so that they share it."
+    - "Every group needs a `break`, otherwise Winter falls through into Spring."
+    - "`default` handles everything that is not 1 to 12."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int n = 2;
+              switch (n) {
+                  case 1:
+                      System.out.print("A");
+                  case 2:
+                      System.out.print("B");
+                  case 3:
+                      System.out.print("C");
+                      break;
+                  default:
+                      System.out.print("D");
+              }
+          }
+      }
+    options:
+      - "B"
+      - "BC"
+      - "BCD"
+      - "ABC"
+    answer: 1
+    explain: "The jump lands on `case 2` and prints B. There is no `break`, so execution falls through into case 3 and prints C. The `break` there ends the switch before `default`. A is never printed because case 1 lies above the entry point."
+  - type: mcq
+    prompt: "Which of these variables can NOT be used as the selector of a switch?"
+    options:
+      - "`char grade = 'B';`"
+      - "`String name = \"Asha\";`"
+      - "`long total = 3L;`"
+      - "`byte level = 2;`"
+    answer: 2
+    explain: "`long` is not an allowed selector type, and neither are `float`, `double` and `boolean`. `char`, `byte` and `String` are all allowed."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int n = 2;
+              switch (n) {
+                  default:
+                      System.out.print("X");
+                  case 1:
+                      System.out.print("Y");
+                      break;
+                  case 2:
+                      System.out.print("Z");
+              }
+          }
+      }
+    options:
+      - "XY"
+      - "XYZ"
+      - "Z"
+      - "XZ"
+    answer: 2
+    explain: "Writing `default` first does not make it run first. It is chosen only when no case matches, and here `case 2` matches, so the jump goes straight to it and prints Z. `XY` is what `n = 5` would print."
+  - type: mcq
+    prompt: "A switch has the selector `int choice`. Which label compiles, given `int a = 1;` and `final int B = 2;` declared earlier?"
+    options:
+      - "`case a:`"
+      - "`case B:`"
+      - "`case a + 1:`"
+      - "`case choice:`"
+    answer: 1
+    explain: "A label must be a compile-time constant. `B` is `final` and initialised with a literal, so the compiler knows its value. `a` and `choice` are ordinary variables whose values exist only at run time, and `a + 1` is built from one of them."
+
+related: [switch-expressions, if-else, break-and-continue]
+references:
+  - { label: "The switch statement — Java Language Specification §14.11", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html" }
+  - { label: "Constant expressions — Java Language Specification §15.29", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html" }
+  - { label: "Branching with switch statements — dev.java", url: "https://dev.java/learn/language-basics/switch-statement/" }

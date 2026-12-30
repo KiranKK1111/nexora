@@ -1,0 +1,281 @@
+id: static-imports-in-practice
+title: "Static imports in practice"
+summary: "Use `import static` where it makes code read better — formulas, constants, test assertions — and recognise the cases where it hides where a name comes from or collides with a method you already have."
+classification: core
+difficulty: intermediate
+minutes: 20
+status: guide
+objectives:
+  - "Write single and on-demand static imports for fields and methods."
+  - "State what a static import can bring in and what an ordinary import brings in."
+  - "Predict which declaration wins when an imported static name meets a member of the class itself."
+  - "Decide whether a static import improves or harms the readability of a piece of code."
+prerequisites: [imports]
+covers:
+  - r05.static-imports
+  - n05.static-import
+  - n05.general-vs-static-import
+
+why: |
+  Static members are used through their class name: `Math.sqrt(x)`, `TimeUnit.SECONDS`, `Assertions.assertEquals(a, b)`. Usually that prefix is helpful, because it says where the thing comes from. In some code it is noise. A geometry formula with six `Math.` prefixes is harder to check against the textbook than the bare formula, and a test with forty `Assertions.` prefixes buries what is being asserted.
+
+  A **static import** removes the prefix for the names you choose. It is a small feature with a sharp edge: an unqualified `of(…)` or `max(…)` gives the reader no clue about its origin, and the rules for what happens when the imported name meets a method of your own class surprise most people the first time.
+
+analogy: |
+  In a chemistry lab everyone writes `H2O` and nobody writes "the compound known in the IUPAC nomenclature as oxidane". Inside that room the short symbol is clearer than the long name because everyone shares the context. Use the same shorthand in a general newspaper article and readers are lost.
+
+  A static import is that shorthand. It works when the name is unmistakable in its setting — `PI`, `sqrt`, `assertEquals`, `SECONDS` — and fails when the name is generic.
+
+explain:
+  beginner: |
+    An ordinary import shortens the name of a **class**. A static import shortens the name of a **static member** of a class — a static field or a static method — so that you can use it without the class name in front.
+
+    `import static java.lang.Math.sqrt;` lets you write `sqrt(25)` in place of `Math.sqrt(25)`.
+
+    `import static java.lang.Math.PI;` lets you write `PI`.
+
+    `import static java.lang.Math.*;` does the same for every static member of `Math`.
+
+    The words come in that order: `import static`. Writing `static import` is a syntax error. Static imports go in the import block with the ordinary ones.
+  intermediate: |
+    What can be imported statically: static fields, static methods and static nested types of a class or interface, and the constants of an enum (they are static fields). Instance members cannot. Importing a method name brings in **all** overloads with that name.
+
+    When an unqualified name is used, declarations in the class take precedence over anything imported:
+
+    - A local variable, a field or a method of the class itself — including ones it **inherits** — shadows a static import of the same name.
+    - A single-static import shadows a static-on-demand import.
+    - Two static-on-demand imports that both supply the name make it **ambiguous**, and the compiler reports an error where the name is used. `Integer.*` and `Long.*` both have `MAX_VALUE`, for example.
+
+    The method rule has a consequence that catches people. Shadowing is by **name**, not by signature. If your class has any method called `toString` — and every class inherits one from `Object` — then inside that class the name `toString` refers only to the class's own methods. A statically imported `Arrays.toString(int[])` is not considered, and the call fails to compile.
+
+    Where static imports earn their place: mathematical code (`sqrt`, `abs`, `PI`), enum constants used many times (`SECONDS`, `MONDAY`), test assertions (`assertEquals`, `assertThrows`), and fluent factory names that are distinctive, such as `Collectors.toList` or `Map.entry`.
+  advanced: |
+    Like ordinary imports, static imports are resolved entirely by the compiler. The class file records the owning class of each field and method reference, so there is no run-time difference between `sqrt(x)` and `Math.sqrt(x)`.
+
+    A static import of a `static final` field that is a **compile-time constant** has the usual constant behaviour: the value is copied into the using class when it is compiled. If the library later changes the constant, classes compiled against the old value keep it until they are recompiled.
+
+    JLS §7.5.3 allows two single-static imports to bring in the same method name from different classes; the overloads are merged and normal overload resolution chooses among them. Two single-static imports that bring in different **fields** with the same simple name leave that name unusable without a qualifier: the compiler cannot choose between them. A single-static import may also not introduce a type with the same simple name as a type imported by a single-type import.
+
+    Static imports replaced the *constant interface* anti-pattern, where a class implemented an interface only to refer to its constants without a prefix. That put the constants into the class's public API for ever. Declare constants in a final class or an enum and import them statically where the short name helps. Members of a class in the unnamed package cannot be imported, statically or otherwise.
+
+examples:
+  - title: "A formula that reads like the formula"
+    runnable: true
+    code: |
+      import static java.lang.Math.PI;
+      import static java.lang.Math.pow;
+      import static java.lang.Math.round;
+      import static java.lang.Math.sqrt;
+
+      public class Main {
+          public static void main(String[] args) {
+              double hypotenuse = sqrt(pow(3, 2) + pow(4, 2));
+              double area = PI * pow(2, 2);
+
+              System.out.println(hypotenuse);
+              System.out.println(round(area * 100) / 100.0);
+          }
+      }
+    notes:
+      - { lines: "1-4", text: "One single-static import per member. The import block shows exactly which names arrive without a prefix." }
+      - { lines: "8", text: "Compare with `Math.sqrt(Math.pow(3, 2) + Math.pow(4, 2))`. The names are unmistakable, so dropping the prefix loses nothing." }
+      - { lines: "12", text: "The area is 12.566…; multiplied by 100 and rounded it is 1257, and dividing by 100.0 gives 12.57." }
+    output: |
+      5.0
+      12.57
+  - title: "Enum constants without the prefix"
+    runnable: true
+    code: |
+      import static java.time.DayOfWeek.SATURDAY;
+      import static java.time.DayOfWeek.SUNDAY;
+
+      import java.time.DayOfWeek;
+
+      public class Main {
+          public static void main(String[] args) {
+              for (DayOfWeek day : DayOfWeek.values()) {
+                  boolean weekend = day == SATURDAY || day == SUNDAY;
+                  if (weekend) {
+                      System.out.println(day + " is a rest day");
+                  }
+              }
+          }
+      }
+    notes:
+      - { lines: "1-2", text: "Enum constants are static fields of the enum, so they can be imported statically." }
+      - { lines: "4", text: "The type name `DayOfWeek` is a different thing from its constants and needs an ordinary import." }
+      - { lines: "9", text: "The constants read naturally without `DayOfWeek.` in front of each." }
+    output: |
+      SATURDAY is a rest day
+      SUNDAY is a rest day
+  - title: "Shadowed by a method the class inherits"
+    runnable: false
+    code: |
+      import static java.util.Arrays.toString;
+
+      public class Main {
+          public static void main(String[] args) {
+              int[] scores = {90, 75};
+              System.out.println(toString(scores));
+          }
+      }
+    notes:
+      - { lines: "1", text: "The import itself is accepted." }
+      - { lines: "6", text: "Does not compile: `method toString in class Object cannot be applied to given types`. `Main` inherits `toString()` from `Object`, and a method of the class shadows every imported method of the same name, whatever its parameters." }
+  - title: "Your own method wins, silently"
+    runnable: true
+    code: |
+      import static java.lang.Math.max;
+
+      public class Main {
+          static int max(int a, int b) {
+              System.out.println("Main.max called");
+              return a > b ? a : b;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(max(3, 9));
+          }
+      }
+    notes:
+      - { lines: "1", text: "Imports `Math.max` in all its overloads." }
+      - { lines: "4-7", text: "The class declares its own `max`. Inside `Main` the unqualified name now means this method." }
+      - { lines: "10", text: "Calls `Main.max`. The import is unused and the compiler says nothing about it." }
+    output: |
+      Main.max called
+      9
+
+useCases:
+  - "Unit tests: `import static org.junit.jupiter.api.Assertions.assertEquals;` and similar, so each test line states what is expected."
+  - "Numeric and geometric code that mirrors a written formula."
+  - "Code that uses a handful of enum constants or time units repeatedly."
+  - "Stream pipelines that use several `Collectors` factory methods."
+
+mistakes:
+  - title: "Writing static import"
+    detail: "`static import java.lang.Math.PI;` does not compile. The keyword order is fixed."
+    fix: "`import static java.lang.Math.PI;`"
+  - title: "Statically importing generic names"
+    detail: "After `import static java.util.List.of;` a call such as `of(1, 2, 3)` could be a list, a set, a map, an `Optional` or a path. The reader has to scroll to the imports to find out."
+    fix: "Keep the class name for names that are not self-explanatory: `List.of(1, 2, 3)`."
+  - title: "Wildcard static imports from two classes"
+    detail: "`import static java.lang.Integer.*;` with `import static java.lang.Long.*;` compiles, but using a constant that both classes declare — `MAX_VALUE`, `MIN_VALUE`, `SIZE`, `BYTES` — gives `reference to MAX_VALUE is ambiguous`."
+    fix: "Import single members, or qualify the clashing name: `Integer.MAX_VALUE`."
+  - title: "Importing a name the class already has"
+    detail: "A method declared or inherited by the class shadows an imported static method of the same name regardless of parameter types. `toString`, `equals` and `hashCode` can never be used through a static import inside a class."
+    fix: "Call such methods with their class name: `Arrays.toString(values)`, `Objects.equals(a, b)`."
+  - title: "Trying to import instance members"
+    detail: "`import static java.lang.String.length;` fails: `length` is an instance method and needs an object to be called on."
+    fix: "Static imports are for static fields, static methods and static nested types only."
+
+bestPractices:
+  - "Import single static members by name; avoid `.*` outside test code."
+  - "Use a static import only when the bare name is unambiguous to someone reading that line alone."
+  - "Keep static imports in their own group in the import block so they are easy to find."
+  - "Never implement an interface just to inherit its constants; put constants in a final class or enum and import them."
+  - "In tests, static imports for the assertion library are the accepted convention."
+
+comparison:
+  title: "Ordinary import and static import"
+  columns: ["Aspect", "`import java.util.Arrays;`", "`import static java.util.Arrays.sort;`"]
+  rows:
+    - ["What it names", "A type", "A static member of a type"]
+    - ["What you write afterwards", "`Arrays.sort(values)`", "`sort(values)`"]
+    - ["On-demand form", "`import java.util.*;` — all types of a package", "`import static java.util.Arrays.*;` — all static members of a type"]
+    - ["Can be shadowed by", "A type in the same file or package", "Any field, method or local variable of the class with that name"]
+    - ["Effect at run time", "None", "None"]
+
+interview:
+  - q: "What is a static import and when would you use one?"
+    a: "It makes a static field or static method of a class usable without the class-name prefix: `import static java.lang.Math.sqrt;`. It is worth using when the unqualified name is clear on its own and the prefix would be repeated many times — mathematical functions, enum constants, test assertions. It should be avoided for generic names, because the reader can no longer see which class a call belongs to."
+  - q: "What is the difference between `import` and `import static`?"
+    a: "`import` brings type names into scope: classes, interfaces, enums, records. `import static` brings static member names of one type into scope: its static fields, static methods and static nested types. Both are compile-time abbreviations with no effect on the class file."
+  - q: "A class has `import static java.util.Arrays.toString;` and calls `toString(array)`. Why does it not compile?"
+    a: "Every class inherits `toString()` from `Object`. A member method of the class shadows statically imported methods of the same name, and shadowing is by name only, so the imported overload that takes an array is never considered. The compiler tries `Object.toString()` with one argument and reports that it cannot be applied."
+  - q: "What happens if two static imports provide the same name?"
+    a: "For two on-demand static imports, the name is ambiguous and using it is a compile-time error. For two single-static imports, methods of the same name are merged as overloads and chosen by overload resolution, while two different fields with the same name cannot be told apart, so the name has to be qualified."
+
+exercise:
+  title: "Two reasons it does not compile"
+  prompt: |
+    The starter has two problems, and both are about static imports.
+
+    - `toString(laps)` cannot use the statically imported method, because `Main` already has a `toString` from `Object`.
+    - `min` is used without any import.
+
+    Fix both without changing the body of `main` more than necessary: keep the static import of `sort`, call `Arrays.toString` through the class name with an ordinary import, and add a static import for `Math.min`.
+  starter: |
+    import static java.util.Arrays.sort;
+    import static java.util.Arrays.toString;
+
+    public class Main {
+        public static void main(String[] args) {
+            int[] laps = {74, 69, 71};
+            sort(laps);
+            System.out.println(toString(laps));
+            System.out.println("Fastest: " + min(laps[0], laps[2]));
+        }
+    }
+  expectedOutput: |
+    [69, 71, 74]
+    Fastest: 69
+  hints:
+    - "Replace the second import with `import java.util.Arrays;` and write `Arrays.toString(laps)`."
+    - "`import static java.lang.Math.min;` makes `min` available."
+    - "After sorting, `laps[0]` is the smallest value."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which line is a valid static import?"
+    options:
+      - "`static import java.lang.Math.PI;`"
+      - "`import static java.lang.Math.PI;`"
+      - "`import java.lang.Math.PI;`"
+      - "`import static java.lang.Math;`"
+    answer: 1
+    explain: "The keywords are `import static`, followed by a type and one of its static members (or `*`). Option 3 is an ordinary import of a type called `PI` inside `Math`, which does not exist; option 4 names a type but no member."
+  - type: mcq
+    prompt: "What can `import static` bring into scope?"
+    options:
+      - "Any public method of a class"
+      - "Static fields, static methods and static nested types of a class"
+      - "Every class of a package"
+      - "Instance fields, as long as they are final"
+    answer: 1
+    explain: "Only static members. Instance methods and fields belong to an object and cannot be used without one, so there is nothing an import could shorten."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import static java.lang.Math.abs;
+
+      public class Main {
+          static int abs(int value) {
+              return 0;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(abs(-5));
+          }
+      }
+    options:
+      - "5"
+      - "0"
+      - "-5"
+      - "It does not compile: reference to abs is ambiguous"
+    answer: 1
+    explain: "A method declared in the class shadows a statically imported method of the same name. `abs(-5)` calls `Main.abs`, which returns 0. There is no ambiguity error; the import is simply never used."
+  - type: mcq
+    prompt: "A file has `import static java.lang.Integer.*;` and `import static java.lang.Long.*;`. Which statement is true?"
+    options:
+      - "The file never compiles"
+      - "`MAX_VALUE` means `Integer.MAX_VALUE` because that import comes first"
+      - "The file compiles unless it uses a name both classes have, such as `MAX_VALUE`"
+      - "`MAX_VALUE` means `Long.MAX_VALUE` because `long` is the wider type"
+    answer: 2
+    explain: "On-demand imports only matter when a name is resolved. A name supplied by both is ambiguous at the point of use; the order of the imports and the types involved play no part."
+
+related: [imports, access-across-packages]
+references:
+  - { label: "Single-Static-Import Declarations — The Java Language Specification, §7.5.3", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-7.html#jls-7.5.3" }
+  - { label: "Shadowing — The Java Language Specification, §6.4.1", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html#jls-6.4.1" }
+  - { label: "Math — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Math.html" }

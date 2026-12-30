@@ -1,0 +1,16 @@
+id: "fork-join-framework"
+title: "ForkJoinPool and work stealing"
+summary: "Some problems split into smaller copies of themselves: sum the left half, sum the right half, add. The fork/join framework runs such tasks on a pool where each worker has its own deque and idle workers steal from the far end of a busy one's."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Write a `RecursiveTask` that splits its work with `fork`, `compute` and `join`."
+  - "Trace work stealing between two workers' deques."
+  - "Choose a threshold below which a task computes directly instead of splitting."
+  - "Explain the common pool, how it is sized, and why blocking inside it starves everything that shares it."
+prerequisites:
+  - "thread-pools"
+covers:
+  - "r09.forkjoinpool"

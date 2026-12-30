@@ -1,0 +1,14 @@
+id: ordering-keys-and-partitions
+title: Ordering, keys and partitions
+summary: 'Which orderings the combination keeps and which it does not: per aggregate, per partition, across topics. How relay concurrency and producer retries can break order, and how to keep it.'
+classification: advanced
+difficulty: advanced
+minutes: 30
+status: outline
+objectives:
+- State exactly which ordering Kafka guarantees.
+- Choose a message key for an aggregate.
+- Scale the relay without reordering one aggregate's events.
+prerequisites:
+- outbox-and-kafka-together
+covers: []

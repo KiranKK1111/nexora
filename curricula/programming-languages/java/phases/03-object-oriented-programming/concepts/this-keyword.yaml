@@ -1,0 +1,499 @@
+id: this-keyword
+title: "The this keyword"
+summary: "Inside an instance method, `this` is a reference to the object the method was called on. Watch the same method run for two objects and see `this` point at a different one each time."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Explain what `this` refers to during a method call."
+  - "Use `this.field` to reach a field that a parameter with the same name is hiding."
+  - "Return `this` from a method to allow chained calls, and pass `this` to another method."
+  - "Say why `this` cannot be used in a static method."
+prerequisites: [classes-and-objects, fields-and-methods, object-references]
+covers:
+  - r03.this-keyword
+
+why: |
+  A class's methods are written once, yet they run for many different objects. When `setName` executes the line `name = ...`, something has to tell it *whose* name to set. That something is `this`: a reference, supplied automatically on every call, to the object the method was called on.
+
+  Most of the time `this` works without being mentioned. You need to write it out in a few specific situations, and the most common one appears in almost every class: a parameter that has the same name as a field.
+
+analogy: |
+  Every employee in a company receives the same printed handbook. It says "lock *your* desk before leaving". The text is identical in every copy, but "your" means a different desk for each reader.
+
+  The handbook is the method's code, shared by all objects. "Your" is `this`: the same word, resolved to whichever object is currently following the instructions.
+
+explain:
+  beginner: |
+    When you write `p.setName("Asha")`, Java runs `setName` and quietly tells it which object the call was made on. Inside the method, that object is available under the name `this`.
+
+    The main everyday use: a parameter often has the same name as the field it is meant to fill.
+
+    `void setName(String name) { this.name = name; }`
+
+    Here plain `name` means the parameter, because the nearest declaration wins. `this.name` means the field of the current object. The line copies the parameter into the field.
+
+    When there is no clash you can leave `this` out. Inside a method, `score` and `this.score` mean the same thing.
+  intermediate: |
+    `this` is a reference like any other, with one restriction: you cannot assign to it. It is available in instance methods, constructors and instance initializers. Its uses are:
+
+    - **Reaching a shadowed field**: `this.name = name;`
+    - **Passing the current object** to another method: `registry.add(this);`
+    - **Returning the current object** so calls can be chained: `return this;` allows `p.addPoints(5).addPoints(10)`.
+    - **Calling another constructor** of the same class with `this(...)`. That is a different construct from the reference `this`, and the constructor chaining lesson covers it.
+
+    `this` does not exist in a **static** method. A static method is called on the class, not on an object, so there is no current object to refer to. That is also why a static method such as `main` cannot use instance fields directly.
+
+    Every unqualified use of a field or instance method inside an instance method has an implicit `this.` in front. `score = score + points` is compiled exactly as `this.score = this.score + points`.
+  advanced: |
+    In bytecode `this` is not special at all. Every instance method has a hidden first parameter, stored in local variable slot 0, and the `invokevirtual` or `invokespecial` instruction that calls the method pushes the target reference before the declared arguments. `aload_0` loads `this`. A static method simply has no such slot, and its first declared parameter takes slot 0.
+
+    A method can never observe `this == null`: the JVM checks the receiver before the call and throws `NullPointerException` at the call site if it is null.
+
+    Letting `this` **escape** from a constructor is a classic hazard. If a constructor passes `this` to another object, registers it as a listener or starts a thread with it, that other code can see the object before its fields are fully set and, across threads, before `final` fields are safely published. Finish construction first; use a factory method if registration must happen right after.
+
+    In a nested (inner) class, plain `this` is the inner object and `Outer.this` is the enclosing object. In a lambda, `this` means the enclosing object, because a lambda does not create a new scope for `this`, whereas an anonymous class does. Both points come back in the lessons on inner classes.
+
+    Fluent APIs such as `StringBuilder.append` rely on `return this`. Methods of an immutable type cannot do that; they return a **new** object from each call, which reads the same at the call site but behaves differently if you ignore the return value.
+
+walkthrough:
+  title: "The same code, a different this"
+  code: |
+    class Player {
+        String name;
+        int score;
+
+        void setName(String name) {
+            this.name = name;
+        }
+
+        Player addPoints(int points) {
+            this.score = this.score + points;
+            return this;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Player p = new Player();
+            Player q = new Player();
+            p.setName("Asha");
+            q.setName("Ben");
+            p.addPoints(5).addPoints(10);
+            System.out.println(p.name + " " + p.score);
+            System.out.println(q.name + " " + q.score);
+        }
+    }
+  steps:
+    - title: "Two players, both blank"
+      body: "Two objects are created from one class. Each has its own `name` (default `null`) and its own `score` (default 0)."
+      lines: [17, 18]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: p, type: Player, ref: p1 }
+              - { name: q, type: Player, ref: q1 }
+        heap:
+          - id: p1
+            type: Player
+            fields:
+              - { name: name, type: String, value: "null" }
+              - { name: score, type: int, value: "0" }
+          - id: q1
+            type: Player
+            fields:
+              - { name: name, type: String, value: "null" }
+              - { name: score, type: int, value: "0" }
+    - title: "p.setName(...) sets this to p's object"
+      body: "The call creates a frame with two entries. `name` is the parameter and refers to the text passed in. `this` was not declared anywhere: Java supplies it, and it refers to the object the call was made on."
+      lines: [19, 5]
+      callout: { kind: insight, text: "The object in front of the dot becomes `this` inside the method." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: p, type: Player, ref: p1 }
+              - { name: q, type: Player, ref: q1 }
+          - frame: "setName(name)"
+            state: new
+            vars:
+              - { name: this, type: Player, ref: p1, state: active }
+              - { name: name, type: String, ref: s1 }
+        heap:
+          - id: p1
+            type: Player
+            state: active
+            fields:
+              - { name: name, type: String, value: "null" }
+              - { name: score, type: int, value: "0" }
+          - id: q1
+            type: Player
+            state: dim
+            fields:
+              - { name: name, type: String, value: "null" }
+              - { name: score, type: int, value: "0" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "this.name is the field; name is the parameter"
+      body: "Two things are called `name` here. The plain word means the parameter in the frame. `this.name` follows `this` to the object and means its field. The assignment copies the reference from one to the other."
+      lines: [6]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: p, type: Player, ref: p1 }
+              - { name: q, type: Player, ref: q1 }
+          - frame: "setName(name)"
+            state: active
+            vars:
+              - { name: this, type: Player, ref: p1 }
+              - { name: name, type: String, ref: s1, state: active }
+        heap:
+          - id: p1
+            type: Player
+            state: changed
+            fields:
+              - { name: name, type: String, ref: s1, state: changed }
+              - { name: score, type: int, value: "0" }
+          - id: q1
+            type: Player
+            state: dim
+            fields:
+              - { name: name, type: String, value: "null" }
+              - { name: score, type: int, value: "0" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "q.setName(...): same code, other object"
+      body: "The first frame is gone. The second call runs the very same line 6, but this time `this` refers to `q`'s object, so that is the object whose field is set."
+      lines: [20, 5, 6]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: p, type: Player, ref: p1 }
+              - { name: q, type: Player, ref: q1 }
+          - frame: "setName(name)"
+            state: active
+            vars:
+              - { name: this, type: Player, ref: q1, state: active }
+              - { name: name, type: String, ref: s2 }
+        heap:
+          - id: p1
+            type: Player
+            state: dim
+            fields:
+              - { name: name, type: String, ref: s1 }
+              - { name: score, type: int, value: "0" }
+          - id: q1
+            type: Player
+            state: changed
+            fields:
+              - { name: name, type: String, ref: s2, state: changed }
+              - { name: score, type: int, value: "0" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+          - { id: s2, type: String, value: "\"Ben\"", region: pool }
+    - title: "p.addPoints(5) updates p's score"
+      body: "`this` is `p`'s object again. `this.score = this.score + points` reads 0, adds 5 and stores 5 in that object."
+      lines: [21, 9, 10]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: p, type: Player, ref: p1 }
+              - { name: q, type: Player, ref: q1 }
+          - frame: "addPoints(points)"
+            state: active
+            vars:
+              - { name: this, type: Player, ref: p1, state: active }
+              - { name: points, type: int, value: "5" }
+        heap:
+          - id: p1
+            type: Player
+            state: changed
+            fields:
+              - { name: name, type: String, ref: s1 }
+              - { name: score, type: int, value: "5", state: changed }
+          - id: q1
+            type: Player
+            state: dim
+            fields:
+              - { name: name, type: String, ref: s2 }
+              - { name: score, type: int, value: "0" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+          - { id: s2, type: String, value: "\"Ben\"", region: pool }
+    - title: "return this hands the object back"
+      body: "The method returns the reference it was called on. So the value of `p.addPoints(5)` is `p`'s object, and `.addPoints(10)` is called on it at once. The second call adds 10: the score is 15."
+      lines: [11, 21, 10]
+      callout: { kind: tip, text: "Returning `this` is what makes chains like `a.x().y().z()` possible." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: p, type: Player, ref: p1 }
+              - { name: q, type: Player, ref: q1 }
+          - frame: "addPoints(points)"
+            state: active
+            vars:
+              - { name: this, type: Player, ref: p1, state: active }
+              - { name: points, type: int, value: "10", state: changed }
+        heap:
+          - id: p1
+            type: Player
+            state: changed
+            fields:
+              - { name: name, type: String, ref: s1 }
+              - { name: score, type: int, value: "15", state: changed }
+          - id: q1
+            type: Player
+            state: dim
+            fields:
+              - { name: name, type: String, ref: s2 }
+              - { name: score, type: int, value: "0" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+          - { id: s2, type: String, value: "\"Ben\"", region: pool }
+    - title: "Each object kept its own state"
+      body: "All three scoring calls had `this` pointing at `p`'s object. `q`'s object was never the target, so its score is still 0."
+      lines: [22, 23]
+      output: "Asha 15\nBen 0"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: p, type: Player, ref: p1 }
+              - { name: q, type: Player, ref: q1 }
+        heap:
+          - id: p1
+            type: Player
+            fields:
+              - { name: name, type: String, ref: s1 }
+              - { name: score, type: int, value: "15" }
+          - id: q1
+            type: Player
+            fields:
+              - { name: name, type: String, ref: s2 }
+              - { name: score, type: int, value: "0" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+          - { id: s2, type: String, value: "\"Ben\"", region: pool }
+
+examples:
+  - title: "The shadowing bug that this fixes"
+    runnable: true
+    code: |
+      class Label {
+          String text;
+
+          void setBroken(String text) {
+              text = text;
+          }
+
+          void setFixed(String text) {
+              this.text = text;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Label label = new Label();
+              label.setBroken("first");
+              System.out.println(label.text);
+              label.setFixed("second");
+              System.out.println(label.text);
+          }
+      }
+    notes:
+      - { lines: "5", text: "Both sides mean the parameter. The line assigns the parameter to itself and the field is never touched." }
+      - { lines: "9", text: "`this.text` is the field; `text` is the parameter." }
+      - { lines: "17", text: "The field still holds its default, so this prints `null`." }
+    output: |
+      null
+      second
+  - title: "Passing this to another object"
+    runnable: true
+    code: |
+      class Team {
+          String[] members = new String[3];
+          int size;
+
+          void add(Member member) {
+              members[size] = member.name;
+              size++;
+          }
+      }
+
+      class Member {
+          String name;
+
+          void join(Team team) {
+              team.add(this);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Team team = new Team();
+              Member asha = new Member();
+              asha.name = "Asha";
+              Member ben = new Member();
+              ben.name = "Ben";
+
+              asha.join(team);
+              ben.join(team);
+
+              System.out.println(team.size + " " + team.members[0] + " " + team.members[1]);
+          }
+      }
+    notes:
+      - { lines: "15", text: "The member hands *itself* to the team. `this` is the only way an object can refer to itself as a whole." }
+      - { lines: "27", text: "During this call `this` is the object `asha` refers to, so that is the member the team receives." }
+    output: |
+      2 Asha Ben
+  - title: "this is not available in static code"
+    runnable: false
+    code: |
+      class Game {
+          int level;
+
+          static void reset() {
+              this.level = 0;
+          }
+      }
+    notes:
+      - { lines: "5", text: "Does not compile: `non-static variable this cannot be referenced from a static context`. A static method is not called on an object, so there is no current object." }
+
+useCases:
+  - "Setters and constructors whose parameters are named after the fields they fill."
+  - "Fluent, chainable APIs: `builder.name(\"x\").size(3).build()`."
+  - "An object registering itself with another, such as a listener adding itself to an event source."
+  - "Comparing the current object with another one: `if (this == other) ...`."
+
+mistakes:
+  - title: "Assigning a parameter to itself"
+    detail: "`void setName(String name) { name = name; }` compiles and does nothing useful. The field keeps its old value, usually `null`, and the bug surfaces far from its cause."
+    fix: "Write `this.name = name;`. Most IDEs and compilers warn about a self-assignment; do not ignore the warning."
+  - title: "Using this in a static method"
+    detail: "`main` and other static methods run without a current object, so `this` and unqualified instance fields are compile-time errors there."
+    fix: "Create an object and call the instance method on it, or pass the object in as a parameter."
+  - title: "Forgetting that return this returns the same object"
+    detail: "`Player copy = p.addPoints(5);` does not produce a second player. `copy` and `p` refer to one object."
+    fix: "Treat a method that returns `this` as returning the original. To get a separate object, create one."
+  - title: "Leaking this from a constructor"
+    detail: "Passing `this` to other code before the constructor has finished lets that code see an object whose fields are not all set yet."
+    fix: "Finish building the object first. Do registration in a separate step or in a static factory method."
+
+bestPractices:
+  - "Name a setter's or constructor's parameter after the field and assign with `this.field = field;`. It is the standard Java idiom."
+  - "Be consistent: either use `this.` only where it is needed, or everywhere a field is written. Follow the convention of the code base you are in."
+  - "Return `this` only from methods that modify the object and are meant to be chained."
+  - "Never hand out `this` from inside a constructor."
+
+interview:
+  - q: "What is `this` in Java?"
+    a: "A reference to the current object: the object on which the instance method was invoked, or the object being initialized in a constructor. It is passed implicitly on every instance method call."
+  - q: "What are the uses of the this keyword?"
+    a: "Distinguishing a field from a local variable or parameter of the same name, passing the current object as an argument, returning the current object to allow method chaining, and, in the form `this(...)`, calling another constructor of the same class."
+  - q: "Why can't `this` be used in a static method?"
+    a: "A static method belongs to the class and is invoked without a receiver object. Since there is no current object, there is nothing for `this` to refer to, and the compiler rejects it."
+  - q: "Can you assign a new value to `this`?"
+    a: "No. `this` is not a variable you can assign to; `this = other;` does not compile."
+
+exercise:
+  title: "A chainable order builder"
+  prompt: |
+    Complete the `Order` class so that the chained call in `main` works and prints the expected line.
+
+    - `item(String item)` stores the item and returns the current object.
+    - `quantity(int quantity)` stores the quantity and returns the current object.
+    - `summary()` returns text such as `3 x notebook`.
+
+    Keep the parameter names as they are; they deliberately match the field names.
+  starter: |
+    class Order {
+        String item;
+        int quantity;
+
+        Order item(String item) {
+            // Store the parameter in the field, then return the current object.
+            return null;
+        }
+
+        Order quantity(int quantity) {
+            return null;
+        }
+
+        String summary() {
+            return "";
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Order order = new Order();
+            String text = order.item("notebook").quantity(3).summary();
+            System.out.println(text);
+        }
+    }
+  expectedOutput: |
+    3 x notebook
+  hints:
+    - "Inside `item`, the plain word `item` is the parameter. The field is `this.item`."
+    - "`return this;` returns the object the method was called on."
+    - "As written, the starter fails with a NullPointerException: `item` returns `null`, and `.quantity(3)` is then called on nothing."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Tank {
+          int litres;
+
+          void fill(int litres) {
+              litres = litres + 10;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Tank tank = new Tank();
+              tank.fill(5);
+              System.out.println(tank.litres);
+          }
+      }
+    options:
+      - "15"
+      - "10"
+      - "5"
+      - "0"
+    answer: 3
+    explain: "Inside `fill`, `litres` is the parameter on both sides of the assignment, so the method changes its own parameter to 15 and discards it. The field is never written and keeps the default 0. Writing `this.litres = litres + 10;` would store 15."
+  - type: mcq
+    prompt: "During the call `a.compare(b)`, what does `this` refer to inside `compare`?"
+    options:
+      - "The object `b` refers to"
+      - "The object `a` refers to"
+      - "The class that declares `compare`"
+      - "A new temporary object"
+    answer: 1
+    explain: "`this` is the receiver: the object in front of the dot. `b` arrives as an ordinary parameter."
+  - type: mcq
+    prompt: "Which of these does NOT compile?"
+    options:
+      - "`return this;` in an instance method whose return type is the class"
+      - "`this.count = count;` in an instance method with a parameter `count`"
+      - "`System.out.println(this.count);` inside `public static void main`"
+      - "`other.add(this);` in an instance method"
+    answer: 2
+    explain: "`main` is static, so there is no current object and `this` cannot be used. The other three are the normal uses of `this` inside instance methods."
+
+related: [fields-and-methods, object-references, constructors, constructor-chaining, static-methods]
+references:
+  - { label: "Using the this keyword — dev.java", url: "https://dev.java/learn/classes-objects/more-on-classes/" }
+  - { label: "JLS 15.8.3: this", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.8.3" }

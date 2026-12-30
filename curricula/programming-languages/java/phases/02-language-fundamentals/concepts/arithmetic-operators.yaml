@@ -1,0 +1,392 @@
+id: arithmetic-operators
+title: "Arithmetic operators"
+summary: "A map of Java's operator families, then the five arithmetic operators in detail: why 7 / 2 is 3, what % does with negative numbers, what happens when you divide by zero, and how + switches from adding to joining text."
+classification: core
+difficulty: beginner
+minutes: 30
+status: guide
+objectives:
+  - "Name the operator families of Java and classify an operator as unary, binary or ternary."
+  - "Predict the result of integer division and remainder, including for negative operands."
+  - "Say what division by zero does for integer and for floating-point operands."
+  - "Evaluate an expression that mixes numbers and strings with `+`, left to right."
+prerequisites: [variables, expressions-and-statements, primitive-data-types, type-conversion]
+covers:
+  - r02.operators
+  - n20.arithmetic-operators
+  - n20.integer-vs-floating-arithmetic
+  - n20.string-concatenation-operator
+
+why: |
+  Variables hold values; **operators** make new values out of them. Nearly every line of a real program contains at least one: a price times a quantity, a counter plus one, a test whether one number is greater than another.
+
+  The arithmetic operators look like the ones from school, and mostly behave like them. The places where they do not are exactly the places that produce bugs: dividing two whole numbers silently throws the fraction away, the remainder of a negative number is negative, dividing by zero is a crash for integers but not for decimals, and `+` quietly changes its meaning when a piece of text is nearby. Each of these has a precise rule, and once you know the four rules the surprises stop.
+
+explain:
+  beginner: |
+    An **operator** is a symbol that takes one, two or three values — its **operands** — and produces a result. Operators are grouped by how many operands they take:
+
+    - **unary**, one operand: `-x`, `!done`, `count++`
+    - **binary**, two operands: `a + b`, `x < y`, `total = 5`
+    - **ternary**, three operands: there is exactly one, `condition ? a : b`
+
+    and by what they do. This is the whole map; each family has its own lesson in this module:
+
+    - **arithmetic** — `+ - * / %` — calculate (this lesson)
+    - **increment and decrement** — `++ --` — add or subtract one
+    - **assignment** — `= += -= *= /= %=` and more — store a value
+    - **comparison** — `< <= > >= == != instanceof` — ask a yes/no question
+    - **logical** — `&& || !` — combine yes/no answers
+    - **bitwise and shift** — `& | ^ ~ << >> >>>` — work on individual bits
+    - **conditional** — `? :` — choose one of two values
+
+    The five arithmetic operators:
+
+    - `+` adds, `-` subtracts, `*` multiplies
+    - `/` divides
+    - `%` gives the **remainder** of a division: `7 % 2` is 1, because 7 is 3 × 2 with 1 left over
+
+    The one to watch is `/`. When **both** operands are whole numbers, the result is a whole number and the fraction is dropped: `7 / 2` is 3, not 3.5. When at least one operand has a decimal point, the result keeps its fraction: `7 / 2.0` is 3.5.
+  intermediate: |
+    **Integer division truncates toward zero.** `7 / 2` is 3 and `-7 / 2` is −3: the fraction is cut off, never rounded, and never rounded "down" to −4.
+
+    **The remainder takes the sign of the left operand.** `%` is defined so that `(a / b) * b + a % b` always equals `a`. With truncating division that gives:
+
+    - `7 % 2` is 1
+    - `-7 % 2` is −1
+    - `7 % -2` is 1
+    - `-7 % -2` is −1
+
+    `%` also works on floating-point values: `5.5 % 2` is 1.5.
+
+    **The result type is at least `int`.** As the conversion lesson showed, both operands are promoted before the operator runs: to `double` if either is `double`, else `float`, else `long`, else `int`. So `byte + byte` is an `int`, and so is `char + int` — `'A' + 1` is the number 66.
+
+    **Division by zero depends on the type.**
+
+    - Integer `/` or `%` with a zero divisor throws `ArithmeticException: / by zero` when the line runs. The compiler does not stop you.
+    - Floating-point division by zero is not an error. `5.0 / 0` is `Infinity`, `-5.0 / 0` is `-Infinity`, and `0.0 / 0` is `NaN` ("not a number"). The floating-point lesson explains these special values.
+
+    **`+` joins text.** If either operand of `+` is a `String`, the other operand is converted to text and the two are concatenated. Since `+` is evaluated left to right, the position of the first string decides everything:
+
+    - `1 + 2 + "3"` is `"33"` — `1 + 2` is arithmetic and gives 3, then `3 + "3"` joins
+    - `"1" + 2 + 3` is `"123"` — `"1" + 2` joins to `"12"`, then `"12" + 3` joins again
+    - `"1" + (2 + 3)` is `"15"` — brackets force the arithmetic first
+
+    A `char` shows the same split: `'A' + 1` is the number 66, but `"" + 'A' + 1` is the text `A1`.
+
+    **Unary minus and plus.** `-x` negates. `+x` does nothing to the value, but like every arithmetic operator it promotes: for a `byte b`, both `-b` and `+b` are `int`.
+
+    Multiplication, division and remainder are done before addition and subtraction, and operators of the same rank are applied left to right: `10 - 4 - 3` is 3, and `10 / 4 * 4` is 8.
+  advanced: |
+    **Integer arithmetic never signals overflow.** `Integer.MAX_VALUE + 1` is `Integer.MIN_VALUE`; a product that needs more than 32 bits keeps the low 32. The only integer operations that can throw are `/` and `%` by zero. There is one overflow case in division itself: `Integer.MIN_VALUE / -1` overflows and yields `Integer.MIN_VALUE` (and `Integer.MIN_VALUE % -1` is 0). When overflow must not pass unnoticed, `Math.addExact`, `subtractExact`, `multiplyExact` and `negateExact` throw `ArithmeticException` instead of wrapping.
+
+    **Truncated versus floored.** Java's `/` and `%` truncate; mathematics and some other languages (Python, for instance) floor. They differ whenever the operands have different signs. `Math.floorDiv(-7, 2)` is −4 and `Math.floorMod(-7, 2)` is 1 — a non-negative result for a positive divisor, which is what you want for clock arithmetic and for wrapping an index into a range.
+
+    **Floating-point arithmetic never throws at all.** Overflow produces an infinity, an undefined operation such as `0.0 / 0` or `Infinity - Infinity` produces NaN, and the results propagate through later calculations. The floating-point `%` is the truncating remainder as well, not the IEEE 754 "remainder" operation (that one is `Math.IEEEremainder`).
+
+    **A constant division by zero still compiles.** `int x = 1 / 0;` is accepted and fails only when executed, because an expression that completes abruptly is simply not treated as a compile-time constant.
+
+    **String concatenation is the language's only overloaded operator**, and users cannot define others. Conversion of the non-string operand follows fixed rules: primitives use the same text `String.valueOf` would produce, `null` becomes the four characters `null`, and objects are asked for their `toString()`. Since Java 9 (JEP 280) the compiler no longer expands `a + b + c` into a chain of `StringBuilder.append` calls; it emits a single `invokedynamic` instruction and lets the runtime pick the fastest strategy. Concatenating constants (`"a" + "b"`, `"v" + 1`) is done entirely at compile time.
+
+    **Compound forms carry a hidden cast.** `b += 1` for a `byte` compiles where `b = b + 1` does not; the assignment lesson explains why.
+
+examples:
+  - title: "The five operators on integers and decimals"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(7 + 2);
+              System.out.println(7 - 2);
+              System.out.println(7 * 2);
+              System.out.println(7 / 2);
+              System.out.println(7 % 2);
+              System.out.println(7 / 2.0);
+              System.out.println(-7 / 2);
+              System.out.println(-7 % 2);
+              System.out.println(7 % -2);
+              System.out.println(5.5 % 2);
+          }
+      }
+    notes:
+      - { lines: "6", text: "Two ints: the result is an `int` and the half is dropped." }
+      - { lines: "7", text: "What is left over after that division: 7 − 3 × 2." }
+      - { lines: "8", text: "One `double` operand is enough to make it a floating-point division." }
+      - { lines: "9", text: "Truncation toward zero: −3.5 becomes −3, not −4." }
+      - { lines: "10-11", text: "The remainder has the sign of the left operand, whatever the sign of the right one." }
+      - { lines: "12", text: "Remainder on decimals: 5.5 − 2 × 2." }
+    output: |
+      9
+      5
+      14
+      3
+      1
+      3.5
+      -3
+      -1
+      1
+      1.5
+  - title: "Division and remainder working together"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int totalSeconds = 3725;
+              int hours = totalSeconds / 3600;
+              int minutes = totalSeconds % 3600 / 60;
+              int seconds = totalSeconds % 60;
+              System.out.println(hours + "h " + minutes + "m " + seconds + "s");
+
+              int number = 472;
+              System.out.println(number % 10);
+              System.out.println(number / 10);
+          }
+      }
+    notes:
+      - { lines: "4", text: "How many whole hours fit: 3725 / 3600 is 1." }
+      - { lines: "5", text: "`%` and `/` have the same rank and run left to right: the 125 seconds left after the hours, divided by 60, is 2 whole minutes." }
+      - { lines: "6", text: "What is left after removing all whole minutes: 5." }
+      - { lines: "10-11", text: "`% 10` is the last digit of a number and `/ 10` is the number without it. Many digit puzzles are these two lines in a loop." }
+    output: |
+      1h 2m 5s
+      2
+      47
+  - title: "When + means join"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(1 + 2 + "3");
+              System.out.println("1" + 2 + 3);
+              System.out.println("1" + (2 + 3));
+              System.out.println("Total: " + 4 * 5);
+
+              char grade = 'A';
+              System.out.println(grade + 1);
+              System.out.println("" + grade + 1);
+              System.out.println("Passed: " + true);
+          }
+      }
+    notes:
+      - { lines: "3", text: "Left to right: `1 + 2` has no string yet, so it is addition. Then `3 + \"3\"` is concatenation." }
+      - { lines: "4", text: "The string comes first, so every `+` after it is concatenation." }
+      - { lines: "5", text: "Brackets are evaluated on their own: 5, then joined." }
+      - { lines: "6", text: "`*` is done before `+`, so the product is computed and then joined. No brackets needed here." }
+      - { lines: "9", text: "`char + int` is arithmetic: 65 + 1." }
+      - { lines: "10", text: "Starting with an empty string turns both `+` into concatenation, so the character itself appears." }
+      - { lines: "11", text: "Any type can be joined to a string, including `boolean`." }
+    output: |
+      33
+      123
+      15
+      Total: 20
+      66
+      A1
+      Passed: true
+  - title: "Dividing by zero"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(5.0 / 0);
+              System.out.println(-5.0 / 0);
+              System.out.println(0.0 / 0);
+              System.out.println(5.0 % 0);
+
+              int items = 0;
+              double average = 10.0 / items;
+              System.out.println(average);
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "A nonzero floating-point value divided by zero is an infinity with the sign of the dividend." }
+      - { lines: "5-6", text: "Zero divided by zero, and any remainder by zero, has no meaningful value: NaN." }
+      - { lines: "9", text: "`items` is an `int`, but the other operand is a `double`, so `items` is promoted and the division is floating point. With `10 / items` — two ints — this line would throw `ArithmeticException: / by zero` and the program would stop." }
+    output: |
+      Infinity
+      -Infinity
+      NaN
+      NaN
+      Infinity
+  - title: "The result is never narrower than int"
+    runnable: false
+    code: |
+      byte a = 10;
+      byte b = 20;
+      byte sum = a + b;
+
+      short s = 1;
+      s = s * 2;
+
+      char c = 'a';
+      c = c + 1;
+
+      int ok = a + b;
+    notes:
+      - { lines: "3", text: "Error: `a + b` is an `int`. *Possible lossy conversion from int to byte.*" }
+      - { lines: "6", text: "Error for the same reason: `s * 2` is an `int`." }
+      - { lines: "9", text: "Error: `c + 1` is the `int` 98. Use `c++`, `c += 1` or a cast to keep a `char`." }
+      - { lines: "11", text: "Fine. Receive the result of arithmetic in an `int` or wider." }
+
+useCases:
+  - "Splitting a quantity into units with `/` and `%`: seconds into hours, minutes and seconds; an amount into notes and coins; a number into digits."
+  - "Testing divisibility: `n % 2 == 0` for even, `year % 4 == 0` in leap-year rules, `i % 10 == 0` to act on every tenth item."
+  - "Wrapping around a fixed range: `(index + 1) % length` moves to the next slot and returns to 0 after the last."
+  - "Building messages by joining text and values with `+`."
+
+mistakes:
+  - title: "Losing the fraction in integer division"
+    detail: "`int percent = correct / total * 100;` is 0 for every score below full marks: `correct / total` is integer division and gives 0 before the multiplication. `double half = 1 / 2;` stores 0.0 for the same reason."
+    fix: "Multiply first (`correct * 100 / total`), or make one operand a `double` (`correct * 100.0 / total`)."
+  - title: "Testing for odd numbers with % 2 == 1"
+    detail: "For a negative odd number the remainder is −1, so `n % 2 == 1` is false for −3."
+    fix: "Test `n % 2 != 0` for odd, or `n % 2 == 0` for even."
+  - title: "Adding numbers inside a message"
+    detail: "`System.out.println(\"Sum: \" + a + b);` with a = 2 and b = 3 prints `Sum: 23`. After the string, each `+` is a concatenation."
+    fix: "Bracket the arithmetic: `\"Sum: \" + (a + b)`."
+  - title: "Printing chars with + and getting a number"
+    detail: "`System.out.println('a' + 'b');` prints 195, and `System.out.println(first + last)` with two `char` variables prints a number as well: without a `String` operand, `+` is addition."
+    fix: "Start the expression with a string: `\"\" + first + last`."
+  - title: "Overflow before widening"
+    detail: "`long micros = 24 * 60 * 60 * 1000 * 1000;` stores 500654080 instead of 86 400 000 000. All operands are `int`, so the multiplication overflows in 32 bits; widening to `long` happens after the damage."
+    fix: "Make the first operand a `long`: `24L * 60 * 60 * 1000 * 1000`."
+  - title: "Assuming division by zero always crashes — or never does"
+    detail: "Integer division by zero throws `ArithmeticException`. Floating-point division by zero quietly yields `Infinity` or `NaN`, which then flows through every later calculation and ends up printed in a report."
+    fix: "Check the divisor before dividing whenever zero is possible, in both kinds of arithmetic."
+
+bestPractices:
+  - "Decide for each `/` whether you want integer or floating-point division, and make the operand types say so."
+  - "Use `%` with `/` as a pair when splitting a number into parts."
+  - "Put brackets around arithmetic that appears inside a string concatenation."
+  - "Use `long` for any product or sum that could exceed about two billion, and start the calculation with a `long` operand."
+  - "Use `Math.floorMod(a, n)` when a remainder must never be negative, for example when wrapping an index."
+  - "Do not compare the result of floating-point arithmetic with `==`; small representation errors make equal-looking values differ."
+
+comparison:
+  title: "Integer and floating-point arithmetic"
+  columns: ["Situation", "Integer operands (int, long)", "Floating-point operand (float, double)"]
+  rows:
+    - ["7 / 2", "3 — fraction dropped", "3.5 (for 7 / 2.0)"]
+    - ["-7 / 2", "-3 — truncates toward zero", "-3.5"]
+    - ["7 % 2", "1", "1.0"]
+    - ["x / 0 with x not zero", "Throws ArithmeticException", "Infinity or -Infinity"]
+    - ["0 / 0", "Throws ArithmeticException", "NaN"]
+    - ["Result too large", "Wraps around silently", "Becomes Infinity"]
+    - ["Exactness", "Exact within the range", "Approximate: 0.1 + 0.2 is 0.30000000000000004"]
+
+interview:
+  - q: "What is the result of -7 / 2 and -7 % 2 in Java?"
+    a: "−3 and −1. Integer division truncates toward zero, and the remainder is defined so that `(a / b) * b + a % b == a`, which gives it the sign of the dividend. For a floored result use `Math.floorDiv` and `Math.floorMod`, which give −4 and 1."
+  - q: "What does System.out.println(1 + 2 + \"3\" + 4 + 5) print?"
+    a: "`3345`. `+` is left-associative: `1 + 2` is arithmetic and gives 3; from `3 + \"3\"` onwards one operand is always a `String`, so the rest is concatenation: `\"33\"`, `\"334\"`, `\"3345\"`."
+  - q: "What happens on division by zero?"
+    a: "With integer operands, `/` and `%` throw `ArithmeticException` at run time. With a floating-point operand nothing is thrown: a nonzero value divided by zero is positive or negative infinity, and `0.0 / 0` is NaN. Floating-point arithmetic in Java never throws."
+  - q: "Why does byte c = a + b; fail when a and b are bytes?"
+    a: "Arithmetic operators apply binary numeric promotion, which converts operands narrower than `int` to `int`. The sum is therefore an `int`, and assigning an `int` to a `byte` is a narrowing conversion that needs a cast: `byte c = (byte) (a + b);`."
+  - q: "Does Java support operator overloading?"
+    a: "Not for programmers. The language itself overloads `+` (and `+=`) for string concatenation, and that is the only case. You cannot define what `+` means for your own types; you write methods such as `add` instead, as `BigDecimal` does."
+
+exercise:
+  title: "Report card arithmetic"
+  prompt: |
+    Complete the program so that it prints exactly the three lines in the expected output.
+
+    - Line 1: `totalMinutes` shown as whole hours and remaining minutes.
+    - Line 2: the sum of the four scores, after the text `Sum: `.
+    - Line 3: the average of the four scores **with its fraction**, after the text `Average: `.
+
+    Calculate every number from the variables; do not type 8, 37, 34 or 8.5 yourself.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int totalMinutes = 517;
+
+            int maths = 7;
+            int physics = 8;
+            int chemistry = 10;
+            int biology = 9;
+
+            // Print the three lines here.
+        }
+    }
+  expectedOutput: |
+    8h 37m
+    Sum: 34
+    Average: 8.5
+  hints:
+    - "`/ 60` gives the whole hours and `% 60` gives the minutes left over."
+    - "Inside a concatenation, put the addition in brackets — or compute the sum into an `int` variable first."
+    - "Dividing the `int` sum by the `int` 4 gives 8. Divide by `4.0` instead."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(10 / 4 * 4);
+          }
+      }
+    options:
+      - "10"
+      - "8"
+      - "10.0"
+      - "0"
+    answer: 1
+    explain: "`/` and `*` have the same rank and are applied left to right. `10 / 4` is integer division and gives 2; `2 * 4` is 8. The fraction lost in the division does not come back."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(-9 % 4);
+          }
+      }
+    options:
+      - "3"
+      - "1"
+      - "-1"
+      - "-3"
+    answer: 2
+    explain: "`-9 / 4` truncates to −2, and −9 − (−2 × 4) is −1. The remainder takes the sign of the left operand. 3 is what a flooring remainder such as `Math.floorMod(-9, 4)` would give."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("a" + 1 + 2);
+              System.out.println(1 + 2 + "a");
+          }
+      }
+    options:
+      - "a3 and then 3a"
+      - "a12 and then 12a"
+      - "a12 and then 3a"
+      - "a3 and then 12a"
+    answer: 2
+    explain: "Evaluation is left to right. In the first line the string comes first, so both `+` concatenate: `a1`, then `a12`. In the second line `1 + 2` is evaluated before any string is involved and is addition; `3 + \"a\"` then gives `3a`."
+  - type: mcq
+    prompt: "Which statement about dividing by zero is true?"
+    options:
+      - "`10 / 0` does not compile"
+      - "`10 / 0` evaluates to Infinity"
+      - "`10.0 / 0` throws ArithmeticException"
+      - "`10 / 0` throws ArithmeticException and `10.0 / 0` evaluates to Infinity"
+    answer: 3
+    explain: "Integer division by zero compiles and throws at run time. As soon as one operand is floating point the division follows floating-point rules, which never throw: the result is Infinity."
+  - type: mcq
+    prompt: "What is the type of the expression `'a' + 1`?"
+    options:
+      - "char"
+      - "int"
+      - "String"
+      - "byte"
+    answer: 1
+    explain: "A `char` operand is promoted to `int` for arithmetic, so the result is the `int` 98. It would be a `String` only if one operand were a `String`, and it is a `char` again only after a cast."
+
+related: [increment-and-decrement, assignment-operators, operator-precedence, type-conversion, floating-point-types, integer-types]
+references:
+  - { label: "JLS §15.17–15.18 — Multiplicative and additive operators", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html" }
+  - { label: "Using operators in your programs — dev.java", url: "https://dev.java/learn/language-basics/using-operators/" }
+  - { label: "JEP 280 — Indify String Concatenation", url: "https://openjdk.org/jeps/280" }
+  - { label: "Math — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Math.html" }

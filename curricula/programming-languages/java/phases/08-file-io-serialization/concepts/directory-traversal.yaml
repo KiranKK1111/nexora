@@ -1,0 +1,16 @@
+id: "directory-traversal"
+title: "Listing and walking directories"
+summary: "List one folder, or walk a whole tree. `Files.list` and `DirectoryStream` read a single directory, `Files.walk` and `Files.find` return a stream of everything beneath a root, and `walkFileTree` with a visitor gives control over every step — enough to delete or copy a tree."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "List a directory with `Files.list` and filter it with a glob pattern through `newDirectoryStream`."
+  - "Find files anywhere under a root with `Files.walk` and `Files.find`."
+  - "Delete a directory tree in the right order: children before parents."
+  - "Use a `SimpleFileVisitor` to act before and after each directory."
+  - "Explain why these streams hold open directory handles and must be closed."
+prerequisites:
+  - "nio2-path-and-files"
+covers: []

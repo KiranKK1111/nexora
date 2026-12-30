@@ -1,0 +1,404 @@
+id: array-traversal-algorithms
+title: "First algorithms: sum, average, count, minimum and maximum"
+summary: "Five answers from one pass over an array. Step through the search for a maximum element by element and learn the single pattern — one variable that remembers the answer so far — behind all of them."
+classification: core
+difficulty: beginner
+minutes: 30
+status: interactive
+objectives:
+  - "Write a single-pass loop that computes the sum, average, count, minimum or maximum of an array."
+  - "Choose the correct starting value for each kind of accumulator and explain why."
+  - "Compute an average without losing the fraction to integer division."
+  - "State what each algorithm does for an empty array and guard against it."
+prerequisites: [arrays, enhanced-for-loop, if-else, method-calls-and-pass-by-value]
+covers:
+  - r02.basic-algorithm-implementation
+
+why: |
+  An array of sixty marks is not an answer to anything. The questions people ask are: what is the total, what is the average, how many passed, what was the best mark, who got it. Each reduces many values to one.
+
+  They are all the same algorithm. You walk the array once, carrying a variable that holds *the answer for the part seen so far*, and update it at each element. Learn the pattern here and you have also learned the core of every report, every statistics routine and, later, every `sum()`, `max()` and `count()` in the Streams API.
+
+analogy: |
+  Counting the takings at a market stall with a pocket calculator. You do not look at all the notes at once. You pick up one note, update the running total on the display, put the note down and pick up the next. At any moment the display is correct *for the notes handled so far*; when the pile is empty it is correct for all of them. Finding the largest note works the same way, except that you keep the largest one seen so far in your other hand and swap it whenever a bigger one turns up.
+
+explain:
+  beginner: |
+    Every algorithm in this lesson has three parts.
+
+    - **Before the loop:** create a variable for the answer and give it a sensible starting value.
+    - **In the loop:** look at one element and update the variable.
+    - **After the loop:** the variable holds the answer for the whole array.
+
+    The five classic versions differ only in the starting value and the update:
+
+    - **Sum:** start at 0; add each element.
+    - **Count:** start at 0; add 1 each time an element passes a test.
+    - **Maximum:** start with the first element; replace it whenever an element is larger.
+    - **Minimum:** start with the first element; replace it whenever an element is smaller.
+    - **Average:** compute the sum, then divide by the number of elements.
+
+    The variable that carries the answer is called an **accumulator**.
+  intermediate: |
+    **Starting values are not arbitrary.** A sum starts at 0 and a count at 0 because those are the right answers for "no elements seen yet". A maximum must **not** start at 0: if every element is negative, 0 is larger than all of them and the loop reports a value that is not in the array. Start with the first element and loop from index 1, or start with `Integer.MIN_VALUE` (for a minimum, `Integer.MAX_VALUE`).
+
+    **Declare the accumulator before the loop.** Declared inside the body it is recreated on every round and the answer is lost.
+
+    **Average and integer division.** `sum / values.length` with two `int`s discards the fraction: 311 / 4 is 77. Convert one operand first — `(double) sum / values.length` — to get 77.75. Casting the finished quotient, `(double) (sum / values.length)`, is too late.
+
+    **Value or position.** Sometimes the question is *where* the largest element is. Keep the **index** of the best element so far instead of its value; the value is then `values[best]`. Comparing with `<` or `>` keeps the first of several equal elements; `<=` or `>=` keeps the last.
+
+    **The empty array.** A sum or a count of nothing is 0, which the loop delivers by itself. A maximum, a minimum and an average of nothing do not exist: `values[0]` throws and `sum / 0` throws for integers. Decide what the method should do and check `values.length == 0` first.
+
+    **Which loop.** Use for-each when only the values matter, and an indexed loop when you need the position or want to start from index 1.
+  advanced: |
+    **Why the loop is correct.** Each of these loops maintains an *invariant*: a statement that is true before every round. For the maximum it is "`max` is the largest of the elements before position `i`". It holds at the start, each round preserves it, and when `i` reaches the length it says `max` is the largest of all. Stating the invariant is the quickest way to find a wrong starting value or an off-by-one bound.
+
+    **Cost.** One pass, n elements, constant extra memory: O(n) time, O(1) space. No algorithm can do better for unsorted data, since every element might be the maximum. Several answers can share a pass — sum, minimum and maximum in one loop — which matters when the data is too large to fit in the processor's cache twice.
+
+    **Overflow.** An `int` sum silently wraps past 2,147,483,647; a few thousand large values are enough. Accumulate in a `long`, or use `Math.addExact` to fail loudly. The same care applies to the average: sum in `long`, divide in `double`.
+
+    **Floating-point sums** are subject to rounding at every addition, so the result can depend on the order of the elements. For ordinary data this is harmless; numerically sensitive code uses compensated (Kahan) summation, and money uses `BigDecimal` or integer minor units.
+
+    **In the library.** The Streams API packages these loops: `Arrays.stream(values).sum()`, `.max()`, `.average()` and `.summaryStatistics()`, which computes count, sum, min, max and average in one pass. `max()` and `average()` return an *optional* result precisely because the empty array has no answer. Write the loops by hand until they are automatic; use the library afterwards.
+
+    Simple reduction loops over primitive arrays are also what the JIT compiler optimises best: it removes the bounds checks, unrolls the loop and, for sums, can use vector instructions that add several elements at once.
+
+walkthrough:
+  title: "Finding the largest element"
+  intro: "The variable `max` holds the best value seen so far. Watch when it changes and when it does not."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int[] data = {12, 45, 7, 63, 30};
+            int max = data[0];
+            for (int i = 1; i < data.length; i++) {
+                if (data[i] > max) {
+                    max = data[i];
+                }
+            }
+            System.out.println(max);
+        }
+    }
+  steps:
+    - title: "Start with the first element"
+      body: "Before looking at anything else, the largest element seen so far is the only one seen: `data[0]`. That makes 12 the starting value, and the loop can begin at index 1."
+      lines: [4]
+      callout: { kind: tip, text: "Starting from an element of the array guarantees the answer is a value that is really in it." }
+      metrics:
+        - { label: "max", value: "12", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "data"
+            cells: [{ v: "12", state: found }, "45", "7", "63", "30"]
+            pointers: [{ at: 0, label: "max" }]
+    - title: "i = 1: 45 beats 12"
+      body: "`data[1] > max` is `45 > 12`, true. The body of the `if` runs and `max` becomes 45."
+      lines: [5, 6, 7]
+      metrics:
+        - { label: "i", value: "1" }
+        - { label: "45 > 12", value: "true", tone: green }
+        - { label: "max", value: "45", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "data"
+            cells: [{ v: "12", state: dim }, { v: "45", state: found }, "7", "63", "30"]
+            pointers: [{ at: 1, label: "i" }]
+    - title: "i = 2: 7 does not"
+      body: "`7 > 45` is false. The `if` body is skipped and `max` keeps its value. Most rounds of a maximum search end this way: compare, and move on."
+      lines: [5, 6]
+      metrics:
+        - { label: "i", value: "2" }
+        - { label: "7 > 45", value: "false", tone: rose }
+        - { label: "max", value: "45" }
+      scene:
+        kind: cells
+        rows:
+          - label: "data"
+            cells: [{ v: "12", state: dim }, { v: "45", state: found }, { v: "7", state: compare }, "63", "30"]
+            pointers: [{ at: 2, label: "i" }]
+    - title: "i = 3: a new best"
+      body: "`63 > 45` is true, so `max` is replaced again. The old best, 45, is forgotten; only one value is ever remembered."
+      lines: [5, 6, 7]
+      metrics:
+        - { label: "i", value: "3" }
+        - { label: "63 > 45", value: "true", tone: green }
+        - { label: "max", value: "63", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "data"
+            cells: [{ v: "12", state: dim }, { v: "45", state: dim }, { v: "7", state: dim }, { v: "63", state: found }, "30"]
+            pointers: [{ at: 3, label: "i" }]
+    - title: "i = 4: the last comparison"
+      body: "`30 > 63` is false. This element still had to be examined: until it is, nobody knows it is not the largest."
+      lines: [5, 6]
+      callout: { kind: insight, text: "At every moment `max` is the largest of the elements already visited. When all have been visited, it is the answer." }
+      metrics:
+        - { label: "i", value: "4" }
+        - { label: "30 > 63", value: "false", tone: rose }
+        - { label: "max", value: "63" }
+      scene:
+        kind: cells
+        rows:
+          - label: "data"
+            cells: [{ v: "12", state: dim }, { v: "45", state: dim }, { v: "7", state: dim }, { v: "63", state: found }, { v: "30", state: compare }]
+            pointers: [{ at: 4, label: "i" }]
+    - title: "The loop ends; max is the answer"
+      body: "`i` becomes 5, the condition `i < data.length` fails and the loop stops. Five elements needed four comparisons, and the array was read exactly once."
+      lines: [10]
+      output: "63"
+      metrics:
+        - { label: "comparisons", value: "4" }
+        - { label: "max", value: "63", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "data"
+            cells: [{ v: "12", state: dim }, { v: "45", state: dim }, { v: "7", state: dim }, { v: "63", state: found }, { v: "30", state: dim }]
+            pointers: [{ at: 5, label: "i" }]
+
+examples:
+  - title: "Sum and average"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] marks = {72, 85, 90, 64};
+              int sum = 0;
+              for (int mark : marks) {
+                  sum += mark;
+              }
+              double average = (double) sum / marks.length;
+              System.out.println("Sum " + sum);
+              System.out.println("Average " + average);
+              System.out.println("Integer average " + sum / marks.length);
+          }
+      }
+    notes:
+      - { lines: "4", text: "The accumulator, declared before the loop and started at 0 — the sum of no elements." }
+      - { lines: "8", text: "The cast turns `sum` into a `double` before the division, so the division is done in floating point." }
+      - { lines: "11", text: "Without the cast both operands are `int` and the fraction .75 is thrown away." }
+    output: |
+      Sum 311
+      Average 77.75
+      Integer average 77
+  - title: "Counting elements that pass a test"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] temperatures = {31, 28, 35, 30, 27, 33};
+              int hotDays = 0;
+              int evenReadings = 0;
+              for (int t : temperatures) {
+                  if (t > 30) {
+                      hotDays++;
+                  }
+                  if (t % 2 == 0) {
+                      evenReadings++;
+                  }
+              }
+              System.out.println(hotDays + " hot days");
+              System.out.println(evenReadings + " even readings");
+          }
+      }
+    notes:
+      - { lines: "7-9", text: "A counter is a sum of ones: add 1 each time the condition holds. 30 itself is not counted, because the test is `>`." }
+      - { lines: "10-12", text: "A second, independent question answered in the same pass. Two separate `if`s, not `else if`: an element may satisfy both." }
+    output: |
+      3 hot days
+      2 even readings
+  - title: "The position of the minimum, as a reusable method"
+    runnable: true
+    code: |
+      public class Main {
+          static int indexOfMin(int[] values) {
+              int best = 0;
+              for (int i = 1; i < values.length; i++) {
+                  if (values[i] < values[best]) {
+                      best = i;
+                  }
+              }
+              return best;
+          }
+
+          public static void main(String[] args) {
+              int[] lapTimes = {58, 61, 55, 59, 55};
+              int fastest = indexOfMin(lapTimes);
+              System.out.println("Lap " + fastest + " took " + lapTimes[fastest]);
+          }
+      }
+    notes:
+      - { lines: "3", text: "The accumulator is an index this time. It starts at 0: so far, element 0 is the smallest seen." }
+      - { lines: "5", text: "Compare against the element at the remembered index. Because the test is `<`, the later 55 at index 4 does not replace the earlier one at index 2." }
+      - { lines: "15", text: "From the index you can get the value. From the value alone you could not get the index." }
+    output: |
+      Lap 2 took 55
+  - title: "Counting every value at once with a second array"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] rolls = {3, 1, 3, 6, 3, 1};
+              int[] counts = new int[7];
+              for (int roll : rolls) {
+                  counts[roll]++;
+              }
+              for (int face = 1; face <= 6; face++) {
+                  if (counts[face] > 0) {
+                      System.out.println(face + ": " + counts[face]);
+                  }
+              }
+          }
+      }
+    notes:
+      - { lines: "4", text: "One counter per possible dice face. Length 7 so that faces 1 to 6 can be used directly as indexes; slot 0 is unused." }
+      - { lines: "6", text: "The element's value selects which counter to increment. Six separate counting loops become one." }
+    output: |
+      1: 2
+      3: 3
+      6: 1
+
+useCases:
+  - "Reports: totals, averages, best and worst values for a set of sales, marks or measurements."
+  - "Validation: counting how many records fail a rule, or checking that none does."
+  - "Monitoring: the highest response time, the lowest free memory, the number of errors in a window of readings."
+  - "Building blocks for larger algorithms: selection sort repeatedly finds the minimum of what remains; a histogram is counting with an array of counters."
+
+mistakes:
+  - title: "Starting a maximum at 0"
+    detail: "For `{-5, -2, -9}` a search that begins with `max = 0` never finds an element larger than 0 and reports 0, a value that is not in the array. The mirror-image bug is starting a minimum at 0 with positive data."
+    fix: "Initialise with the first element, or with `Integer.MIN_VALUE` for a maximum and `Integer.MAX_VALUE` for a minimum."
+  - title: "Integer division in the average"
+    detail: "`double average = sum / count;` divides two ints first, giving a whole number, and only then widens it: 77.0 instead of 77.75."
+    fix: "Cast an operand, not the result: `(double) sum / count`."
+  - title: "Declaring the accumulator inside the loop"
+    detail: "`for (...) { int sum = 0; sum += value; }` resets the total on every round, and the variable does not even exist after the loop."
+    fix: "Declare and initialise the accumulator once, before the loop."
+  - title: "Not handling an empty array"
+    detail: "`values[0]` throws `ArrayIndexOutOfBoundsException` and an integer `sum / values.length` throws `ArithmeticException` when the array has no elements. With doubles the average silently becomes `NaN`."
+    fix: "Check `values.length == 0` first and decide what the result should be."
+  - title: "Overflowing an int sum"
+    detail: "Adding many large `int` values exceeds the `int` range and wraps round to a wrong, possibly negative, total with no error."
+    fix: "Accumulate in a `long`."
+  - title: "Using else if between independent counts"
+    detail: "With `if (t > 30) hot++; else if (t % 2 == 0) even++;` an element that satisfies the first test is never checked against the second, so the second count comes out too low."
+    fix: "Use separate `if` statements for questions that are independent of each other."
+
+bestPractices:
+  - "Name the accumulator for what it holds: `total`, `passCount`, `highest`, `indexOfLowest`."
+  - "Initialise it with the correct answer for zero elements, or with the first element when zero elements has no answer."
+  - "Compute several results in one pass when they are needed together."
+  - "Sum into a `long` whenever the values or their number could be large."
+  - "Put each algorithm in a small method that takes the array and returns the answer."
+  - "Once the loops are second nature, prefer the library: `Arrays.stream(values).summaryStatistics()`."
+
+performance: |
+  All of these are single passes: n elements, n updates, constant extra memory. Sequential access over a primitive array is the fastest data access pattern the hardware offers, and the JIT compiles these loops to very tight machine code. The only meaningful improvements are to avoid passing over the data more often than necessary and to avoid boxing — an `int[]` loop is several times faster than the same loop over a `List<Integer>`.
+
+interview:
+  - q: "How do you find the largest element of an array, and what is the complexity?"
+    a: "Keep a variable holding the largest value seen so far, initialised with the first element, and compare every other element against it, replacing it when a larger one is found. It takes n - 1 comparisons, O(n) time and O(1) extra space, and that is optimal for unsorted data because every element must be inspected."
+  - q: "Why should you not initialise max with 0?"
+    a: "If all the elements are negative, none exceeds 0, and the result is 0 although 0 is not in the array. Initialising with the first element, or with `Integer.MIN_VALUE`, is correct for any contents."
+  - q: "How do you find the second largest element in one pass?"
+    a: "Keep two variables, the largest and the second largest. For each element: if it is greater than the largest, the old largest becomes the second and the element becomes the largest; otherwise, if it is greater than the second (and, if duplicates should not count, different from the largest), it becomes the second."
+  - q: "What goes wrong when computing the average of int values?"
+    a: "Two things. Dividing an `int` sum by an `int` count truncates the fraction, so one operand must be converted to `double` first. And the sum can overflow `int` for large inputs, so it should be accumulated in a `long`."
+  - q: "What should a max method return for an empty array?"
+    a: "There is no correct value, so it must not invent one. Reasonable designs are to throw an exception such as `IllegalArgumentException` or `NoSuchElementException`, or to return an optional result, which is what `IntStream.max()` does."
+
+exercise:
+  title: "The range of the readings"
+  prompt: |
+    The range of a set of numbers is the largest minus the smallest. Find both in **one** loop and print the range in the format shown.
+
+    Your program must also give the right answer if every reading is negative.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int[] readings = {18, 25, 9, 31, 14};
+
+            // Track the smallest and the largest reading in a single pass.
+
+            // Print: Range <largest - smallest>
+        }
+    }
+  expectedOutput: |
+    Range 22
+  hints:
+    - "Start both `min` and `max` with `readings[0]`."
+    - "Inside the loop use two separate `if` statements, one for each."
+    - "The largest is 31 and the smallest is 9."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] values = {-4, -9, -2};
+              int max = 0;
+              for (int v : values) {
+                  if (v > max) {
+                      max = v;
+                  }
+              }
+              System.out.println(max);
+          }
+      }
+    options:
+      - "-2"
+      - "0"
+      - "-9"
+      - "-4"
+    answer: 1
+    explain: "No element is greater than 0, so `max` is never replaced and the starting value is printed. The intended answer, -2, requires starting from `values[0]` or from `Integer.MIN_VALUE`."
+  - type: predict
+    prompt: "What does this print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] marks = {5, 6, 8};
+              int sum = 0;
+              for (int m : marks) {
+                  sum += m;
+              }
+              double average = sum / marks.length;
+              System.out.println(average);
+          }
+      }
+    options:
+      - "6.333333333333333"
+      - "6.0"
+      - "6"
+      - "6.3"
+    answer: 1
+    explain: "The sum is 19 and `19 / 3` is integer division, giving 6. Only then is the result widened to `double` for the assignment, so it prints `6.0`. The variable's type does not reach back into the expression; one operand must be cast before dividing."
+  - type: mcq
+    prompt: "A loop must count how many elements are negative **and** how many are odd. Which structure is correct?"
+    options:
+      - "`if (negative) a++; else if (odd) b++;`"
+      - "Two separate `if` statements in the same loop"
+      - "`if (negative && odd) { a++; b++; }`"
+      - "It cannot be done in one loop"
+    answer: 1
+    explain: "The two questions are independent: an element such as -3 must be counted for both. `else if` skips the second test whenever the first succeeds, and `&&` counts only elements that satisfy both."
+  - type: mcq
+    prompt: "How many comparisons between elements does a single-pass maximum search make on an array of 100 elements?"
+    options:
+      - "50"
+      - "99"
+      - "100"
+      - "About 7"
+    answer: 1
+    explain: "The first element becomes the initial maximum without a comparison, and each of the remaining 99 is compared once. A logarithmic number like 7 is possible only for searching sorted data, not for finding the maximum of unsorted data."
+
+related: [search-swap-and-reverse, enhanced-for-loop, arrays, integer-types, type-casting]
+references:
+  - { label: "Arrays — dev.java", url: "https://dev.java/learn/language-basics/arrays/" }
+  - { label: "IntSummaryStatistics — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/IntSummaryStatistics.html" }
+  - { label: "Math.addExact — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Math.html#addExact(int,int)" }

@@ -1,0 +1,16 @@
+id: "oauth2"
+title: "OAuth 2.0"
+summary: "OAuth 2.0 lets an application act on a user's behalf without ever seeing the password. Follow the authorization code flow with PKCE redirect by redirect, then the client credentials flow for service-to-service calls, and see which roles Spring Security can play."
+classification: "core"
+difficulty: "advanced"
+minutes: 45
+status: "outline"
+objectives:
+  - "Name the four roles: resource owner, client, authorization server and resource server."
+  - "Walk through the authorization code flow with PKCE and say what each parameter protects."
+  - "Use the client credentials grant for a call between two services."
+  - "Explain access tokens, refresh tokens and scopes, and why the implicit and password grants are no longer recommended."
+prerequisites:
+  - "json-web-tokens"
+covers:
+  - "r14.oauth-20"

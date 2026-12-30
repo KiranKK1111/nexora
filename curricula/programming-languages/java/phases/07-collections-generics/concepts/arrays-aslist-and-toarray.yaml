@@ -1,0 +1,17 @@
+id: "arrays-aslist-and-toarray"
+title: "Between arrays and collections: Arrays.asList and toArray"
+summary: "`Arrays.asList` does not copy an array, it wraps it: a write to the list changes the array and the list can never change size. Learn that view, its traps, and the reverse trip with `toArray`."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Explain why `add` and `remove` on an `Arrays.asList` list throw `UnsupportedOperationException` while `set` works."
+  - "Show that changes pass through between the list and its array in both directions."
+  - "Explain what `Arrays.asList` returns for an `int[]`, and when storing through the list throws `ArrayStoreException`."
+  - "Convert a collection to a typed array with `toArray(new String[0])` or `toArray(String[]::new)`."
+  - "Choose between `Arrays.asList`, `List.of` and `new ArrayList<>(...)`."
+prerequisites:
+  - "arraylist"
+covers:
+  - "n15.arrays-aslist"

@@ -1,0 +1,16 @@
+id: "http-client"
+title: "The HTTP Client API"
+summary: "Call HTTP services with the JDK alone. `java.net.http.HttpClient` incubated in Java 9 and 10 and became standard in Java 11, replacing `HttpURLConnection` with an immutable, builder-based API that speaks HTTP/2 and offers synchronous and asynchronous sending."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Build an `HttpClient` and an `HttpRequest` and send a GET and a POST."
+  - "Choose a `BodyHandler` and read status, headers and body from the response."
+  - "Send asynchronously with `sendAsync` and compose the resulting `CompletableFuture`."
+  - "Set connect and request timeouts, and explain why a client should be created once and reused."
+  - "Describe what the API replaced and its path from incubator module to standard."
+prerequisites: []
+covers:
+  - "r11.java-11-http-client"

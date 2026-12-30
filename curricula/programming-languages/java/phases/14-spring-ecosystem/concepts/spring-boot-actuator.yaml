@@ -1,0 +1,17 @@
+id: "spring-boot-actuator"
+title: "Spring Boot Actuator"
+summary: "Actuator adds operational endpoints to a service: health, info, metrics, environment, loggers and more. Expose only what is needed, secure it, and wire health groups to the liveness and readiness checks an orchestrator calls."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Enable and expose selected endpoints over HTTP and explain why most are not exposed by default."
+  - "Write a custom health indicator and group indicators into liveness and readiness."
+  - "Change a logger's level at run time through the loggers endpoint."
+  - "Protect actuator endpoints and avoid leaking configuration values."
+prerequisites:
+  - "spring-observability"
+  - "spring-security-authorization"
+covers:
+  - "r14.actuator"

@@ -1,0 +1,279 @@
+id: uuid
+title: "UUID"
+summary: "A 128-bit identifier that any machine can generate on its own, with no central counter, and still never collide in practice. Generate, parse, compare and store UUIDs, and know their costs."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "Explain what a UUID is and why it can be generated without coordination."
+  - "Create UUIDs with `randomUUID`, `nameUUIDFromBytes` and `fromString`."
+  - "Read the version and variant of a UUID and say what they mean."
+  - "Weigh UUIDs against sequential numbers as database keys."
+prerequisites: [wrapper-classes, string-methods]
+covers:
+  - r04.uuid
+
+why: |
+  The simplest identifier is a counter: 1, 2, 3. A counter needs one authority to hand out the next number — normally the database. That breaks down when ids are needed before the row is saved, when several services or offline devices create records independently, when data from two systems is merged, or when ids must not reveal how many orders you have.
+
+  A **universally unique identifier** turns the problem around. It is a number so large — 128 bits — that every machine can pick one at random and the chance of two ever matching is negligible. No coordination, no round trip, no central point of failure.
+
+explain:
+  beginner: |
+    A `java.util.UUID` is a 128-bit value. It is usually written as 32 hexadecimal digits in five groups separated by hyphens, 36 characters in all:
+
+    `123e4567-e89b-12d3-a456-426614174000`
+
+    - `UUID.randomUUID()` creates a new random one. Each call gives a different value.
+    - `UUID.fromString(text)` turns the text form back into a `UUID`.
+    - `id.toString()` gives the text form, in lower case.
+    - `equals` compares two UUIDs by value, so they work as map keys and in sets.
+
+    A `UUID` is immutable, like a `String`.
+  intermediate: |
+    A UUID is not 128 arbitrary bits: a few of them say what kind it is.
+
+    - The **version** (4 bits, the first digit of the third group) says how it was made. `version()` returns it.
+    - The **variant** (the top bits of the fourth group) says which layout standard it follows. `variant()` returns 2 for the standard layout used everywhere today.
+
+    The JDK generates two versions.
+
+    - `UUID.randomUUID()` — **version 4**: 122 random bits from a cryptographically strong generator.
+    - `UUID.nameUUIDFromBytes(bytes)` — **version 3**: derived from the bytes with the MD5 hash. The same input always gives the same UUID, which is useful for stable ids derived from a natural key.
+
+    `fromString` also reads UUIDs of other versions created elsewhere — version 1 (time and network address), version 5 (SHA-1 of a name) or version 7 (time-ordered) — because parsing does not depend on the version.
+
+    Internally a `UUID` is two `long` values, available through `getMostSignificantBits()` and `getLeastSignificantBits()`, and the constructor `new UUID(high, low)` rebuilds one from them. That is the compact way to store or transmit a UUID: 16 bytes rather than 36 characters.
+  advanced: |
+    With 122 random bits there are about 5.3 × 10³⁶ version-4 UUIDs. By the birthday bound you would need to generate roughly 2.7 × 10¹⁸ of them — billions per second for decades — to have an even chance of a single collision. A faulty random source is a far more realistic risk than chance, which is why `randomUUID` uses `SecureRandom`.
+
+    The cost of randomness shows up in databases. A B-tree index keeps keys sorted; random keys land all over it, so every insert touches a different page. The index grows fragmented and the pages in memory stop being the ones in use, where a sequential key appends to the right-hand edge. Mitigations are to store the UUID in a native 16-byte column type rather than as text, and to use a **time-ordered** UUID: version 7, standardised in RFC 9562 (2024), puts a millisecond timestamp in the leading bits so that new ids sort after old ones. The JDK through Java 25 has no built-in generator for version 7, nor for the SHA-1 based version 5; libraries provide them.
+
+    `fromString` is lenient. It accepts upper-case digits and also groups that are shorter than the canonical lengths, padding them with zeros, so `"1-1-1-1-1"` parses successfully. To validate that a string is a canonical UUID, parse it and compare the result's `toString()` with the lower-cased input.
+
+    `nameUUIDFromBytes` takes raw bytes and has no namespace parameter, unlike the version-3 scheme in the standard, so its results match other systems only if you concatenate the namespace bytes yourself. MD5 is acceptable here because the goal is a stable identifier, not security.
+
+examples:
+  - title: "Parsing and looking inside"
+    runnable: true
+    code: |
+      import java.util.UUID;
+
+      public class Main {
+          public static void main(String[] args) {
+              UUID id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+
+              System.out.println(id);
+              System.out.println(id.toString().length());
+              System.out.println(id.version() + " " + id.variant());
+              System.out.println(id.equals(UUID.fromString("123E4567-E89B-12D3-A456-426614174000")));
+              System.out.println(new UUID(0L, 255L));
+          }
+      }
+    notes:
+      - { lines: "8", text: "32 hex digits and 4 hyphens: 36 characters." }
+      - { lines: "9", text: "The third group starts with `1`, so this is a version-1 UUID; the fourth group starts with `a`, whose top bits mark the standard variant, 2." }
+      - { lines: "10", text: "Parsing ignores letter case and `equals` compares the 128-bit value, so the two are equal. `toString` always prints lower case." }
+      - { lines: "11", text: "A UUID built directly from its two 64-bit halves." }
+    output: |
+      123e4567-e89b-12d3-a456-426614174000
+      36
+      1 2
+      true
+      00000000-0000-0000-0000-0000000000ff
+  - title: "Random and name-based generation"
+    runnable: true
+    code: |
+      import java.nio.charset.StandardCharsets;
+      import java.util.UUID;
+
+      public class Main {
+          public static void main(String[] args) {
+              UUID random = UUID.randomUUID();
+              System.out.println(random.version() + " " + random.variant());
+              System.out.println(random.equals(UUID.randomUUID()));
+
+              byte[] name = "customer:42".getBytes(StandardCharsets.UTF_8);
+              UUID first = UUID.nameUUIDFromBytes(name);
+              UUID second = UUID.nameUUIDFromBytes(name);
+              System.out.println(first.version());
+              System.out.println(first.equals(second));
+          }
+      }
+    notes:
+      - { lines: "6-7", text: "The value itself differs on every run, so it is not printed. Its version is always 4 and its variant always 2." }
+      - { lines: "8", text: "Two random UUIDs are, for every practical purpose, never equal." }
+      - { lines: "11-14", text: "Name-based UUIDs are deterministic: the same bytes produce the same version-3 UUID on every machine, every time." }
+    output: |
+      4 2
+      false
+      3
+      true
+  - title: "Sixteen bytes instead of thirty-six characters"
+    runnable: true
+    code: |
+      import java.util.UUID;
+
+      public class Main {
+          public static void main(String[] args) {
+              UUID id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+              long high = id.getMostSignificantBits();
+              long low = id.getLeastSignificantBits();
+
+              System.out.println(Long.toHexString(high));
+              System.out.println(new UUID(high, low).equals(id));
+
+              try {
+                  UUID.fromString("not-a-uuid");
+              } catch (IllegalArgumentException e) {
+                  System.out.println("rejected");
+              }
+          }
+      }
+    notes:
+      - { lines: "6-7", text: "The whole identifier is two `long` values — the form to use in binary protocols and 16-byte database columns." }
+      - { lines: "9", text: "The high half is simply the first sixteen hex digits." }
+      - { lines: "13", text: "Text that is not hexadecimal groups is rejected with `IllegalArgumentException`." }
+    output: |
+      123e4567e89b12d3
+      true
+      rejected
+
+useCases:
+  - "Primary keys generated by the application before a row is inserted, or by several services independently."
+  - "Correlation and trace ids that follow one request through many systems."
+  - "Idempotency keys: the client attaches a UUID so that a retried request is recognised as the same one."
+  - "Names for uploaded files and temporary resources that must not clash."
+  - "Public identifiers that do not reveal how many records exist."
+
+mistakes:
+  - title: "Storing UUIDs as 36-character strings"
+    detail: "A `VARCHAR(36)` key is more than twice the size of the 16 bytes it encodes, and every index and foreign key that includes it grows with it."
+    fix: "Use the database's native UUID type or a 16-byte binary column."
+  - title: "Using random UUIDs as the clustered key of a huge table"
+    detail: "Random values insert at random positions in the index, causing page splits and poor cache use; insert throughput falls as the table grows."
+    fix: "Use a time-ordered UUID (version 7) from a library, or keep a sequential key internally and expose the UUID as a secondary identifier."
+  - title: "Treating a UUID as a secret"
+    detail: "Identifiers end up in URLs, logs, referrer headers and browser history. Knowing or guessing one must not be enough to access the resource."
+    fix: "Check authorisation on every access. Generate real secrets — session tokens, reset links — with `SecureRandom` and treat them as credentials."
+  - title: "Validating input with fromString alone"
+    detail: "`UUID.fromString(\"1-1-1-1-1\")` succeeds, because short groups are padded. Input that is not a canonical UUID slips through."
+    fix: "Parse, then require `parsed.toString().equals(input.toLowerCase(Locale.ROOT))`."
+  - title: "Expecting UUIDs to sort by creation time"
+    detail: "Version-4 UUIDs are random; ordering them says nothing about when they were created."
+    fix: "Store a timestamp alongside, or use a time-ordered version."
+
+bestPractices:
+  - "Use `UUID.randomUUID()` when you need an id that is unique without coordination."
+  - "Keep UUIDs as `UUID` objects in Java code; convert to text only at the edges."
+  - "Store them in a native or 16-byte column."
+  - "Use `nameUUIDFromBytes` only when a deterministic id is the goal, and always with an explicit charset."
+  - "Prefer a sequential key when one database assigns all ids and nothing needs them earlier."
+  - "Never use an id, however random, in place of an access check."
+
+performance: |
+  `randomUUID` draws 16 bytes from `SecureRandom`, which costs on the order of a microsecond — irrelevant for one id per request, visible if you generate millions in a loop. `fromString` and `toString` are fast, allocation-light conversions. `equals` and `hashCode` work on the two `long` halves and are much cheaper than the same operations on the 36-character string.
+
+  The larger performance question is in the database, where key size and insertion order determine index behaviour.
+
+security: |
+  Version-4 UUIDs from `randomUUID` are unpredictable, but identifiers are designed to be shared, not hidden; never rely on one being unguessable as your only protection. Version 1 embeds a timestamp and, historically, the network card's address, which leaks information about where and when it was made. Version 3 and 5 are deterministic: anyone who knows the name can compute the id.
+
+comparison:
+  title: "Sequential id and random UUID"
+  columns: ["Aspect", "Sequential number", "Random UUID (v4)"]
+  rows:
+    - ["Who generates it", "One authority, usually the database", "Any process, independently"]
+    - ["Size", "4 or 8 bytes", "16 bytes"]
+    - ["Known before insert", "No (needs a round trip)", "Yes"]
+    - ["Index behaviour", "Appends in order", "Inserts at random positions"]
+    - ["Reveals volume or order", "Yes", "No"]
+    - ["Readable by people", "Yes", "Hardly"]
+
+interview:
+  - q: "What is a UUID and how many bits does it have?"
+    a: "A universally unique identifier: a 128-bit value, written as 32 hexadecimal digits in the pattern 8-4-4-4-12. Some bits encode a version and a variant; in a version-4 UUID the remaining 122 bits are random."
+  - q: "How does UUID.randomUUID() avoid collisions without any coordination?"
+    a: "By sheer size. It fills 122 bits from a cryptographically strong random generator, so the number of possible values is about 5 × 10³⁶. The probability that two independently generated values match is negligible even across billions of ids."
+  - q: "What is the difference between randomUUID and nameUUIDFromBytes?"
+    a: "`randomUUID` produces a version-4 UUID that is different on every call. `nameUUIDFromBytes` produces a version-3 UUID computed from the given bytes with MD5, so the same input always yields the same UUID."
+  - q: "What are the drawbacks of UUIDs as primary keys?"
+    a: "They are larger than integer keys, so indexes and foreign keys grow; random values insert at scattered index positions, hurting write performance and cache locality; and they are awkward for people to read. Native UUID column types and time-ordered UUIDs reduce the first two."
+  - q: "Is a UUID safe to use as a password-reset token?"
+    a: "A version-4 UUID from `randomUUID` is unpredictable, but a reset token is a credential and should be generated explicitly with `SecureRandom`, be single-use, expire, and be stored hashed. Other UUID versions are predictable and must never be used this way."
+
+exercise:
+  title: "Accept only canonical UUIDs"
+  prompt: |
+    `UUID.fromString` is forgiving: it accepts some strings that are not properly formatted UUIDs.
+
+    Complete `isCanonicalUuid` so that it returns `true` only for text that parses as a UUID **and** is in the canonical 36-character form (letter case does not matter). It must return `false`, not throw, for anything else.
+  starter: |
+    import java.util.Locale;
+    import java.util.UUID;
+
+    public class Main {
+        static boolean isCanonicalUuid(String text) {
+            // Parse the text, then compare the parsed value's text form with the input.
+            return false;
+        }
+
+        public static void main(String[] args) {
+            System.out.println(isCanonicalUuid("123e4567-e89b-12d3-a456-426614174000"));
+            System.out.println(isCanonicalUuid("1-1-1-1-1"));
+            System.out.println(isCanonicalUuid("hello"));
+        }
+    }
+  expectedOutput: |
+    true
+    false
+    false
+  hints:
+    - "`UUID.fromString` throws `IllegalArgumentException` for text it cannot parse; catch it and return `false`."
+    - "`\"1-1-1-1-1\"` parses, but its `toString()` is `00000001-0001-0001-0001-000000000001`."
+    - "`return UUID.fromString(text).toString().equals(text.toLowerCase(Locale.ROOT));` inside a `try` block."
+
+checkpoint:
+  - type: mcq
+    prompt: "What does `UUID.randomUUID().version()` return?"
+    options:
+      - "1"
+      - "3"
+      - "4"
+      - "A different number on every call"
+    answer: 2
+    explain: "`randomUUID` always creates a version-4 (random) UUID. Version 1 is time-based and version 3 is what `nameUUIDFromBytes` produces. Only the random bits differ between calls."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.UUID;
+
+      public class Main {
+          public static void main(String[] args) {
+              UUID a = UUID.fromString("00000000-0000-0000-0000-00000000000A");
+              UUID b = new UUID(0L, 10L);
+              System.out.println(a.equals(b) + " " + a);
+          }
+      }
+    options:
+      - "true 00000000-0000-0000-0000-00000000000a"
+      - "true 00000000-0000-0000-0000-00000000000A"
+      - "false 00000000-0000-0000-0000-00000000000a"
+      - "false 00000000-0000-0000-0000-00000000000A"
+    answer: 0
+    explain: "Hexadecimal `A` is 10, so both objects hold the same 128-bit value and `equals` is true. `toString` always produces lower-case digits, whatever case was parsed."
+  - type: mcq
+    prompt: "Two services must compute the same id for the same customer e-mail address without talking to each other. Which method fits?"
+    options:
+      - "`UUID.randomUUID()`"
+      - "`UUID.nameUUIDFromBytes(email.getBytes(StandardCharsets.UTF_8))`"
+      - "`UUID.fromString(email)`"
+      - "`new UUID(0L, 0L)`"
+    answer: 1
+    explain: "A name-based UUID is a deterministic function of its input. `randomUUID` differs on every call, `fromString` only parses the UUID text format, and a constant would be the same for every customer."
+
+related: [wrapper-classes, math-api, string-methods]
+references:
+  - { label: "UUID — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/UUID.html" }
+  - { label: "RFC 9562: Universally Unique IDentifiers (UUIDs)", url: "https://www.rfc-editor.org/rfc/rfc9562" }

@@ -1,0 +1,18 @@
+id: "object-graphs-in-serialization"
+title: "Object graphs and multiple objects"
+summary: "Serializing one object writes everything it refers to, and everything those objects refer to. Follow the walk through the graph, see how an object referenced twice is written once so that sharing and cycles survive, and learn the order rules for several objects in one stream."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Trace which objects are written when the root of a graph is serialized."
+  - "Explain why a single non-serializable object anywhere in the graph makes the whole write fail."
+  - "Explain how back-references preserve shared objects and allow cycles."
+  - "Read several objects back in the order they were written, using `instanceof` when the types vary."
+  - "Explain why writing the same object again after changing it does not record the change."
+prerequisites:
+  - "serialization"
+covers:
+  - "n13.object-graph"
+  - "n13.serializing-multiple-objects"

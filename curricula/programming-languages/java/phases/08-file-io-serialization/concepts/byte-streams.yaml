@@ -1,0 +1,503 @@
+id: "byte-streams"
+title: "Byte streams: InputStream and OutputStream"
+summary: "The lowest level of I/O moves raw bytes. Learn the contract of `read` — it returns a count, or -1 at the end, and may deliver fewer bytes than you asked for — and of `write`, `flush` and `close`, using in-memory streams before touching a file."
+classification: "core"
+difficulty: "beginner"
+minutes: 25
+status: "interactive"
+objectives:
+  - "Write the read loop that copies a stream through a byte array and handles a partial read correctly."
+  - "Explain why `read()` returns an `int` when it delivers a byte."
+  - "Use `readAllBytes`, `readNBytes` and `transferTo` (Java 9) in place of a hand-written loop."
+  - "Close streams with try-with-resources, and say what `flush` does and when it matters."
+  - "Use `ByteArrayInputStream` and `ByteArrayOutputStream` to test stream code without files."
+prerequisites:
+  - "io-architecture"
+covers:
+  - "r08.byte-streams"
+  - "r08.inputstream"
+  - "r08.outputstream"
+
+why: |
+  Files, network connections and devices all store and carry the same thing: bytes. Text, images and objects are interpretations layered on top. Whatever a Java program reads or writes ends up, at the bottom of the stack, as calls on an `InputStream` or an `OutputStream`.
+
+  The two classes have only a handful of methods, but their contract has sharp edges. `read` hands back a number that is sometimes a byte, sometimes a count and sometimes a signal that the data is over. It is allowed to give you less than you asked for. Code that ignores those rules passes every test on a small local file and corrupts data the first day it meets a slow network. Getting the loop right once means every stream class built on top makes sense.
+
+analogy: |
+  You are emptying a water tank with a four-litre jug. Each trip you hold the jug under the tap and get *up to* four litres: usually a full jug, less when the tank is nearly empty, and sometimes less simply because the water was coming slowly. You pour out exactly what the jug received — if you assumed it was always full, you would be measuring water that was never there. When the tap gives nothing at all and never will, you stop.
+
+  The jug is the `byte[]` buffer. The amount in it after a trip is the number `read` returns. "Nothing, ever again" is -1.
+
+explain:
+  beginner: |
+    A **byte** is a small number, eight bits wide. An `InputStream` gives you bytes one after another; an `OutputStream` accepts them.
+
+    Reading has two forms.
+
+    - `read()` returns the next byte, or **-1** when there are no more.
+    - `read(buffer)` fills a `byte[]` you provide with as many bytes as it can and returns **how many** it put there, or -1 when there are no more.
+
+    Writing mirrors it: `write(b)` sends one byte, and `write(buffer, 0, n)` sends the first `n` bytes of an array.
+
+    The standard way to move data from one stream to another is a loop: read into the buffer, write out the number of bytes you received, repeat until `read` returns -1. When you are finished, the streams must be closed, which try-with-resources does for you.
+
+    To practise without files, use `ByteArrayInputStream`, which reads from an array, and `ByteArrayOutputStream`, which collects everything written to it.
+  intermediate: |
+    **Why `read()` returns `int`.** A Java `byte` is signed and holds -128 to 127, so every one of its 256 values is legitimate data. There would be no value left to mean "end of stream". `read()` therefore returns the byte as an `int` from **0 to 255** and uses -1, which no byte can produce, for the end. Store the result in an `int`, test it against -1, and only then cast to `byte`.
+
+    **Partial reads.** `read(buffer)` blocks until at least one byte is available, then returns what it has: anywhere from 1 to `buffer.length` bytes. A short count does not mean the end; only -1 does. The bytes beyond the returned count are left over from an earlier round. That is why the write is always `out.write(buffer, 0, n)`, never `out.write(buffer)`.
+
+    **`write(int)`** takes an `int` but writes only its lowest eight bits. `write(321)` sends the byte 65.
+
+    **`flush()`** pushes any bytes a stream is still holding in memory on to their destination. It does nothing on a plain `OutputStream` and matters on buffered ones. **`close()`** flushes first and then releases the resource; after it, the stream is unusable.
+
+    Since Java 9 the common loops are built in: `readAllBytes()` returns everything that is left, `readNBytes` reads an exact number unless the stream ends first, and `in.transferTo(out)` copies the rest of one stream to another and returns the count.
+  advanced: |
+    `InputStream` requires subclasses to implement only `read()`. The inherited `read(byte[], int, int)` calls it once per byte, so a subclass that does not override the array form is correct and very slow. The same holds for `OutputStream.write(int)` and its array form. Every serious stream overrides both.
+
+    `available()` is an estimate of the bytes that can be read *without blocking*. It is not the size of the stream and returning 0 does not mean the end; sizing an array from it is a classic bug. `skip(n)` may skip fewer than `n` bytes; `skipNBytes(n)` (Java 12) either skips exactly `n` or throws `EOFException`. `mark` and `reset` work only where `markSupported()` returns true, which is the case for `ByteArrayInputStream` and `BufferedInputStream` but not for `FileInputStream`.
+
+    `readAllBytes()` loads the remainder into one array, so it is bounded by memory and by the maximum array length of about 2 GB; it throws `OutOfMemoryError` beyond that. `transferTo` uses a fixed internal buffer and is safe for any size, and some implementations hand the copy to the operating system. `readNBytes(int)` arrived in Java 11; `InputStream.nullInputStream()` and `OutputStream.nullOutputStream()`, also Java 11, are ready-made empty source and discard sink.
+
+    `ByteArrayOutputStream` grows its array like an `ArrayList`, `toByteArray()` returns a copy, and closing it has no effect. Its methods are synchronised, which costs a little in hot loops.
+
+walkthrough:
+  title: "Copying ten bytes through a buffer of four"
+  intro: "The source holds the ten bytes of the text JAVA-IO-25. The buffer is deliberately tiny so that the last round is a partial read."
+  code: |
+    import java.io.ByteArrayInputStream;
+    import java.io.ByteArrayOutputStream;
+    import java.io.IOException;
+    import java.io.InputStream;
+    import java.nio.charset.StandardCharsets;
+
+    public class Main {
+        public static void main(String[] args) throws IOException {
+            byte[] source = "JAVA-IO-25".getBytes(StandardCharsets.US_ASCII);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+            try (InputStream in = new ByteArrayInputStream(source)) {
+                byte[] buffer = new byte[4];
+                int n;
+                while ((n = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, n);
+                }
+            }
+            System.out.println(out.toString(StandardCharsets.US_ASCII));
+        }
+    }
+  steps:
+    - title: "A stream, a buffer and a destination"
+      body: "The input stream stands before the first of ten bytes. The buffer has room for four and holds zeros. Nothing has been written yet. Each byte is shown as its ASCII letter."
+      lines: [9, 10, 12, 13]
+      metrics:
+        - { label: "n", value: "—" }
+        - { label: "written", value: "0" }
+      scene:
+        kind: cells
+        rows:
+          - label: "in (source)"
+            cells: ["J", "A", "V", "A", "-", "I", "O", "-", "2", "5"]
+            pointers: [{ at: 0, label: "next" }]
+          - label: "buffer"
+            cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+          - label: "out"
+            indices: false
+            cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "read fills the buffer and reports 4"
+      body: "`in.read(buffer)` copies as many bytes as fit, four, into the buffer and moves the stream forward. Its return value is the count, not a byte: `n` is 4."
+      lines: [15]
+      metrics:
+        - { label: "n", value: "4", tone: green }
+        - { label: "written", value: "0" }
+      scene:
+        kind: cells
+        rows:
+          - label: "in (source)"
+            cells: [{ v: "J", state: active }, { v: "A", state: active }, { v: "V", state: active }, { v: "A", state: active }, "-", "I", "O", "-", "2", "5"]
+            pointers: [{ at: 4, label: "next" }]
+          - label: "buffer"
+            cells: [{ v: "J", state: new }, { v: "A", state: new }, { v: "V", state: new }, { v: "A", state: new }]
+          - label: "out"
+            indices: false
+            cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "write sends exactly n bytes"
+      body: "`out.write(buffer, 0, n)` means: starting at index 0 of the buffer, send `n` bytes. The first four bytes arrive at the destination."
+      lines: [16]
+      metrics:
+        - { label: "n", value: "4" }
+        - { label: "written", value: "4", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "in (source)"
+            cells: [{ v: "J", state: dim }, { v: "A", state: dim }, { v: "V", state: dim }, { v: "A", state: dim }, "-", "I", "O", "-", "2", "5"]
+            pointers: [{ at: 4, label: "next" }]
+          - label: "buffer"
+            cells: [{ v: "J", state: active }, { v: "A", state: active }, { v: "V", state: active }, { v: "A", state: active }]
+          - label: "out"
+            indices: false
+            cells: [{ v: "J", state: new }, { v: "A", state: new }, { v: "V", state: new }, { v: "A", state: new }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "Second round: the buffer is reused"
+      body: "The same array is filled again; the old contents are overwritten. Four more bytes, so `n` is 4 once more."
+      lines: [15]
+      metrics:
+        - { label: "n", value: "4", tone: green }
+        - { label: "written", value: "4" }
+      scene:
+        kind: cells
+        rows:
+          - label: "in (source)"
+            cells: [{ v: "J", state: dim }, { v: "A", state: dim }, { v: "V", state: dim }, { v: "A", state: dim }, { v: "-", state: active }, { v: "I", state: active }, { v: "O", state: active }, { v: "-", state: active }, "2", "5"]
+            pointers: [{ at: 8, label: "next" }]
+          - label: "buffer"
+            cells: [{ v: "-", state: new }, { v: "I", state: new }, { v: "O", state: new }, { v: "-", state: new }]
+          - label: "out"
+            indices: false
+            cells: ["J", "A", "V", "A", { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "Eight bytes written"
+      body: "The write sends those four bytes on. Two bytes of the source are still unread."
+      lines: [16]
+      metrics:
+        - { label: "n", value: "4" }
+        - { label: "written", value: "8", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "in (source)"
+            cells: [{ v: "J", state: dim }, { v: "A", state: dim }, { v: "V", state: dim }, { v: "A", state: dim }, { v: "-", state: dim }, { v: "I", state: dim }, { v: "O", state: dim }, { v: "-", state: dim }, "2", "5"]
+            pointers: [{ at: 8, label: "next" }]
+          - label: "buffer"
+            cells: [{ v: "-", state: active }, { v: "I", state: active }, { v: "O", state: active }, { v: "-", state: active }]
+          - label: "out"
+            indices: false
+            cells: ["J", "A", "V", "A", { v: "-", state: new }, { v: "I", state: new }, { v: "O", state: new }, { v: "-", state: new }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "A partial read: only two bytes arrive"
+      body: "Two bytes are left, so `read` stores two and returns 2. Slots 2 and 3 of the buffer were not touched: they still hold `O` and `-` from the previous round."
+      lines: [15]
+      callout: { kind: warn, text: "A buffer is only valid up to the count that read returned. Everything after it is leftover data." }
+      metrics:
+        - { label: "n", value: "2", tone: amber }
+        - { label: "written", value: "8" }
+      scene:
+        kind: cells
+        rows:
+          - label: "in (source)"
+            cells: [{ v: "J", state: dim }, { v: "A", state: dim }, { v: "V", state: dim }, { v: "A", state: dim }, { v: "-", state: dim }, { v: "I", state: dim }, { v: "O", state: dim }, { v: "-", state: dim }, { v: "2", state: active }, { v: "5", state: active }]
+            pointers: [{ at: 10, label: "next" }]
+          - label: "buffer"
+            cells: [{ v: "2", state: new }, { v: "5", state: new }, { v: "O", state: removed, sub: "stale" }, { v: "-", state: removed, sub: "stale" }]
+            pointers: [{ at: 2, label: "n" }]
+          - label: "out"
+            indices: false
+            cells: ["J", "A", "V", "A", "-", "I", "O", "-", { v: "", state: empty }, { v: "", state: empty }]
+    - title: "The count keeps the stale bytes out"
+      body: "Because the write is limited to `n`, only `2` and `5` are sent. Writing the whole array with `out.write(buffer)` would have appended `O-` and produced twelve bytes from a ten-byte source."
+      lines: [16]
+      metrics:
+        - { label: "n", value: "2" }
+        - { label: "written", value: "10", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "in (source)"
+            cells: [{ v: "J", state: dim }, { v: "A", state: dim }, { v: "V", state: dim }, { v: "A", state: dim }, { v: "-", state: dim }, { v: "I", state: dim }, { v: "O", state: dim }, { v: "-", state: dim }, { v: "2", state: dim }, { v: "5", state: dim }]
+            pointers: [{ at: 10, label: "next" }]
+          - label: "buffer"
+            cells: [{ v: "2", state: active }, { v: "5", state: active }, { v: "O", state: dim, sub: "stale" }, { v: "-", state: dim, sub: "stale" }]
+            pointers: [{ at: 2, label: "n" }]
+          - label: "out"
+            indices: false
+            cells: ["J", "A", "V", "A", "-", "I", "O", "-", { v: "2", state: new }, { v: "5", state: new }]
+    - title: "-1 ends the loop"
+      body: "The stream is exhausted. `read` stores nothing and returns -1, the one value that means the end. The condition is false and the loop stops."
+      lines: [15]
+      callout: { kind: insight, text: "A short count means 'this is what I have right now'. Only -1 means 'there will never be more'." }
+      metrics:
+        - { label: "n", value: "-1", tone: rose }
+        - { label: "written", value: "10" }
+      scene:
+        kind: cells
+        rows:
+          - label: "in (source)"
+            dim: true
+            cells: [{ v: "J", state: dim }, { v: "A", state: dim }, { v: "V", state: dim }, { v: "A", state: dim }, { v: "-", state: dim }, { v: "I", state: dim }, { v: "O", state: dim }, { v: "-", state: dim }, { v: "2", state: dim }, { v: "5", state: dim }]
+            pointers: [{ at: 10, label: "next" }]
+            caption: "end of stream"
+          - label: "buffer"
+            cells: [{ v: "2", state: dim }, { v: "5", state: dim }, { v: "O", state: dim }, { v: "-", state: dim }]
+          - label: "out"
+            indices: false
+            cells: ["J", "A", "V", "A", "-", "I", "O", "-", "2", "5"]
+    - title: "The copy is exact"
+      body: "The try-with-resources closes the input stream, and the collected bytes are turned back into text for printing. Ten bytes in, ten bytes out, in three reads."
+      lines: [18, 19]
+      output: "JAVA-IO-25"
+      metrics:
+        - { label: "reads", value: "3 + the final -1" }
+        - { label: "written", value: "10", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "out"
+            indices: false
+            cells: [{ v: "J", state: found }, { v: "A", state: found }, { v: "V", state: found }, { v: "A", state: found }, { v: "-", state: found }, { v: "I", state: found }, { v: "O", state: found }, { v: "-", state: found }, { v: "2", state: found }, { v: "5", state: found }]
+
+examples:
+  - title: "Why read() returns an int"
+    runnable: true
+    code: |
+      import java.io.ByteArrayInputStream;
+      import java.io.IOException;
+      import java.io.InputStream;
+
+      public class Main {
+          public static void main(String[] args) throws IOException {
+              byte[] data = {72, -56, -1};
+              try (InputStream in = new ByteArrayInputStream(data)) {
+                  int value;
+                  while ((value = in.read()) != -1) {
+                      System.out.println(value + " as byte: " + (byte) value);
+                  }
+                  System.out.println("end: " + in.read());
+              }
+          }
+      }
+    notes:
+      - lines: "7"
+        text: "Three bytes of data. The last one is the byte -1, whose bits are all ones. It is ordinary data, not an end marker."
+      - lines: "10"
+        text: "`read()` returns each byte as an `int` between 0 and 255, so the byte -1 arrives as 255 and the loop does not stop early."
+      - lines: "11"
+        text: "Casting back to `byte` recovers the signed value. Declaring `value` as `byte` would make the data byte -1 indistinguishable from the end."
+      - lines: "13"
+        text: "Only after the last byte does `read()` return the `int` -1, and it keeps returning it on every further call."
+    output: |
+      72 as byte: 72
+      200 as byte: -56
+      255 as byte: -1
+      end: -1
+  - title: "The bug: ignoring the count"
+    runnable: true
+    code: |
+      import java.io.ByteArrayInputStream;
+      import java.io.ByteArrayOutputStream;
+      import java.io.IOException;
+      import java.io.InputStream;
+      import java.nio.charset.StandardCharsets;
+
+      public class Main {
+          static String copy(byte[] source, boolean useCount) throws IOException {
+              ByteArrayOutputStream out = new ByteArrayOutputStream();
+              try (InputStream in = new ByteArrayInputStream(source)) {
+                  byte[] buffer = new byte[4];
+                  int n;
+                  while ((n = in.read(buffer)) != -1) {
+                      if (useCount) {
+                          out.write(buffer, 0, n);
+                      } else {
+                          out.write(buffer);
+                      }
+                  }
+              }
+              return out.toString(StandardCharsets.US_ASCII);
+          }
+
+          public static void main(String[] args) throws IOException {
+              byte[] source = "JAVA-IO-25".getBytes(StandardCharsets.US_ASCII);
+              System.out.println("wrong: " + copy(source, false));
+              System.out.println("right: " + copy(source, true));
+          }
+      }
+    notes:
+      - lines: "17"
+        text: "`write(buffer)` always sends the whole array. On the last round only two of its four bytes are fresh."
+      - lines: "15"
+        text: "`write(buffer, 0, n)` sends what was actually read."
+      - lines: "26"
+        text: "The wrong copy is two bytes too long. With a file whose length happens to be a multiple of the buffer size the bug is invisible, which is why it survives testing."
+    output: |
+      wrong: JAVA-IO-25O-
+      right: JAVA-IO-25
+  - title: "The loops Java 9 wrote for you"
+    runnable: true
+    code: |
+      import java.io.ByteArrayInputStream;
+      import java.io.ByteArrayOutputStream;
+      import java.io.IOException;
+      import java.io.InputStream;
+      import java.nio.charset.StandardCharsets;
+
+      public class Main {
+          public static void main(String[] args) throws IOException {
+              byte[] source = "header:payload-bytes".getBytes(StandardCharsets.US_ASCII);
+
+              try (InputStream in = new ByteArrayInputStream(source)) {
+                  byte[] header = in.readNBytes(7);
+                  System.out.println(new String(header, StandardCharsets.US_ASCII));
+
+                  ByteArrayOutputStream rest = new ByteArrayOutputStream();
+                  long moved = in.transferTo(rest);
+                  System.out.println(moved + " bytes: " + rest.toString(StandardCharsets.US_ASCII));
+
+                  System.out.println("left: " + in.readAllBytes().length);
+              }
+          }
+      }
+    notes:
+      - lines: "12"
+        text: "`readNBytes(7)` keeps reading until it has seven bytes or the stream ends. Unlike `read(buffer)`, it does not stop at a partial read."
+      - lines: "16"
+        text: "`transferTo` copies everything that remains to an output stream and returns the number of bytes moved. It is the whole copy loop in one call."
+      - lines: "19"
+        text: "`readAllBytes()` returns the rest of the stream as one array. Here nothing is left, so the array is empty. Use it only when the data is known to fit in memory."
+    output: |
+      header:
+      13 bytes: payload-bytes
+      left: 0
+
+useCases:
+  - "Copying, uploading and downloading files of any type without interpreting their content."
+  - "Reading the body of an HTTP request or response."
+  - "Computing a checksum or hash over a stream of unknown length."
+  - "Unit-testing code that takes an `InputStream` by feeding it a `ByteArrayInputStream`, and capturing its output in a `ByteArrayOutputStream`."
+
+mistakes:
+  - title: "Writing the whole buffer"
+    detail: "`out.write(buffer)` after `n = in.read(buffer)` sends `buffer.length` bytes even when only `n` were read. The tail of the copy contains bytes from an earlier round."
+    fix: "Always `out.write(buffer, 0, n)`."
+  - title: "Storing read() in a byte"
+    detail: "With `byte b = (byte) in.read()`, a data byte of 0xFF becomes -1 and the loop `while (b != -1)` ends in the middle of the stream. Binary files contain 0xFF often."
+    fix: "Keep the result in an `int`, compare with -1, and cast afterwards."
+  - title: "Assuming one read fills the array"
+    detail: "`in.read(buffer)` on a socket or a pipe returns as soon as some bytes are available. Code that reads once and treats the buffer as a complete message works on a fast local connection and fails elsewhere."
+    fix: "Loop until -1, or use `readNBytes` when you need an exact number of bytes."
+  - title: "Using available() as the size"
+    detail: "`new byte[in.available()]` allocates whatever can be read without blocking at that instant. For a network stream that may be 0 or a fraction of the content."
+    fix: "Use `readAllBytes()` for small inputs or the buffer loop for large ones; for a file's size ask `Files.size`."
+  - title: "Reading one byte at a time from a file or socket"
+    detail: "Each single-byte `read()` on an unbuffered file or network stream is a separate request to the operating system. A one-megabyte file costs a million of them."
+    fix: "Read into an array, or wrap the stream in a `BufferedInputStream`."
+
+bestPractices:
+  - "Prefer `transferTo`, `readAllBytes` and `readNBytes` to a hand-written loop; write the loop when you must process the bytes on the way."
+  - "When you do write the loop, use a buffer of a few kilobytes (8192 is the JDK's own default) and always honour the count."
+  - "Open streams in try-with-resources so they are closed on every path."
+  - "Call `flush()` when the other side is waiting for what you wrote — a request on a socket, a prompt on a console — not after every write."
+  - "Accept `InputStream` and `OutputStream` parameters so callers and tests can supply in-memory streams."
+  - "Reserve `readAllBytes` for data you know is small."
+
+performance: |
+  The cost that matters is the number of calls that reach the operating system, not the number of bytes. Reading a file in 8 KB blocks is hundreds of times faster than reading it byte by byte from an unbuffered stream, and buffers larger than about 64 KB bring little further gain.
+
+  `readAllBytes` needs memory equal to the size of the data, plus temporary copies while it grows. The buffer loop and `transferTo` use a constant amount of memory whatever the size of the stream.
+
+interview:
+  - q: "Why does InputStream.read() return an int instead of a byte?"
+    a: "All 256 values of a `byte` are valid data, so none is free to signal the end of the stream. `read()` returns the byte as an unsigned value 0–255 in an `int` and reserves -1, which cannot be confused with data, for end of stream."
+  - q: "What does read(byte[]) return, and can it return fewer bytes than the array holds?"
+    a: "It returns the number of bytes stored in the array, or -1 at end of stream. It blocks until at least one byte is available and then may return any count from 1 to the array length. A short count is normal on sockets and pipes and is not an end-of-stream signal."
+  - q: "What is the difference between flush() and close()?"
+    a: "`flush()` forces buffered bytes on to the underlying destination and leaves the stream usable. `close()` flushes, releases the underlying resource and makes the stream unusable. Closing a wrapper also closes the stream it wraps."
+  - q: "How would you copy an InputStream to an OutputStream?"
+    a: "Since Java 9, `in.transferTo(out)`. By hand: allocate a `byte[]` of a few kilobytes and loop `while ((n = in.read(buf)) != -1) out.write(buf, 0, n);`, with both streams opened in try-with-resources."
+  - q: "What are ByteArrayInputStream and ByteArrayOutputStream for?"
+    a: "They are streams whose source and destination are arrays in memory. They let code written against `InputStream`/`OutputStream` be tested without files, and they are the standard way to build a byte array incrementally or to treat an existing one as a stream."
+
+exercise:
+  title: "Write the copy loop"
+  prompt: |
+    Complete `copy` so that it moves every byte from `in` to `out` through the 8-byte buffer and returns how many bytes it copied.
+
+    Write the loop yourself — do not call `transferTo` or `readAllBytes`. The alphabet is 26 bytes long, so the last read is a partial one.
+  starter: |
+    import java.io.ByteArrayInputStream;
+    import java.io.ByteArrayOutputStream;
+    import java.io.IOException;
+    import java.io.InputStream;
+    import java.io.OutputStream;
+    import java.nio.charset.StandardCharsets;
+
+    public class Main {
+        static long copy(InputStream in, OutputStream out) throws IOException {
+            byte[] buffer = new byte[8];
+            long total = 0;
+            // Read into the buffer until read returns -1.
+            // Write only the bytes that were read, and add them to total.
+            return total;
+        }
+
+        public static void main(String[] args) throws IOException {
+            byte[] alphabet = "abcdefghijklmnopqrstuvwxyz".getBytes(StandardCharsets.US_ASCII);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (InputStream in = new ByteArrayInputStream(alphabet)) {
+                long copied = copy(in, out);
+                System.out.println("copied " + copied + " bytes: " + out.toString(StandardCharsets.US_ASCII));
+            }
+        }
+    }
+  expectedOutput: |
+    copied 26 bytes: abcdefghijklmnopqrstuvwxyz
+  hints:
+    - "The loop header is `while ((n = in.read(buffer)) != -1)` with `int n` declared before it."
+    - "Inside the loop: `out.write(buffer, 0, n);` and `total += n;`."
+    - "If your output ends with extra letters, you wrote the whole buffer instead of `n` bytes."
+
+checkpoint:
+  - type: mcq
+    prompt: "`in.read(buffer)` is called with a 1024-byte array on a network stream and returns 100. What does that tell you?"
+    options:
+      - "The stream has ended after 100 bytes"
+      - "100 bytes were stored in the buffer; more may follow"
+      - "An error occurred after 100 bytes"
+      - "The buffer was too large for this stream"
+    answer: 1
+    explain: "The return value is the number of bytes delivered by this call. A count below the array length is a normal partial read. The end of the stream is signalled only by -1, and errors by an `IOException`."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.io.ByteArrayInputStream;
+      import java.io.IOException;
+      import java.io.InputStream;
+      import java.nio.charset.StandardCharsets;
+
+      public class Main {
+          public static void main(String[] args) throws IOException {
+              InputStream in = new ByteArrayInputStream("ABCDE".getBytes(StandardCharsets.US_ASCII));
+              byte[] buffer = new byte[3];
+              in.read(buffer);
+              in.read(buffer);
+              System.out.println(new String(buffer, StandardCharsets.US_ASCII));
+          }
+      }
+    options:
+      - "DE"
+      - "DEC"
+      - "ABC"
+      - "DE followed by a blank"
+    answer: 1
+    explain: "The first read stores `ABC`. The second stores `D` and `E` in slots 0 and 1 and returns 2; slot 2 still holds `C`. Converting the whole array gives `DEC`. Using the returned count — `new String(buffer, 0, n, ...)` — would give `DE`."
+  - type: mcq
+    prompt: "Why must the result of `read()` be kept in an `int` until it has been compared with -1?"
+    options:
+      - "Because `byte` cannot be used in a `while` condition"
+      - "Because a data byte 0xFF cast to `byte` equals -1 and would look like the end of the stream"
+      - "Because `int` arithmetic is faster than `byte` arithmetic"
+      - "Because streams deliver four bytes at a time"
+    answer: 1
+    explain: "As an `int`, a data byte is 0–255 and the end marker is -1, so they cannot collide. After a cast to `byte` the value 255 becomes -1 and the loop stops at the first 0xFF in the data."
+  - type: mcq
+    prompt: "Which call copies the rest of an input stream to an output stream without loading it all into memory?"
+    options:
+      - "`out.write(in.readAllBytes())`"
+      - "`in.transferTo(out)`"
+      - "`out.write(in.read())`"
+      - "`in.readNBytes(in.available())`"
+    answer: 1
+    explain: "`transferTo` loops over a fixed-size buffer, so memory use is constant. `readAllBytes` holds the whole content in one array first; `write(in.read())` moves a single byte; `available()` is only an estimate."
+
+related: [character-streams, fileinputstream-and-fileoutputstream, buffered-streams, try-with-resources]
+references:
+  - { label: "InputStream — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/InputStream.html" }
+  - { label: "OutputStream — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/OutputStream.html" }
+  - { label: "ByteArrayOutputStream — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/ByteArrayOutputStream.html" }

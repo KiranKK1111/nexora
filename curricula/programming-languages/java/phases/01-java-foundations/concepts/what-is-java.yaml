@@ -1,0 +1,212 @@
+id: what-is-java
+title: "What Java is"
+summary: "Java is three things under one name: a language you write, a virtual machine that runs what you wrote, and a large library of ready-made code. See what each part does and where Java is used."
+classification: core
+difficulty: beginner
+minutes: 12
+status: guide
+objectives:
+  - "Explain what a programming language is and what makes Java one."
+  - "Name the three parts of the Java platform and what each contributes."
+  - "Describe what statically typed, object-oriented and garbage-collected mean in one sentence each."
+  - "Tell Java SE apart from Jakarta EE and from Android."
+prerequisites: []
+covers:
+  - r01.introduction-to-java
+
+why: |
+  A computer does nothing by itself. Somebody has to tell it, step by step and without ambiguity, what to do. A **programming language** is the notation for writing those steps so that a person can read them and a machine can carry them out.
+
+  Java was designed for software that many people build together and that has to keep working for years: banking systems, online shops, the servers behind mobile apps. For that kind of software, being easy to read, hard to break by accident and able to run on any machine matters more than being short to type. Knowing that goal explains most of what you will meet later, including the parts that look like extra ceremony on day one.
+
+analogy: |
+  Think of a board game. There is the **rule book** that says what a legal move is, the **board and pieces** the game is played on, and a **box of extras** — dice, cards, score pads — so that you do not have to make your own.
+
+  The Java language is the rule book. The Java Virtual Machine is the board the program actually runs on. The standard library is the box of extras: code for text, dates, files, networks and collections that is already written and tested.
+
+explain:
+  beginner: |
+    A **program** is a list of instructions saved in a file. You write Java instructions as plain text, in English-like words and symbols:
+
+    `System.out.println("Hello");` means "print the text Hello on the screen".
+
+    The name Java covers three things that always come together.
+
+    - **The language.** The words and grammar you are allowed to write, and what they mean.
+    - **The Java Virtual Machine (JVM).** A program installed on the computer that runs your Java program. Your code talks to the JVM, and the JVM talks to Windows, macOS or Linux for you.
+    - **The standard library.** Thousands of ready-made building blocks. Printing a line, reading a file or working out what day of the week a date falls on is one call away.
+
+    Java is free to use. You download a package called a JDK, which contains all three parts plus the tools to build programs.
+  intermediate: |
+    Four properties describe the language.
+
+    - **Statically typed.** Every piece of data has a declared kind — a whole number, some text, a date — and the compiler checks that you use each one consistently before the program ever runs. `int age = "thirty";` is rejected at once.
+    - **Object-oriented.** Code is organised into **classes**: units that keep some data together with the operations on that data. Every Java instruction you write lives inside a class.
+    - **Garbage-collected.** You ask for memory by creating objects, and the JVM frees it when nothing uses it any more. You never release memory by hand.
+    - **Compiled to bytecode.** Your source is translated once into a compact form the JVM understands, and any JVM on any machine can run it.
+
+    The platform comes in editions. **Java SE** (Standard Edition) is the language, the JVM and the core library — this roadmap is about Java SE. **Jakarta EE** (formerly Java EE) is a set of extra specifications for large server applications, built on top of Java SE. **Java ME** was a cut-down edition for small devices and is now rare.
+
+    Java the language is not the only language on the JVM. Kotlin, Scala, Groovy and Clojure all compile to the same bytecode and can call Java libraries.
+  advanced: |
+    Java is defined by specifications, not by one program. The **Java Language Specification (JLS)** defines the language, the **Java Virtual Machine Specification (JVMS)** defines the class-file format and the machine that executes it, and the **Java SE API specification** defines the library. Anything that passes the compatibility test suite (the TCK) for those specifications is a Java SE implementation.
+
+    The reference implementation is **OpenJDK**, an open-source project licensed under the GPL version 2 with the Classpath Exception, which lets you run and ship your own code on it without that code becoming GPL. Oracle JDK, Eclipse Temurin, Amazon Corretto, Azul Zulu and Microsoft's build are all built from the OpenJDK sources; they differ in packaging, support terms and update schedules, not in the language. Changes arrive through **JDK Enhancement Proposals (JEPs)**, each a public design document.
+
+    Java's strongest promise is compatibility: source and class files written for an old release are expected to keep working on new ones, and features are removed only after a long deprecation period. That conservatism is why large organisations standardise on it.
+
+    Android is a special case. Android apps can be written in the Java language and use many `java.*` library classes, but they are compiled to a different format (DEX) and run on the Android Runtime, which is not a JVM and does not implement the whole of Java SE.
+
+examples:
+  - title: "A first complete program"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("Java is a language,");
+              System.out.println("a virtual machine,");
+              System.out.println("and a library.");
+          }
+      }
+    notes:
+      - { lines: "1", text: "All Java code lives inside a class. This one is called `Main`." }
+      - { lines: "2", text: "The `main` method is where the JVM starts. Later lessons take this line apart word by word; for now, treat it as the fixed opening of every program." }
+      - { lines: "3-5", text: "Three instructions, run from top to bottom. Each prints one line." }
+    output: |
+      Java is a language,
+      a virtual machine,
+      and a library.
+  - title: "The library does the hard part"
+    runnable: true
+    code: |
+      import java.time.LocalDate;
+
+      public class Main {
+          public static void main(String[] args) {
+              LocalDate announced = LocalDate.of(1995, 5, 23);
+              System.out.println("Java was announced on " + announced);
+              System.out.println("That was a " + announced.getDayOfWeek());
+          }
+      }
+    notes:
+      - { lines: "1", text: "`LocalDate` is a ready-made class from the standard library. The `import` line says which one you mean." }
+      - { lines: "5", text: "Create a date. `LocalDate announced` declares that `announced` holds a date and nothing else — that is static typing." }
+      - { lines: "7", text: "Working out the weekday of a date is fiddly to program by hand. Here it is one call." }
+    output: |
+      Java was announced on 1995-05-23
+      That was a TUESDAY
+  - title: "The compiler checks types before anything runs"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int age = "thirty";
+              System.out.println(age);
+          }
+      }
+    notes:
+      - { lines: "3", text: "`int` means a whole number, and `\"thirty\"` is text. The compiler stops with `incompatible types: String cannot be converted to int` and the program never starts." }
+
+useCases:
+  - "Server-side systems: the services behind web sites, payment systems and mobile apps, often built with frameworks such as Spring."
+  - "Data infrastructure: tools such as Apache Kafka, Hadoop and Elasticsearch are written in Java or run on the JVM."
+  - "Android apps, which use the Java language and much of its library on Android's own runtime."
+  - "Desktop and developer tools: IntelliJ IDEA and Eclipse are themselves Java programs."
+
+mistakes:
+  - title: "Confusing Java with JavaScript"
+    detail: "The names are similar for marketing reasons from 1995. They are unrelated languages with different rules, different tools and different runtimes. JavaScript runs in web browsers; Java runs on the JVM."
+    fix: "Check which one a tutorial, a job advert or an error message is talking about before you follow it."
+  - title: "Thinking you only need the language"
+    detail: "Knowing the grammar is a small part of being productive. Most real work is knowing what the standard library already offers and how the JVM behaves."
+    fix: "When you need something common — sorting, dates, reading a file — look for it in the library before writing it yourself."
+  - title: "Expecting Java to guess what you meant"
+    detail: "Java is strict on purpose. A missing semicolon, a capital letter in the wrong place or text where a number was expected stops the build."
+    fix: "Read the compiler's message: it names the file, the line and the problem. Strictness now is what prevents surprises later."
+
+bestPractices:
+  - "Type the examples out and run them. Reading code and writing code are different skills."
+  - "Change one thing at a time and predict the result before you run it."
+  - "Learn on a current long-term-support release (Java 21 or 25) so that what you read matches what you run."
+  - "Use the official API documentation as your dictionary; every library class is described there."
+
+comparison:
+  title: "Three things called Java"
+  columns: ["Part", "What it is", "Where you meet it"]
+  rows:
+    - ["The language", "The grammar and meaning of the code you write", "Your `.java` source files"]
+    - ["The JVM", "The program that runs compiled Java code on a particular machine", "The `java` command"]
+    - ["The standard library", "Thousands of ready-made classes: text, dates, files, collections, networking", "Every `import` line, and names such as `System` and `String`"]
+
+interview:
+  - q: "What is Java?"
+    a: "A general-purpose, statically typed, object-oriented programming language together with its platform: the JVM, which executes compiled bytecode on any supported machine, and a large standard library. It manages memory automatically with a garbage collector."
+  - q: "What is the difference between Java SE and Jakarta EE?"
+    a: "Java SE is the core platform: the language, the JVM and the standard library. Jakarta EE, the successor of Java EE, is a set of specifications layered on Java SE for server applications — servlets, persistence, messaging, transactions and so on — implemented by application servers and frameworks."
+  - q: "What is OpenJDK?"
+    a: "The open-source reference implementation of Java SE. Almost every JDK you can download — Oracle's, Eclipse Temurin, Amazon Corretto and others — is built from the OpenJDK source code and passes the same compatibility tests."
+  - q: "Are Java and JavaScript related?"
+    a: "No. They share part of a name and some C-style punctuation, nothing else. They have different type systems, object models, runtimes and standard libraries."
+
+exercise:
+  title: "Introduce yourself"
+  prompt: |
+    Change the program so that it prints exactly the three lines shown in the expected output.
+
+    Then make one deliberate mistake — delete a closing quotation mark — run it, and read what the compiler tells you.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("Hello!");
+        }
+    }
+  expectedOutput: |
+    I am learning Java.
+    It is a language, a virtual machine and a library.
+    This is my first program.
+  hints:
+    - "Each `System.out.println(...)` prints one line. You need three of them."
+    - "The text to print goes between double quotation marks, and each instruction ends with a semicolon."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which part of Java actually runs your compiled program on the computer?"
+    options:
+      - "The Java language"
+      - "The Java Virtual Machine"
+      - "The standard library"
+      - "The text editor"
+    answer: 1
+    explain: "The language is only the notation, and the library is code your program calls. The JVM is the running program that loads your compiled code and executes it."
+  - type: mcq
+    prompt: "What does it mean that Java is statically typed?"
+    options:
+      - "Programs cannot change while they run"
+      - "Every value's kind is known and checked by the compiler before the program runs"
+      - "Variables can never be given a new value"
+      - "Memory is freed automatically"
+    answer: 1
+    explain: "Static typing is about checking kinds of data ahead of time. Freeing memory automatically is garbage collection, a different property; and variables in Java can certainly change value."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("1 + 2");
+              System.out.println(1 + 2);
+          }
+      }
+    options:
+      - "`1 + 2` and then `1 + 2`"
+      - "`3` and then `3`"
+      - "`1 + 2` and then `3`"
+      - "It does not compile"
+    answer: 2
+    explain: "Anything between double quotation marks is text and is printed exactly as written. Without the quotation marks, `1 + 2` is a calculation, so Java works out 3 and prints that."
+
+related: [java-history, java-features, compile-and-run]
+references:
+  - { label: "Getting started with Java — dev.java", url: "https://dev.java/learn/getting-started/" }
+  - { label: "The Java Language Specification, Java SE 25", url: "https://docs.oracle.com/javase/specs/jls/se25/html/index.html" }
+  - { label: "OpenJDK project", url: "https://openjdk.org/" }
+  - { label: "Java SE 25 API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/index.html" }

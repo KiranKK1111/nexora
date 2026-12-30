@@ -1,0 +1,363 @@
+id: throws-clause
+title: "The throws clause"
+summary: "Declare in a method signature the checked exceptions it lets escape, decide when to declare and when to catch, and read the compile errors the exception rules produce."
+classification: core
+difficulty: beginner
+minutes: 25
+status: guide
+objectives:
+  - "Declare checked exceptions with `throws` on methods and constructors."
+  - "Decide between catching an exception and declaring it."
+  - "Tell `throw` from `throws`, and state the job of each of the five exception keywords."
+  - "Explain the common compile errors of exception handling and fix each one."
+prerequisites: [checked-vs-unchecked]
+covers:
+  - r06.throws
+  - n07.throws-clause
+  - n07.exception-keywords-summary
+  - n07.exception-compile-errors
+
+why: |
+  The compiler insists that a checked exception is either handled or declared. Handling is not always possible. A method that reads one line from a file has no idea what the program should do when the disk fails: retry, show a dialog, use a default, shut down. That decision belongs to code several calls higher, which knows what the user was trying to do.
+
+  The `throws` clause is how a method says so. It writes the failure into the method's signature, next to its parameters and its return type, so that every caller knows about it and the compiler can make sure somebody, somewhere, takes the decision.
+
+analogy: |
+  A packet of biscuits carries a label: may contain nuts. The label does not put a nut in any biscuit, and it does nothing for a guest with an allergy. It tells whoever serves the biscuits that the risk exists. A café that uses them has two honest choices: make sure they never reach an allergic guest, or print the same warning on its own menu and leave the decision to the customer.
+
+  The label is the `throws` clause. An actual nut in a biscuit is a `throw`. Dealing with the risk in the kitchen is `catch`, and repeating the warning on the menu is declaring the same exception one level up.
+
+explain:
+  beginner: |
+    `throws` goes at the end of a method header, after the parameter list, followed by one or more exception types:
+
+    `static String readLine(String source) throws IOException { ... }`
+
+    It reads as: this method may end by throwing an `IOException` instead of returning a value. The clause changes nothing about how the method runs. It throws nothing and it catches nothing. It is a statement of fact for callers, and it satisfies the compiler's handle-or-declare rule by choosing "declare".
+
+    The caller now faces the same choice the method had. It can wrap the call in `try`/`catch`, or it can add `throws IOException` to its own header and pass the responsibility up again. This can continue all the way to `main`. If `main` declares the exception as well and it is actually thrown, nobody is left to catch it: the JVM prints the stack trace and the program ends.
+
+    Do not confuse the two similar words. `throw` is a statement inside a method that raises one exception object, now. `throws` is part of the method header and names the types of exception that might come out.
+  intermediate: |
+    The rules of the clause:
+
+    - It is allowed on **methods and constructors**, including abstract methods and interface methods.
+    - Several types are separated by commas: `throws IOException, InterruptedException`.
+    - Every type listed must be `Throwable` or a subclass. `throws String` is the compile error `incompatible types: String cannot be converted to Throwable`.
+    - Declaring a class covers its subclasses. `throws IOException` is enough for a method that throws `FileNotFoundException`. Callers may still catch the subclass separately.
+    - Only **checked** exceptions need to be declared. Listing an unchecked one is legal and has no effect on the compiler; it is documentation.
+    - A method may declare a checked exception that its body never throws. Callers must handle it all the same, because the compiler reads the header, not the body.
+
+    Catch or declare? Catch where you can do something useful: retry, substitute a default, tell the user, turn the failure into a result. Declare when this method cannot complete its job without the thing that failed and has no sensible reaction. Most methods in the middle of a call chain declare; a few near the top catch.
+
+    The five keywords, side by side:
+
+    - `try` — marks the statements being watched for exceptions.
+    - `catch` — the handler that runs when an exception of its type comes out of the `try`.
+    - `finally` — code that runs when the `try` statement is left, whatever the reason.
+    - `throw` — raises an exception object.
+    - `throws` — declares, in a method or constructor header, the exceptions that may escape.
+
+    These rules produce a small set of compile errors, and each has one cause:
+
+    - `unreported exception X; must be caught or declared to be thrown` — a checked exception can escape a method that does not declare it.
+    - `exception X has already been caught` — a `catch` for a subclass is placed after a `catch` for its superclass, so it can never be chosen.
+    - `exception X is never thrown in body of corresponding try statement` — a `catch` names a fully checked exception that nothing in the `try` can throw.
+    - `unreachable statement` — a statement directly follows a `throw` or a `return` in the same block.
+    - `incompatible types: X cannot be converted to Throwable` — `throw`, `throws` or `catch` was given a type that is not a `Throwable`.
+    - `'try' without 'catch', 'finally' or resource declarations` — a `try` block standing alone. Its mirror images are `'catch' without 'try'` and `'finally' without 'try'`.
+  advanced: |
+    The `throws` clause is not part of a method's signature for overloading: two methods that differ only in what they declare are the same method declared twice, a compile error. It is part of the method's contract for **overriding**, where a subclass may narrow the list but not widen it; a later lesson covers that rule.
+
+    Initialisers have their own restrictions because they have no header to carry a clause. A static initialiser block and a static field initialiser must not let a checked exception escape at all. An instance initialiser or instance field initialiser may throw a checked exception only if every constructor of the class declares it. An exception that escapes a static initialiser at run time, checked or not, reaches the code that triggered class initialisation as an `ExceptionInInitializerError`.
+
+    The compiler's analysis is more precise than "one type per statement". When a `catch (Exception e)` block rethrows `e` unchanged, and `e` is not reassigned, the compiler works out which checked exceptions the `try` body could really have thrown and requires only those in the `throws` clause (since Java 7).
+
+    Lambdas have no `throws` clause of their own. A lambda body may let a checked exception escape only if the single abstract method of its functional interface declares it: `Callable.call()` is declared `throws Exception`, `Runnable.run()` and `Function.apply` declare nothing. A `throws` clause may also name a type variable, which is how a generic method can pass on "whatever the callback throws".
+
+    In the class file the clause becomes the method's `Exceptions` attribute. The JVM ignores it when executing; reflection exposes it through `Method.getExceptionTypes()`, and documentation tools read it. In documentation comments, every exception a caller should know about gets a `@throws` tag that states the condition under which it is thrown, unchecked exceptions included — for those, the tag is the only declaration there is.
+
+examples:
+  - title: "Passing the responsibility up two levels"
+    runnable: true
+    code: |
+      import java.io.IOException;
+
+      public class Main {
+          static String readLine(String source) throws IOException {
+              if (source.isBlank()) {
+                  throw new IOException("source is empty");
+              }
+              return source.strip();
+          }
+
+          static int readNumber(String source) throws IOException {
+              String line = readLine(source);
+              return Integer.parseInt(line);
+          }
+
+          public static void main(String[] args) {
+              try {
+                  System.out.println(readNumber(" 42 "));
+                  System.out.println(readNumber("   "));
+              } catch (IOException e) {
+                  System.out.println("Could not read: " + e.getMessage());
+              }
+          }
+      }
+    notes:
+      - { lines: "4", text: "`readLine` throws a checked exception on line 6 and does not catch it, so its header must declare it." }
+      - { lines: "11-12", text: "`readNumber` calls `readLine` with no `try`. It has no useful reaction to an empty source, so it declares the same exception and stays a two-line method." }
+      - { lines: "17-22", text: "`main` is where the program knows what to tell the user, so this is where the exception is caught. Remove the `try` and line 18 becomes an `unreported exception` error." }
+    output: |
+      42
+      Could not read: source is empty
+  - title: "A constructor that declares, a caller that tells subclasses apart"
+    runnable: true
+    code: |
+      import java.io.FileNotFoundException;
+      import java.io.IOException;
+
+      public class Main {
+          public static void main(String[] args) {
+              String[] names = {"app.properties", "missing.properties", "locked.properties"};
+              for (String name : names) {
+                  try {
+                      Settings settings = new Settings(name);
+                      System.out.println("Loaded " + settings.name());
+                  } catch (FileNotFoundException e) {
+                      System.out.println("Using defaults: " + e.getMessage());
+                  } catch (IOException e) {
+                      System.out.println("Giving up: " + e.getMessage());
+                  }
+              }
+          }
+      }
+
+      class Settings {
+          private final String name;
+
+          Settings(String name) throws IOException {
+              if (name.startsWith("missing")) {
+                  throw new FileNotFoundException(name + " not found");
+              }
+              if (name.startsWith("locked")) {
+                  throw new IOException(name + " cannot be read");
+              }
+              this.name = name;
+          }
+
+          String name() {
+              return name;
+          }
+      }
+    notes:
+      - { lines: "23", text: "Constructors take a `throws` clause exactly as methods do. `IOException` covers `FileNotFoundException`, its subclass, so one type is enough." }
+      - { lines: "9", text: "When the constructor throws, no object is created and nothing is assigned to `settings`." }
+      - { lines: "11-14", text: "The declaration was broad, but the caller can still react to the specific subclass first and to every other `IOException` second." }
+    output: |
+      Loaded app.properties
+      Using defaults: missing.properties not found
+      Giving up: locked.properties cannot be read
+  - title: "A gallery of compile errors"
+    runnable: false
+    code: |
+      import java.io.IOException;
+
+      public class Main {
+          static void load() throws IOException {
+              throw new IOException("disk failure");
+          }
+
+          static void a() {
+              load();
+          }
+
+          static void b() {
+              try {
+                  load();
+              } catch (Exception e) {
+                  System.out.println("general");
+              } catch (IOException e) {
+                  System.out.println("specific");
+              }
+          }
+
+          static void c() {
+              try {
+                  System.out.println("nothing risky");
+              } catch (IOException e) {
+                  System.out.println("never");
+              }
+          }
+
+          static void d() {
+              try {
+                  load();
+              }
+              System.out.println("no handler");
+          }
+
+          static void e() throws String {
+          }
+      }
+    notes:
+      - { lines: "9", text: "`unreported exception IOException; must be caught or declared to be thrown`. Fix: a `try`/`catch` here, or `throws IOException` on `a`." }
+      - { lines: "17", text: "`exception IOException has already been caught`. The handler on line 15 takes every `IOException` first. Fix: put the more specific handler first." }
+      - { lines: "25", text: "`exception IOException is never thrown in body of corresponding try statement`. Fix: remove the handler; there is nothing for it to handle." }
+      - { lines: "31", text: "`'try' without 'catch', 'finally' or resource declarations`. A `try` needs at least one of them. This is a syntax error, so the compiler reports it before it looks at any of the others." }
+      - { lines: "37", text: "`incompatible types: String cannot be converted to Throwable`. Only throwable types may appear after `throws`." }
+
+useCases:
+  - "Low-level methods that read files, sockets or databases and leave the reaction to their callers."
+  - "Constructors that acquire a resource and may fail to get it."
+  - "Interface methods that announce a failure every implementation may run into, such as `Closeable.close() throws IOException`."
+  - "Small programs and examples where `main` declares `throws Exception` because ending with a stack trace is an acceptable outcome."
+
+mistakes:
+  - title: "Thinking `throws` handles the exception"
+    detail: "Adding `throws IOException` makes the compile error go away, which feels like a fix. Nothing has been handled: the exception will still end the program unless some caller catches it."
+    fix: "Follow the chain upwards and make sure there is a level that catches the exception and reacts in a way a user or operator can understand."
+  - title: "Writing `throws` where `throw` was meant, or the reverse"
+    detail: "`throws new IOException(\"x\");` inside a body and `void save() throw IOException` in a header are both syntax errors. The first word raises an object, the second lists types."
+    fix: "`throw` + an object, inside the body. `throws` + type names, in the header."
+  - title: "Declaring `throws Exception` to stop the compiler complaining"
+    detail: "The header no longer says what can go wrong, and every caller is forced to catch or declare `Exception`. The habit spreads up the call chain until nothing in the program has a precise contract."
+    fix: "List the specific checked exceptions. If the list is long or leaks details, translate them into one exception that fits the method's level."
+  - title: "Catching an exception only to throw it again unchanged"
+    detail: "`catch (IOException e) { throw e; }` does exactly what declaring the exception does, with more code and an extra place to make a mistake."
+    fix: "Declare it and remove the `try`. Catch only when the handler adds something: a recovery, a log entry at the right level, or a translation."
+
+bestPractices:
+  - "Declare the most specific checked exceptions the method can throw, not a common superclass that hides what can go wrong."
+  - "Catch where a decision can be made; declare everywhere below that point."
+  - "Keep the exceptions in a header at the same level of abstraction as the method: an `OrderRepository` should not declare `SQLException`."
+  - "Document every declared exception, and the unchecked ones callers should expect, with `@throws` and the condition that triggers it."
+  - "Do not declare unchecked exceptions in `throws` in the hope that callers will be forced to handle them; they will not be."
+  - "In real applications give `main` a handler that reports the failure clearly instead of `throws Exception`."
+
+comparison:
+  title: "throw and throws"
+  columns: ["Question", "`throw`", "`throws`"]
+  rows:
+    - ["What it is", "A statement", "A clause of a method or constructor header"]
+    - ["Where it appears", "Inside a body", "After the parameter list"]
+    - ["What follows it", "One expression that produces a throwable object", "One or more exception **types**, separated by commas"]
+    - ["What it does at run time", "Raises the exception and ends the current statement", "Nothing"]
+    - ["What it does at compile time", "Makes the code after it unreachable; a checked type must be caught or declared", "Satisfies handle-or-declare here and passes the obligation to every caller"]
+    - ["Needed for unchecked exceptions", "Yes, to raise one", "No; listing one is documentation only"]
+
+interview:
+  - q: "What is the difference between `throw` and `throws`?"
+    a: "`throw` is a statement that raises a single exception object at the point where it executes. `throws` is part of a method or constructor header and lists the exception types that may escape from it; it raises nothing and handles nothing, it only declares, which satisfies the compiler's rule for checked exceptions and passes the obligation on to callers."
+  - q: "Can `main` declare `throws Exception`? What happens if an exception reaches it?"
+    a: "Yes, `main` is an ordinary method in that respect. If a checked or unchecked exception escapes `main`, no frame is left to handle it; the thread's uncaught-exception handler prints the stack trace to the error stream, the main thread ends, and the JVM exits with a non-zero status once no other non-daemon threads are running."
+  - q: "Can a method declare a checked exception that it never throws?"
+    a: "Yes. The compiler accepts it, and callers must still catch or declare the exception because checking is based on the header. It is sometimes done on purpose, to leave room for subclasses that override the method or for a future implementation. The opposite case is rejected: a `catch` for a fully checked exception that the `try` body cannot throw is a compile error."
+  - q: "Is the `throws` clause part of the method signature?"
+    a: "Not for overloading: two methods with the same name and parameter types cannot differ only in their `throws` clauses. It does constrain overriding: an overriding method may declare the same checked exceptions, subclasses of them or fewer, but no new or broader checked exceptions."
+
+exercise:
+  title: "Follow the exception up the chain"
+  prompt: |
+    `stock` looks up how many of an item are available, and `available` adds the numbers for a whole basket. The warehouse that stores vases is offline.
+
+    - In `stock`, throw `new IOException("warehouse B is offline")` when the item is `vase`.
+    - Neither `stock` nor `available` can do anything useful about that, so both should declare the exception.
+    - In `main`, inside the loop, print `In stock: ` followed by `available(basket)`, or `Lookup failed: ` followed by the exception's message.
+  starter: |
+    import java.io.IOException;
+
+    public class Main {
+        public static void main(String[] args) {
+            String[] baskets = {"pen,ink", "pen,vase"};
+            for (String basket : baskets) {
+                // Print the stock for this basket, or the reason the lookup failed.
+            }
+        }
+
+        static int available(String basket) {
+            int sum = 0;
+            for (String item : basket.split(",")) {
+                sum += stock(item);
+            }
+            return sum;
+        }
+
+        static int stock(String item) {
+            // The warehouse that holds vases is offline.
+            return item.length() * 10;
+        }
+    }
+  expectedOutput: |
+    In stock: 60
+    Lookup failed: warehouse B is offline
+  hints:
+    - "Compare strings with `item.equals(\"vase\")`."
+    - "After you add the `throw`, the compiler tells you where a `throws IOException` is missing — first on `stock`, then on `available`."
+    - "`main` is the level that prints, so the `try`/`catch` goes there, inside the loop."
+
+checkpoint:
+  - type: mcq
+    prompt: "What does adding `throws IOException` to a method header do?"
+    options:
+      - "It catches any `IOException` thrown inside the method"
+      - "It throws an `IOException` when the method is called"
+      - "It declares that an `IOException` may escape, so each caller must catch or declare it"
+      - "It converts `IOException` into an unchecked exception inside the method"
+    answer: 2
+    explain: "The clause is a declaration and nothing more. It neither raises nor handles anything; it moves the handle-or-declare obligation from this method to its callers."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.io.IOException;
+
+      public class Main {
+          static void open(String name) throws IOException {
+              if (name == null) {
+                  throw new IOException("no name");
+              }
+              System.out.println("opened " + name);
+          }
+
+          public static void main(String[] args) throws IOException {
+              open("a.txt");
+              try {
+                  open(null);
+              } catch (IOException e) {
+                  System.out.println("caught " + e.getMessage());
+              }
+              System.out.println("end");
+          }
+      }
+    options:
+      - "opened a.txt, caught no name, end"
+      - "opened a.txt, then the program ends with an uncaught IOException"
+      - "It does not compile: `main` both declares and catches IOException"
+      - "opened a.txt, opened null, end"
+    answer: 0
+    explain: "The first call returns normally; the `throws` on `main` is what allows it outside a `try`. The second call throws inside the `try`, the handler prints the message, and execution continues after the `try` statement. A method may declare an exception and also catch it in some places."
+  - type: mcq
+    prompt: "A `try` has `catch (IOException e)` followed by `catch (FileNotFoundException e)`. What does the compiler report?"
+    options:
+      - "Nothing; the second handler simply never runs"
+      - "`exception FileNotFoundException has already been caught`"
+      - "`unreported exception FileNotFoundException`"
+      - "`unreachable statement`"
+    answer: 1
+    explain: "`FileNotFoundException` is a subclass of `IOException`, so the first handler takes every one of them and the second can never be chosen. The compiler rejects the dead handler instead of ignoring it; the fix is to put the subclass first."
+  - type: mcq
+    prompt: "A method is declared `void run() throws IllegalStateException`. What must its callers do?"
+    options:
+      - "Catch `IllegalStateException` or declare it"
+      - "Nothing; the declaration of an unchecked exception is only documentation"
+      - "Catch it; declaring is not allowed for unchecked exceptions"
+      - "The declaration is a compile error"
+    answer: 1
+    explain: "`IllegalStateException` is a `RuntimeException`. Naming it in `throws` is legal, but the handle-or-declare rule applies to checked exceptions only, so callers are not forced to do anything."
+
+related: [checked-vs-unchecked, throw-statement, exception-propagation, overriding-and-exceptions, rethrowing-and-chaining]
+references:
+  - { label: "Method throws — Java Language Specification §8.4.6", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.6" }
+  - { label: "Compile-time checking of exceptions — Java Language Specification §11.2", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html#jls-11.2" }
+  - { label: "Catching and handling exceptions — dev.java", url: "https://dev.java/learn/exceptions/catching-handling/" }

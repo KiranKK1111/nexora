@@ -1,0 +1,389 @@
+id: method-overloading
+title: "Method overloading"
+summary: "Give several methods the same name with different parameter lists, and learn the exact rules the compiler uses to pick one — including the cases where its choice surprises people."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: guide
+objectives:
+  - "Define a method signature and say what is and is not part of it."
+  - "Write a set of overloaded methods and predict which one a call selects."
+  - "Apply the three phases of overload resolution: widening, then boxing, then varargs."
+  - "Explain why the declared type of an argument, not the object it refers to, decides the overload."
+  - "Recognise calls the compiler rejects as ambiguous."
+prerequisites: [fields-and-methods, inheritance]
+covers:
+  - r03.method-overloading
+  - n06.method-signature
+  - n06.method-overloading
+  - n06.overloading-resolution-cases
+  - n11.overloading-widening-boxing-varargs
+
+why: |
+  Printing an `int`, a `double` and a `String` are the same idea to the person calling the method. A language without overloading forces a different name for each: `printInt`, `printDouble`, `printString`, and one more name to remember for every new type.
+
+  Overloading lets one name cover a family of methods that do the same job for different inputs. `System.out.println` is the example you have used since the first lesson: it is ten separate methods that share a name. The price is that the compiler chooses between them for you, so you need to know how it chooses.
+
+analogy: |
+  A post office counter has one sign, "Send", but different forms for a letter, a parcel and a money order. You say "send" and hand something over; the clerk looks at **what you are holding** and takes the matching form.
+
+  The sign is the method name, the forms are the overloads, and the clerk is the compiler. The clerk goes by the label on the box you hand over, not by opening it to see what is really inside. That last detail is where most overloading surprises come from.
+
+explain:
+  beginner: |
+    Two methods in the same class may share a name if their **parameter lists differ**: a different number of parameters, different types, or the same types in a different order. That is **overloading**.
+
+    - `area(int side)`
+    - `area(int width, int height)`
+    - `area(double radius)`
+
+    When you call `area(3, 5)`, the compiler compares your arguments with each parameter list and picks the one that fits. You do not say which one you want; the arguments say it.
+
+    The return type does not help the compiler choose. Two methods that differ **only** in return type are a compile error.
+  intermediate: |
+    A method's **signature** is its name plus the types of its parameters, in order. The return type, the parameter names, the access modifier and `static` are not part of it. A class may not declare two methods with the same signature.
+
+    The choice among overloads is made **by the compiler**, from the **declared types** of the argument expressions. Nothing about it happens at run time, which is why overloading is called compile-time polymorphism, static polymorphism or early binding.
+
+    The compiler searches in three phases and stops at the first phase that finds a match:
+
+    - **Phase 1 — no boxing, no varargs.** Exact matches and matches by widening (`int` to `long`, `Dog` to `Animal`).
+    - **Phase 2 — allow boxing and unboxing.** Every primitive has a wrapper class that stores it as an object, for example `int` and `Integer`; converting between them is boxing. A later phase covers wrappers.
+    - **Phase 3 — allow varargs** (`int...`). A varargs method is the last resort.
+
+    So an `int` argument prefers `long` (phase 1) over `Integer` (phase 2), and either over `int...` (phase 3).
+
+    When several methods match in the same phase, the **most specific** one wins: the one whose parameter types could be passed to the other. `String` is more specific than `Object`, `int` more specific than `long`. If neither is more specific, the call is **ambiguous** and does not compile:
+
+    - `mix(int, long)` and `mix(long, int)` called as `mix(1, 2)`.
+    - `text(String)` and `text(StringBuilder)` called as `text(null)`, because `null` fits both and the two types are unrelated. With `text(String)` and `text(Object)`, `text(null)` picks `String`.
+
+    Conversions combine in one direction only: an `int` can be boxed and then widened (`int` to `Integer` to `Object`), but not widened and then boxed (`int` to `long` to `Long`), so passing `5` to a `Long` parameter does not compile.
+  advanced: |
+    Overload resolution is specified in JLS §15.12.2 as exactly those three phases (strict invocation, loose invocation, variable-arity invocation). They exist for compatibility: when boxing and varargs arrived in Java 5, code written earlier had to keep selecting the same methods, so the older rules get the first attempt.
+
+    The selected method's **descriptor** (name, parameter types, return type) is written into the calling class's bytecode. Two things follow. Adding a more specific overload to a library changes which method callers get only after *they* recompile. And overload choice interacts with overriding in a fixed order: the compiler picks a signature from the receiver's declared type, then at run time the JVM picks the implementation of *that signature* from the object's class. Java does single dispatch — the run-time classes of the arguments are never consulted.
+
+    Places where this bites in real code:
+
+    - `List<Integer>` has `remove(int index)` and `remove(Object o)`; `list.remove(1)` is phase 1 for the `int` version.
+    - `char` widens to `int`, so `sb.append('a' + 1)` appends a number.
+    - Overloads that take different lambda-shaped interface types with the same number of parameters force callers to add casts.
+    - Constructors are overloaded by the same rules.
+
+    The JVM itself allows two methods that differ only in return type, and the compiler uses that for bridge methods; the Java language does not.
+
+examples:
+  - title: "One name, a family of methods"
+    runnable: true
+    code: |
+      class Printer {
+          void print(int value) {
+              System.out.println("int " + value);
+          }
+
+          void print(double value) {
+              System.out.println("double " + value);
+          }
+
+          void print(String value) {
+              System.out.println("String " + value);
+          }
+
+          void print(String value, int times) {
+              for (int i = 0; i < times; i++) {
+                  System.out.println("String " + value);
+              }
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Printer printer = new Printer();
+              printer.print(7);
+              printer.print(2.5);
+              printer.print("hi");
+              printer.print("yo", 2);
+              printer.print('A');
+              printer.print(3L);
+          }
+      }
+    notes:
+      - { lines: "2-18", text: "Four methods named `print`. Their signatures differ, so they can live together." }
+      - { lines: "28", text: "There is no `print(char)`. A `char` widens to `int` and to `double`; `int` is the more specific, so the character's code 65 is printed." }
+      - { lines: "29", text: "A `long` cannot narrow to `int` automatically, so `print(double)` is the only match." }
+    output: |
+      int 7
+      double 2.5
+      String hi
+      String yo
+      String yo
+      int 65
+      double 3.0
+  - title: "Widening beats boxing beats varargs"
+    runnable: true
+    code: |
+      public class Main {
+          static void show(long value) {
+              System.out.println("long");
+          }
+
+          static void show(Integer value) {
+              System.out.println("Integer");
+          }
+
+          static void show(int... values) {
+              System.out.println("int...");
+          }
+
+          static void show(Object value) {
+              System.out.println("Object");
+          }
+
+          public static void main(String[] args) {
+              int number = 5;
+              show(number);
+              show(Integer.valueOf(5));
+              show(number, number);
+              show();
+              show("text");
+              show(2.5);
+          }
+      }
+    notes:
+      - { lines: "20", text: "An `int` argument. Phase 1 finds `show(long)` by widening and stops; `Integer` and `int...` are never considered." }
+      - { lines: "21", text: "`Integer.valueOf(5)` produces an `Integer` object. Both `Integer` and `Object` match without conversion; `Integer` is more specific." }
+      - { lines: "22-23", text: "Two arguments or none: only the varargs method can accept them." }
+      - { lines: "25", text: "A `double` cannot widen to `long`. In phase 2 it is boxed to a `Double`, which is an `Object`: boxing followed by widening." }
+    output: |
+      long
+      Integer
+      int...
+      int...
+      Object
+      Object
+  - title: "The overload is chosen from the variable's type"
+    runnable: true
+    code: |
+      class Animal { }
+
+      class Dog extends Animal { }
+
+      class Vet {
+          void examine(Animal animal) {
+              System.out.println("general check-up");
+          }
+
+          void examine(Dog dog) {
+              System.out.println("dog check-up");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Vet vet = new Vet();
+              Dog dog = new Dog();
+              Animal pet = dog;
+
+              vet.examine(dog);
+              vet.examine(pet);
+              vet.examine(null);
+          }
+      }
+    notes:
+      - { lines: "19", text: "`pet` and `dog` refer to the same `Dog` object. Only their declared types differ." }
+      - { lines: "22", text: "The compiler sees an argument of type `Animal` and selects `examine(Animal)`. The object being a `Dog` plays no part." }
+      - { lines: "23", text: "`null` fits both parameters. `Dog` is more specific than `Animal`, so `examine(Dog)` is chosen." }
+    output: |
+      dog check-up
+      general check-up
+      dog check-up
+  - title: "Overloads and calls that do not compile"
+    runnable: false
+    code: |
+      class Calc {
+          int area(int side) { return side * side; }
+          long area(int side) { return side * side; }
+
+          void mix(int a, long b) { }
+          void mix(long a, int b) { }
+
+          void text(String s) { }
+          void text(StringBuilder s) { }
+
+          void wide(Long value) { }
+
+          void test() {
+              mix(1, 2);
+              text(null);
+              wide(5);
+          }
+      }
+    notes:
+      - { lines: "2-3", text: "Same name, same parameter types: the same signature twice. The different return type does not make them different methods." }
+      - { lines: "14", text: "Each `mix` needs one widening. Neither is more specific than the other: `reference to mix is ambiguous`. `mix(1, 2L)` would be fine." }
+      - { lines: "15", text: "`String` and `StringBuilder` are unrelated, so `null` has no best match. Writing `text((String) null)` states the type explicitly and compiles." }
+      - { lines: "16", text: "`5` is an `int`. Reaching `Long` would need widening and then boxing, which Java does not do. `wide(5L)` compiles." }
+
+useCases:
+  - "Convenience versions of one operation: `substring(start)` and `substring(start, end)`."
+  - "The same operation for several types: `println`, `Math.max`, `String.valueOf`."
+  - "Overloaded constructors that offer sensible defaults for optional values."
+  - "Evolving an API: add an overload with an extra parameter and keep the old one working."
+
+mistakes:
+  - title: "Expecting the run-time type of an argument to pick the overload"
+    detail: "A variable declared `Animal` holds a `Dog`, and `examine(pet)` runs the `Animal` version. Overloads are bound at compile time from declared types."
+    fix: "If behaviour must follow the actual object, put the method in the class hierarchy and override it, so that dynamic dispatch does the choosing."
+  - title: "Overloading by return type"
+    detail: "`int parse(String s)` and `double parse(String s)` have the same signature. A call such as `parse(\"4\");` gives the compiler nothing to choose with, so the pair is rejected at the declaration."
+    fix: "Use different names (`parseInt`, `parseDouble`) or different parameter types."
+  - title: "Overloads that differ only by closely related types"
+    detail: "`save(long id)` next to `save(Integer id)`, or `remove(int)` next to `remove(Object)`, compile, but a small change to the argument's type at the call site silently selects the other method."
+    fix: "Give methods that do different things different names. Overload only when every version means the same."
+  - title: "Passing null to overloaded methods"
+    detail: "`null` matches every reference type. With related types the most specific wins without warning; with unrelated types the call does not compile."
+    fix: "Cast the `null` to the intended type, or avoid passing `null` to overloaded methods."
+  - title: "Assuming a varargs overload will be used"
+    detail: "With `log(String s)` and `log(String... parts)`, the call `log(\"x\")` picks the fixed version because varargs are tried last."
+    fix: "Keep the fixed and the varargs versions equivalent in behaviour, so it never matters which one is chosen."
+
+bestPractices:
+  - "Overload only when every version performs the same operation; the reader should not need to work out which one runs."
+  - "Have the simpler overloads call the most general one, so the real logic exists once."
+  - "Avoid two overloads with the same number of parameters when one argument could plausibly match both."
+  - "Never rely on widening versus boxing to tell overloads apart."
+  - "Prefer distinct names over clever overloads: `writeInt` and `writeLong` cannot be confused."
+
+comparison:
+  title: "How the compiler matches an argument to a parameter"
+  columns: ["Phase", "Conversions allowed", "Example for an `int` argument"]
+  rows:
+    - ["1", "Exact type, or widening", "`m(int)`, then `m(long)`, `m(double)`"]
+    - ["2", "Also boxing and unboxing, optionally followed by widening of the reference", "`m(Integer)`, `m(Number)`, `m(Object)`"]
+    - ["3", "Also variable arity", "`m(int...)`, `m(Integer...)`"]
+    - ["Never", "Widening followed by boxing", "`m(Long)` does not accept an `int`"]
+
+interview:
+  - q: "What is a method signature in Java?"
+    a: "The method's name together with the types of its parameters in order. The return type, parameter names, modifiers and declared exceptions are not part of it, so two methods that differ only in those do not count as different methods."
+  - q: "Why can't methods be overloaded by return type alone?"
+    a: "A call does not have to use the returned value, so the compiler would have nothing to decide with, and the language defines signatures without the return type. Two methods with the same name and parameter types are a duplicate declaration."
+  - q: "Given `m(long)`, `m(Integer)` and `m(int...)`, which does `m(5)` call, and why?"
+    a: "`m(long)`. Resolution runs in phases: first matches that need at most widening, then matches that need boxing, then varargs. The first phase already succeeds with `long`, so the others are not examined."
+  - q: "Is overloading resolved at compile time or at run time?"
+    a: "At compile time, from the declared types of the arguments. The chosen signature is written into the bytecode. Run-time dispatch applies only afterwards, to select which class's implementation of that signature runs."
+  - q: "Which method does a `null` argument select between `m(Object)` and `m(String)`?"
+    a: "`m(String)`, because `String` is a subtype of `Object` and therefore the most specific match. If the candidates were unrelated types such as `String` and `StringBuilder`, the call would be ambiguous and would not compile."
+  - q: "Can `main` be overloaded?"
+    a: "Yes. A class may declare other methods named `main` with different parameters. They are ordinary methods; the launcher still starts the program at the standard entry point."
+
+exercise:
+  title: "Three ways to measure area"
+  prompt: |
+    Write three methods in `Geometry`, all named `area`:
+
+    - `area(int side)` returns the area of a square
+    - `area(int width, int height)` returns the area of a rectangle
+    - `area(double radius)` returns the area of a circle, computed as `3.14 * radius * radius`
+
+    Then remove the comment markers from the three calls in `main`. Before running, decide which method each call selects.
+  starter: |
+    class Geometry {
+        // Write the three area methods here.
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Geometry g = new Geometry();
+            // System.out.println(g.area(4));
+            // System.out.println(g.area(3, 5));
+            // System.out.println(g.area(2.0));
+        }
+    }
+  expectedOutput: |
+    16
+    15
+    12.56
+  hints:
+    - "The first two return `int`; the circle version returns `double`."
+    - "`g.area(4)` has an `int` argument, so the square version is an exact match and wins over widening to `double`."
+    - "Try `g.area(2)` afterwards: it prints 4, not 12.56. The literal's type decides."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static void greet(Object o) {
+              System.out.println("Object");
+          }
+
+          static void greet(String s) {
+              System.out.println("String");
+          }
+
+          public static void main(String[] args) {
+              Object value = "hello";
+              greet(value);
+          }
+      }
+    options:
+      - "String"
+      - "Object"
+      - "It does not compile: the call is ambiguous"
+      - "It prints both lines"
+    answer: 1
+    explain: "The variable is declared `Object`, and overloads are chosen from declared types at compile time. That the object is really a `String` would matter for overriding, not for overloading."
+  - type: mcq
+    prompt: "Which pair of methods can NOT be declared in the same class?"
+    options:
+      - "`void set(int x)` and `void set(long x)`"
+      - "`void set(int x, String s)` and `void set(String s, int x)`"
+      - "`int get(int index)` and `String get(int index)`"
+      - "`void set(int x)` and `void set(int x, int y)`"
+    answer: 2
+    explain: "Those two have the same name and the same parameter types, so they have the same signature; the return type is not part of it. The other pairs differ in the type, order or number of parameters."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static void take(long x) {
+              System.out.println("long");
+          }
+
+          static void take(Integer x) {
+              System.out.println("Integer");
+          }
+
+          static void take(int... x) {
+              System.out.println("varargs");
+          }
+
+          public static void main(String[] args) {
+              take(10);
+          }
+      }
+    options:
+      - "Integer"
+      - "varargs"
+      - "long"
+      - "It does not compile: the call is ambiguous"
+    answer: 2
+    explain: "`10` is an `int`. Widening to `long` is tried in the first phase and succeeds, so boxing to `Integer` and the varargs form are never reached. `Integer` looks closer to `int`, but boxing ranks below widening."
+  - type: mcq
+    prompt: "A class declares `void send(String s)` and `void send(Object o)`. What does `send(null)` do?"
+    options:
+      - "It does not compile: null has no type"
+      - "It calls `send(Object)`, the most general"
+      - "It calls `send(String)`, the most specific"
+      - "It throws NullPointerException before choosing"
+    answer: 2
+    explain: "`null` can be passed to either. `String` is a subtype of `Object`, so `send(String)` is the most specific applicable method. Ambiguity arises only when the candidate types are unrelated."
+
+related: [method-overriding, runtime-polymorphism, constructors, constructor-chaining, fields-and-methods]
+references:
+  - { label: "JLS §8.4.2 — Method signature", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.2" }
+  - { label: "JLS §8.4.9 — Overloading", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.9" }
+  - { label: "JLS §15.12.2 — Compile-time step 2: determine method signature", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.12.2" }
+  - { label: "Defining methods — dev.java", url: "https://dev.java/learn/classes-objects/defining-methods/" }

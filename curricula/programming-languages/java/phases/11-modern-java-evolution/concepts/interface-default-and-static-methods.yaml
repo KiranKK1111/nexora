@@ -1,0 +1,20 @@
+id: "interface-default-and-static-methods"
+title: "Default and static methods in interfaces"
+summary: "See how Java 8 let interfaces carry method bodies: default methods, added so that `Collection` could gain `stream()` without breaking every implementation in existence, and static methods for helpers that belong with the interface."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Declare, inherit and override a default method."
+  - "Explain the compatibility problem default methods solved, with `Collection.stream` or `Iterable.forEach` as the example."
+  - "Explain why a default method cannot override a method of `Object`."
+  - "Call a static interface method and explain why it is not inherited by implementing classes."
+  - "Compare an interface with default methods to an abstract class: state, constructors, initialisers and lambda compatibility."
+prerequisites:
+  - "functional-interfaces"
+covers:
+  - "r11.interface-evolution"
+  - "n03.default-methods"
+  - "n03.static-methods-in-interface"
+  - "n03.interface-vs-abstract-class-java8"

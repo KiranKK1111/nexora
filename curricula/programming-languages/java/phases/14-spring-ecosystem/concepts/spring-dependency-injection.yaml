@@ -1,0 +1,16 @@
+id: "spring-dependency-injection"
+title: "Dependency injection in Spring"
+summary: "Mark a class with `@Component` or one of its stereotypes and Spring finds it by scanning; declare its collaborators as constructor parameters and Spring supplies them. Covers what happens when several beans match and how to choose one."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Register beans with stereotype annotations and component scanning."
+  - "Inject through the constructor and explain why this is preferred to field injection."
+  - "Resolve ambiguity with `@Primary`, `@Qualifier` or by injecting a collection of all candidates."
+  - "Diagnose a circular dependency and remove it by redesign."
+prerequisites:
+  - "spring-application-context"
+covers:
+  - "r14.dependency-injection"

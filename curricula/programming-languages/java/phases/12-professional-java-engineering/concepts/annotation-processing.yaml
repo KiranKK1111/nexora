@@ -1,0 +1,16 @@
+id: "annotation-processing"
+title: "Annotation processing"
+summary: "A processor is a compiler plug-in that sees annotated source during `javac` and can report errors or generate new source files. Understand rounds, the `javax.annotation.processing` and `javax.lang.model` APIs, and how tools such as MapStruct and Dagger generate code instead of reflecting at run time."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Describe the processing rounds between parsing and class-file generation."
+  - "Outline an `AbstractProcessor` that validates usage and writes a generated class through `Filer`."
+  - "Configure the processor path explicitly in `javac`, Maven and Gradle."
+  - "Compare compile-time generation with run-time reflection for startup time, error reporting and debuggability."
+prerequisites:
+  - "custom-annotations"
+covers:
+  - "r12.annotation-processing"

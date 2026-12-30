@@ -1,0 +1,17 @@
+id: "spring-transactions"
+title: "Declarative transactions with @Transactional"
+summary: "Annotate a service method and a proxy opens a transaction before it and commits or rolls back after it. Learn propagation, the default rollback rules, read-only transactions, and the situations in which the annotation is silently ignored."
+classification: "core"
+difficulty: "advanced"
+minutes: 45
+status: "outline"
+objectives:
+  - "Trace a call through the transactional proxy, the transaction manager and the connection."
+  - "Choose between `REQUIRED`, `REQUIRES_NEW` and `NESTED` propagation."
+  - "State which exceptions roll back by default and change that with `rollbackFor`."
+  - "Explain why `@Transactional` has no effect on a self-invoked or `private` method."
+prerequisites:
+  - "spring-aop"
+  - "spring-hibernate-integration"
+covers:
+  - "r14.transactions"

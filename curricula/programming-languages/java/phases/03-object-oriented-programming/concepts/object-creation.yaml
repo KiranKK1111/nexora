@@ -1,0 +1,501 @@
+id: object-creation
+title: "The object creation process"
+summary: "Step through everything `new` does: memory is allocated and zeroed, field initializers and initializer blocks run in order, the constructor body runs, and only then does a reference come back."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "List, in order, the steps the JVM performs for `new ClassName(args)`."
+  - "Predict the value of each field at every moment during construction."
+  - "Explain what an instance initializer block is, when it runs and how it differs from a constructor."
+  - "Name the ways of obtaining an object other than calling `new` directly."
+prerequisites: [classes-and-objects, fields-and-methods, object-references, constructors]
+covers:
+  - r03.object-creation-process
+  - n06.ways-to-create-object
+  - n06.instance-control-flow
+  - n06.constructor-vs-instance-block
+
+why: |
+  `new Order(250)` looks like a single action. It is a fixed sequence of smaller ones, and a class can attach code to several of them: a field can have an initializer, a class can have initializer blocks, and a constructor has a body. When all three are present, the value a field ends up with depends on the order they run in.
+
+  That order is defined precisely by the language. Knowing it lets you predict what any class does while it is being built, read the puzzles interviewers like to set on this topic, and understand a real class of bugs: code that reads a field before the step that sets it has happened.
+
+analogy: |
+  Think of moving into a newly built flat. First the building work finishes and the flat stands empty: bare walls, nothing in any room. Then the standard fittings that every flat gets are installed, in the order they appear on the fitter's list. Then your own furniture is carried in. Only after all that are you handed the keys.
+
+  The empty flat is the freshly allocated object with default values. The standard fittings are the field initializers and initializer blocks. Your furniture is the constructor body working with your arguments. The keys are the reference that `new` returns.
+
+explain:
+  beginner: |
+    When Java runs `new Order(250)`, it does these things in this order:
+
+    - It sets aside memory for the object. Every field starts at its default value: `0`, `false` or `null`.
+    - It runs the starting values written next to the fields, such as `int quantity = 1;`, from the top of the class to the bottom.
+    - It runs the body of the constructor.
+    - It gives back a reference to the finished object, which is usually stored in a variable.
+
+    So a field can change value several times while the object is being created: first the default, then its initializer, then whatever the constructor assigns. The last write wins.
+  intermediate: |
+    The full sequence for `new C(args)`:
+
+    - **Allocate.** Memory for all of the object's fields is reserved on the heap and filled with default values.
+    - **Evaluate the arguments** and select the matching constructor.
+    - **Call the constructor.** Its first act is to call another constructor: `this(...)` or `super(...)`, written out or inserted by the compiler. For a class with no declared parent that is the constructor of `Object`.
+    - **Run the instance initializers.** After the superclass constructor returns, field initializers and **instance initializer blocks** run in the order they appear in the source file.
+    - **Run the rest of the constructor body.**
+    - **Return the reference.** The value of the `new` expression is a reference to the initialized object.
+
+    An **instance initializer block** is a pair of braces placed directly in the class body, outside any method:
+
+    `{ status = "NEW"; }`
+
+    It runs for every object, whichever constructor is used, at the point described above. A constructor initializes an object from its arguments; an initializer block holds work that is the same for every object and needs no arguments. In practice blocks are rare: a field initializer or a shared constructor usually says the same thing more clearly. They are still the only way to run setup code in an anonymous class, which has no constructor of its own.
+
+    Because initializers run top to bottom, a field initializer may not refer directly to a field declared further down (the compiler reports an *illegal forward reference*). It can still read one indirectly through a method call, and it will then see the default value.
+
+    **Other ways to obtain an object.** `new` is the direct way, and the others all lead back to it or bypass constructors deliberately: a **static factory method** such as `List.of(...)` calls `new` internally; **reflection** (`constructor.newInstance(...)`) invokes a constructor chosen at run time; `clone()` copies an existing object without running a constructor; and **deserialization** rebuilds an object from bytes. Later lessons cover each one.
+  advanced: |
+    The compiler implements this by code generation. Field initializers and initializer blocks are concatenated in source order and copied into every constructor (`<init>` method) that begins with `super(...)`, right after that call. Constructors that begin with `this(...)` do not get a copy, so the initializers run exactly once per object however long the chain of `this(...)` calls is.
+
+    Allocation in HotSpot is usually a pointer bump inside a thread-local allocation buffer (TLAB): a handful of machine instructions, with no lock. The zeroing of the memory is what gives fields their defaults. Escape analysis lets the JIT remove the allocation altogether when it can prove the object never leaves the method.
+
+    The rule "superclass first" has a sharp edge: if a superclass constructor calls a method that a subclass overrides, the override runs **before** the subclass's field initializers have executed and sees default values. That is the reason for the advice never to call overridable methods from a constructor.
+
+    `final` fields get a guarantee from the Java Memory Model: once the constructor has finished, any thread that obtains the reference sees the final fields' constructed values, provided `this` did not escape during construction. Non-final fields have no such guarantee without synchronization.
+
+    `Class.newInstance()` has been deprecated since Java 9 because it rethrows checked exceptions from the constructor unchecked; use `getDeclaredConstructor().newInstance()`. Deserialization of a `Serializable` class skips that class's constructors entirely, which is one reason it is treated as a security-sensitive mechanism, and records are deserialized through their canonical constructor to close that hole.
+
+walkthrough:
+  title: "What new really does"
+  intro: "Watch the three fields. Each one is written at a different stage of construction."
+  code: |
+    class Order {
+        int quantity = 1;
+        String status;
+        int total;
+
+        {
+            status = "NEW";
+        }
+
+        Order(int price) {
+            total = price * quantity;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Order order = new Order(250);
+            System.out.println(order.status + " " + order.total);
+        }
+    }
+  steps:
+    - title: "main reaches the new expression"
+      body: "Nothing exists yet: no `Order` object and no value in `order`. Everything that follows happens inside the one expression `new Order(250)`."
+      lines: [17]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars: []
+        heap: []
+    - title: "Memory is allocated and zeroed"
+      body: "The JVM reserves space on the heap for the three fields and fills it with default values. Note that `quantity` is 0, not 1: the initializer on line 2 has not run yet."
+      lines: [17, 2, 3, 4]
+      callout: { kind: insight, text: "Every object starts life with all fields at their defaults, whatever the source code says next to them." }
+      metrics:
+        - { label: "stage", value: "1 allocate", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+        heap:
+          - id: o1
+            type: Order
+            state: new
+            fields:
+              - { name: quantity, type: int, value: "0" }
+              - { name: status, type: String, value: "null" }
+              - { name: total, type: int, value: "0" }
+    - title: "The constructor is called"
+      body: "The argument 250 is passed to the constructor, whose frame gets a `this` reference to the new object. Its first, invisible act is to call the constructor of the parent class, here `Object`, which has nothing to set up."
+      lines: [10]
+      metrics:
+        - { label: "stage", value: "2 call constructor", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Order(price)"
+            state: new
+            vars:
+              - { name: this, type: Order, ref: o1 }
+              - { name: price, type: int, value: "250" }
+        heap:
+          - id: o1
+            type: Order
+            fields:
+              - { name: quantity, type: int, value: "0" }
+              - { name: status, type: String, value: "null" }
+              - { name: total, type: int, value: "0" }
+    - title: "Field initializers run, top to bottom"
+      body: "Before any statement of the constructor body, the initializers written in the class run in source order. The first one is on line 2: `quantity` becomes 1."
+      lines: [2]
+      metrics:
+        - { label: "stage", value: "3 initializers", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Order(price)"
+            state: active
+            vars:
+              - { name: this, type: Order, ref: o1 }
+              - { name: price, type: int, value: "250" }
+        heap:
+          - id: o1
+            type: Order
+            state: changed
+            fields:
+              - { name: quantity, type: int, value: "1", state: changed }
+              - { name: status, type: String, value: "null" }
+              - { name: total, type: int, value: "0" }
+    - title: "The initializer block runs"
+      body: "Next in source order is the block on lines 6 to 8. It is not a method and nobody calls it: it runs for every object as part of this stage. `status` now refers to the text `\"NEW\"`."
+      lines: [6, 7, 8]
+      metrics:
+        - { label: "stage", value: "3 initializers", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Order(price)"
+            state: active
+            vars:
+              - { name: this, type: Order, ref: o1 }
+              - { name: price, type: int, value: "250" }
+        heap:
+          - id: o1
+            type: Order
+            state: changed
+            fields:
+              - { name: quantity, type: int, value: "1" }
+              - { name: status, type: String, ref: s1, state: changed }
+              - { name: total, type: int, value: "0" }
+          - { id: s1, type: String, value: "\"NEW\"", region: pool }
+    - title: "The constructor body runs"
+      body: "Only now does line 11 execute. It can rely on `quantity` being 1 because the initializers have finished: 250 × 1 = 250."
+      lines: [11]
+      metrics:
+        - { label: "stage", value: "4 constructor body", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Order(price)"
+            state: active
+            vars:
+              - { name: this, type: Order, ref: o1 }
+              - { name: price, type: int, value: "250" }
+        heap:
+          - id: o1
+            type: Order
+            state: changed
+            fields:
+              - { name: quantity, type: int, value: "1" }
+              - { name: status, type: String, ref: s1 }
+              - { name: total, type: int, value: "250", state: changed }
+          - { id: s1, type: String, value: "\"NEW\"", region: pool }
+    - title: "The reference is handed back"
+      body: "The constructor returns and its frame is removed. The `new` expression evaluates to a reference to the object, and the assignment stores it in `order`. Until this moment no code outside the class could reach the object."
+      lines: [17]
+      metrics:
+        - { label: "stage", value: "5 reference returned", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: order, type: Order, ref: o1, state: new }
+        heap:
+          - id: o1
+            type: Order
+            fields:
+              - { name: quantity, type: int, value: "1" }
+              - { name: status, type: String, ref: s1 }
+              - { name: total, type: int, value: "250" }
+          - { id: s1, type: String, value: "\"NEW\"", region: pool }
+    - title: "The finished object is used"
+      body: "`main` reads two fields through the reference. Each was written at a different stage: `status` by the initializer block, `total` by the constructor body."
+      lines: [18]
+      output: "NEW 250"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: order, type: Order, ref: o1 }
+        heap:
+          - id: o1
+            type: Order
+            fields:
+              - { name: quantity, type: int, value: "1" }
+              - { name: status, type: String, ref: s1, state: active }
+              - { name: total, type: int, value: "250", state: active }
+          - { id: s1, type: String, value: "\"NEW\"", region: pool }
+
+examples:
+  - title: "The initializer block runs for every constructor"
+    runnable: true
+    code: |
+      class Session {
+          String user = "guest";
+
+          {
+              System.out.println("initializer block, user=" + user);
+          }
+
+          Session() {
+              System.out.println("no-argument constructor");
+          }
+
+          Session(String user) {
+              this.user = user;
+              System.out.println("constructor for " + user);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              new Session();
+              new Session("asha");
+          }
+      }
+    notes:
+      - { lines: "4-6", text: "An instance initializer block: braces in the class body, belonging to no method." }
+      - { lines: "5", text: "When the block runs, the field initializer above it has already executed, so `user` is `guest` both times." }
+      - { lines: "13", text: "The constructor body runs last and overwrites the value the initializer gave." }
+      - { lines: "20-21", text: "Two objects, two different constructors, and the block runs before the body of each." }
+    output: |
+      initializer block, user=guest
+      no-argument constructor
+      initializer block, user=guest
+      constructor for asha
+  - title: "Reading a field before its initializer has run"
+    runnable: true
+    code: |
+      class Config {
+          int first = read();
+          int second = 5;
+
+          int read() {
+              return second;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Config config = new Config();
+              System.out.println(config.first + " " + config.second);
+          }
+      }
+    notes:
+      - { lines: "2", text: "This initializer runs first. It calls `read()` at a moment when line 3 has not executed yet." }
+      - { lines: "6", text: "`second` still holds its default, so the method returns 0." }
+      - { lines: "3", text: "Only now does `second` become 5. Writing `int first = second;` directly on line 2 would be rejected as an illegal forward reference; going through a method hides the problem from the compiler." }
+    output: |
+      0 5
+  - title: "Default, initializer, block, constructor: the last write wins"
+    runnable: true
+    code: |
+      class Tank {
+          int level = 10;
+
+          {
+              level = level + 5;
+          }
+
+          Tank() {
+              level = level * 2;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Tank tank = new Tank();
+              System.out.println(tank.level);
+          }
+      }
+    notes:
+      - { lines: "2", text: "After allocation `level` is 0; this initializer makes it 10." }
+      - { lines: "5", text: "The block runs next: 15." }
+      - { lines: "9", text: "The constructor body runs last: 30." }
+    output: |
+      30
+
+useCases:
+  - "Reading a class and knowing what state its objects start in, even when initialization is spread over fields, blocks and constructors."
+  - "Diagnosing a field that is unexpectedly 0 or `null` during construction: something read it before the step that sets it."
+  - "Setting up an anonymous class, which cannot declare a constructor, with an initializer block."
+  - "Answering trace-the-output questions about initialization order."
+
+mistakes:
+  - title: "Assuming a field initializer has run before everything else"
+    detail: "Initializers run in source order. A field initialized on line 2 by calling a method that reads a field initialized on line 3 gets that field's default value."
+    fix: "Declare fields in dependency order, and do not call instance methods from field initializers."
+  - title: "Putting per-object setup in a block when a constructor is clearer"
+    detail: "Initializer blocks are easy to overlook when reading a class, and several blocks scattered between methods make the starting state hard to work out."
+    fix: "Prefer field initializers for constants and one main constructor for everything else. Keep blocks for the rare case that needs them."
+  - title: "Thinking the constructor creates the object"
+    detail: "By the time the first line of a constructor body runs, the object already exists, its fields have defaults and its initializers have run."
+    fix: "Think of `new` as allocate, then initialize. The constructor is the last part of initialization."
+  - title: "Using the object before construction has finished"
+    detail: "Passing `this` out of a constructor, or calling an overridable method from it, lets other code see fields that still hold default values."
+    fix: "Let the constructor finish first. Publish or register the object afterwards."
+
+bestPractices:
+  - "Initialize a field at its declaration when the value does not depend on constructor arguments."
+  - "Do argument-dependent initialization in the constructor, and route all constructors through one that does the real work."
+  - "Keep construction free of side effects: no printing, no file or network access, no starting threads."
+  - "Avoid instance initializer blocks in ordinary classes."
+
+performance: |
+  Creating a small object is cheap: allocation is a pointer bump in a thread-local buffer, and short-lived objects are reclaimed in bulk by the garbage collector. The cost that matters is the work your own initializers and constructors do, and it is paid for every object. Keep that work small for classes created in large numbers.
+
+interview:
+  - q: "What happens, in order, when `new Foo(args)` executes?"
+    a: "Memory for the object is allocated and all fields get default values. The arguments are evaluated and the matching constructor is invoked. That constructor first invokes another constructor, `this(...)` or `super(...)`, explicitly or implicitly, up to `Object`. When the superclass constructor returns, the class's field initializers and instance initializer blocks run in textual order, then the rest of the constructor body. Finally the reference to the object is the value of the expression."
+  - q: "What is an instance initializer block, and how does it differ from a constructor?"
+    a: "It is a block in the class body that the compiler copies into every constructor that starts with a `super(...)` call, so it runs for every object, after the superclass constructor and before the constructor's own statements. It takes no arguments and cannot be chosen or skipped. A constructor is selected by the arguments to `new` and initializes the object from them."
+  - q: "In what order do field initializers and initializer blocks run?"
+    a: "Together, as one sequence, in the order they appear in the source file. They are not grouped by kind."
+  - q: "What ways are there to create an object in Java?"
+    a: "The `new` operator; static factory methods, which use `new` internally; reflection through `Constructor.newInstance`; `clone()`, which copies an existing object without calling a constructor; and deserialization, which rebuilds an object from a byte stream."
+  - q: "Can a field be observed with its default value even though it has an initializer?"
+    a: "Yes, if it is read before the initializer runs: through a method called from an earlier field initializer, or through an overridden method called from a superclass constructor."
+
+exercise:
+  title: "Predict, then prove, the order"
+  prompt: |
+    The `Robot` class below prints a message from its constructor only. Add two more messages so that creating one robot prints the three lines of the expected output in that order:
+
+    - give the field `name` the initializer value produced by the helper method `announce("field")`;
+    - add an instance initializer block that calls `announce("block")`.
+
+    Place them so that the field message comes first. Do not change `main`, `announce` or the constructor.
+  starter: |
+    class Robot {
+        String name;
+
+        Robot() {
+            announce("constructor");
+        }
+
+        String announce(String stage) {
+            System.out.println("running " + stage);
+            return stage;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            new Robot();
+        }
+    }
+  expectedOutput: |
+    running field
+    running block
+    running constructor
+  hints:
+    - "A field initializer can call a method: `String name = announce(\"field\");`"
+    - "An initializer block is a pair of braces written directly inside the class."
+    - "Initializers and blocks run in the order they appear in the file, so the block must come after the field."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Meter {
+          int reading = 3;
+
+          {
+              reading = reading + 4;
+          }
+
+          Meter(int extra) {
+              reading = reading + extra;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Meter meter = new Meter(10);
+              System.out.println(meter.reading);
+          }
+      }
+    options:
+      - "10"
+      - "13"
+      - "14"
+      - "17"
+    answer: 3
+    explain: "Default 0, then the field initializer sets 3, then the block adds 4 to give 7, then the constructor body adds 10 to give 17. The answer 13 skips the block; the answer 14 assumes the constructor body runs before the block, but initializers always run before the constructor's own statements."
+  - type: mcq
+    prompt: "At the moment the JVM has allocated an object but run none of its initialization code, what do its fields contain?"
+    options:
+      - "The values written in their initializers"
+      - "Unpredictable leftover memory"
+      - "Default values: 0, false or null"
+      - "Nothing; reading them would be an error"
+    answer: 2
+    explain: "Allocation zeroes the memory, which gives every field its default. Initializers and the constructor run afterwards and may overwrite those defaults. Java never exposes uninitialized memory."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Pair {
+          int a = twice();
+          int b = 4;
+
+          int twice() {
+              return b * 2;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Pair pair = new Pair();
+              System.out.println(pair.a + " " + pair.twice());
+          }
+      }
+    options:
+      - "8 8"
+      - "0 8"
+      - "0 0"
+      - "It does not compile"
+    answer: 1
+    explain: "The initializer of `a` runs first and calls `twice()` while `b` is still 0, so `a` is 0. Then `b` becomes 4. The call in `main` happens after construction and returns 8. The code compiles because the forward reference is hidden inside a method."
+  - type: mcq
+    prompt: "A class has two constructors and one instance initializer block. Neither constructor calls the other. How many times does the block run when one object is created?"
+    options:
+      - "Never, unless a constructor calls it"
+      - "Once"
+      - "Twice, once per constructor"
+      - "It depends on which constructor is used"
+    answer: 1
+    explain: "The block runs once for each object, before the body of whichever constructor was chosen. Constructors do not call it and cannot skip it."
+
+related: [constructors, constructor-chaining, initialization-order, static-blocks, object-cloning]
+references:
+  - { label: "JLS 12.5: Creation of new class instances", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.5" }
+  - { label: "JLS 8.6: Instance initializers", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.6" }
+  - { label: "JLS 8.3.3: Restrictions on field references in initializers", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.3.3" }

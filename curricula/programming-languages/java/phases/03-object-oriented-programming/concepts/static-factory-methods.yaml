@@ -1,0 +1,359 @@
+id: static-factory-methods
+title: "Static factory methods"
+summary: "Create objects through a named static method instead of a public constructor, so creation can have a clear name, reuse existing instances and hide the class that is really returned."
+classification: core
+difficulty: intermediate
+minutes: 20
+status: guide
+objectives:
+  - "Write a class whose instances are obtained through static factory methods and a private constructor."
+  - "Name three things a static factory can do that a constructor cannot."
+  - "Recognise the common factory names in the JDK and what each implies."
+  - "Weigh the drawbacks of static factories against plain constructors."
+prerequisites: [constructors, static-methods, access-modifiers, interfaces]
+covers:
+  - r03.factory-methods
+  - n06.factory-methods
+
+why: |
+  A constructor has three fixed properties: it is always named after its class, it always produces a brand-new object, and that object is always exactly of that class. Most of the time none of this is a problem. Sometimes each one is.
+
+  The name is a problem when a class can be built from two things of the same type. A `Temperature` from a `double` in Celsius and a `Temperature` from a `double` in Fahrenheit would need two constructors with the same parameter list, which the compiler rejects — and even if it did not, `new Temperature(98.6)` would not say which one you meant. "Always new" is a problem when a thousand requests for the same value waste a thousand objects. "Exactly this class" is a problem when callers should depend on an interface and never learn which implementation they received.
+
+  A static method that returns an instance has none of these limits, because it is an ordinary method: you choose its name, and its body can return whatever suitable object it likes.
+
+analogy: |
+  Walking into a bank's vault and taking a new card off the pile is a constructor: direct, and you get exactly what is on the pile. Going to the service desk is a factory method. You say what you want — "a card for a student account" — and the clerk decides how to fulfil it: check your details first, hand you a card that was already prepared, or pick one of several card types that all work in the same machines.
+
+  The desk is the static method, the locked vault is the private constructor, and "works in the same machines" is the interface the method promises to return.
+
+explain:
+  beginner: |
+    A **static factory method** is a static method whose job is to hand you an object of its class.
+
+    Instead of `new Temperature(21.0)` you write `Temperature.ofCelsius(21.0)`. Inside, the method calls the constructor for you and returns the result. Because the method is static, you call it on the class — which is essential, since you do not have an object yet.
+
+    The class usually makes its constructor `private`. Then the factory methods are the **only** way to get an instance, and the class is in full control of how its objects come into being.
+
+    You have probably used one already: `Integer.valueOf(42)` and `String.valueOf(3.5)` are static factory methods.
+  intermediate: |
+    What a static factory can do that a constructor cannot:
+
+    - **It has a name.** `Temperature.ofCelsius(d)` and `Temperature.ofFahrenheit(d)` take the same parameter type and are still two different, self-explanatory methods. Constructors can only be told apart by their parameter lists.
+    - **It need not create a new object.** It can return an instance it made earlier. A class with a small set of possible values can create them once, store them in static fields and hand out the same ones for ever.
+    - **It can return a subtype.** The declared return type can be an interface or a superclass, and the method can choose the concrete class at run time. Callers depend on the interface only, so the implementation can change later without affecting them.
+    - **It can do work before creating anything** — validate or normalise arguments, look something up, decide that no new object is needed.
+
+    The JDK follows naming conventions worth copying:
+
+    - `of` — builds an instance from its parts: `LocalDate.of(2025, 3, 14)`, `List.of("a", "b")`.
+    - `from` — converts one value of another type.
+    - `valueOf` — a more formal `of`/`from`: `Integer.valueOf(42)`.
+    - `getInstance` — returns an instance that may be shared: `Runtime.getRuntime()` follows the same idea with a type-specific name.
+    - `newInstance`, `create` — promise a fresh object on every call.
+
+    The drawbacks are real but small. A class whose constructors are all private cannot be subclassed. And factory methods do not stand out in documentation the way constructors do, which is why sticking to the conventional names matters.
+  advanced: |
+    **Instance control.** A class that hands out instances only through factories decides how many exist. That enables caching (`Integer.valueOf` returns shared objects for values from -128 to 127; `Boolean.valueOf` only ever returns two), singletons, and "one instance per distinct value", which makes `==` a valid equality test for that class. Enums are this idea built into the language.
+
+    **Hidden implementations.** `List.of(...)` is declared to return `List` and actually returns instances of private classes inside `java.util.ImmutableCollections`, choosing different ones for different sizes. Those classes have been replaced and optimised across releases without breaking any caller, because no caller could name them. Since Java 8 an interface can hold its own static factories, so the interface and the way to obtain an instance live in one place.
+
+    **Relation to the design patterns.** "Static factory method" is an idiom for one class. It is not the *Factory Method* pattern (a superclass defers creation to an overridable method in subclasses) nor the *Abstract Factory* pattern (an object whose methods create a family of related objects). Those are covered with the design patterns in a later phase. The names are confusingly similar; the mechanisms differ.
+
+    **Trade-offs.** A private constructor blocks inheritance — often a benefit, since it pushes users towards composition and is one way to make a class immutable without declaring it `final`. If a constructor is package-private instead, subclasses in the same package remain possible. Frameworks that create objects reflectively may expect a public no-argument constructor, so check what your tools need before hiding every constructor.
+
+examples:
+  - title: "Two factories with the same parameter type"
+    runnable: true
+    code: |
+      final class Temperature {
+          private final double celsius;
+
+          private Temperature(double celsius) {
+              this.celsius = celsius;
+          }
+
+          static Temperature ofCelsius(double degrees) {
+              return new Temperature(degrees);
+          }
+
+          static Temperature ofFahrenheit(double degrees) {
+              return new Temperature((degrees - 32) * 5 / 9);
+          }
+
+          double celsius() {
+              return celsius;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Temperature room = Temperature.ofCelsius(21.0);
+              Temperature boiling = Temperature.ofFahrenheit(212.0);
+              System.out.println(room.celsius());
+              System.out.println(boiling.celsius());
+          }
+      }
+    notes:
+      - { lines: "4", text: "The constructor is private: code outside the class cannot write `new Temperature(...)`." }
+      - { lines: "8-14", text: "Both methods take one `double`. As constructors they would clash; as methods their names tell them apart and tell the reader the unit." }
+      - { lines: "23-24", text: "The call site documents itself. Compare `new Temperature(212.0)`, which says nothing about the unit." }
+    output: |
+      21.0
+      100.0
+  - title: "Returning cached instances"
+    runnable: true
+    code: |
+      final class Grade {
+          private static final Grade PASS = new Grade("PASS");
+          private static final Grade FAIL = new Grade("FAIL");
+
+          private final String label;
+
+          private Grade(String label) {
+              this.label = label;
+          }
+
+          static Grade of(int score) {
+              return score >= 50 ? PASS : FAIL;
+          }
+
+          String label() {
+              return label;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Grade a = Grade.of(72);
+              Grade b = Grade.of(91);
+              Grade c = Grade.of(30);
+              System.out.println(a.label());
+              System.out.println(a == b);
+              System.out.println(a == c);
+          }
+      }
+    notes:
+      - { lines: "2-3", text: "Only two `Grade` objects will ever exist. They are created once, when the class is initialised." }
+      - { lines: "11-13", text: "The factory creates nothing. It picks one of the existing instances — something a constructor is unable to do." }
+      - { lines: "26", text: "Two passing scores receive the very same object, so `==` is true." }
+    output: |
+      PASS
+      true
+      false
+  - title: "Returning an interface type"
+    runnable: true
+    code: |
+      interface Shape {
+          double area();
+
+          static Shape square(double side) {
+              return new Rectangle(side, side);
+          }
+
+          static Shape rectangle(double width, double height) {
+              return new Rectangle(width, height);
+          }
+      }
+
+      class Rectangle implements Shape {
+          private final double width;
+          private final double height;
+
+          Rectangle(double width, double height) {
+              this.width = width;
+              this.height = height;
+          }
+
+          @Override
+          public double area() {
+              return width * height;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Shape tile = Shape.square(3.0);
+              Shape door = Shape.rectangle(2.0, 0.5);
+              System.out.println(tile.area());
+              System.out.println(door.area());
+          }
+      }
+    notes:
+      - { lines: "4-10", text: "Static methods in an interface make natural factories: the type and the way to obtain one live together." }
+      - { lines: "5", text: "There is no `Square` class. The factory decides that a square is a rectangle with equal sides; callers neither know nor care." }
+      - { lines: "30-31", text: "`main` mentions only `Shape`. The implementing class could be renamed, split or replaced without touching this code. In a real project it would be hidden with an access modifier as well." }
+    output: |
+      9.0
+      1.0
+
+useCases:
+  - "Value classes with several natural sources: `Duration.ofSeconds`, `Duration.ofMinutes`, `Color.fromHex`, `Money.ofCents`."
+  - "Classes with few distinct values that should be shared, not duplicated."
+  - "APIs that publish an interface and keep the implementing classes private."
+  - "Creation that needs validation or normalisation before an object is allowed to exist."
+  - "Parsing: `LocalDate.parse(text)`, `Integer.valueOf(text)`."
+
+mistakes:
+  - title: "Leaving the constructor public as well"
+    detail: "With a public constructor next to the factories, callers can bypass the factory's validation or caching with `new`, and the class loses control of its instances."
+    fix: "Make constructors `private` when the factories are meant to be the only way in."
+  - title: "Forgetting static"
+    detail: "A factory declared without `static` needs an existing object to be called on — but obtaining the first object is the method's whole purpose."
+    fix: "Declare factory methods `static`."
+  - title: "Uninformative names"
+    detail: "`Temperature.create(double)` repeats the problem of the constructor: the reader still cannot tell which unit the number is in."
+    fix: "Put the distinguishing information in the name: `ofCelsius`, `ofFahrenheit`, `fromHex`."
+  - title: "Using == on results that are not guaranteed to be cached"
+    detail: "A factory may return a cached instance or a new one. Unless the class documents that equal values are always the same object, `==` on two results is unreliable."
+    fix: "Compare with `equals` unless instance control is a documented promise, as it is for enums."
+  - title: "Caching mutable objects"
+    detail: "If a factory hands the same mutable instance to several callers, one caller's change is seen by all the others."
+    fix: "Share only immutable instances; return a fresh object when the type is mutable."
+
+bestPractices:
+  - "Consider a static factory whenever a constructor's parameter list alone would not explain what is being built."
+  - "Follow the JDK's vocabulary: `of`, `from`, `valueOf`, `getInstance`, `newInstance`, `create`, `parse`."
+  - "Keep constructors private and let all factories funnel through one of them."
+  - "Declare the most general useful return type — an interface where there is one."
+  - "Cache and share only immutable objects."
+  - "Document whether a factory may return a shared instance."
+
+performance: |
+  A factory that returns cached instances saves allocations and reduces work for the garbage collector, which matters for values requested very often. A factory that simply calls the constructor costs nothing extra: the JIT compiler inlines such small static methods.
+
+comparison:
+  title: "Constructor and static factory method"
+  columns: ["Aspect", "Constructor", "Static factory method"]
+  rows:
+    - ["Name", "Always the class name", "Any descriptive name"]
+    - ["Two versions with the same parameter types", "Not possible", "Possible: different names"]
+    - ["Object returned", "Always a new one", "New or previously created"]
+    - ["Type returned", "Exactly this class", "This class or any subtype"]
+    - ["Usable by subclasses", "Yes, through super(...)", "No, if all constructors are private"]
+    - ["Easy to find in documentation", "Yes: listed separately", "Only by naming convention"]
+
+interview:
+  - q: "What is a static factory method?"
+    a: "A static method of a class that returns an instance of that class or of a subtype. It is used instead of, or alongside, constructors — usually with the constructors made private so that the factory controls creation."
+  - q: "What advantages does a static factory method have over a constructor?"
+    a: "It has a meaningful name, so several factories can share a parameter list; it is not required to create a new object on each call, so it can cache; it can return any subtype of its declared return type, hiding the implementation class; and it can validate or transform arguments first."
+  - q: "What are the disadvantages?"
+    a: "A class with only private constructors cannot be subclassed, and factory methods are harder to discover than constructors because documentation does not single them out. Naming conventions mitigate the second point."
+  - q: "Give examples of static factory methods in the JDK."
+    a: "`Integer.valueOf(int)`, which returns cached objects for small values; `List.of(...)`, which returns unmodifiable lists of hidden implementation classes; `LocalDate.of(year, month, day)`; `Runtime.getRuntime()`, which returns the single `Runtime` object."
+  - q: "Is a static factory method the same as the Factory Method design pattern?"
+    a: "No. The design pattern relies on inheritance: a superclass declares a creation method and subclasses override it to decide which class to instantiate. A static factory method is a single static method and involves no overriding."
+
+exercise:
+  title: "Factories for a Percentage"
+  prompt: |
+    `Percentage` has a private constructor and two factory methods that are only stubs.
+
+    - Make `of(int value)` clamp its argument to the range 0 to 100: values below 0 become 0, values above 100 become 100.
+    - Make `ofFraction(double fraction)` turn a fraction into a percentage, so that 0.25 becomes 25. It should go through `of` so that the clamping applies too.
+
+    Do not change `main` or the constructor.
+  starter: |
+    final class Percentage {
+        private final int value;
+
+        private Percentage(int value) {
+            this.value = value;
+        }
+
+        static Percentage of(int value) {
+            // Clamp value to 0..100 before creating the object.
+            return new Percentage(value);
+        }
+
+        static Percentage ofFraction(double fraction) {
+            // 0.25 should become 25.
+            return new Percentage(0);
+        }
+
+        int value() {
+            return value;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println(Percentage.of(42).value());
+            System.out.println(Percentage.of(180).value());
+            System.out.println(Percentage.of(-5).value());
+            System.out.println(Percentage.ofFraction(0.25).value());
+            System.out.println(Percentage.ofFraction(1.5).value());
+        }
+    }
+  expectedOutput: |
+    42
+    100
+    0
+    25
+    100
+  hints:
+    - "`Math.max(0, Math.min(100, value))` clamps a number into the range."
+    - "`(int) Math.round(fraction * 100)` converts the fraction to a whole percentage."
+    - "`ofFraction` can end with `return of(...)`, so it reuses the clamping."
+
+checkpoint:
+  - type: mcq
+    prompt: "Why can `Temperature` not have both `Temperature(double celsius)` and `Temperature(double fahrenheit)` as constructors?"
+    options:
+      - "A class may have only one constructor"
+      - "Constructors may not take `double` parameters"
+      - "Both have the same name and parameter types, so the compiler cannot tell them apart"
+      - "Constructors may not perform calculations"
+    answer: 2
+    explain: "Overloaded constructors are distinguished only by their parameter types; parameter names do not count. Two static methods with different names and identical parameters are no problem, which is the first reason to use factories."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      final class Token {
+          private static Token last;
+          private final String name;
+
+          private Token(String name) {
+              this.name = name;
+          }
+
+          static Token of(String name) {
+              if (last == null || !last.name.equals(name)) {
+                  last = new Token(name);
+              }
+              return last;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Token a = Token.of("x");
+              Token b = Token.of("x");
+              Token c = Token.of("y");
+              Token d = Token.of("x");
+              System.out.println((a == b) + " " + (a == d) + " " + (c == d));
+          }
+      }
+    options:
+      - "true true false"
+      - "true false false"
+      - "false false false"
+      - "true true true"
+    answer: 1
+    explain: "The factory remembers only the most recent token. The second call asks for the same name and gets the same object, so `a == b`. Asking for `y` replaces the remembered token, so the later request for `x` creates a new object: `a == d` is false, and `c` and `d` are different objects too."
+  - type: mcq
+    prompt: "A class has only private constructors and public static factory methods. Which statement is true?"
+    options:
+      - "The class cannot be instantiated at all"
+      - "Another class cannot extend it, because a subclass constructor could not call any of its constructors"
+      - "Its factory methods must always return new objects"
+      - "It must be declared abstract"
+    answer: 1
+    explain: "Every subclass constructor has to call a superclass constructor, and private ones are not accessible to it. The class itself can still create instances inside its factories, and those factories are free to return cached objects."
+
+related: [singleton-pattern, constructors, static-methods, immutable-objects, enums, interfaces]
+references:
+  - { label: "Integer.valueOf — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html#valueOf(int)" }
+  - { label: "List.of — unmodifiable lists, Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html#unmodifiable" }
+  - { label: "JLS §8.8 — Constructor declarations", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.8" }

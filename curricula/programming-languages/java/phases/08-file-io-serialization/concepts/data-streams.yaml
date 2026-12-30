@@ -1,0 +1,16 @@
+id: "data-streams"
+title: "DataInputStream and DataOutputStream"
+summary: "Write an `int`, a `double` or a string as bytes in a fixed binary layout, and read them back in the same order. This is the simplest way to see what a binary file format is — and the layer that object serialization is built on."
+classification: "specialized"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Write and read primitives with `writeInt`, `writeDouble`, `writeUTF` and their `read` counterparts."
+  - "Explain why values must be read in exactly the order and with the types they were written."
+  - "Calculate the size of a record from the sizes of its fields."
+  - "Explain what big-endian byte order means for an `int` on disk."
+prerequisites:
+  - "fileinputstream-and-fileoutputstream"
+  - "buffered-streams"
+covers: []

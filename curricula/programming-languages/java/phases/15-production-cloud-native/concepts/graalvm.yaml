@@ -1,0 +1,15 @@
+id: "graalvm"
+title: "GraalVM"
+summary: "GraalVM is a JDK distribution built around the Graal compiler, written in Java. It can run as the JVM's optimizing JIT compiler, compile an application ahead of time into a native executable, and host other languages on the same runtime."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 25
+status: "outline"
+objectives:
+  - "Distinguish GraalVM's three roles: JIT compiler, native-image builder and polyglot runtime."
+  - "Run an existing application on a GraalVM JDK in ordinary JIT mode."
+  - "Explain how ahead-of-time compilation differs from just-in-time compilation in what it can assume."
+prerequisites:
+  - "jvm-startup-optimization"
+covers:
+  - "r15.graalvm"

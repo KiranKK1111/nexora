@@ -1,0 +1,16 @@
+id: "idempotency"
+title: "Idempotency"
+summary: "Networks retry and brokers redeliver, so every handler will sooner or later see the same request twice. Make that harmless: use naturally idempotent operations where possible, idempotency keys on APIs, and a processed-message table on consumers."
+classification: "core"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Explain why at-least-once delivery plus an idempotent handler gives an effectively-once result."
+  - "Implement an idempotency key for a payment-style POST endpoint."
+  - "Deduplicate consumed messages inside the same transaction as the business change."
+  - "Identify operations that are not idempotent by nature and redesign them."
+prerequisites:
+  - "kafka-delivery-guarantees"
+covers:
+  - "r15.idempotency"

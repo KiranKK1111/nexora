@@ -1,0 +1,532 @@
+id: immutable-objects
+title: "Immutable and mutable objects"
+summary: "An immutable object never changes after it is built: every \"change\" produces a new object. Watch that happen in memory and learn the recipe for writing such a class."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Tell a mutable object from an immutable one by what its methods do to its fields."
+  - "Trace how a \"modifying\" method on an immutable object creates a new object and leaves the original untouched."
+  - "Write an immutable class, including defensive copies of mutable components."
+  - "Explain the difference between a `final` reference and an immutable object."
+prerequisites: [final-keyword, encapsulation, object-references, equals-and-hashcode]
+covers:
+  - r03.immutable-and-mutable-objects
+  - n11.custom-immutable-class
+  - n11.final-vs-immutability
+related: [records, final-keyword, object-cloning, equals-and-hashcode, encapsulation, static-factory-methods]
+
+why: |
+  Two variables can point at the same object. With a mutable object that sharing is a trap: one part of the program changes the object, and another part that was holding a reference to it sees its data change without having done anything. Prices drift, a key can no longer be found in its map, a method "returns" a list that the caller then empties behind your back. These bugs are hard to find because the line that causes the damage is far from the line that suffers it.
+
+  An immutable object removes the whole category. Its state is fixed when the constructor finishes, so it does not matter who else holds a reference: nobody can change what you see. You can share it, cache it, use it as a key and hand it to other code without making a copy first.
+
+analogy: |
+  A whiteboard and a printed receipt both show a total. Anyone walking past the whiteboard can wipe a digit and write another; everyone who looks afterwards sees the new figure and cannot tell it was altered. A receipt cannot be edited. If the total has to change, the till prints a **new** receipt, and the old one still says what it always said.
+
+  A mutable object is the whiteboard. An immutable object is the receipt, and a method such as `plus` is the till printing a new one.
+
+explain:
+  beginner: |
+    An object is **mutable** if its fields can change after it has been created, and **immutable** if they cannot.
+
+    A mutable `Counter` has a method like `increment()` that changes the number stored inside the object. An immutable `Money` has no such method. Instead, `price.plus(250)` builds and returns a **new** `Money` object holding the larger amount. The object `price` pointed at still holds the old amount.
+
+    That means you must use the result: `price = price.plus(250);`. Writing only `price.plus(250);` creates the new object and throws it away.
+
+    `String` is the immutable class you have used most: no method of `String` ever changes the text inside an existing string.
+  intermediate: |
+    A class is immutable when all of these hold.
+
+    - **Every field is `private` and `final`.** Fields are set once, in the constructor.
+    - **No method changes a field.** There are no setters. Methods that "modify" return a new instance — often named `withX` or `plus` — and may return `this` when nothing would change.
+    - **The class cannot be subclassed**, so no subclass can add mutable state or override a method to misbehave. Declare the class `final`, or make its constructors private and create instances through static methods.
+    - **Mutable components are never shared with the outside.** If a field refers to an array or another mutable object, copy it when it comes in through the constructor and copy it again before handing it out from an accessor. These are called **defensive copies**.
+
+    **`final` is not immutability.** `final` applies to a variable: it can be assigned once, so the reference can never point at a different object. It says nothing about the object at the other end. `final int[] limits = {1, 2, 3};` forbids `limits = other;` and still allows `limits[0] = 100;`. Immutability is a property of the object: nothing reachable through it can change. An immutable class uses `final` fields as a tool, but `final` fields alone do not make a class immutable.
+
+    Benefits that follow directly: an immutable object can be shared freely between methods, objects and threads (several threads may read the same data at once without any locking, because nobody writes); its hash code never changes, so it is a safe key for hash-based collections; and it can be cached and reused instead of created again.
+  advanced: |
+    **Shallow versus deep immutability.** `private final int[] hours;` makes the reference constant while the array stays writable. A class is only as immutable as everything reachable from its fields. Either hold immutable components (primitives, `String`, other immutable types, unmodifiable collections created with `List.copyOf`), or copy defensively at both boundaries. A getter that returns the internal array hands every caller a pen.
+
+    The standard library's immutable types are the model: `String`, the wrapper classes such as `Integer`, `BigDecimal`, and everything in `java.time`. A later phase looks at `String` in detail, including how the JVM shares string literals precisely because they cannot change.
+
+    **Records** are the language's shorthand for this recipe: final fields, no setters, implicitly final class, generated `equals`, `hashCode` and `toString`. They are *shallowly* immutable — a record with an array component needs the same defensive copies as a hand-written class.
+
+    **Safe publication.** The Java memory model gives `final` fields a special guarantee: once a constructor finishes, any thread that obtains a reference to the object sees the fully initialised values of its final fields, without synchronisation — provided the constructor did not let `this` escape. This is what makes immutable objects safe to share between threads, and it is why the fields should be `final` and not merely never written.
+
+    **Cost.** Every "change" allocates. For small value objects this is cheap: short-lived allocations are what the generational garbage collector is best at, and the JIT can remove some of them entirely through escape analysis. For building a large value in many small steps, use a mutable builder internally and produce the immutable result at the end — `StringBuilder` for `String` is exactly that pattern.
+
+walkthrough:
+  title: "A change that creates a new object"
+  code: |
+    final class Money {
+        private final int cents;
+
+        Money(int cents) {
+            this.cents = cents;
+        }
+
+        Money plus(int more) {
+            return new Money(cents + more);
+        }
+
+        int cents() {
+            return cents;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Money price = new Money(500);
+            Money quoted = price;
+            price = price.plus(250);
+            System.out.println(price.cents());
+            System.out.println(quoted.cents());
+            quoted = null;
+        }
+    }
+  steps:
+    - title: "One Money object"
+      body: "`new Money(500)` allocates an object, the constructor stores 500 in its only field, and `price` receives the reference. Because the field is `final`, 500 is what this object will hold for as long as it exists."
+      lines: [19]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: price, type: Money, ref: m1, state: new }
+        heap:
+          - id: m1
+            type: Money
+            state: new
+            fields:
+              - { name: cents, value: "500" }
+    - title: "A second reference shares it"
+      body: "`quoted = price` copies the reference, not the object. Both variables now point at the same `Money`. With a mutable class this is where trouble would start."
+      lines: [20]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: price, type: Money, ref: m1 }
+              - { name: quoted, type: Money, ref: m1, state: new }
+        heap:
+          - id: m1
+            type: Money
+            fields:
+              - { name: cents, value: "500" }
+    - title: "plus builds a new object"
+      body: "`price.plus(250)` runs with `this` pointing at the existing object. It reads 500, adds 250 and passes 750 to `new Money(...)`. A second object appears on the heap; the first one has not been touched."
+      lines: [8, 9, 21]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: price, type: Money, ref: m1 }
+              - { name: quoted, type: Money, ref: m1 }
+          - frame: "plus(more)"
+            state: active
+            vars:
+              - { name: this, type: Money, ref: m1 }
+              - { name: more, type: int, value: "250" }
+        heap:
+          - id: m1
+            type: Money
+            fields:
+              - { name: cents, value: "500" }
+          - id: m2
+            type: Money
+            state: new
+            fields:
+              - { name: cents, value: "750" }
+    - title: "price moves to the new object"
+      body: "The method returns the new reference and the assignment stores it in `price`. Only the variable changed. `quoted` still points at the original object, which still holds 500."
+      lines: [21]
+      callout: { kind: insight, text: "With immutable objects, variables change; objects do not." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: price, type: Money, ref: m2, state: changed }
+              - { name: quoted, type: Money, ref: m1 }
+        heap:
+          - id: m1
+            type: Money
+            fields:
+              - { name: cents, value: "500" }
+          - id: m2
+            type: Money
+            fields:
+              - { name: cents, value: "750" }
+    - title: "The other reference never noticed"
+      body: "`price` reads 750 from the new object. `quoted` reads 500 from the old one — the value it was given is the value it still has."
+      lines: [22, 23]
+      output: "750\n500"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: price, type: Money, ref: m2, state: active }
+              - { name: quoted, type: Money, ref: m1, state: active }
+        heap:
+          - id: m1
+            type: Money
+            fields:
+              - { name: cents, value: "500", state: active }
+          - id: m2
+            type: Money
+            fields:
+              - { name: cents, value: "750", state: active }
+    - title: "Unreferenced objects become garbage"
+      body: "Setting `quoted` to `null` removes the last reference to the first object. Nothing can reach it any more, so the garbage collector is free to reclaim it. Replaced values of immutable types end their lives this way."
+      lines: [24]
+      output: "750\n500"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: price, type: Money, ref: m2 }
+              - { name: quoted, type: Money, value: "null", state: changed }
+        heap:
+          - id: m1
+            type: Money
+            state: garbage
+            fields:
+              - { name: cents, value: "500" }
+          - id: m2
+            type: Money
+            fields:
+              - { name: cents, value: "750" }
+    - title: "Contrast: a mutable Money"
+      body: "Rewind to line 21 and imagine `Money` had a method `void add(int more) { cents += more; }` instead. `price.add(250)` would overwrite the field inside the one shared object, and both lines of output would be 750."
+      lines: [20, 21]
+      output: "750\n500"
+      callout: { kind: warn, text: "A mutable object changed through one reference is changed for every reference. `quoted` would have been altered by a line that never mentions it." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: price, type: Money, ref: m1 }
+              - { name: quoted, type: Money, ref: m1, state: active }
+        heap:
+          - id: m1
+            type: Money
+            state: changed
+            note: "mutable version"
+            fields:
+              - { name: cents, value: "750", state: changed }
+
+examples:
+  - title: "Returning this when nothing changes"
+    runnable: true
+    code: |
+      final class Temperature {
+          private final double celsius;
+
+          Temperature(double celsius) {
+              this.celsius = celsius;
+          }
+
+          Temperature withCelsius(double newCelsius) {
+              if (newCelsius == celsius) {
+                  return this;
+              }
+              return new Temperature(newCelsius);
+          }
+
+          double celsius() {
+              return celsius;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Temperature morning = new Temperature(18.5);
+              Temperature same = morning.withCelsius(18.5);
+              Temperature noon = morning.withCelsius(27.0);
+              System.out.println(same == morning);
+              System.out.println(noon == morning);
+              System.out.println(morning.celsius());
+              System.out.println(noon.celsius());
+          }
+      }
+    notes:
+      - { lines: "1-2", text: "A `final` class with a `private final` field and no setter: nothing can change `celsius` after the constructor." }
+      - { lines: "9-11", text: "Asking for the value it already has returns the same object. That is safe only because the object can never change." }
+      - { lines: "12", text: "A different value means a new object." }
+      - { lines: "27", text: "`morning` is exactly as it was created, however many values were derived from it." }
+    output: |
+      true
+      false
+      18.5
+      27.0
+  - title: "Defensive copies protect a mutable component"
+    runnable: true
+    code: |
+      final class Scores {
+          private final int[] values;
+
+          Scores(int[] values) {
+              this.values = values.clone();
+          }
+
+          int[] values() {
+              return values.clone();
+          }
+
+          int total() {
+              int sum = 0;
+              for (int value : values) {
+                  sum += value;
+              }
+              return sum;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              int[] raw = {10, 20, 30};
+              Scores scores = new Scores(raw);
+              raw[0] = 999;
+              scores.values()[1] = 999;
+              System.out.println(scores.total());
+          }
+      }
+    notes:
+      - { lines: "5", text: "`clone()` on an array returns a new array with the same elements. The object keeps its own private copy, so the caller's array is no longer connected to it." }
+      - { lines: "9", text: "The accessor returns a copy as well. Returning `values` itself would let any caller write into the object's state." }
+      - { lines: "25", text: "Changing the caller's original array does not reach the object." }
+      - { lines: "26", text: "This writes into a temporary copy that is discarded immediately." }
+    output: |
+      60
+  - title: "final is not the same as immutable"
+    runnable: true
+    code: |
+      class Counter {
+          int count;
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              final Counter hits = new Counter();
+              hits.count = 5;
+              hits.count++;
+              System.out.println(hits.count);
+
+              final int[] limits = {1, 2, 3};
+              limits[0] = 100;
+              System.out.println(limits[0]);
+
+              // hits = new Counter();   // does not compile: hits is final
+          }
+      }
+    notes:
+      - { lines: "7", text: "`final` fixes the variable: `hits` will always point at this one `Counter`." }
+      - { lines: "8-9", text: "The object itself is mutable, and `final` on the variable does nothing to stop that." }
+      - { lines: "12-13", text: "The same holds for arrays: a final array reference, freely writable elements." }
+      - { lines: "16", text: "Reassigning the variable is the only thing `final` forbids." }
+    output: |
+      6
+      100
+
+useCases:
+  - "Value types: money, dates, coordinates, identifiers, measurements."
+  - "Keys of maps and elements of sets, whose hash code must not change while they are stored."
+  - "Data handed to other code — method arguments, return values, messages between threads — without having to copy it first."
+  - "Shared constants and cached instances that many parts of a program read."
+  - "Configuration loaded once at start-up and read everywhere afterwards."
+
+mistakes:
+  - title: "Ignoring the returned object"
+    detail: "`price.plus(250);` on its own line creates a new `Money` and discards it. `price` still refers to the old object, so the amount appears not to change."
+    fix: "Assign the result: `price = price.plus(250);`."
+  - title: "Thinking final makes an object immutable"
+    detail: "`final List<String> names` or `final int[] data` only prevents reassigning the variable. The list or array can still be modified through it."
+    fix: "Make the object's class immutable, or hold an unmodifiable copy."
+  - title: "Storing a caller's array or collection directly"
+    detail: "`this.hours = hours;` keeps a reference to an object the caller still owns. When the caller changes it, the state of the supposedly immutable object changes too."
+    fix: "Copy mutable arguments in the constructor."
+  - title: "Returning an internal mutable component"
+    detail: "`int[] hours() { return hours; }` gives every caller direct write access to the object's private state."
+    fix: "Return a copy, or expose read-only operations such as `hourAt(int day)` instead."
+  - title: "Leaving the class open for subclassing"
+    detail: "A subclass can add a mutable field or override an accessor, so code that receives your type can no longer rely on it being immutable."
+    fix: "Declare the class `final`, or keep its constructors private."
+
+bestPractices:
+  - "Make classes immutable unless there is a clear reason for them to change."
+  - "Declare every field `private final` and set it in the constructor."
+  - "Declare the class `final`."
+  - "Name methods that derive a new value `withX`, `plus`, `minus`; avoid `setX`, which promises an in-place change."
+  - "Copy mutable inputs on the way in and mutable components on the way out."
+  - "Override `equals` and `hashCode` so that immutable values compare by content."
+  - "Use a record when the class is a plain carrier of values."
+
+performance: |
+  Each derived value is a new allocation, which is cheap for small objects and is partly removed by the JIT when the object never leaves a method. The savings usually outweigh it: no defensive copying when passing values around, no locks when sharing between threads, and the freedom to cache and reuse instances.
+
+  The pattern to avoid is building one large immutable value through thousands of small steps, each of which copies everything so far. Accumulate in a mutable builder and create the immutable object once at the end.
+
+comparison:
+  title: "Mutable and immutable objects"
+  columns: ["Aspect", "Mutable object", "Immutable object"]
+  rows:
+    - ["State after construction", "Can change", "Never changes"]
+    - ["A \"modifying\" method", "Alters the object in place", "Returns a new object"]
+    - ["Sharing a reference", "Risky: every holder sees every change", "Safe"]
+    - ["Use as a hash key", "Breaks if a hashed field changes", "Always safe"]
+    - ["Use from several threads", "Needs synchronisation", "Safe without locks"]
+    - ["Cost of a change", "None beyond the write", "One allocation"]
+
+interview:
+  - q: "How do you make a class immutable?"
+    a: "Declare the class final, make all fields private and final, provide no setters, initialise everything in the constructor, make defensive copies of mutable components when they are passed in and when they are returned, and have methods that change a value return a new instance."
+  - q: "What is the difference between final and immutable?"
+    a: "`final` is about a variable: it cannot be reassigned, so a final reference always points at the same object. Immutable is about an object: its state cannot change. A final reference to a mutable object still allows the object to be modified."
+  - q: "Why is String immutable?"
+    a: "So that strings can be shared safely: literals are reused from a pool, strings serve as keys in hash maps with a cached hash code, they can be passed between threads without locking, and security-sensitive values such as file paths and class names cannot be altered after they have been checked."
+  - q: "What are the benefits of immutable objects?"
+    a: "They are simple to reason about, inherently thread-safe, safe to share and cache, reliable as map keys and set elements, and they never need defensive copying when passed to other code."
+  - q: "A class has only private final fields and no setters. Is it necessarily immutable?"
+    a: "No. If a field refers to a mutable object such as an array or a list, and the class stores the caller's instance or returns its own, the state can still be changed from outside. The class must also prevent subclassing."
+
+exercise:
+  title: "Scale a Size without changing it"
+  prompt: |
+    `Size` is meant to be immutable, but `scaled` is not implemented: it returns the same object.
+
+    Implement `scaled` so that it returns a **new** `Size` whose width and height are both multiplied by `factor`. The original object must keep its values.
+  starter: |
+    final class Size {
+        private final int width;
+        private final int height;
+
+        Size(int width, int height) {
+            this.width = width;
+            this.height = height;
+        }
+
+        Size scaled(int factor) {
+            // Return a new Size instead of this one.
+            return this;
+        }
+
+        @Override
+        public String toString() {
+            return width + "x" + height;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Size small = new Size(4, 3);
+            Size big = small.scaled(5);
+            System.out.println(small);
+            System.out.println(big);
+            System.out.println(small == big);
+        }
+    }
+  expectedOutput: |
+    4x3
+    20x15
+    false
+  hints:
+    - "You cannot write `width = width * factor;` — the field is final. That is the point."
+    - "Create the result with `new Size(...)`, passing the multiplied values."
+
+checkpoint:
+  - type: mcq
+    prompt: "What does `final` guarantee in `final Account account = new Account();`?"
+    options:
+      - "The `Account` object's fields can never change"
+      - "The variable `account` can never be made to point at a different object"
+      - "No other variable may refer to this `Account`"
+      - "The `Account` class cannot be subclassed"
+    answer: 1
+    explain: "`final` on a variable forbids reassignment and nothing more. The object it points at is as mutable as its class allows, and any number of other references to it may exist."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      final class Label {
+          private final String text;
+
+          Label(String text) {
+              this.text = text;
+          }
+
+          Label shout() {
+              return new Label(text + "!");
+          }
+
+          String text() {
+              return text;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Label a = new Label("draft");
+              a.shout();
+              System.out.println(a.text());
+          }
+      }
+    options:
+      - "draft!"
+      - "draft"
+      - "It does not compile, because the result of shout() is not used"
+      - "null"
+    answer: 1
+    explain: "`shout()` returns a new `Label` and leaves the original alone. The result is not stored anywhere, so `a` still points at the object holding `draft`. To see `draft!` you would write `a = a.shout();`."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      final class Week {
+          private final int[] hours;
+
+          Week(int[] hours) {
+              this.hours = hours;
+          }
+
+          int first() {
+              return hours[0];
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              int[] data = {8, 8, 8};
+              Week week = new Week(data);
+              data[0] = 0;
+              System.out.println(week.first());
+          }
+      }
+    options:
+      - "8"
+      - "0"
+      - "It does not compile, because hours is final"
+      - "It throws an exception"
+    answer: 1
+    explain: "The constructor stored the caller's array without copying it, so `data` and `week.hours` are the same array. Writing through `data` changes what `week` sees. `final` only stops `hours` from being pointed at another array. A defensive copy, `hours.clone()`, would make the answer 8."
+  - type: mcq
+    prompt: "Which change is **not** needed to make a class immutable?"
+    options:
+      - "Making every field private and final"
+      - "Removing setter methods"
+      - "Declaring every method static"
+      - "Copying mutable objects received by the constructor"
+    answer: 2
+    explain: "Immutability is about instance state never changing; instance methods that only read fields or return new objects are exactly what an immutable class is made of. The other three are parts of the standard recipe."
+
+references:
+  - { label: "A strategy for defining immutable objects — The Java Tutorials", url: "https://docs.oracle.com/javase/tutorial/essential/concurrency/imstrat.html" }
+  - { label: "JLS §17.5 — final field semantics", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.5" }
+  - { label: "JLS §4.12.4 — final variables", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html#jls-4.12.4" }
+  - { label: "String — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" }

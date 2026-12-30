@@ -1,0 +1,16 @@
+id: "transactional-outbox"
+title: "Transactional outbox"
+summary: "Saving a row and publishing an event are two systems; one can succeed without the other. Write the event to an outbox table in the same local transaction, and let a separate relay publish it, by polling or by reading the database's change log."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Demonstrate how a crash between commit and publish loses or invents an event."
+  - "Implement an outbox table written in the same transaction as the business change."
+  - "Compare a polling relay with change data capture."
+  - "Explain why consumers must still be idempotent and how ordering is preserved."
+prerequisites:
+  - "saga-pattern"
+covers:
+  - "r15.transactional-outbox"

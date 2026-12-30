@@ -1,0 +1,21 @@
+id: "copy-on-write-collections"
+title: "CopyOnWriteArrayList and CopyOnWriteArraySet"
+summary: "Collections built for data that is read constantly and changed rarely. Every write copies the whole backing array, so readers and iterators work on a snapshot that can never change under them and need no lock at all."
+classification: "specialized"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Trace a write: lock, copy the array, change the copy, publish it."
+  - "Explain why an iterator sees the list as it was when the iterator was created and cannot `remove`."
+  - "Use `addIfAbsent` and `addAllAbsent`, and explain how CopyOnWriteArraySet is built on the list."
+  - "Judge when the cost of copying on each write is acceptable — listener lists, configuration — and when it is not."
+  - "Compare CopyOnWriteArrayList with ArrayList, a synchronized list and Vector."
+prerequisites:
+  - "arraylist"
+  - "fail-fast-iterators"
+  - "synchronized-wrappers"
+covers:
+  - "n15.copyonwritearraylist"
+  - "n15.copyonwritearraylist-comparison"
+  - "n15.copyonwritearrayset"

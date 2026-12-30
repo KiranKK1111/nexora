@@ -1,0 +1,319 @@
+id: floating-point-types
+title: "Floating-point types: float and double"
+summary: "Numbers with a fractional part, stored in binary. See why 0.1 + 0.2 is not 0.3, what Infinity and NaN are, why dividing by zero behaves differently from integers, and when not to use these types at all."
+classification: core
+difficulty: beginner
+minutes: 25
+status: guide
+objectives:
+  - "Choose between float and double and state the size and approximate precision of each."
+  - "Explain why most decimal fractions cannot be stored exactly and what that does to comparisons."
+  - "Predict the result of dividing by zero in integer and in floating-point arithmetic."
+  - "Work correctly with Infinity and NaN, including testing for NaN."
+  - "Recognise calculations, such as money, where floating point is the wrong tool."
+prerequisites: [variables, primitive-data-types, integer-types]
+covers:
+  - n01.floating-point-data-types
+  - n20.integer-vs-floating-arithmetic
+
+why: |
+  Integer types cannot hold 2.5, and they cannot hold the mass of an electron or the distance to a star either. Scientific, graphical and statistical work needs numbers that carry a fraction and can range from the extremely small to the extremely large.
+
+  `float` and `double` provide that with a fixed number of bits, and the price of fixing the size is that most values are stored *approximately*. That is the right trade for measurements, which are approximate anyway. It is the wrong trade for anything that must be exact, and knowing which situation you are in prevents a famous class of bugs.
+
+analogy: |
+  Scientific notation with a fixed number of digits. Suppose you may write only four significant digits and an exponent: 6.022 × 10²³, 1.602 × 10⁻¹⁹. You can describe enormous and tiny quantities, but 1/3 has to be written 3.333 × 10⁻¹, which is close and not equal. Add 1 to 6.022 × 10²³ and the result, rounded to four digits, is the number you started with.
+
+  A `double` works the same way with about sixteen digits instead of four — and in base 2 instead of base 10, which is why the values that come out "not quite right" are different from the ones you would expect.
+
+explain:
+  beginner: |
+    Java has two types for numbers with a fractional part.
+
+    - `double` uses 64 bits and keeps about 15 to 16 significant decimal digits. It is the default: a number written with a decimal point, such as `3.14`, is a `double`.
+    - `float` uses 32 bits and keeps about 6 to 7 significant digits. A `float` value is written with an `f` at the end: `3.14f`.
+
+    Use `double` unless you have a specific reason not to.
+
+    Two things behave differently from what school arithmetic suggests:
+
+    - **Results can be very slightly off.** `0.1 + 0.2` prints `0.30000000000000004`.
+    - **A whole-number result still shows a fraction.** `10 / 4.0` prints `2.5`, and `6.0 / 2` prints `3.0`, not `3`.
+
+    If either operand of an arithmetic operator is a `double`, the calculation is done in floating point. `10 / 4` with two integers is 2; `10 / 4.0` is 2.5.
+  intermediate: |
+    **Why 0.1 is inexact.** Floating-point values are stored in binary, as a whole number of binary fractions: halves, quarters, eighths and so on. 0.5, 0.25 and 0.75 are exact. One tenth is not a finite sum of such fractions, just as one third has no finite decimal form, so the nearest representable value is stored instead. The error is around one part in 10¹⁶ for a `double`, but it is not zero, and it shows when results are compared.
+
+    **Never test floating-point results with `==`.** `0.1 + 0.2 == 0.3` is `false`. Compare with a tolerance suited to the problem: `Math.abs(a - b) < 1e-9`.
+
+    **Ranges.** A `float` reaches about ±3.4 × 10³⁸; a `double` about ±1.8 × 10³⁰⁸. The constants `Float.MAX_VALUE` and `Double.MAX_VALUE` hold the largest values. Beware the name `Double.MIN_VALUE`: it is the smallest *positive* value, about 4.9 × 10⁻³²⁴, not the most negative one.
+
+    **Division by zero.** Integer arithmetic has no way to represent the result, so `5 / 0` and `5 % 0` throw `ArithmeticException`. Floating-point arithmetic has special values for exactly this case and never throws:
+
+    - `5.0 / 0` is `Infinity`, and `-5.0 / 0` is `-Infinity`.
+    - `0.0 / 0` is `NaN`, "not a number" — the result of an operation with no meaningful answer. The square root of a negative number is another.
+
+    **Working with the special values.** A result too large for the type also becomes `Infinity` instead of wrapping round as integers do. Any calculation involving `NaN` yields `NaN`. And `NaN` is not equal to anything, **including itself**: every comparison with `NaN` using `<`, `>`, `<=`, `>=` or `==` is `false`, and only `!=` is `true`. To test for it use `Double.isNaN(x)`.
+
+    **When to avoid floating point.** Money and anything else counted in exact decimal units. Ten additions of 0.1 do not make 1.0. Use `BigDecimal`, or whole numbers of the smallest unit — cents in a `long`.
+  advanced: |
+    Both types follow the IEEE 754 standard. A `float` has 1 sign bit, 8 exponent bits and 23 fraction bits; a `double` has 1, 11 and 52. The value is ± 1.fraction × 2^exponent. Fifty-three significant bits give a `double` exactly 2⁵³ evenly spaced integers before gaps appear: every whole number up to 9,007,199,254,740,992 is exact, and beyond it only even numbers, then multiples of 4, and so on. For a `float` the limit is 2²⁴ = 16,777,216, which is why `16777216f + 1` is still 16,777,216 and why a `float` loop counter eventually stops advancing.
+
+    Each operation is rounded to the nearest representable value, ties going to the even neighbour. Errors therefore depend on the order of operations: floating-point addition is not associative, and summing many small values into a large total loses them one by one.
+
+    More special cases worth knowing:
+
+    - There are two zeros. `0.0 == -0.0` is `true`, yet `1 / 0.0` is `Infinity` and `1 / -0.0` is `-Infinity`.
+    - Values below the normal range become *subnormal* and lose precision gradually before reaching zero.
+    - `Double.compare` and the `equals` method of the wrapper class treat `NaN` as equal to itself and `-0.0` as different from `0.0`, so that sorting and hash-based collections behave consistently. The `==` operator follows IEEE rules instead.
+    - `Math.sqrt`, `Math.pow` and the like return `NaN` or `Infinity` in the same spirit; they do not throw.
+
+    Since Java 17 all floating-point arithmetic is strict IEEE 754 on every platform, and the `strictfp` modifier, which once requested that behaviour, has no effect.
+
+    On current processors `double` arithmetic is as fast as `float`. `float` earns its place where memory or bandwidth dominates: very large arrays, graphics buffers, machine-learning weights. Printing uses the shortest decimal text that uniquely identifies the stored value, which is why `0.1` prints as `0.1` although it is not exactly one tenth, and why the tiny error becomes visible only after arithmetic.
+
+examples:
+  - title: "Exact and inexact results"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(0.1 + 0.2);
+              System.out.println(0.1 + 0.2 == 0.3);
+              System.out.println(0.5 + 0.25);
+              System.out.println(1.0 / 3);
+              System.out.println(10 / 4);
+              System.out.println(10 / 4.0);
+              System.out.println(100.0);
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "Neither 0.1 nor 0.2 is stored exactly. The two small errors add up to a result that differs from the stored value of 0.3 in its last bit." }
+      - { lines: "5", text: "A half and a quarter are powers of two, so this sum is exact." }
+      - { lines: "6", text: "About sixteen significant digits, then the value simply stops." }
+      - { lines: "7-8", text: "Two `int` operands give integer division. One `double` operand is enough to switch the whole operation to floating point." }
+      - { lines: "9", text: "A `double` always prints with a decimal point, even when the value is whole." }
+    output: |
+      0.30000000000000004
+      false
+      0.75
+      0.3333333333333333
+      2
+      2.5
+      100.0
+  - title: "Comparing with a tolerance"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              double total = 0.1 + 0.2;
+              double expected = 0.3;
+              System.out.println(total == expected);
+              System.out.println(Math.abs(total - expected) < 1e-9);
+          }
+      }
+    notes:
+      - { lines: "5", text: "An exact comparison of two computed floating-point values is almost never what you mean." }
+      - { lines: "6", text: "`Math.abs` gives the size of the difference; `1e-9` is 0.000000001. The values are treated as equal when they are closer than that. Choose the tolerance from the problem: a billionth is fine for metres, not for atomic distances." }
+    output: |
+      false
+      true
+  - title: "Infinity and NaN instead of an exception"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              double zero = 0.0;
+              System.out.println(5.0 / zero);
+              System.out.println(-5.0 / zero);
+              System.out.println(zero / zero);
+
+              double nan = zero / zero;
+              System.out.println(nan == nan);
+              System.out.println(nan != nan);
+              System.out.println(Double.isNaN(nan));
+              System.out.println(5 % zero);
+              System.out.println(Math.sqrt(-1));
+          }
+      }
+    notes:
+      - { lines: "4-5", text: "A non-zero value divided by zero is an infinity with the appropriate sign. With `int` operands the same division throws `ArithmeticException: / by zero`." }
+      - { lines: "6", text: "Zero divided by zero has no sensible value: `NaN`." }
+      - { lines: "9-10", text: "`NaN` is the only value that is not equal to itself." }
+      - { lines: "11", text: "The reliable test." }
+      - { lines: "12-13", text: "The remainder operator and library functions follow the same policy: return `NaN`, do not throw." }
+    output: |
+      Infinity
+      -Infinity
+      NaN
+      false
+      true
+      true
+      NaN
+      NaN
+  - title: "Where float runs out of digits"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              float big = 16777216f;
+              System.out.println(big + 1 == big);
+
+              double precise = 16777216.0;
+              System.out.println(precise + 1 == precise);
+
+              System.out.println(0.1f == 0.1);
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "16,777,216 is 2 to the power 24. Above it a `float` can no longer represent every whole number, so adding 1 changes nothing." }
+      - { lines: "6-7", text: "A `double` has more than twice as many significant bits and is nowhere near its limit here." }
+      - { lines: "9", text: "The `float` nearest to one tenth and the `double` nearest to one tenth are different numbers. Mixing the two types in a comparison compares their different errors." }
+    output: |
+      true
+      false
+      false
+
+useCases:
+  - "Measurements and science: lengths, temperatures, probabilities, statistics."
+  - "Graphics, games and audio, where `float` halves the memory and matches what graphics hardware expects."
+  - "Averages, percentages and ratios of integer data."
+  - "Anything where a small relative error is acceptable and a huge range is useful. Not money, and not counters."
+
+mistakes:
+  - title: "Using double for money"
+    detail: "Prices such as 0.10 and 19.99 have no exact binary form. Totals drift by fractions of a cent, and comparisons such as `total == 0.30` fail."
+    fix: "Use `BigDecimal` created from strings, or count in the smallest unit with a `long`."
+  - title: "Comparing with =="
+    detail: "Two calculations that should agree mathematically often differ in the last bit, so `==` returns `false` and an `if` or loop condition misbehaves."
+    fix: "Compare the absolute difference with a tolerance. Never use a floating-point value as an exact loop terminator."
+  - title: "Testing for NaN with =="
+    detail: "`if (x == Double.NaN)` is always `false`, even when `x` is `NaN`."
+    fix: "Use `Double.isNaN(x)`."
+  - title: "Expecting an exception on division by zero"
+    detail: "A floating-point division by zero quietly produces `Infinity` or `NaN`, which then spreads through every later calculation and surfaces far from its cause."
+    fix: "Check the divisor first, or check results with `Double.isFinite(x)`."
+  - title: "Forgetting the f suffix"
+    detail: "`float rate = 3.14;` does not compile: `3.14` is a `double`, and a `double` does not narrow to `float` implicitly."
+    fix: "Write `3.14f`, or use `double`."
+  - title: "Integer division before the conversion"
+    detail: "`double half = 1 / 2;` is 0.0. Both operands are `int`, so the division is done in integers and only the result, 0, is converted."
+    fix: "Make an operand floating point: `1.0 / 2` or `(double) a / b`."
+
+bestPractices:
+  - "Default to `double`. Choose `float` only for large arrays or APIs that require it."
+  - "Never use `float` or `double` for currency or other exact decimal quantities."
+  - "Compare with a tolerance appropriate to the scale of the values."
+  - "Test with `Double.isNaN` and `Double.isFinite` where a division or a library call could misbehave."
+  - "Do not mix `float` and `double` in one calculation without a reason."
+  - "Round only when presenting a result, not in the middle of a calculation."
+
+performance: |
+  Floating-point addition and multiplication are as fast as their integer counterparts on modern processors, and `double` is no slower than `float`. Division and the functions in `Math` cost more. Memory is where the types differ: a `float[]` is half the size of a `double[]`, which matters for cache behaviour in very large data sets. `BigDecimal` is exact but allocates objects and is considerably slower, which is the price of correctness for money.
+
+comparison:
+  title: "float and double"
+  columns: ["Property", "float", "double"]
+  rows:
+    - ["Size", "32 bits (4 bytes)", "64 bits (8 bytes)"]
+    - ["Significant decimal digits", "About 6–7", "About 15–16"]
+    - ["Largest value", "About 3.4 × 10³⁸", "About 1.8 × 10³⁰⁸"]
+    - ["Whole numbers exact up to", "16,777,216 (2²⁴)", "9,007,199,254,740,992 (2⁵³)"]
+    - ["Literal", "3.14f", "3.14"]
+    - ["Default value", "0.0f", "0.0"]
+    - ["Typical use", "Large arrays, graphics", "Everything else"]
+
+interview:
+  - q: "Why does 0.1 + 0.2 not equal 0.3 in Java?"
+    a: "`double` stores values in binary. 0.1, 0.2 and 0.3 have no finite binary representation, so each is rounded to the nearest representable value. The sum of the rounded 0.1 and 0.2 is a different `double` from the rounded 0.3. This is IEEE 754 behaviour and is the same in every language that uses it."
+  - q: "What happens when you divide by zero in Java?"
+    a: "With integer operands, `/` and `%` throw `ArithmeticException`. With a floating-point operand nothing is thrown: a non-zero value divided by zero gives `Infinity` or `-Infinity`, and zero divided by zero gives `NaN`."
+  - q: "What is NaN and how do you check for it?"
+    a: "A special floating-point value meaning the result is undefined, such as 0.0 / 0.0 or the square root of a negative number. It is unordered: every comparison with it is false except `!=`, and `NaN == NaN` is false. Check with `Double.isNaN(x)` or `Float.isNaN(x)`."
+  - q: "What is the difference between float and double, and which should you use?"
+    a: "`float` is 32-bit single precision with roughly 7 significant digits; `double` is 64-bit double precision with roughly 15 to 16. `double` is the default type of decimal literals and the usual choice. `float` is used to save memory in large arrays or where an API demands it."
+  - q: "Why should floating-point types not be used for money?"
+    a: "Decimal fractions such as 0.01 cannot be represented exactly in binary, so sums accumulate rounding errors and equality tests fail. Financial code uses `BigDecimal` with an explicit rounding mode, or integer amounts of the smallest currency unit."
+  - q: "What does Double.MIN_VALUE hold?"
+    a: "The smallest positive non-zero `double`, about 4.9E-324 — not the most negative value. The most negative finite value is `-Double.MAX_VALUE`. This differs from `Integer.MIN_VALUE`, which is the most negative `int`."
+
+exercise:
+  title: "An average that keeps its fraction"
+  prompt: |
+    The program should print the average of 17 points over 4 games, which is 4.25. It prints 4.0.
+
+    Change **only** the line that computes `average` so that the division is done in floating point.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int points = 17;
+            int games = 4;
+            double average = points / games;
+            System.out.println(average);
+        }
+    }
+  expectedOutput: |
+    4.25
+  hints:
+    - "Both operands of `/` are `int`, so the division is finished before `double` is involved."
+    - "Multiplying one operand by `1.0`, or writing `(double)` in front of it, turns it into a `double` first."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              double x = 0.0 / 0.0;
+              System.out.println(x == x);
+          }
+      }
+    options:
+      - "true"
+      - "false"
+      - "It throws ArithmeticException"
+      - "NaN"
+    answer: 1
+    explain: "`0.0 / 0.0` is `NaN`; floating-point division never throws. `NaN` compares unequal to everything, itself included, so `x == x` is `false`. The expression printed is a comparison, so the output is a boolean, not `NaN`."
+  - type: mcq
+    prompt: "Which expression throws an exception when evaluated?"
+    options:
+      - "`7.0 / 0`"
+      - "`7 / 0.0`"
+      - "`7 / 0`"
+      - "`0.0 / 0.0`"
+    answer: 2
+    explain: "Only the division with two integer operands throws `ArithmeticException`. If either operand is floating point the other is converted and the result is `Infinity` or `NaN`."
+  - type: predict
+    prompt: "What does this print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              double a = 7 / 2;
+              double b = 7 / 2.0;
+              System.out.println(a + " " + b);
+          }
+      }
+    options:
+      - "3.5 3.5"
+      - "3 3.5"
+      - "3.0 3.5"
+      - "3.0 3.0"
+    answer: 2
+    explain: "`7 / 2` is integer division, 3, which is then widened to 3.0 for the `double` variable. `7 / 2.0` is floating-point division, 3.5. A `double` always prints with a decimal point, so the first value appears as `3.0`, not `3`."
+  - type: mcq
+    prompt: "A shop total is computed by adding prices held in `double` variables. What is the main risk?"
+    options:
+      - "The program runs noticeably slower than with `int`"
+      - "Totals can be off by tiny amounts and equality checks can fail"
+      - "A `double` cannot hold values above a few thousand"
+      - "The compiler rejects arithmetic on prices"
+    answer: 1
+    explain: "Most decimal prices are not exactly representable in binary, so small errors accumulate and `==` comparisons become unreliable. Speed and range are not the problem; exactness is."
+
+related: [integer-types, primitive-data-types, literals, type-conversion, type-casting, arithmetic-operators]
+references:
+  - { label: "JLS §4.2.3 — Floating-point types and values", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html#jls-4.2.3" }
+  - { label: "JLS §15.17.2 — Division operator", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.17.2" }
+  - { label: "Double — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Double.html" }
+  - { label: "JEP 306 — Restore always-strict floating-point semantics", url: "https://openjdk.org/jeps/306" }

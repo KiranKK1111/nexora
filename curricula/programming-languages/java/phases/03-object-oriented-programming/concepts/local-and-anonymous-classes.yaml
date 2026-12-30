@@ -1,0 +1,372 @@
+id: local-and-anonymous-classes
+title: "Local and anonymous classes"
+summary: "A class can be declared inside a method, with or without a name. Learn what such a class can see, why the local variables it uses must never change, how an anonymous class relates to a lambda, and how to choose among all four kinds of nested class."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: guide
+objectives:
+  - "Declare a local class inside a method and say where it is visible."
+  - "Create an anonymous class from an interface or a superclass and describe what the expression produces."
+  - "Explain the 'effectively final' rule for local variables used inside a local or anonymous class."
+  - "Decide when a lambda can replace an anonymous class and when it cannot."
+  - "Choose among static nested, inner, local and anonymous classes for a given need."
+prerequisites: [static-nested-classes, inner-classes, interfaces, abstract-classes, final-keyword]
+covers: []
+
+why: |
+  Sometimes a class is needed in exactly one place: a small helper used by one method, or a one-off implementation of an interface that is passed straight to another method. Declaring it at the top level, or even as a member of the enclosing class, gives it a visibility and a prominence it does not deserve, and separates it from the only code that uses it.
+
+  Java lets you declare a class right where it is used. A **local class** is a named class inside a method. An **anonymous class** goes one step further: it is declared and instantiated in a single expression and has no name at all. Anonymous classes were for many years the way to pass a piece of behaviour to a method, and they are what lambda expressions were designed to shorten, so you will meet them in every older code base.
+
+analogy: |
+  A carpenter who needs an odd-shaped wedge for one joint cuts it at the bench and uses it there. It never goes into the catalogue of standard parts, and nobody else in the workshop needs to know it exists. If the wedge is used a few times during that job, the carpenter might chalk a name on it: that is a local class. If it is used once and left in the joint, it never gets a name: that is an anonymous class.
+
+  The measurements the carpenter copied from the drawing before cutting correspond to the captured local variables. The wedge was cut to those numbers. If the drawing changed afterwards, the wedge would no longer match, which is why Java insists that the numbers never change.
+
+explain:
+  beginner: |
+    A **local class** is a class declared inside a method. It has a name, and it can be used only inside that method, from the point where it is declared.
+
+    An **anonymous class** has no name. You write `new`, the name of an interface or class, and then a body in braces:
+
+    `Greeter polite = new Greeter() { public String greet(String name) { return "Hello, " + name; } };`
+
+    This one expression does two things: it declares a new class that implements `Greeter`, and it creates the single object of that class. Note the semicolon at the end: the whole thing is one statement.
+
+    Both kinds can use the variables of the surrounding method, but only variables whose value never changes after it is first set.
+  intermediate: |
+    **Local classes**
+
+    - Declared in any block: a method, a constructor, an initializer, even inside an `if`.
+    - Take no access modifier (`public`, `private`) and no `static`; they may be `final` or `abstract`.
+    - Can declare fields, constructors and methods, extend a class and implement interfaces, and be instantiated as often as you like inside their scope.
+    - In an instance method they are inner classes: each object holds a hidden reference to the enclosing object and can use its members. In a static method there is no enclosing object.
+
+    **Anonymous classes**
+
+    - The form is `new Type(arguments) { body }`. If `Type` is an interface, the class implements it and the parentheses are empty. If `Type` is a class, the new class extends it and the arguments go to the superclass constructor.
+    - Exactly one supertype: one class extended **or** one interface implemented, never both and never two interfaces.
+    - No constructor can be declared, because there is no name to give it. Setup code goes in field initializers or an instance initializer block.
+    - Methods added beyond those of the supertype cannot be called through a variable of the supertype, so in practice the body only overrides.
+
+    **Captured variables must be effectively final.** A local or anonymous class may read local variables and parameters of the enclosing method only if they are `final` or **effectively final**: assigned once and never changed. The object may live long after the method has returned and its stack frame has gone, so the object keeps its own *copy* of each value it uses. If the original could change, the copy would silently disagree with it; Java forbids the situation instead. Fields of the enclosing object are not subject to this rule, because they are reached through a reference, not copied.
+
+    **`this` inside the body** refers to the local or anonymous object itself. The enclosing object is `Outer.this`.
+
+    **Anonymous class or lambda?** When the type is an interface with a single abstract method, a lambda expression (Java 8) says the same thing in far less space: `Greeter polite = name -> "Hello, " + name;`. A later phase covers lambdas fully. You still need an anonymous class when you must extend a class, implement an interface with several abstract methods, keep state in fields, or refer to the new object itself with `this`.
+  advanced: |
+    The compiler gives these classes synthetic binary names: an anonymous class in `Main` becomes `Main$1`, `Main$2` and so on, and a local class `Helper` becomes `Main$1Helper`. Captured variables are passed to a synthetic constructor and stored in synthetic final fields (`val$prefix`), which is the copy that the effectively-final rule protects. The names are an implementation detail: do not depend on them, and note that they change when anonymous classes are added or reordered, which is one reason serializing anonymous instances is discouraged.
+
+    An anonymous or local class created in an instance context holds a reference to the enclosing instance, whether or not it uses it. Handing such an object to something long-lived, such as a listener registry, a thread pool or a cache, keeps the whole outer object reachable: a classic memory leak. A static nested class, or a lambda that uses no instance members, carries no such reference.
+
+    A lambda is not shorthand for an anonymous class at the bytecode level. It is compiled to a private method plus an `invokedynamic` call site that asks `LambdaMetafactory` to produce the object at run time. There is no extra class file, a lambda that captures nothing can be reused instead of allocated per evaluation, and `this` inside a lambda means the enclosing object because a lambda introduces no new scope for it. Converting an anonymous class to a lambda is therefore not always behaviour-preserving if the body uses `this` or relies on each evaluation yielding a distinct object.
+
+    Since Java 16, local **records**, **enums** and **interfaces** may be declared inside methods. They are implicitly static, so they capture neither the enclosing instance nor local variables. The same release allowed inner classes, including local ones, to declare static members. With `var` (Java 10), a variable initialized with an anonymous class takes the anonymous type itself, so members added in the body become callable: `var counter = new Object() { int hits; };` gives a mutable holder that a lambda in the same method can update.
+
+    The "double brace initialization" idiom, `new ArrayList<>() {{ add(1); add(2); }}`, is an anonymous subclass with an instance initializer. It creates a class per use, captures the enclosing instance and breaks `equals` for classes that compare `getClass()`. Use `List.of(...)` instead.
+
+examples:
+  - title: "A local class used by one method"
+    runnable: true
+    code: |
+      public class Main {
+          static int sumOfSquares(int[] numbers) {
+              class Accumulator {
+                  int total;
+
+                  void add(int n) {
+                      total += n * n;
+                  }
+              }
+
+              Accumulator accumulator = new Accumulator();
+              for (int n : numbers) {
+                  accumulator.add(n);
+              }
+              return accumulator.total;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(sumOfSquares(new int[] {1, 2, 3}));
+          }
+      }
+    notes:
+      - { lines: "3-9", text: "A complete class declared inside the method. It does not exist for any other method." }
+      - { lines: "11", text: "Inside its scope it is used like any other class." }
+      - { lines: "19", text: "`main` could not write `new Accumulator()`: the name is not visible here." }
+    output: |
+      14
+  - title: "An anonymous class that captures a local variable"
+    runnable: true
+    code: |
+      interface Greeter {
+          String greet(String name);
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              String prefix = "Hello, ";
+
+              Greeter polite = new Greeter() {
+                  @Override
+                  public String greet(String name) {
+                      return prefix + name;
+                  }
+              };
+
+              System.out.println(polite.greet("Asha"));
+              System.out.println(polite instanceof Greeter);
+          }
+      }
+    notes:
+      - { lines: "9", text: "`new Greeter()` does not instantiate the interface. The braces that follow declare a nameless class implementing it, and `new` creates one object of that class." }
+      - { lines: "12", text: "`prefix` is a local variable of `main`. It can be used because it is never reassigned: it is effectively final." }
+      - { lines: "14", text: "The closing brace of the class body, then the semicolon that ends the assignment statement." }
+    output: |
+      Hello, Asha
+      true
+  - title: "The same behaviour as a lambda"
+    runnable: true
+    code: |
+      interface Greeter {
+          String greet(String name);
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              String prefix = "Hello, ";
+
+              Greeter polite = name -> prefix + name;
+
+              System.out.println(polite.greet("Asha"));
+          }
+      }
+    notes:
+      - { lines: "1-3", text: "The interface has exactly one abstract method, which is what makes a lambda possible." }
+      - { lines: "9", text: "Parameter, arrow, result. The compiler works out that this is the body of `greet`. The same effectively-final rule applies to `prefix`." }
+    output: |
+      Hello, Asha
+  - title: "Extending a class anonymously, with state"
+    runnable: true
+    code: |
+      abstract class Counter {
+          private final String label;
+
+          Counter(String label) {
+              this.label = label;
+          }
+
+          abstract int next();
+
+          String report() {
+              return label + ": " + next() + ", " + next();
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Counter byTens = new Counter("tens") {
+                  int current;
+
+                  @Override
+                  int next() {
+                      current += 10;
+                      return current;
+                  }
+              };
+
+              System.out.println(byTens.report());
+          }
+      }
+    notes:
+      - { lines: "17", text: "The argument `\"tens\"` is passed to the constructor of `Counter`. The anonymous class is a subclass of it." }
+      - { lines: "18", text: "A field of the anonymous class. It keeps state between calls, which a lambda cannot do." }
+      - { lines: "27", text: "`report` calls `next()` twice, and the overriding version runs both times." }
+    output: |
+      tens: 10, 20
+  - title: "A captured variable must not change"
+    runnable: false
+    code: |
+      interface Task {
+          void run();
+      }
+
+      class Demo {
+          void start() {
+              int count = 0;
+
+              Task task = new Task() {
+                  @Override
+                  public void run() {
+                      count++;
+                  }
+              };
+
+              int limit = 5;
+              limit = 10;
+              Task other = new Task() {
+                  @Override
+                  public void run() {
+                      System.out.println(limit);
+                  }
+              };
+          }
+      }
+    notes:
+      - { lines: "12", text: "Does not compile: `local variables referenced from an inner class must be final or effectively final`. The class holds a copy of `count`; changing it could not affect the original." }
+      - { lines: "16-17", text: "`limit` is assigned twice, so it is not effectively final." }
+      - { lines: "21", text: "Rejected for the same reason, although the class only reads the variable." }
+
+useCases:
+  - "A helper type needed by a single method, such as a small accumulator or a pair of intermediate results (often a local record today)."
+  - "Supplying a one-off implementation of an interface or abstract class as a method argument, especially when it has several methods or needs fields."
+  - "Reading Java written before version 8, where listeners, comparators and runnables are anonymous classes."
+  - "Test code: a quick stub or fake for an interface, written inside the test method."
+
+mistakes:
+  - title: "Changing a captured local variable"
+    detail: "Assigning to a local variable anywhere in the method, before or after the class body, makes it not effectively final, and every use of it inside a local class, anonymous class or lambda stops compiling."
+    fix: "Copy the value into a new variable that is assigned once, or keep the changing state in a field of the class or of the enclosing object."
+  - title: "Forgetting the semicolon after an anonymous class"
+    detail: "`Greeter g = new Greeter() { ... }` is an assignment statement. Without the final `;` the compiler reports `';' expected` at the line after the closing brace."
+    fix: "End the statement: `};`."
+  - title: "Expecting this to mean the outer object"
+    detail: "Inside an anonymous class, `this` is the anonymous object. Code moved there from the enclosing method, such as `register(this)`, silently changes meaning."
+    fix: "Write `Outer.this` for the enclosing object, or use a lambda, in which `this` keeps its outer meaning."
+  - title: "Large anonymous classes"
+    detail: "Thirty lines of class body in the middle of a method call hide the method's own logic and cannot be reused or tested separately."
+    fix: "Use a lambda if a single method is involved; otherwise promote the class to a named local, nested or top-level class."
+  - title: "Leaking the enclosing object"
+    detail: "An anonymous class created in an instance method and stored in a long-lived collection keeps its entire outer object alive."
+    fix: "Use a static nested class that receives only the data it needs, or a lambda that touches no instance members."
+
+bestPractices:
+  - "Prefer a lambda for any interface with one abstract method."
+  - "Keep anonymous classes short: a handful of lines, one or two methods."
+  - "Give the class a name (local or nested) as soon as you create it in more than one place or it grows state."
+  - "Prefer a local record to a local class when the helper only groups values."
+  - "Be explicit about captured state: capture as little as possible and never rely on capturing the enclosing instance by accident."
+  - "Mark overriding methods in the body with `@Override`, so that a misspelt name is an error and not a silently added method."
+
+comparison:
+  title: "The four kinds of nested class"
+  columns: ["Kind", "Declared", "Has a name", "Tied to an outer object", "Choose it when"]
+  rows:
+    - ["Static nested", "As a static member of a class", "Yes", "No", "The class is a helper of its outer class and needs no outer object"]
+    - ["Inner (member)", "As a non-static member of a class", "Yes", "Yes, always", "Each instance must work on one specific outer object, like an iterator"]
+    - ["Local", "Inside a method or block", "Yes", "Only in an instance method", "A named helper is needed several times within one method"]
+    - ["Anonymous", "Inside an expression", "No", "Only in an instance context", "One object of a one-off subtype is needed, and a lambda does not fit"]
+
+interview:
+  - q: "What is an anonymous class?"
+    a: "A class without a name that is declared and instantiated in one expression, `new SuperType(args) { body }`. It extends the named class or implements the named interface, has no explicit constructor, and exactly one instance is created by each evaluation of the expression."
+  - q: "Why must local variables used in an anonymous or local class be effectively final?"
+    a: "The object can outlive the method call, whose local variables live in a stack frame that disappears on return. The class therefore stores copies of the values it uses. If the variable could change, the copy and the original would diverge without warning, so the language requires that it never be reassigned."
+  - q: "What are the differences between an anonymous class and a lambda?"
+    a: "A lambda can only implement an interface with a single abstract method; an anonymous class can also extend a class or implement an interface with several methods and can have fields. `this` in a lambda is the enclosing instance, while in an anonymous class it is the anonymous object. A lambda is compiled to a method and an `invokedynamic` call site with no separate class file; an anonymous class is compiled to its own class."
+  - q: "Can an anonymous class have a constructor?"
+    a: "It cannot declare one, because a constructor needs the class's name. Arguments in the creation expression go to the superclass constructor, and initialization specific to the anonymous class is done with field initializers or an instance initializer block."
+  - q: "Can an anonymous class implement two interfaces?"
+    a: "No. It has exactly one explicit supertype: it either extends one class or implements one interface. For anything more, declare a named class."
+  - q: "How do you choose between static nested, inner, local and anonymous classes?"
+    a: "Default to a static nested class for a helper that belongs with its outer class. Use an inner class only when each instance must be bound to an outer instance. Use a local class for a named helper confined to one method, and an anonymous class for a single use where a lambda cannot express it."
+
+exercise:
+  title: "Two discounts, no new top-level classes"
+  prompt: |
+    The `Discount` interface is declared for you. In `main`, create two discounts without declaring any top-level class:
+
+    - `tenPercent`, written as an **anonymous class**, takes 10% off the price;
+    - `flatFifty`, written as a **lambda**, takes 50 off the price. The amount 50 is already in the local variable `amount`: use the variable.
+
+    Then print the result of applying each to 400.
+  starter: |
+    interface Discount {
+        int apply(int price);
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            int amount = 50;
+
+            // Create tenPercent as an anonymous class.
+
+            // Create flatFifty as a lambda that uses amount.
+
+            // Print tenPercent.apply(400) and flatFifty.apply(400).
+        }
+    }
+  expectedOutput: |
+    360
+    350
+  hints:
+    - "`Discount tenPercent = new Discount() { @Override public int apply(int price) { ... } };` (mind the final semicolon)."
+    - "Ten percent off is `price - price / 10`."
+    - "`Discount flatFifty = price -> price - amount;` works because `amount` is never reassigned."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      interface Ticker {
+          int next();
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Ticker ticker = new Ticker() {
+                  int value = 10;
+
+                  @Override
+                  public int next() {
+                      value++;
+                      return value;
+                  }
+              };
+
+              ticker.next();
+              System.out.println(ticker.next());
+          }
+      }
+    options:
+      - "10"
+      - "11"
+      - "12"
+      - "It does not compile, because `value` changes"
+    answer: 2
+    explain: "`value` is a field of the anonymous object, not a captured local variable, so it may change freely and keeps its state between calls: 11 after the first call, 12 after the second. The effectively-final rule applies only to local variables of the enclosing method."
+  - type: mcq
+    prompt: "Why does this fragment fail to compile? `int total = 0; Runnable r = new Runnable() { public void run() { total = total + 1; } };`"
+    options:
+      - "An anonymous class cannot implement `Runnable`"
+      - "`total` is a local variable modified inside the anonymous class, so it is not effectively final"
+      - "The method `run` must return a value"
+      - "Anonymous classes cannot be assigned to variables"
+    answer: 1
+    explain: "The class would hold a copy of `total`, and changing a copy makes no sense, so Java requires captured locals never to be reassigned. Keeping the counter in a field of the anonymous class, or of the enclosing object, solves it."
+  - type: mcq
+    prompt: "In which case can an anonymous class NOT be replaced by a lambda?"
+    options:
+      - "It implements an interface with one abstract method and reads a local variable"
+      - "It implements an interface with one abstract method and returns a constant"
+      - "It extends an abstract class and overrides one method"
+      - "It implements `Runnable` and prints a message"
+    answer: 2
+    explain: "A lambda can only stand for an interface with a single abstract method. Extending a class, abstract or not, requires a real class declaration, anonymous or named."
+  - type: mcq
+    prompt: "A helper class is needed three times inside one method and nowhere else. Which kind of nested class fits best?"
+    options:
+      - "A public top-level class"
+      - "An anonymous class, written out three times"
+      - "A local class declared in that method"
+      - "An inner class of the enclosing class"
+    answer: 2
+    explain: "A local class has a name, so it can be instantiated repeatedly, and its scope is exactly the method that needs it. An anonymous class would have to be repeated, and a member or top-level class would be visible far more widely than necessary."
+
+related: [inner-classes, static-nested-classes, interfaces, abstract-classes, final-keyword]
+references:
+  - { label: "Nested classes — dev.java", url: "https://dev.java/learn/classes-objects/nested-classes/" }
+  - { label: "JLS 14.3: Local class and interface declarations", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.3" }
+  - { label: "JLS 15.9.5: Anonymous class declarations", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.9.5" }
+  - { label: "Lambda expressions — dev.java", url: "https://dev.java/learn/lambdas/" }

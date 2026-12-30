@@ -1,0 +1,246 @@
+id: structured-vs-object-oriented
+title: "Structured vs object-oriented programming"
+summary: "See the same small program written twice: once as loose data plus functions, once as objects that own their data. The difference explains why Java is built around classes."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "Describe how a structured program organizes data and code, and where that organization breaks down as a program grows."
+  - "Explain what an object is: data and the code that works on it, kept together."
+  - "Name the four ideas object-oriented programming is built on and say in one sentence what each is for."
+  - "Recognize a procedural design inside a Java program."
+prerequisites: []
+covers:
+  - r03.structured-vs-object-oriented-programming
+
+why: |
+  Everything you have written so far follows one shape: some variables and arrays, and methods that are handed that data and work on it. This style is called **structured** or **procedural** programming, and for a fifty-line program it is exactly right.
+
+  It stops working when a program grows. Data sits in one place and the rules about that data sit somewhere else, so nothing stops any line of code, anywhere, from putting the data into a state that makes no sense: a negative bank balance, an order with no customer. When that happens you have to search the whole program for the culprit. Object-oriented programming exists to close that gap: it puts each piece of data together with the only code that is allowed to change it.
+
+analogy: |
+  Picture an office where every document lies on one big shared table. Anyone can pick up any paper and scribble on it. When a figure in the accounts turns out wrong, nobody knows who changed it.
+
+  Now give each department its own locked cabinet and a front desk. You cannot touch the accounts yourself: you ask the accounts desk to record a payment, and the people there check the request before they change anything.
+
+  The shared table is a structured program's data. A department is an **object**: the cabinet is its data, the front desk is its methods, and the lock is the rule that only its own methods may touch its data.
+
+explain:
+  beginner: |
+    A **structured** program is a list of steps. Data lives in variables and arrays; methods receive the data, work on it and hand it back. Data and code are separate things.
+
+    An **object-oriented** program is a group of **objects** that work together. An object is a small bundle of two things:
+
+    - **state**: the data it remembers, such as an account's owner and balance;
+    - **behaviour**: the methods that read and change that data, such as `deposit`.
+
+    You do not reach into an object and change its data. You ask the object to do something by calling one of its methods, and the object decides how.
+
+    A **class** is the description from which objects are made. You write the class `Account` once and then create as many account objects from it as you need. The rest of this phase is about writing classes well.
+  intermediate: |
+    Object-oriented design rests on four ideas. Each has its own lessons later in this phase; here is what each one is for.
+
+    - **Encapsulation**: an object keeps its data private and exposes methods. Rules about the data are written once, inside the object, and cannot be bypassed.
+    - **Abstraction**: code that uses an object needs to know *what* it does, not *how*. You call `list.add(x)` without knowing about the array inside.
+    - **Inheritance**: a new class can be built on an existing one, reusing its fields and methods and adding or changing only what differs.
+    - **Polymorphism**: one call, such as `shape.area()`, runs different code depending on what kind of object `shape` really is, so the caller needs no `if` chain over every kind.
+
+    The practical difference shows up when requirements change. In a structured program, adding a new kind of account means finding every method that handles accounts and adding a branch to each. In an object-oriented program you add one new class; the existing code that calls `account.withdraw(...)` does not change.
+
+    Java does not force the object-oriented style on you. A program made only of `static` methods and arrays is procedural code written in Java. That is fine for a small utility, and a warning sign in a large system.
+  advanced: |
+    Neither style is free. Objects cost an indirection: every object is reached through a reference, carries a header (12 to 16 bytes in HotSpot) and is allocated on the heap, where a procedural program might use a flat `int[]`. A million small objects are slower to walk than one array because they are scattered through memory. Performance-critical code, such as a physics loop or a columnar data store, often goes back to arrays of primitives for exactly this reason.
+
+    The styles also differ in *which change is cheap*. With objects, adding a new type is one new class, but adding a new operation means touching every class. With data plus functions, adding a new operation is one new function, but adding a new type means touching every function. Modern Java supports both directions: records and sealed types (covered later in the roadmap) model plain data whose set of shapes is fixed, and pattern matching in `switch` writes operations over them.
+
+    Object orientation is also not the same as "uses the `class` keyword". A class whose fields are all public and whose methods are all static is a procedural module. The test is whether an object protects its own invariants: can outside code put it into an invalid state? If so, the design is procedural no matter how many classes it has.
+
+examples:
+  - title: "Structured style: data here, code there"
+    runnable: true
+    code: |
+      public class Main {
+          static void deposit(int[] balances, int index, int amount) {
+              balances[index] = balances[index] + amount;
+          }
+
+          public static void main(String[] args) {
+              String[] owners = {"Asha", "Ben"};
+              int[] balances = {100, 50};
+
+              deposit(balances, 1, 25);
+              balances[0] = -999;
+
+              System.out.println(owners[0] + ": " + balances[0]);
+              System.out.println(owners[1] + ": " + balances[1]);
+          }
+      }
+    notes:
+      - { lines: "7-8", text: "An account is spread over two arrays. Nothing but the matching index says that `owners[0]` and `balances[0]` belong together." }
+      - { lines: "2-4", text: "The method does not own the data. It is handed the array and an index each time." }
+      - { lines: "11", text: "Any line can write any value straight into the array. The program accepts a balance of -999 without complaint." }
+    output: |
+      Asha: -999
+      Ben: 75
+  - title: "Object-oriented style: each account guards its own balance"
+    runnable: true
+    code: |
+      class Account {
+          private final String owner;
+          private int balance;
+
+          Account(String owner, int balance) {
+              this.owner = owner;
+              this.balance = balance;
+          }
+
+          void deposit(int amount) {
+              if (amount <= 0) {
+                  System.out.println("Rejected deposit of " + amount);
+                  return;
+              }
+              balance = balance + amount;
+          }
+
+          String describe() {
+              return owner + ": " + balance;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Account asha = new Account("Asha", 100);
+              Account ben = new Account("Ben", 50);
+
+              ben.deposit(25);
+              asha.deposit(-999);
+
+              System.out.println(asha.describe());
+              System.out.println(ben.describe());
+          }
+      }
+    notes:
+      - { lines: "1-3", text: "One class holds everything an account is. `private` means only code inside `Account` can touch these two variables." }
+      - { lines: "10-16", text: "The rule about deposits is written once, next to the data it protects." }
+      - { lines: "25-26", text: "Two objects made from the same class. Each has its own owner and its own balance." }
+      - { lines: "29", text: "`main` cannot write `asha.balance = -999`: that line would not compile. It has to ask, and the object refuses." }
+    output: |
+      Rejected deposit of -999
+      Asha: 100
+      Ben: 75
+
+useCases:
+  - "Deciding how to start: a short script or a one-off calculation is fine as a few static methods; anything with rules about its data deserves classes."
+  - "Reading older or hurried Java code and recognizing why it is hard to change: the data is public and the logic is scattered."
+  - "Explaining in a design review why a rule belongs inside a class instead of in every caller."
+
+mistakes:
+  - title: "Writing procedural code inside one giant class"
+    detail: "A `Main` class with thirty static methods and a handful of static arrays is a structured program. It has every problem of the structured style, and the word `class` at the top changes nothing."
+    fix: "Look for data that travels together (an owner and a balance) and give it a class of its own with the methods that work on it."
+  - title: "Classes that are only bags of public fields"
+    detail: "If every field is public and all the logic lives in other classes, the object protects nothing. Outside code can still store a nonsense value."
+    fix: "Make fields private and move the code that changes them into the class. The encapsulation lesson shows how."
+  - title: "Believing object-oriented always means better"
+    detail: "A ten-line conversion utility split across five classes is harder to read than one method. Objects pay off when there is state with rules to protect or behaviour that varies by type."
+    fix: "Use the simplest shape that keeps the data safe. Introduce a class when you find yourself passing the same group of values to many methods."
+
+bestPractices:
+  - "Keep data and the code that enforces its rules in the same class."
+  - "Tell an object what you want done; do not pull its data out, work on it and push it back."
+  - "Name classes after things in the problem (`Account`, `Order`, `Sensor`) and methods after what those things do."
+  - "Start small: one well-guarded class is worth more than a diagram of twenty."
+
+comparison:
+  title: "Structured and object-oriented programming"
+  columns: ["Aspect", "Structured (procedural)", "Object-oriented"]
+  rows:
+    - ["Program is organized around", "Steps: methods that call methods", "Objects that hold data and offer methods"]
+    - ["Data and code", "Separate; data is passed to methods", "Together in one class"]
+    - ["Who may change the data", "Any code that can reach it", "Only the object's own methods"]
+    - ["Adding a new kind of thing", "Edit every method that handles the kinds", "Add one class"]
+    - ["Adding a new operation", "Add one method", "Add a method to every class that needs it"]
+    - ["Fits best", "Small programs, scripts, numeric loops", "Larger systems with rules about their data"]
+
+interview:
+  - q: "What is the main difference between procedural and object-oriented programming?"
+    a: "Procedural code keeps data and the functions that process it apart; functions are handed the data. Object-oriented code bundles data with the methods that operate on it into objects, and lets only those methods change the data. The result is that rules about the data live in one place."
+  - q: "What are the four pillars of object-oriented programming?"
+    a: "Encapsulation (hide state behind methods), abstraction (expose what something does and hide how), inheritance (build a class on top of another) and polymorphism (one call runs different code depending on the object's actual type)."
+  - q: "Is every Java program object-oriented?"
+    a: "No. Java requires code to sit inside classes, but a program made of static methods and public data is procedural in design. Object orientation is about objects protecting their own state and varying behaviour by type, not about the `class` keyword."
+  - q: "When would you deliberately avoid objects?"
+    a: "For small utilities with no state, and for performance-critical inner loops over large amounts of data, where flat arrays of primitives use less memory and are faster to walk than many separate objects."
+
+exercise:
+  title: "From loose arrays to objects"
+  prompt: |
+    The starter program stores two products in parallel arrays. A `Product` class is already written for you.
+
+    Rewrite `main` so that it creates two `Product` objects (`"Pen"` at 15 and `"Notebook"` at 60) and prints each product's `label()`. Delete the two arrays when you are done. The output must stay the same.
+  starter: |
+    class Product {
+        private final String name;
+        private final int price;
+
+        Product(String name, int price) {
+            this.name = name;
+            this.price = price;
+        }
+
+        String label() {
+            return name + " costs " + price;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            String[] names = {"Pen", "Notebook"};
+            int[] prices = {15, 60};
+
+            for (int i = 0; i < names.length; i++) {
+                System.out.println(names[i] + " costs " + prices[i]);
+            }
+        }
+    }
+  expectedOutput: |
+    Pen costs 15
+    Notebook costs 60
+  hints:
+    - "An object is created with `new`: `Product pen = new Product(\"Pen\", 15);`"
+    - "Call a method on an object with a dot: `pen.label()`."
+
+checkpoint:
+  - type: mcq
+    prompt: "In a structured program, why is a wrong value in the data hard to trace?"
+    options:
+      - "Because structured programs cannot use arrays"
+      - "Because any code that can reach the data may change it, so the faulty write could be anywhere"
+      - "Because the compiler removes variable names"
+      - "Because methods cannot receive data as parameters"
+    answer: 1
+    explain: "Data and code are separate, and nothing restricts who writes to the data. In an object-oriented design only the object's own methods can change its state, which narrows the search to one class."
+  - type: mcq
+    prompt: "Which statement describes an object?"
+    options:
+      - "A method that returns more than one value"
+      - "A file that contains Java source code"
+      - "A bundle of state together with the methods that work on that state"
+      - "An array whose elements have different types"
+    answer: 2
+    explain: "An object combines data (state) and behaviour (methods). A class is the description; each object made from it has its own copy of the state."
+  - type: mcq
+    prompt: "A Java program consists of one class with twenty static methods that pass the same three arrays to one another. How would you describe its design?"
+    options:
+      - "Object-oriented, because it uses a class"
+      - "Procedural, because the data is separate from the code and nothing protects it"
+      - "Invalid: Java does not allow this"
+      - "Functional, because it has many methods"
+    answer: 1
+    explain: "Java makes you write code inside a class, but that alone is not object orientation. Arrays passed between static methods is the structured style. The three arrays that always travel together are a strong hint that a class is missing."
+
+related: [classes-and-objects, encapsulation, abstraction, runtime-polymorphism]
+references:
+  - { label: "Object-oriented programming concepts — dev.java", url: "https://dev.java/learn/oop/" }
+  - { label: "The Java Language Specification, chapter 8: Classes", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html" }

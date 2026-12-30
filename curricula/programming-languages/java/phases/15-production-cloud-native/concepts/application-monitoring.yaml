@@ -1,0 +1,16 @@
+id: "application-monitoring"
+title: "Application monitoring"
+summary: "Decide what healthy means and measure it. Track request rate, error rate and latency for every service, plus JVM heap, garbage collection and thread metrics; define service-level objectives; and alert on symptoms users feel instead of on every cause."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Instrument a service for rate, errors and duration and for resource saturation."
+  - "Define a service-level indicator, an objective and an error budget."
+  - "Build a dashboard that answers whether the service is healthy at a glance."
+  - "Write an alert that is actionable and explain why averages hide latency problems."
+prerequisites:
+  - "kubernetes-for-java-services"
+covers:
+  - "r15.application-monitoring"

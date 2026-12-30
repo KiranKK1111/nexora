@@ -1,0 +1,16 @@
+id: "spring-boot-fundamentals"
+title: "Spring Boot"
+summary: "Create a running web service from one class and one dependency. Starters bring a tested set of libraries, the embedded server removes deployment steps, and `@SpringBootApplication` turns on scanning and auto-configuration. Package it as an executable jar."
+classification: "core"
+difficulty: "beginner"
+minutes: 35
+status: "outline"
+objectives:
+  - "Generate a project and explain what each part of the build file and main class does."
+  - "Describe what a starter is and how Boot's dependency management chooses versions."
+  - "Unpack `@SpringBootApplication` into the three annotations it combines."
+  - "Build and run the executable jar and describe its layout."
+prerequisites:
+  - "spring-java-configuration"
+covers:
+  - "r14.spring-boot"

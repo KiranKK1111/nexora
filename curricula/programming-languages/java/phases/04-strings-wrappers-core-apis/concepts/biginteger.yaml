@@ -1,0 +1,316 @@
+id: biginteger
+title: "BigInteger"
+summary: "Whole numbers with no upper limit. When `long` runs out at nineteen digits, `BigInteger` carries on to as many digits as memory allows — with methods in place of operators and a new object for every result."
+classification: core
+difficulty: intermediate
+minutes: 20
+status: guide
+objectives:
+  - "Recognise when a calculation exceeds the range of `long`."
+  - "Create BigInteger values and do arithmetic with `add`, `subtract`, `multiply`, `divide`, `mod` and `pow`."
+  - "Compare BigInteger values and convert them back to primitives safely."
+  - "Explain the performance cost of arbitrary-precision arithmetic."
+prerequisites: [wrapper-classes, math-api]
+covers:
+  - r04.biginteger
+
+why: |
+  A `long` holds values up to 9,223,372,036,854,775,807 — about 9.2 × 10¹⁸. That sounds enormous until you compute a factorial (21! is already too big), count combinations, work with the 2048-bit numbers of public-key cryptography or handle identifiers and balances defined to be larger than 64 bits.
+
+  When a `long` overflows, Java does not complain. It wraps around and hands you a wrong answer that looks like a number. `java.math.BigInteger` represents integers of any size exactly, so the answer is either right or the operation fails for lack of memory — never silently wrong.
+
+analogy: |
+  A pocket calculator has a display of fixed width: once the result needs more digits, it shows garbage or an error. Doing the sum on paper has no such limit — you simply write more digits, carrying as you go. It is slower, and the longer the numbers the longer it takes, but it is always exact.
+
+  `long` is the calculator. `BigInteger` is pencil and paper.
+
+explain:
+  beginner: |
+    `BigInteger` is a class for whole numbers of any size. It lives in `java.math`, so it needs an import.
+
+    You cannot use `+`, `-`, `*` or `/` with it. Every operation is a method:
+
+    - `a.add(b)`, `a.subtract(b)`, `a.multiply(b)`, `a.divide(b)`
+    - `a.remainder(b)` and `a.mod(b)` for what is left after division
+    - `a.pow(n)` for a power
+
+    To create one, use `BigInteger.valueOf(42)` for a number that fits in a `long`, or `new BigInteger("123456789012345678901234567890")` for one that does not.
+
+    Like `String`, a `BigInteger` never changes. `a.add(b)` does not modify `a`; it returns a new number that you have to store.
+  intermediate: |
+    **Creating.** `BigInteger.valueOf(long)` is the normal factory. The string constructor also accepts a radix: `new BigInteger("ff", 16)`. The constants `BigInteger.ZERO`, `ONE`, `TWO` (Java 9) and `TEN` save you creating the common values.
+
+    **Arithmetic.** `divide` is integer division, truncating toward zero like `/`. `remainder` behaves like `%` and can be negative; `mod` always returns a non-negative result and requires a positive divisor. `divideAndRemainder` returns both in one pass. Dividing by zero throws `ArithmeticException`. Other useful methods are `negate`, `abs`, `gcd`, `sqrt` (Java 9), `min`, `max`, `modPow`, `modInverse` and `isProbablePrime`.
+
+    **Comparing.** Use `equals` for equality and `compareTo` for order; `signum()` returns −1, 0 or 1. Never use `==`: it compares references.
+
+    **Converting back.** `intValue()` and `longValue()` keep only the low-order bits, exactly like a narrowing cast, and can return nonsense for a large value. `intValueExact()` and `longValueExact()` throw `ArithmeticException` if the value does not fit. `toString()` gives the decimal digits and `toString(radix)` any base from 2 to 36.
+
+    Because each operation creates a new object, the result must always be assigned: `total = total.add(x);`.
+  advanced: |
+    Internally a `BigInteger` is a sign (`int signum`) and a magnitude stored as an `int[]`, most significant word first — a number in base 2³². Addition and subtraction are O(n) in the number of words. Multiplication chooses its algorithm by size: schoolbook O(n²) for small operands, Karatsuba (about O(n^1.585)) from roughly 2,500 bits, and three-way Toom–Cook beyond that. Converting a huge value to a decimal string, or parsing one, is itself superlinear, which is why printing a million-digit number takes noticeable time.
+
+    Immutability has the usual trade: values can be shared freely and are thread-safe, and every intermediate result is a fresh allocation. A loop that accumulates into a `BigInteger` creates one object per iteration. `valueOf` caches the values from −16 to 16.
+
+    `isProbablePrime(certainty)` is a probabilistic test: `false` is definite, `true` means prime with probability at least 1 − 2^(−certainty). `BigInteger.probablePrime(bits, random)` and the `(bits, random)` constructor generate large random numbers and must be given a `SecureRandom` for cryptographic use. `modPow` is the core operation of RSA and Diffie–Hellman, but writing your own cryptography on top of it is a mistake — its running time depends on the operands, and real implementations need constant-time code and padding schemes. Use the `java.security` and `javax.crypto` APIs.
+
+    The class also supports bit operations on a conceptually infinite two's-complement number: `shiftLeft`, `shiftRight`, `and`, `or`, `xor`, `testBit`, `bitLength`, `bitCount`.
+
+examples:
+  - title: "Past the end of long"
+    runnable: true
+    code: |
+      import java.math.BigInteger;
+
+      public class Main {
+          public static void main(String[] args) {
+              long max = Long.MAX_VALUE;
+              System.out.println(max + 1);
+
+              BigInteger big = BigInteger.valueOf(max).add(BigInteger.ONE);
+              System.out.println(big);
+
+              System.out.println(BigInteger.TWO.pow(100));
+
+              BigInteger huge = new BigInteger("123456789012345678901234567890");
+              System.out.println(huge.multiply(BigInteger.TEN));
+          }
+      }
+    notes:
+      - { lines: "6", text: "The largest `long` plus one wraps around to the smallest. No error, just a wrong number." }
+      - { lines: "8-9", text: "The same addition done exactly." }
+      - { lines: "11", text: "2 to the power 100 has 31 digits — far beyond any primitive." }
+      - { lines: "13", text: "A value too large for a `long` literal is given as a string." }
+    output: |
+      -9223372036854775808
+      9223372036854775808
+      1267650600228229401496703205376
+      1234567890123456789012345678900
+  - title: "Factorials: where long gives up"
+    runnable: true
+    code: |
+      import java.math.BigInteger;
+
+      public class Main {
+          static BigInteger factorial(int n) {
+              BigInteger result = BigInteger.ONE;
+              for (int i = 2; i <= n; i++) {
+                  result = result.multiply(BigInteger.valueOf(i));
+              }
+              return result;
+          }
+
+          static long factorialLong(int n) {
+              long result = 1;
+              for (int i = 2; i <= n; i++) {
+                  result *= i;
+              }
+              return result;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(factorialLong(20) + " " + factorial(20));
+              System.out.println(factorialLong(21));
+              System.out.println(factorial(21));
+              System.out.println(factorial(25));
+          }
+      }
+    notes:
+      - { lines: "7", text: "`multiply` returns a new object; the result must be assigned back. Writing `result.multiply(...)` alone would change nothing." }
+      - { lines: "21", text: "20! still fits in a `long`, so both versions agree." }
+      - { lines: "22", text: "21! does not fit. The `long` version overflows and prints a negative number." }
+      - { lines: "23-24", text: "The `BigInteger` version keeps going, exactly." }
+    output: |
+      2432902008176640000 2432902008176640000
+      -4249290049419214848
+      51090942171709440000
+      15511210043330985984000000
+  - title: "The operations, comparison and conversion"
+    runnable: true
+    code: |
+      import java.math.BigInteger;
+
+      public class Main {
+          public static void main(String[] args) {
+              BigInteger a = BigInteger.valueOf(48);
+              BigInteger b = BigInteger.valueOf(18);
+
+              System.out.println(a.add(b) + " " + a.subtract(b) + " " + a.multiply(b));
+              System.out.println(a.divide(b) + " " + a.remainder(b) + " " + a.gcd(b));
+
+              BigInteger negative = BigInteger.valueOf(-17);
+              BigInteger five = BigInteger.valueOf(5);
+              System.out.println(negative.remainder(five) + " " + negative.mod(five));
+
+              System.out.println(a.compareTo(b) + " " + a.equals(BigInteger.valueOf(48)));
+              System.out.println(new BigInteger("ff", 16) + " " + BigInteger.valueOf(255).toString(2));
+
+              BigInteger tooBig = BigInteger.TWO.pow(32).add(BigInteger.ONE);
+              System.out.println(tooBig.intValue());
+              try {
+                  System.out.println(tooBig.intValueExact());
+              } catch (ArithmeticException e) {
+                  System.out.println(e.getMessage());
+              }
+          }
+      }
+    notes:
+      - { lines: "9", text: "Integer division: 48 ÷ 18 is 2 remainder 12. The greatest common divisor is 6." }
+      - { lines: "13", text: "`remainder` follows the sign of the dividend (−2); `mod` is never negative (3)." }
+      - { lines: "15", text: "`compareTo` returns 1 because 48 is greater than 18. `equals` compares values." }
+      - { lines: "19", text: "`intValue()` keeps the lowest 32 bits of 2³² + 1, which is 1 — a silent truncation." }
+      - { lines: "21", text: "`intValueExact()` refuses to lose information and throws." }
+    output: |
+      66 30 864
+      2 12 6
+      -2 3
+      1 true
+      255 11111111
+      1
+      BigInteger out of int range
+
+useCases:
+  - "Combinatorics and number theory: factorials, binomial coefficients, Fibonacci numbers, primes."
+  - "Cryptography: the JDK's RSA, Diffie–Hellman and elliptic-curve code is built on it."
+  - "Identifiers and counters wider than 64 bits, such as 128-bit ids or unsigned 64-bit values from other systems."
+  - "The unscaled value inside every `BigDecimal`."
+  - "Exact intermediate results where a `long` product might overflow."
+
+mistakes:
+  - title: "Ignoring the returned value"
+    detail: "`total.add(amount);` computes the sum and throws it away. `total` is unchanged, because `BigInteger` is immutable."
+    fix: "`total = total.add(amount);`"
+  - title: "Comparing with =="
+    detail: "`a == b` compares references. Two `BigInteger` objects holding the same number are different objects (outside a small cached range), so it is usually `false`."
+    fix: "`a.equals(b)` for equality, `a.compareTo(b)` for order."
+  - title: "Converting with intValue or longValue"
+    detail: "These discard high-order bits without warning; a large value comes back small, negative or both."
+    fix: "Use `intValueExact()` or `longValueExact()`, which throw when the value does not fit."
+  - title: "Overflowing before the conversion"
+    detail: "`BigInteger.valueOf(a * b)` with two `long` operands multiplies in `long` first, so the overflow has already happened."
+    fix: "Convert first, then operate: `BigInteger.valueOf(a).multiply(BigInteger.valueOf(b))`."
+  - title: "Using BigInteger everywhere to be safe"
+    detail: "Arithmetic on `BigInteger` allocates objects and is many times slower than on `long`."
+    fix: "Use `long` with `Math.multiplyExact`/`addExact` when the range is sufficient; switch to `BigInteger` only where it is not."
+
+bestPractices:
+  - "Create values with `BigInteger.valueOf` and the provided constants; use the string constructor for literals that exceed `long`."
+  - "Always assign the result of an operation."
+  - "Compare with `equals` and `compareTo`; test the sign with `signum()`."
+  - "Convert back with the `xxxValueExact` methods."
+  - "Limit the length of numeric strings accepted from outside before parsing them."
+  - "Use the JDK's cryptography APIs; do not assemble your own from `modPow`."
+
+performance: |
+  Cost grows with the size of the numbers. Addition and comparison are linear in the number of 32-bit words; multiplication is quadratic for moderate sizes and sub-quadratic for large ones; division, `toString` and parsing are costlier still. Every operation allocates a new object and array. For values that fit in 64 bits, `long` arithmetic is one machine instruction.
+
+security: |
+  Parsing an attacker-supplied numeric string of millions of digits, or raising a number to a huge power, can consume seconds of CPU and large amounts of memory — a denial-of-service vector. Cap the accepted length and the exponent.
+
+  `BigInteger` arithmetic is not constant-time, and `isProbablePrime` is probabilistic. Both facts matter to cryptography and are handled inside the JDK's security providers; application code should call those rather than reimplement the mathematics.
+
+comparison:
+  title: "long and BigInteger"
+  columns: ["Aspect", "long", "BigInteger"]
+  rows:
+    - ["Range", "−2⁶³ to 2⁶³ − 1", "Limited only by memory"]
+    - ["Arithmetic", "Operators: `+ - * / %`", "Methods: `add`, `subtract`, `multiply`, `divide`, `remainder`"]
+    - ["On overflow", "Wraps silently (or throws with `Math.xxxExact`)", "Cannot overflow"]
+    - ["Equality", "`==`", "`equals` / `compareTo`"]
+    - ["Storage", "8 bytes, no object", "An object plus an `int[]`, growing with the value"]
+    - ["Speed", "One CPU instruction", "A method call and an allocation per operation"]
+
+interview:
+  - q: "When would you use BigInteger instead of long?"
+    a: "When values can exceed 64 bits — large factorials and combinatorial counts, cryptographic numbers, wide identifiers — or when an intermediate product could overflow and exactness is required. It trades speed and memory for unlimited range."
+  - q: "Is BigInteger mutable?"
+    a: "No. Every arithmetic method returns a new `BigInteger` and leaves its operands unchanged, so results must be assigned. Immutability makes instances thread-safe and safe to share."
+  - q: "What is the difference between mod and remainder?"
+    a: "`remainder` matches the `%` operator: the result has the sign of the dividend, so −17 remainder 5 is −2. `mod` always returns a non-negative result and throws if the divisor is not positive, so −17 mod 5 is 3."
+  - q: "How do you convert a BigInteger to an int safely?"
+    a: "`intValueExact()`, which throws `ArithmeticException` if the value is outside the `int` range. `intValue()` silently keeps only the low 32 bits."
+  - q: "How is a BigInteger stored?"
+    a: "As a sign and a magnitude held in an `int[]` in big-endian order, effectively digits in base 2³². The array grows as the value does, which is why there is no fixed limit and why operations get slower with size."
+
+exercise:
+  title: "Two to the hundredth"
+  prompt: |
+    The program tries to compute 2¹⁰⁰ with a `long` and prints 0, because the value overflowed long ago.
+
+    Rewrite it with `BigInteger` so that it prints 2¹⁰⁰ on the first line and the sum of its decimal digits on the second.
+  starter: |
+    import java.math.BigInteger;
+
+    public class Main {
+        public static void main(String[] args) {
+            long value = 1;
+            for (int i = 0; i < 100; i++) {
+                value *= 2;
+            }
+            System.out.println(value);
+
+            // Second line: the sum of the digits of the correct value.
+        }
+    }
+  expectedOutput: |
+    1267650600228229401496703205376
+    115
+  hints:
+    - "`BigInteger.TWO.pow(100)` computes the power directly."
+    - "`value.toString()` gives the digits as text; loop over its characters."
+    - "A digit character becomes its number with `ch - '0'`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.math.BigInteger;
+
+      public class Main {
+          public static void main(String[] args) {
+              BigInteger total = BigInteger.valueOf(5);
+              total.add(BigInteger.TEN);
+              total = total.multiply(BigInteger.TWO);
+              System.out.println(total);
+          }
+      }
+    options:
+      - "30"
+      - "10"
+      - "15"
+      - "25"
+    answer: 1
+    explain: "The result of `add` is discarded, so `total` is still 5 when it is multiplied by 2. `30` would require the addition to have changed `total`, which an immutable object cannot do."
+  - type: mcq
+    prompt: "Which expression correctly tests whether two `BigInteger` variables hold the same number?"
+    options:
+      - "`a == b`"
+      - "`a.equals(b)`"
+      - "`a.intValue() == b.intValue()`"
+      - "`a.toString() == b.toString()`"
+    answer: 1
+    explain: "`equals` compares the values. `==` compares references; `intValue()` discards everything above 32 bits; and `==` on the two strings compares references again."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.math.BigInteger;
+
+      public class Main {
+          public static void main(String[] args) {
+              BigInteger n = BigInteger.valueOf(-7);
+              BigInteger three = BigInteger.valueOf(3);
+              System.out.println(n.divide(three) + " " + n.remainder(three) + " " + n.mod(three));
+          }
+      }
+    options:
+      - "-2 -1 2"
+      - "-3 2 2"
+      - "-2 -1 -1"
+      - "-3 -1 2"
+    answer: 0
+    explain: "`divide` truncates toward zero (−2), `remainder` takes the sign of the dividend (−1), and `mod` is never negative (2). They mirror `/`, `%` and `Math.floorMod` on primitives."
+
+related: [bigdecimal, math-api, wrapper-classes]
+references:
+  - { label: "BigInteger — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/math/BigInteger.html" }
+  - { label: "Math.multiplyExact — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Math.html#multiplyExact(long,long)" }

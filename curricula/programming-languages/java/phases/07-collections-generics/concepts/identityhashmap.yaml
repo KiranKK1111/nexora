@@ -1,0 +1,17 @@
+id: "identityhashmap"
+title: "IdentityHashMap"
+summary: "A map that deliberately breaks the Map contract: two keys are the same only if they are the same object (`==`), not if they are `equals`. See when that is exactly what you want — tracking objects already visited while walking an object graph — and why it is rarely right elsewhere."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 15
+status: "outline"
+objectives:
+  - "Predict the size of an IdentityHashMap and a HashMap after putting two equal but distinct keys."
+  - "Explain the roles of `==` and `System.identityHashCode` in its lookups."
+  - "Describe its storage: one array with keys and values in alternating slots, probed linearly."
+  - "Name realistic uses such as cycle detection in serialization or deep-copy code."
+prerequisites:
+  - "hashmap"
+covers:
+  - "r07.identityhashmap"
+  - "n15.identityhashmap"

@@ -1,0 +1,18 @@
+id: "thread-pools"
+title: "Thread pools: ThreadPoolExecutor"
+summary: "Look inside a pool: worker threads, a queue of waiting tasks and a policy for when both are full. Follow a submitted task through core threads, the queue, extra threads and rejection, and learn how to size a pool for CPU-bound and for blocking work."
+classification: "core"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Trace where a task goes for a given core size, maximum size and queue capacity."
+  - "Explain why the pools from `Executors` with unbounded queues can exhaust memory under load."
+  - "Choose a rejection policy: abort, caller-runs, discard, discard-oldest."
+  - "Size a pool from the number of cores and the share of time tasks spend waiting."
+  - "Name pool threads with a `ThreadFactory` and handle exceptions thrown by tasks."
+prerequisites:
+  - "callable-and-future"
+  - "producer-consumer"
+covers:
+  - "r09.thread-pools"

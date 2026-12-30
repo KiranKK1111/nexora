@@ -1,0 +1,17 @@
+id: "dependency-injection"
+title: "Dependency injection"
+summary: "A class receives the objects it needs instead of creating them. Wire a small application by hand through constructors, then see what a container automates: building the object graph in the right order and managing lifetimes."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Refactor a class that calls `new` on its collaborators to receive them through its constructor."
+  - "Compare constructor, setter and field injection and justify constructor injection as the default."
+  - "Assemble an object graph in a composition root without any framework."
+  - "Explain what a DI container adds, and what the service-locator alternative gives up."
+prerequisites:
+  - "dependency-inversion"
+  - "factory-method-pattern"
+covers:
+  - "r12.dependency-injection"

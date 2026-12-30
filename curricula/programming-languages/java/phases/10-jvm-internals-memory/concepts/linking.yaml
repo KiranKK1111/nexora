@@ -1,0 +1,17 @@
+id: "linking"
+title: "Linking: verify, prepare, resolve"
+summary: "See what happens between loading a class and running it: the bytecode is verified, static fields are allocated with default values, and symbolic references to other classes, fields and methods are replaced by direct ones — lazily, in HotSpot."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 20
+status: "outline"
+objectives:
+  - "State what each of the three linking steps does and in which order."
+  - "Predict the value of a static field after preparation and before initialization."
+  - "Explain lazy resolution and why NoSuchMethodError or NoClassDefFoundError can appear long after start-up."
+  - "Relate IncompatibleClassChangeError and its subclasses to a mismatch between compile-time and run-time versions of a class."
+prerequisites:
+  - "class-loading"
+covers:
+  - "r10.linking"
+  - "n22.class-linking"

@@ -1,0 +1,471 @@
+id: type-casting
+title: "Type casting"
+summary: "Force a value into a smaller type and watch, bit by bit, what survives. See why 300 becomes 44, why 130 turns negative and why 9.99 becomes 9 — with no error and no warning."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Write a cast and say when the compiler requires one."
+  - "Predict the result of narrowing one integer type to another by keeping the low-order bits."
+  - "Predict the result of casting a floating-point value to an integer type, including negative and out-of-range values."
+  - "Place a cast correctly in an expression, knowing that it binds tighter than arithmetic."
+prerequisites: [integer-types, floating-point-types, char-and-boolean, type-conversion]
+covers:
+  - r02.type-casting
+  - n20.type-cast-operator
+
+why: |
+  The previous lesson ended at a wall: the compiler converts a value to a wider type by itself, but refuses to go the other way. `int n = 3.99;` and `byte b = someInt;` are errors, because the destination cannot hold everything the source might contain.
+
+  Often you know more than the compiler does, or you *want* the loss. You need the whole seconds of a measured time. You computed a character code as an `int` and need it as a `char` again. You must pack a value into one byte of a file format. A **cast** is how you tell the compiler: convert anyway, I accept what happens.
+
+  What happens is the dangerous part. A cast never fails and never warns at run time. If the value does not fit, you simply get a different number — and the program carries on with it. So the rules for *which* number are worth knowing exactly.
+
+analogy: |
+  A paper form has eight boxes for a number, one digit per box, and you must fill it in right-aligned. A short number fits and is recorded exactly. A longer number does not, and the form has no way to say so: the digits that would go left of the first box are simply not written down. What remains is a perfectly valid-looking number that is not the one you had.
+
+  Casting an integer to a smaller integer type is that form, with binary digits. The cast is your signature at the bottom accepting whatever ended up in the boxes.
+
+explain:
+  beginner: |
+    A cast is a type name in round brackets, written in front of a value:
+
+    - `int whole = (int) 9.99;` — the `double` is converted to an `int`. `whole` is 9.
+    - `byte small = (byte) count;` — the `int` in `count` is converted to a `byte`.
+    - `char next = (char) (letter + 1);` — the `int` result of the addition is converted back to a `char`.
+
+    You **must** write a cast whenever a value moves to a narrower type: from `double` towards `int`, from `int` towards `byte`. Without it the code does not compile.
+
+    You **may** write a cast where none is needed, to make a calculation happen in a wider type: `(double) total / count` turns `total` into a `double` first, so the division keeps its fraction.
+
+    A cast does not change the variable it is applied to. `(int) price` produces a new `int` value; `price` is still a `double` holding what it held before.
+  intermediate: |
+    Narrowing follows two different rules, depending on where the value starts.
+
+    **From one integer type to a smaller one: keep the low bits.** The value's binary digits are taken from the right, as many as the target type has, and the rest are thrown away. If the original value was in the target's range, nothing is lost and the number is unchanged: `(byte) 100` is 100. If it was not, the discarded bits mattered, and the leftover bits are read as a completely different number — possibly a negative one, because the leftmost remaining bit becomes the sign bit: `(byte) 300` is 44, `(byte) 130` is −126, `(byte) 200` is −56.
+
+    **From a floating-point type to an integer type: drop the fraction.** The value is truncated **toward zero**, not rounded: `(int) 3.99` is 3 and `(int) -3.99` is −3. Values outside the target's range do not wrap around; they stick at the nearest end: `(int) 1e20` is `Integer.MAX_VALUE`. `NaN` becomes 0.
+
+    To round to the nearest whole number instead, use `Math.round(x)`.
+
+    **A cast applies to the one thing directly to its right**, before any arithmetic:
+
+    - `(int) a / b` casts `a`, then divides
+    - `(int) (a / b)` divides, then casts the result
+
+    With `a = 7.9` and `b = 2.0` those are 3.5 and 3. The same care is needed in the other direction: `(double) 7 / 2` is 3.5, but `(double) (7 / 2)` is 3.0, because the integer division has already happened inside the brackets.
+
+    **Characters.** `(int) 'A'` is 65 (the cast is optional, since `char` → `int` is widening). `(char) 66` is `'B'` (the cast is required for anything that is not a constant).
+
+    **boolean** cannot be cast to or from anything. Casting between reference types — treating an object as a more specific type — follows different rules and belongs with inheritance in the next phase.
+  advanced: |
+    Narrowing an integer to *n* bits is arithmetic modulo 2ⁿ: the result is the unique value in the target's range that differs from the original by a multiple of 2ⁿ. That is why `(byte) 300` is 300 − 256 and `(int) 3_000_000_000L` is 3 000 000 000 − 2³² = −1 294 967 296. For `char` the range is unsigned, so `(char) -1` is `'\uffff'`, 65535.
+
+    Going back does not undo it. Widening a `byte` to `int` sign-extends, so `(int) (byte) 200` is −56, not 200. To read a byte as the unsigned value 0–255 you mask it — `b & 0xFF` — a technique from the bitwise lesson that every piece of binary I/O code uses.
+
+    Casting a floating-point value to `byte`, `short` or `char` is specified as **two** steps: first to `int` with the saturating rule, then from `int` to the small type with the bit-dropping rule. The combination gives results nobody guesses: `(byte) 300.7` is 44, and `(byte) 1e20` is −1, because the first step saturates to `Integer.MAX_VALUE`, whose low eight bits are all ones.
+
+    `double` → `float` rounds to the nearest `float`. A value too large in magnitude becomes an infinity, one too small becomes zero; again there is no exception.
+
+    None of this is checked at run time: the bytecode instructions `i2b`, `i2s`, `i2c`, `l2i`, `d2i` and their relatives cannot throw. When a silent wrong answer is unacceptable, use the checked library methods instead — `Math.toIntExact(long)` throws `ArithmeticException` if the value does not fit — or test the range yourself before casting.
+
+    A cast of a constant is itself a constant expression and is evaluated by the compiler: `byte b = (byte) 200;` stores −56 in the class file directly. And compound assignment operators contain a hidden cast — `b += 5` means `b = (byte) (b + 5)` — which is why they compile where the long form does not.
+
+walkthrough:
+  title: "What a narrowing cast keeps"
+  intro: "Each cell is one binary digit. An `int` has 32 of them; the upper 16 are all 0 for these values and are not drawn."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int big = 300;
+            byte small = (byte) big;
+            System.out.println(small);
+            int edge = 130;
+            byte flipped = (byte) edge;
+            System.out.println(flipped);
+            double price = 9.99;
+            int whole = (int) price;
+            System.out.println(whole);
+        }
+    }
+  steps:
+    - title: "300 in binary"
+      body: "The `int` 300 is stored as a pattern of bits. Four of them are 1, and their place values add up to the number: 256 + 32 + 8 + 4."
+      lines: [3]
+      scene:
+        kind: cells
+        rows:
+          - label: "int big"
+            indices: false
+            cells: ["0", "0", "0", "0", "0", "0", "0", { v: "1", sub: "256" }, "0", "0", { v: "1", sub: "32" }, "0", { v: "1", sub: "8" }, { v: "1", sub: "4" }, "0", "0"]
+            caption: "256 + 32 + 8 + 4 = 300"
+    - title: "A byte has room for eight bits"
+      body: "The target of the cast is a `byte`: eight bits, no more. The marker shows where those eight begin, counting from the right. The 1 worth 256 sits to the left of it."
+      lines: [4]
+      scene:
+        kind: cells
+        rows:
+          - label: "int big"
+            indices: false
+            cells: ["0", "0", "0", "0", "0", "0", "0", { v: "1", sub: "256", state: compare }, "0", "0", { v: "1", sub: "32" }, "0", { v: "1", sub: "8" }, { v: "1", sub: "4" }, "0", "0"]
+            pointers: [{ at: 8, label: "low 8 bits start", tone: amber }]
+            caption: "256 + 32 + 8 + 4 = 300"
+          - label: "byte small"
+            indices: false
+            cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "The cast copies the low eight bits"
+      body: "`(byte) big` takes the eight rightmost bits exactly as they are and discards everything to their left. It does not check whether the discarded bits were all zero. Here one of them was not."
+      lines: [4]
+      scene:
+        kind: cells
+        rows:
+          - label: "int big"
+            indices: false
+            cells: [{ v: "0", state: removed }, { v: "0", state: removed }, { v: "0", state: removed }, { v: "0", state: removed }, { v: "0", state: removed }, { v: "0", state: removed }, { v: "0", state: removed }, { v: "1", sub: "256", state: removed }, { v: "0", state: active }, { v: "0", state: active }, { v: "1", sub: "32", state: active }, { v: "0", state: active }, { v: "1", sub: "8", state: active }, { v: "1", sub: "4", state: active }, { v: "0", state: active }, { v: "0", state: active }]
+            pointers: [{ at: 8, label: "low 8 bits start", tone: amber }]
+            caption: "the bit worth 256 is discarded"
+          - label: "byte small"
+            indices: false
+            cells: [{ v: "0", state: new }, { v: "0", state: new }, { v: "1", state: new }, { v: "0", state: new }, { v: "1", state: new }, { v: "1", state: new }, { v: "0", state: new }, { v: "0", state: new }]
+    - title: "What is left reads as 44"
+      body: "The byte's bits are read with the byte's place values: 32 + 8 + 4 = 44. That is 300 minus the 256 that fell off. The program prints 44 — no error, no warning, a wrong number."
+      lines: [5]
+      output: "44"
+      callout: { kind: warn, text: "A narrowing cast never fails. When the value does not fit you get a different value, silently." }
+      scene:
+        kind: cells
+        rows:
+          - label: "int big"
+            indices: false
+            dim: true
+            cells: [{ v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "1", sub: "256", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "1", sub: "32", state: dim }, { v: "0", state: dim }, { v: "1", sub: "8", state: dim }, { v: "1", sub: "4", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }]
+            caption: "still 300: a cast does not change its operand"
+          - label: "byte small"
+            indices: false
+            cells: [{ v: "0", sub: "-128" }, { v: "0", sub: "64" }, { v: "1", sub: "32", state: found }, { v: "0", sub: "16" }, { v: "1", sub: "8", state: found }, { v: "1", sub: "4", state: found }, { v: "0", sub: "2" }, { v: "0", sub: "1" }]
+            caption: "32 + 8 + 4 = 44"
+    - title: "130 needs only eight bits"
+      body: "A second value. 130 is 128 + 2, so every 1 lies inside the low eight bits. Nothing will be discarded this time. But a `byte` only goes up to 127."
+      lines: [6]
+      output: "44"
+      scene:
+        kind: cells
+        rows:
+          - label: "int edge"
+            indices: false
+            cells: ["0", "0", "0", "0", "0", "0", "0", "0", { v: "1", sub: "128" }, "0", "0", "0", "0", "0", { v: "1", sub: "2" }, "0"]
+            pointers: [{ at: 8, label: "low 8 bits start", tone: amber }]
+            caption: "128 + 2 = 130"
+          - label: "byte flipped"
+            indices: false
+            cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "The same eight bits arrive intact"
+      body: "The cast does what it did before: copy the low eight bits. Every 1 of the original made it across. If bits were all that mattered, the value would be unchanged."
+      lines: [7]
+      output: "44"
+      scene:
+        kind: cells
+        rows:
+          - label: "int edge"
+            indices: false
+            cells: [{ v: "0", state: removed }, { v: "0", state: removed }, { v: "0", state: removed }, { v: "0", state: removed }, { v: "0", state: removed }, { v: "0", state: removed }, { v: "0", state: removed }, { v: "0", state: removed }, { v: "1", sub: "128", state: active }, { v: "0", state: active }, { v: "0", state: active }, { v: "0", state: active }, { v: "0", state: active }, { v: "0", state: active }, { v: "1", sub: "2", state: active }, { v: "0", state: active }]
+            pointers: [{ at: 8, label: "low 8 bits start", tone: amber }]
+            caption: "only zeros are discarded"
+          - label: "byte flipped"
+            indices: false
+            cells: [{ v: "1", state: new }, { v: "0", state: new }, { v: "0", state: new }, { v: "0", state: new }, { v: "0", state: new }, { v: "0", state: new }, { v: "1", state: new }, { v: "0", state: new }]
+    - title: "In a byte the leftmost bit means −128"
+      body: "A `byte` is signed. Its leftmost bit is the sign bit and counts as −128, not +128. The same pattern that meant 128 + 2 in the `int` now means −128 + 2. The program prints −126."
+      lines: [8]
+      output: "44\n-126"
+      callout: { kind: insight, text: "No bit was lost, yet the number changed sign. Narrowing can alter a value in two ways: by dropping bits, and by moving the sign bit." }
+      scene:
+        kind: cells
+        rows:
+          - label: "int edge"
+            indices: false
+            dim: true
+            cells: [{ v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "1", sub: "128", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "0", state: dim }, { v: "1", sub: "2", state: dim }, { v: "0", state: dim }]
+            caption: "128 + 2 = 130"
+          - label: "byte flipped"
+            indices: false
+            cells: [{ v: "1", sub: "-128", state: found }, { v: "0", sub: "64" }, { v: "0", sub: "32" }, { v: "0", sub: "16" }, { v: "0", sub: "8" }, { v: "0", sub: "4" }, { v: "1", sub: "2", state: found }, { v: "0", sub: "1" }]
+            caption: "-128 + 2 = -126"
+    - title: "A double has a whole part and a fraction"
+      body: "Casting from floating point to an integer type uses a different rule that has nothing to do with low bits. Think of 9.99 as two parts: the whole number 9 and the fraction .99."
+      lines: [9]
+      output: "44\n-126"
+      scene:
+        kind: cells
+        rows:
+          - label: "double price"
+            indices: false
+            cells: [{ v: "9", sub: "whole part" }, { v: ".99", sub: "fraction" }]
+          - label: "int whole"
+            indices: false
+            cells: [{ v: "", state: empty }]
+    - title: "The fraction is cut off, not rounded"
+      body: "`(int) price` keeps the whole part and throws the fraction away, however close to the next number it is. 9.99 becomes 9. A negative value is cut toward zero as well: −9.99 would become −9."
+      lines: [10, 11]
+      output: "44\n-126\n9"
+      callout: { kind: tip, text: "For the nearest whole number use `Math.round(price)`, which gives 10." }
+      scene:
+        kind: cells
+        rows:
+          - label: "double price"
+            indices: false
+            cells: [{ v: "9", sub: "whole part", state: active }, { v: ".99", sub: "fraction", state: removed }]
+          - label: "int whole"
+            indices: false
+            cells: [{ v: "9", state: new }]
+
+examples:
+  - title: "Narrowing integers: in range and out of range"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int inRange = 100;
+              byte fits = (byte) inRange;
+              System.out.println(fits);
+
+              int tooBig = 200;
+              byte wrapped = (byte) tooBig;
+              System.out.println(wrapped);
+
+              long huge = 3_000_000_000L;
+              int cut = (int) huge;
+              System.out.println(cut);
+          }
+      }
+    notes:
+      - { lines: "4", text: "100 is within −128…127, so the low eight bits are the whole story and the value is unchanged." }
+      - { lines: "8", text: "200 is 128 + 64 + 8. In a byte the 128 bit is the sign bit: −128 + 64 + 8 = −56. Equivalently, 200 − 256." }
+      - { lines: "12", text: "The same rule with 32 bits kept out of 64: 3 000 000 000 − 4 294 967 296." }
+    output: |
+      100
+      -56
+      -1294967296
+  - title: "Floating point to integer"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println((int) 3.99);
+              System.out.println((int) -3.99);
+              System.out.println(Math.round(3.99));
+              System.out.println((int) 1e20);
+              System.out.println((int) (0.0 / 0.0));
+
+              double a = 7.9;
+              double b = 2.0;
+              System.out.println((int) a / b);
+              System.out.println((int) (a / b));
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "Truncation toward zero: the fraction disappears and the sign stays." }
+      - { lines: "5", text: "`Math.round` goes to the nearest whole number. For a `double` argument it returns a `long`." }
+      - { lines: "6", text: "1e20 is far beyond the `int` range. A floating-point cast does not wrap; it stops at the largest `int`." }
+      - { lines: "7", text: "`0.0 / 0.0` is NaN, not a number. Cast to `int` it becomes 0." }
+      - { lines: "11", text: "The cast applies to `a` only: 7 divided by 2.0 is the `double` 3.5." }
+      - { lines: "12", text: "The brackets make the division happen first: 3.95, cast to 3." }
+    output: |
+      3
+      -3
+      4
+      2147483647
+      0
+      3.5
+      3
+  - title: "Casts between char and int, and a cast that widens"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              char letter = 'A';
+              int code = letter;
+              char next = (char) (code + 1);
+              System.out.println(code);
+              System.out.println(next);
+              System.out.println((char) 97);
+              System.out.println((int) 'z');
+
+              System.out.println((double) 7 / 2);
+              System.out.println((double) (7 / 2));
+          }
+      }
+    notes:
+      - { lines: "4", text: "`char` to `int` is widening. No cast is needed." }
+      - { lines: "5", text: "`code + 1` is an `int`. Going back to `char` is narrowing, so the cast is required — and so are the inner brackets, or only `code` would be cast." }
+      - { lines: "9", text: "An explicit widening cast, used here only to make `println` treat the character as a number." }
+      - { lines: "11", text: "Casting one operand to `double` forces floating-point division." }
+      - { lines: "12", text: "Too late: `7 / 2` was already computed as the `int` 3." }
+    output: |
+      65
+      B
+      a
+      122
+      3.5
+      3.0
+  - title: "Casts that do not exist"
+    runnable: false
+    code: |
+      boolean flag = (boolean) 1;
+      int one = (int) true;
+      int number = (int) "42";
+      String text = (String) 42;
+    notes:
+      - { lines: "1-2", text: "`boolean` cannot be cast to or from any other type. Write a comparison instead: `n != 0`." }
+      - { lines: "3-4", text: "A cast converts between related types; it does not parse or format text. Turning `\"42\"` into a number is done with a library method (`Integer.parseInt`), and a number becomes text with `\"\" + 42` or `String.valueOf(42)`." }
+
+useCases:
+  - "Taking the whole part of a computed value: seconds from a duration, a pixel position from a calculated coordinate, an array index from a ratio."
+  - "Forcing floating-point division of two ints: `(double) hits / attempts`."
+  - "Turning a computed character code back into a `char`, as in simple ciphers and column-letter calculations."
+  - "Packing values into `byte` or `short` for file formats and network protocols, where the bit layout is fixed."
+
+mistakes:
+  - title: "Casting to make an error go away"
+    detail: "`byte b = (byte) total;` compiles whatever `total` is. If `total` can exceed 127, the program now produces wrong numbers without any sign of trouble — the compiler error was the warning."
+    fix: "First ask whether the variable should simply be wider. Cast only when you know the value fits or you want the truncation, and say why in a comment when it is not obvious."
+  - title: "Using a cast to round"
+    detail: "`(int) 2.99` is 2 and `(int) -2.99` is −2. A cast truncates toward zero. Totals computed this way drift low for positive values and high for negative ones."
+    fix: "Use `Math.round(x)` for the nearest whole number, or `Math.floor` and `Math.ceil` to round down or up deliberately."
+  - title: "Casting the wrong part of an expression"
+    detail: "`(double) (sum / count)` performs integer division and then decorates the truncated result with `.0`. `(int) price * 100` truncates `price` before multiplying."
+    fix: "Remember that a cast grabs only the operand next to it. Cast one operand before the division — `(double) sum / count` — and bracket the whole expression when the result is what you want to convert: `(int) (price * 100)`."
+  - title: "Assuming a cast wraps a floating-point value"
+    detail: "Integer narrowing wraps around; floating-point narrowing does not. `(int) 3e9` is not −1294967296 but 2147483647, the largest `int`. Code that expects one behaviour and gets the other is wrong in a different way."
+    fix: "Check the range before casting a floating-point value, or cast to `long` first when the value can exceed the `int` range."
+  - title: "Expecting the round trip to restore the value"
+    detail: "`byte b = (byte) 200; int back = b;` gives −56, not 200. Widening copies the sign bit into all the new high bits."
+    fix: "Keep values in a type wide enough for their range. When a byte truly represents 0–255, recover it with `b & 0xFF` (see the bitwise operators lesson)."
+
+bestPractices:
+  - "Treat every narrowing cast as a claim — “this value fits” or “I want the truncation” — and make sure the claim is true."
+  - "Prefer `Math.toIntExact(longValue)` to `(int) longValue` when overflow would be a bug: it throws instead of producing a wrong number."
+  - "Put brackets around the expression a cast should apply to; never rely on the reader remembering that it binds tightly."
+  - "Use `Math.round`, `Math.floor` or `Math.ceil` to state the rounding you mean."
+  - "Do the arithmetic in `int`, `long` or `double` and narrow once, at the point where the small type is really needed."
+
+performance: |
+  A primitive cast is a single cheap machine operation, and often no operation at all once the JIT has compiled the code. There is nothing to optimise. The reason to avoid `byte` and `short` for ordinary variables is not speed but noise: every arithmetic result is an `int`, so each assignment back needs another cast. The small types earn their place in large arrays, where they do save memory.
+
+comparison:
+  title: "Four ways to turn a double into a whole number"
+  columns: ["x", "(int) x", "Math.round(x)", "Math.floor(x)", "Math.ceil(x)"]
+  rows:
+    - ["3.7", "3", "4", "3.0", "4.0"]
+    - ["-3.7", "-3", "-4", "-4.0", "-3.0"]
+    - ["2.5", "2", "3", "2.0", "3.0"]
+    - ["-2.5", "-2", "-2", "-3.0", "-2.0"]
+
+interview:
+  - q: "What is the difference between implicit and explicit type conversion?"
+    a: "Implicit conversion (widening) is inserted by the compiler when a value moves to a type that can hold its whole range, for example `int` to `long`. Explicit conversion (narrowing) must be requested with a cast, for example `(int) someLong`, because information may be lost. A narrowing cast never throws; an out-of-range value simply becomes a different value."
+  - q: "What does (byte) 130 evaluate to, and why?"
+    a: "−126. The cast keeps the low eight bits of the `int`: `1000 0010`. In a signed byte the leftmost bit has the weight −128, so the pattern means −128 + 2. Equivalently, the result is 130 − 256."
+  - q: "What is (int) -3.99? And how do you round properly?"
+    a: "−3. Casting a floating-point value to an integer type truncates toward zero. `Math.round(-3.99)` gives −4, the nearest whole number. `Math.floor` always goes down and `Math.ceil` always goes up; both return a `double`."
+  - q: "What happens when a double that is too large is cast to int?"
+    a: "It saturates: the result is `Integer.MAX_VALUE` for a large positive value and `Integer.MIN_VALUE` for a large negative one, and `NaN` becomes 0. Unlike integer narrowing, it does not wrap around."
+  - q: "Why is (double) 5 / 2 equal to 2.5 but (double) (5 / 2) equal to 2.0?"
+    a: "A cast has higher precedence than division, so the first expression converts 5 to 5.0 and then divides in floating point. In the second, the brackets force `5 / 2` to be evaluated first as integer division, giving 2, which is then converted to 2.0."
+
+exercise:
+  title: "Split a price"
+  prompt: |
+    A price is stored as the `double` 12.75. Compute two `int` values and print them on separate lines:
+
+    - `whole` — the whole-number part of the price
+    - `cents` — the fraction expressed as a whole number of hundredths
+
+    Replace the two zeros in the starter with expressions that use casts. Do not type 12 or 75 yourself.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            double price = 12.75;
+
+            int whole = 0;
+            int cents = 0;
+
+            System.out.println(whole);
+            System.out.println(cents);
+        }
+    }
+  expectedOutput: |
+    12
+    75
+  hints:
+    - "A cast to `int` drops the fraction."
+    - "`price - whole` is what the cast threw away: 0.75."
+    - "Multiply the fraction by 100 **before** casting, and bracket the whole expression: `(int) ((price - whole) * 100)`."
+    - "12.75 was chosen because it is exact in binary. For arbitrary prices, round with `Math.round` instead of truncating."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int x = 258;
+              byte b = (byte) x;
+              System.out.println(b);
+          }
+      }
+    options:
+      - "258"
+      - "127"
+      - "2"
+      - "-2"
+    answer: 2
+    explain: "258 is 256 + 2. The bit worth 256 lies outside the low eight bits and is discarded, leaving 2. The result does not stop at 127: integer narrowing wraps, it does not saturate."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              double d = -7.8;
+              System.out.println((int) d);
+          }
+      }
+    options:
+      - "-8"
+      - "-7"
+      - "7"
+      - "-7.0"
+    answer: 1
+    explain: "A cast from floating point to `int` truncates toward zero, so the fraction is removed and −7 remains. −8 would be rounding to nearest or rounding down, which need `Math.round` or `Math.floor`."
+  - type: mcq
+    prompt: "Which expression has the value 3.5?"
+    options:
+      - "`(double) 7 / 2`"
+      - "`(double) (7 / 2)`"
+      - "`7 / 2`"
+      - "`(int) 7.0 / 2`"
+    answer: 0
+    explain: "The cast binds to `7` alone, making it 7.0, and 7.0 / 2 is 3.5. In the second option the integer division happens first and gives 3, then 3.0. The third is plain integer division. The fourth casts 7.0 back to the `int` 7 before dividing."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              byte b = (byte) 128;
+              System.out.println(b);
+          }
+      }
+    options:
+      - "128"
+      - "127"
+      - "-128"
+      - "0"
+    answer: 2
+    explain: "128 is the bit pattern `1000 0000` in its low eight bits. In a byte that leftmost bit is the sign bit, worth −128, and all other bits are 0. One past the largest byte lands on the smallest."
+
+related: [type-conversion, integer-types, char-and-boolean, arithmetic-operators, assignment-operators, bitwise-and-shift-operators]
+references:
+  - { label: "JLS §5.1.3 — Narrowing primitive conversion", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-5.html" }
+  - { label: "JLS §15.16 — Cast expressions", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html" }
+  - { label: "Math — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Math.html" }

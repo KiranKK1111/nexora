@@ -1,0 +1,491 @@
+id: integer-types
+title: "Integer types: byte, short, int and long"
+summary: "Look at the individual bits of a whole number, watch 127 + 1 turn into -128, and learn how to keep overflow out of your own calculations."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "State the size and range of `byte`, `short`, `int` and `long`, and derive a range from the number of bits."
+  - "Read a small two's-complement bit pattern as a positive or negative number."
+  - "Predict the result of an integer calculation that overflows."
+  - "Explain when a literal needs the `L` suffix and why `24 * 60 * 60 * 1000 * 1000` gives a wrong `long`."
+  - "Use `Math.addExact` and its relatives where silent overflow would be dangerous."
+prerequisites: [variables, primitive-data-types]
+covers:
+  - n01.integral-data-types
+
+why: |
+  Whole numbers in a computer are not the whole numbers of mathematics. They are stored in a fixed number of bits, so there is a largest value and a smallest value, and a calculation that goes past either end does not stop or complain: it wraps around to the other end and carries on with a wrong answer.
+
+  This is not an exotic corner. Counters that tick past two billion, a size in bytes multiplied by 1024 once too often, a timestamp computed in the wrong type — integer overflow has produced famous failures, and it produces ordinary ones every day. The defence is to know the four integer types, what each can hold, and what the bits do when a value does not fit.
+
+analogy: |
+  A mechanical car odometer with six wheels shows 000000 to 999999. Drive one more kilometre at 999999 and every wheel rolls over: it reads 000000. Nothing broke; the mechanism simply has no seventh wheel to carry into.
+
+  An integer type is an odometer with binary wheels. A `byte` has 8 of them, an `int` 32, a `long` 64. Java's integers are also signed, so the roll-over does not go from the maximum to zero — it goes from the largest positive value to the most negative one, like a dial where the far end of the scale meets the other far end.
+
+explain:
+  beginner: |
+    Java has four types for whole numbers. They differ only in how many bits they use, and therefore in how large a number they can hold.
+
+    - `byte` — 8 bits: -128 to 127
+    - `short` — 16 bits: -32,768 to 32,767
+    - `int` — 32 bits: about -2.1 billion to 2.1 billion
+    - `long` — 64 bits: about -9.2 quintillion to 9.2 quintillion
+
+    Use `int` unless you have a reason not to. It is the type of a whole number written in code, and it is big enough for most counting. Use `long` when a value could pass two billion; write its literals with an `L` at the end: `long population = 8_200_000_000L;`.
+
+    The important thing to know from the start: when a calculation produces a number too big for its type, Java **does not report an error**. The value wraps around. The largest `int` plus one is the smallest `int`:
+
+    `2147483647 + 1` gives `-2147483648`.
+
+    This is called **overflow**. The walkthrough below shows exactly why it happens, using a `byte` because eight bits fit on the screen.
+  intermediate: |
+    **The range formula.** A type with *n* bits has 2ⁿ different bit patterns. Half are used for negative numbers and half for zero and the positives, so the range is **-2ⁿ⁻¹ to 2ⁿ⁻¹ - 1**. For a `byte`, n = 8: -2⁷ to 2⁷ - 1, which is -128 to 127. There is always one more negative value than positive, because zero takes one of the non-negative patterns.
+
+    **Two's complement.** Java stores integers so that the leftmost bit has a *negative* weight. In a `byte` the bits are worth -128, 64, 32, 16, 8, 4, 2, 1. A pattern with the leftmost bit 0 is an ordinary binary number; with the leftmost bit 1 you start from -128 and add the rest. To negate a number, flip every bit and add one.
+
+    **Overflow is silent.** Addition, subtraction and multiplication keep only the low *n* bits of the true result. Anything carried beyond the top bit is lost, and whatever lands in the top bit is read as the sign.
+
+    **What the compiler does catch.** The compiler checks *constants* against the type you assign them to:
+
+    - `byte b = 127;` compiles: the constant fits.
+    - `byte b = 128;` fails: `incompatible types: possible lossy conversion from int to byte`.
+    - `int big = 3000000000;` fails: `integer number too large`. A literal without a suffix must itself fit in an `int`.
+    - `long big = 3_000_000_000L;` compiles.
+
+    It does **not** check the results of calculations on variables, because those are known only when the program runs.
+
+    **The `long` that is computed as an `int`.** In `long micros = 24 * 60 * 60 * 1000 * 1000;` every operand is an `int`, so the multiplication is done in `int` and overflows *before* the result is widened to `long`. Make the first operand a `long` — `24L * 60 * 60 * 1000 * 1000` — and the whole calculation is carried out in 64 bits.
+
+    **Asking for an error.** `Math.addExact`, `Math.subtractExact`, `Math.multiplyExact` and `Math.toIntExact` do the same arithmetic but throw `ArithmeticException` when the result does not fit.
+
+    **Typical uses.** `byte`: raw data from files and network connections. `short`: rare — some binary formats and 16-bit audio samples. `int`: counts, positions, loop counters. `long`: timestamps, file sizes, identifiers, anything that can exceed two billion.
+  advanced: |
+    **Defined behaviour.** The language specification requires two's complement and defines overflow as wrapping. This differs from C and C++, where signed overflow is undefined behaviour and a compiler may assume it never happens. In Java you can rely on the wrapped result, and some code does so deliberately: `String.hashCode` computes `31 * h + c` over and over and simply lets it overflow.
+
+    **Arithmetic is never narrower than `int`.** The JVM has no instructions for adding two `byte`s or two `short`s. The operands are promoted to `int`, the result is an `int`, and storing it back in a `byte` needs a cast: `b = (byte) (b + 1);`. The compound forms `b++` and `b += 1` include that cast implicitly, which is why they compile — and why they overflow without any visible warning in the source.
+
+    **`Integer.MIN_VALUE` has no positive counterpart.** Because the range is lopsided, `-Integer.MIN_VALUE` and `Math.abs(Integer.MIN_VALUE)` both overflow back to `Integer.MIN_VALUE`: a negative "absolute value". `Math.absExact` (Java 15) throws instead. Code that takes `Math.abs(x) % n` to pick a bucket has a one-in-four-billion bug.
+
+    **The midpoint bug.** `int mid = (low + high) / 2;` overflows when `low + high` exceeds `Integer.MAX_VALUE`, yielding a negative index. The JDK's own binary search contained this bug for years before it was noticed. The safe forms are `low + (high - low) / 2` and `(low + high) >>> 1`.
+
+    **Constant folding does not save you.** `int x = Integer.MAX_VALUE + 1;` compiles without complaint: the compiler evaluates the constant expression using the same wrapping arithmetic and stores -2147483648.
+
+    **Unsigned arithmetic.** Java has no unsigned integer types apart from `char`. Since Java 8 the wrapper classes offer methods that *interpret* the same bits as unsigned: `Integer.toUnsignedString`, `Integer.compareUnsigned`, `Integer.divideUnsigned`, `Byte.toUnsignedInt`. Addition, subtraction and multiplication produce identical bits either way, which is the practical beauty of two's complement.
+
+    **Beyond 64 bits.** When even `long` is too small — cryptography, exact combinatorics — `java.math.BigInteger` provides integers of unlimited size, at the cost of object allocation and much slower arithmetic.
+
+walkthrough:
+  title: "The bits of a byte"
+  intro: "Each cell is one bit. The small number under it is what that bit is worth when it is 1."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            byte b = 127;
+            b++;
+            System.out.println(b);
+
+            int max = Integer.MAX_VALUE;
+            System.out.println(max + 1);
+        }
+    }
+  steps:
+    - title: "Eight bits, eight place values"
+      body: "A `byte` is eight bits. Each position is worth twice the one to its right: 1, 2, 4, 8 and so on. The value is the sum of the positions that hold a 1. Here that is 4 + 1."
+      metrics:
+        - { label: "bits", value: "0000 0101" }
+        - { label: "value", value: "5" }
+      scene:
+        kind: cells
+        rows:
+          - label: "byte"
+            indices: false
+            cells:
+              - { v: "0", sub: "-128" }
+              - { v: "0", sub: "64" }
+              - { v: "0", sub: "32" }
+              - { v: "0", sub: "16" }
+              - { v: "0", sub: "8" }
+              - { v: "1", sub: "4", state: active }
+              - { v: "0", sub: "2" }
+              - { v: "1", sub: "1", state: active }
+            caption: "4 + 1 = 5"
+    - title: "The largest byte: 127"
+      body: "`byte b = 127;` sets every bit except the leftmost. 64 + 32 + 16 + 8 + 4 + 2 + 1 is 127. No larger value is possible while the leftmost bit stays 0."
+      lines: [3]
+      metrics:
+        - { label: "bits", value: "0111 1111" }
+        - { label: "value", value: "127" }
+      scene:
+        kind: cells
+        rows:
+          - label: "byte b"
+            indices: false
+            cells:
+              - { v: "0", sub: "-128" }
+              - { v: "1", sub: "64", state: active }
+              - { v: "1", sub: "32", state: active }
+              - { v: "1", sub: "16", state: active }
+              - { v: "1", sub: "8", state: active }
+              - { v: "1", sub: "4", state: active }
+              - { v: "1", sub: "2", state: active }
+              - { v: "1", sub: "1", state: active }
+            caption: "64 + 32 + 16 + 8 + 4 + 2 + 1 = 127"
+    - title: "Add one: the carry runs left"
+      body: "`b++` adds one. In binary, 1 + 1 is 0 carry 1, exactly like 9 + 1 in decimal. The rightmost bit becomes 0 and carries; so does the next, and the next. The carry ripples through all seven 1s and lands in the leftmost bit."
+      lines: [4]
+      metrics:
+        - { label: "bits", value: "1000 0000", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "byte b"
+            indices: false
+            cells:
+              - { v: "1", sub: "-128", state: new }
+              - { v: "0", sub: "64", state: moved }
+              - { v: "0", sub: "32", state: moved }
+              - { v: "0", sub: "16", state: moved }
+              - { v: "0", sub: "8", state: moved }
+              - { v: "0", sub: "4", state: moved }
+              - { v: "0", sub: "2", state: moved }
+              - { v: "0", sub: "1", state: moved }
+            caption: "0111 1111 + 1 = 1000 0000"
+    - title: "The leftmost bit is worth -128"
+      body: "In Java's integer types the leftmost bit counts **negatively**. With only that bit set, the value is -128. Adding one to the largest `byte` produced the smallest `byte`, and no error was raised."
+      lines: [5]
+      output: "-128"
+      callout: { kind: warn, text: "Overflow is silent. The program keeps running with a value that is wrong by 256." }
+      metrics:
+        - { label: "bits", value: "1000 0000" }
+        - { label: "value", value: "-128", tone: rose }
+      scene:
+        kind: cells
+        rows:
+          - label: "byte b"
+            indices: false
+            cells:
+              - { v: "1", sub: "-128", state: active }
+              - { v: "0", sub: "64" }
+              - { v: "0", sub: "32" }
+              - { v: "0", sub: "16" }
+              - { v: "0", sub: "8" }
+              - { v: "0", sub: "4" }
+              - { v: "0", sub: "2" }
+              - { v: "0", sub: "1" }
+            caption: "-128 + 0 = -128"
+    - title: "Negative numbers: start at -128"
+      body: "Every negative value has the leftmost bit set, and the other bits add back towards zero. All eight bits set is -128 + 127, which is -1. This scheme is called **two's complement**."
+      output: "-128"
+      metrics:
+        - { label: "bits", value: "1111 1111" }
+        - { label: "value", value: "-1" }
+      scene:
+        kind: cells
+        rows:
+          - label: "byte"
+            indices: false
+            cells:
+              - { v: "1", sub: "-128", state: active }
+              - { v: "1", sub: "64", state: active }
+              - { v: "1", sub: "32", state: active }
+              - { v: "1", sub: "16", state: active }
+              - { v: "1", sub: "8", state: active }
+              - { v: "1", sub: "4", state: active }
+              - { v: "1", sub: "2", state: active }
+              - { v: "1", sub: "1", state: active }
+            caption: "-128 + 127 = -1"
+    - title: "To negate: flip every bit, add one"
+      body: "Take 5, flip each bit, and you get -6. Add one and you have -5. The same rule turns -5 back into 5. Because negatives are stored this way, the processor can subtract using its ordinary adding circuit."
+      output: "-128"
+      callout: { kind: insight, text: "There is one more negative number than positive: the pattern 1000 0000 is -128, and +128 has no pattern at all." }
+      scene:
+        kind: cells
+        rows:
+          - label: "5"
+            indices: false
+            cells:
+              - { v: "0", sub: "-128" }
+              - { v: "0", sub: "64" }
+              - { v: "0", sub: "32" }
+              - { v: "0", sub: "16" }
+              - { v: "0", sub: "8" }
+              - { v: "1", sub: "4" }
+              - { v: "0", sub: "2" }
+              - { v: "1", sub: "1" }
+          - label: "flipped"
+            indices: false
+            cells:
+              - { v: "1", sub: "-128", state: moved }
+              - { v: "1", sub: "64", state: moved }
+              - { v: "1", sub: "32", state: moved }
+              - { v: "1", sub: "16", state: moved }
+              - { v: "1", sub: "8", state: moved }
+              - { v: "0", sub: "4", state: moved }
+              - { v: "1", sub: "2", state: moved }
+              - { v: "0", sub: "1", state: moved }
+            caption: "-128 + 64 + 32 + 16 + 8 + 2 = -6"
+          - label: "plus one"
+            indices: false
+            cells:
+              - { v: "1", sub: "-128" }
+              - { v: "1", sub: "64" }
+              - { v: "1", sub: "32" }
+              - { v: "1", sub: "16" }
+              - { v: "1", sub: "8" }
+              - { v: "0", sub: "4" }
+              - { v: "1", sub: "2" }
+              - { v: "1", sub: "1", state: new }
+            caption: "-6 + 1 = -5"
+    - title: "An int is the same idea with 32 bits"
+      body: "`Integer.MAX_VALUE` is a 0 followed by thirty-one 1s, shown here as four groups of eight bits. The leftmost bit of an `int` is worth -2,147,483,648."
+      lines: [7]
+      output: "-128"
+      metrics:
+        - { label: "max", value: "2147483647" }
+      scene:
+        kind: cells
+        rows:
+          - label: "int max"
+            indices: false
+            cells:
+              - { v: "01111111", sub: "byte 3" }
+              - { v: "11111111", sub: "byte 2" }
+              - { v: "11111111", sub: "byte 1" }
+              - { v: "11111111", sub: "byte 0" }
+            caption: "0 followed by thirty-one 1s = 2,147,483,647"
+    - title: "The same carry, the same wrap"
+      body: "`max + 1` ripples a carry through all thirty-one 1s into the sign bit. The result is the most negative `int`. The types differ in width; the behaviour is identical."
+      lines: [8]
+      output: "-128\n-2147483648"
+      callout: { kind: tip, text: "When wrapping would be a disaster, use `Math.addExact(a, b)`: it throws `ArithmeticException` instead of returning a wrong number." }
+      metrics:
+        - { label: "max", value: "2147483647" }
+        - { label: "max + 1", value: "-2147483648", tone: rose }
+      scene:
+        kind: cells
+        rows:
+          - label: "max + 1"
+            indices: false
+            cells:
+              - { v: "10000000", sub: "byte 3", state: new }
+              - { v: "00000000", sub: "byte 2", state: moved }
+              - { v: "00000000", sub: "byte 1", state: moved }
+              - { v: "00000000", sub: "byte 0", state: moved }
+            caption: "1 followed by thirty-one 0s = -2,147,483,648"
+
+examples:
+  - title: "Past the edge in both directions"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int max = Integer.MAX_VALUE;
+              System.out.println(max);
+              System.out.println(max + 1);
+
+              int min = Integer.MIN_VALUE;
+              System.out.println(min - 1);
+
+              long wider = max + 1L;
+              System.out.println(wider);
+          }
+      }
+    notes:
+      - { lines: "5", text: "`int` plus `int` is computed in 32 bits. The true answer does not fit, so it wraps to the smallest `int`." }
+      - { lines: "8", text: "Wrapping works at the other end too: one below the minimum is the maximum." }
+      - { lines: "10", text: "`1L` is a `long`, so `max` is converted to `long` first and the addition is done in 64 bits. Nothing overflows." }
+    output: |
+      2147483647
+      -2147483648
+      2147483647
+      2147483648
+  - title: "A long computed in int"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              long wrong = 24 * 60 * 60 * 1000 * 1000;
+              long right = 24L * 60 * 60 * 1000 * 1000;
+              System.out.println(wrong);
+              System.out.println(right);
+          }
+      }
+    notes:
+      - { lines: "3", text: "Every number here is an `int`, so the product is calculated as an `int` and overflows. Only then is the damaged result stored in the `long`." }
+      - { lines: "4", text: "One `L` at the start makes the first multiplication a `long` multiplication, and every later one follows." }
+      - { lines: "5-6", text: "The number of microseconds in a day is 86.4 billion. The first line is off by a factor of about 170." }
+    output: |
+      500654080
+      86400000000
+  - title: "Choosing to fail instead of wrap"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int stock = 2_000_000_000;
+              int delivery = 500_000_000;
+
+              System.out.println(stock + delivery);
+              System.out.println(Math.addExact(stock, delivery));
+              System.out.println("never printed");
+          }
+      }
+    notes:
+      - { lines: "6", text: "2.5 billion does not fit in an `int`. The plain `+` wraps and prints a negative stock level." }
+      - { lines: "7", text: "`Math.addExact` detects the overflow and throws `ArithmeticException: integer overflow`. The program stops here; the message goes to the error stream, not to standard output." }
+      - { lines: "8", text: "Never reached. A program that stops is easier to diagnose than one that continues with a wrong number." }
+    output: |
+      -1794967296
+  - title: "What the compiler checks, and what it cannot"
+    runnable: false
+    code: |
+      byte a = 127;
+      byte b = 128;
+      int population = 8200000000;
+      long ok = 8200000000L;
+
+      int x = 10;
+      byte c = x;
+    notes:
+      - { lines: "1", text: "Fine. `127` is an `int` literal, but it is a constant that fits in a `byte`, so the compiler narrows it for you." }
+      - { lines: "2", text: "`incompatible types: possible lossy conversion from int to byte`. 128 is one past the maximum." }
+      - { lines: "3", text: "`integer number too large`. The literal has no suffix, so it must fit in an `int` before the assignment is even considered." }
+      - { lines: "4", text: "With `L` the literal is a `long`." }
+      - { lines: "7", text: "Rejected, although 10 would fit. `x` is a variable, and the compiler does not track what a variable holds — only its type, `int`, which is wider than `byte`." }
+
+useCases:
+  - "Timestamps: `System.currentTimeMillis()` returns a `long` because milliseconds since 1970 passed the `int` limit within the first month."
+  - "File and memory sizes: a file larger than 2 GB has a byte count that no `int` can hold."
+  - "Binary data: network packets, images and file contents are handled as `byte[]`."
+  - "Money stored as a whole number of the smallest currency unit in a `long`, to avoid floating-point rounding."
+  - "Hash functions, checksums and random-number generators, which rely on wrapping arithmetic on purpose."
+
+mistakes:
+  - title: "Assuming overflow raises an error"
+    detail: "`int total = price * quantity;` gives a negative or nonsensically small number when the true product exceeds 2,147,483,647. Nothing is thrown and nothing is logged."
+    fix: "Use `long` when the result can be large, or `Math.multiplyExact` when an overflow should stop the operation."
+  - title: "Widening after the calculation instead of before"
+    detail: "`long total = a * b;` with two `int` variables multiplies in 32 bits and converts the already-wrapped result. Declaring the *result* as `long` does not make the *calculation* `long`."
+    fix: "Convert an operand first: `long total = (long) a * b;`, or write a literal with `L`."
+  - title: "Forgetting the L suffix"
+    detail: "`long big = 3000000000;` fails with `integer number too large`, because the literal is read as an `int` before the variable's type is considered."
+    fix: "Write `3_000_000_000L`. Use a capital `L`: a lower-case `l` is easily mistaken for the digit 1."
+  - title: "Trusting Math.abs to return a non-negative number"
+    detail: "`Math.abs(Integer.MIN_VALUE)` is `Integer.MIN_VALUE`, because +2,147,483,648 does not exist as an `int`."
+    fix: "Use `Math.absExact` (Java 15+), or widen to `long` before taking the absolute value."
+  - title: "Storing a growing counter or timestamp in an int"
+    detail: "A value that climbs steadily — rows inserted, bytes transferred, seconds since 1970 — will eventually pass two billion. The failure appears months or years after the code was written."
+    fix: "Use `long` for anything that only ever grows."
+  - title: "Expecting byte arithmetic to stay a byte"
+    detail: "`byte sum = a + b;` with two `byte` variables does not compile: the addition produces an `int`."
+    fix: "Cast the result, `(byte) (a + b)`, and be sure the wrap-around is what you want — or simply use `int`."
+
+bestPractices:
+  - "Use `int` by default and `long` whenever a realistic value could approach two billion."
+  - "In a calculation that should be `long`, make the **first** operand a `long`."
+  - "Group the digits of large literals with underscores: `2_000_000_000`."
+  - "Use `Math.addExact`, `subtractExact`, `multiplyExact` and `toIntExact` at the points where a wrapped value would corrupt data or money."
+  - "Compute a midpoint as `low + (high - low) / 2`, never `(low + high) / 2`."
+  - "Take limits from `Integer.MAX_VALUE` and `Long.MAX_VALUE` rather than typing them."
+
+performance: |
+  `int` and `long` arithmetic are both single machine instructions on a 64-bit processor, so choosing `long` for safety costs essentially nothing in speed. The `Math.*Exact` methods are compiled by the JIT to the plain operation followed by a check of the processor's overflow flag, which is far cheaper than hand-written range tests. `byte` and `short` do not make arithmetic faster — they are computed as `int` — and save memory only in arrays and fields, where a `byte[]` uses a quarter of the space of an `int[]`.
+
+security: |
+  Integer overflow is a recognised vulnerability class. A size computed as `count * elementSize` that wraps to a small or negative number can pass a "does it fit?" check and then be used to allocate too little or to index out of range. Java's array bounds checks stop this from corrupting memory, but the result is still an exception an attacker can trigger at will, or a wrong total in a quantity-times-price calculation. Validate the range of numbers that come from outside the program, and use the exact-arithmetic methods when combining them.
+
+interview:
+  - q: "What happens when an int overflows in Java?"
+    a: "The result wraps around: only the low 32 bits of the true result are kept, interpreted in two's complement. `Integer.MAX_VALUE + 1` is `Integer.MIN_VALUE`. No exception is thrown. To get an exception instead, use `Math.addExact` and the related methods."
+  - q: "Why is the range of a byte -128 to 127 and not -127 to 127?"
+    a: "Eight bits give 256 patterns. Two's complement assigns 128 of them to the negative numbers and 128 to the non-negative ones. Zero uses one of the non-negative patterns, leaving 127 positives, so there is one more negative value than positive."
+  - q: "Why does `long x = 1000000 * 1000000;` give a wrong answer?"
+    a: "Both literals are `int`, so the multiplication is performed in 32-bit arithmetic and overflows. The wrapped `int` result is then widened to `long`. Writing `1000000L * 1000000` makes the multiplication itself 64-bit."
+  - q: "What is two's complement?"
+    a: "A representation of signed integers in which the most significant bit has negative weight. A number is negated by inverting all its bits and adding one. Its advantages are a single representation of zero and the fact that the same addition circuit works for positive and negative values."
+  - q: "What does `Math.abs(Integer.MIN_VALUE)` return?"
+    a: "`Integer.MIN_VALUE` itself, a negative number, because its positive counterpart is one larger than `Integer.MAX_VALUE` and cannot be represented. `Math.absExact` throws `ArithmeticException` in that case."
+  - q: "When would you use byte or short?"
+    a: "For large arrays where memory matters and for data whose format is defined in those sizes: file contents, network protocols, image and audio samples. For individual variables they offer no benefit, since arithmetic on them is done in `int`."
+
+exercise:
+  title: "Milliseconds in a year"
+  prompt: |
+    This program is meant to print the number of milliseconds in a 365-day year. It compiles and runs, but the number it prints is wrong: the calculation overflows.
+
+    Fix it so that it prints the expected output. Change as little as you can.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int millisPerYear = 365 * 24 * 60 * 60 * 1000;
+            System.out.println("Milliseconds in a year: " + millisPerYear);
+        }
+    }
+  expectedOutput: |
+    Milliseconds in a year: 31536000000
+  hints:
+    - "31.5 billion is larger than the largest `int`. The variable needs a different type."
+    - "Changing only the variable's type is not enough: the multiplication is still done in `int`."
+    - "Make the first number a `long` literal with the suffix `L`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int big = 2_000_000_000;
+              int sum = big + big;
+              System.out.println(sum);
+          }
+      }
+    options:
+      - "4000000000"
+      - "-294967296"
+      - "It throws ArithmeticException"
+      - "It does not compile"
+    answer: 1
+    explain: "Four billion does not fit in an `int`, so the result wraps: 4,000,000,000 - 4,294,967,296 = -294,967,296. Java does not throw on integer overflow, and the compiler cannot reject it because the operands are variables."
+  - type: mcq
+    prompt: "What is the range of a `byte`?"
+    options:
+      - "0 to 255"
+      - "-127 to 127"
+      - "-128 to 127"
+      - "-256 to 255"
+    answer: 2
+    explain: "A `byte` is 8 bits and signed, so its range is -2⁷ to 2⁷ - 1. 0 to 255 is what an unsigned byte holds in other languages; Java's `byte` is always signed."
+  - type: mcq
+    prompt: "Which declaration compiles?"
+    options:
+      - "`long a = 5000000000;`"
+      - "`long a = 5000000000L;`"
+      - "`int a = 5000000000L;`"
+      - "`byte a = 300;`"
+    answer: 1
+    explain: "A literal without a suffix is an `int` and must fit in one, so the first fails with `integer number too large` even though the variable is a `long`. A `long` value cannot be assigned to an `int`, and 300 is outside the range of `byte`."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              long a = 1000 * 1000 * 1000 * 10;
+              System.out.println(a);
+          }
+      }
+    options:
+      - "10000000000"
+      - "1410065408"
+      - "0"
+      - "It does not compile"
+    answer: 1
+    explain: "All four numbers are `int`, so the product is computed in 32 bits: 10,000,000,000 wraps to 1,410,065,408, and that wrong value is then stored in the `long`. Writing `1000L * 1000 * 1000 * 10` gives ten billion."
+
+related: [primitive-data-types, floating-point-types, type-conversion, type-casting, bitwise-and-shift-operators, arithmetic-operators]
+references:
+  - { label: "JLS §4.2.1 Integral Types and Values, §4.2.2 Integer Operations", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html" }
+  - { label: "Math — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Math.html" }
+  - { label: "Creating primitive type variables — dev.java", url: "https://dev.java/learn/language-basics/primitive-types/" }

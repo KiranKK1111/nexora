@@ -1,0 +1,20 @@
+id: "serialization"
+title: "Serialization and deserialization"
+summary: "Write a whole object to a stream with `ObjectOutputStream` and bring it back with `ObjectInputStream`. See what the `Serializable` marker permits, what bytes are produced, and the surprising fact that deserialization creates the object without running its constructor."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Serialize an object to a file and deserialize it again."
+  - "Explain the role of `Serializable` as a marker and the `NotSerializableException` thrown without it."
+  - "Explain that a Serializable class is rebuilt from the stream without its constructor being called, and why that matters for validation."
+  - "List where serialization is still used — HTTP sessions, caches, remote calls — and why new designs usually pick JSON or another explicit format."
+prerequisites:
+  - "fileinputstream-and-fileoutputstream"
+  - "data-streams"
+covers:
+  - "r08.serialization"
+  - "r08.deserialization"
+  - "n13.serialization"
+  - "n13.deserialization"

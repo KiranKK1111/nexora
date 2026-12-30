@@ -1,0 +1,669 @@
+/*
+ * The walkthrough ("Watch"). Two columns of cards:
+ *   left  — the stage with the controls that play it, the program's output, the timeline
+ *   right — the guide (what this step means, Back / Next) and the code it is about
+ * `.wt-fill` makes it fill a pane without scrolling the pane; without it the
+ * cards take their natural height (the landing page uses that).
+ */
+.wt {
+  display: grid;
+  gap: 14px;
+  outline: none;
+}
+.wt-main,
+.wt-aside {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+}
+.wt-stage-card,
+.wt-guide,
+.wt-timeline {
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-xl);
+  background: var(--nx-surface);
+  box-shadow: var(--nx-lift);
+  min-width: 0;
+}
+.wt:focus-visible .wt-stage-card {
+  border-color: var(--nx-accent);
+}
+
+/* ── stage ── */
+.wt-stage-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.wt-stage-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 10px 8px 18px;
+  border-bottom: 1px solid var(--nx-line);
+  font-size: 15px;
+}
+.wt-tools {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+/* The stage is a floor the picture stands on. */
+.wt-stage {
+  background-color: var(--nx-stage);
+  /* An isometric floor: two families of lines at the 2:1 slope everything on the stage is drawn in. */
+  --floor: color-mix(in oklab, var(--nx-text) 4.5%, transparent);
+  background-image:
+    repeating-linear-gradient(26.565deg, var(--floor) 0 1px, transparent 1px 15px),
+    repeating-linear-gradient(153.435deg, var(--floor) 0 1px, transparent 1px 15px);
+}
+.wt-stage > .nxv-stage {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.wt-stage-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--nx-line);
+}
+.wt-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-left: auto;
+  color: var(--nx-text-2);
+  font-size: 13px;
+}
+.wt-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wt-legend .domain-dot {
+  border-radius: 50%;
+}
+
+/* ── timeline ── */
+.wt-timeline {
+  padding: 12px 16px 14px;
+}
+.wt-timeline-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--nx-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.wt-timeline ol {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  margin-top: 12px;
+}
+.wt-timeline li {
+  position: relative;
+  min-width: 0;
+}
+/* The line from this dot to the next one. */
+.wt-timeline li:not(:last-child)::before,
+.wt-timeline li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  width: 100%;
+  height: 2px;
+}
+.wt-timeline li::before {
+  background: var(--nx-line-strong);
+}
+.wt-timeline li::after {
+  background: var(--nx-accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.7s var(--nx-ease-inout);
+}
+.wt-timeline li.is-done::after {
+  transform: scaleX(1);
+}
+/* While playing, the line to the next step fills for as long as this step stays. */
+.wt-timeline li.is-current[data-playing]::after {
+  animation: nx-fill-x var(--dwell) linear both;
+}
+.wt-timeline button {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 0 3px;
+}
+.wt-dot {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--nx-line-strong);
+  border-radius: 50%;
+  background: var(--nx-surface);
+  color: var(--nx-muted);
+  font: 700 12.5px/1 var(--nx-font-mono);
+  transition:
+    background-color 0.3s,
+    border-color 0.3s,
+    color 0.3s,
+    transform 0.35s var(--nx-ease-pop);
+}
+.wt-timeline button:hover .wt-dot {
+  border-color: var(--nx-accent);
+  color: var(--nx-text);
+  transform: translateY(-2px);
+}
+.wt-timeline li.is-done .wt-dot {
+  border-color: var(--nx-accent);
+  background: color-mix(in oklab, var(--nx-accent) 22%, var(--nx-surface));
+  color: var(--nx-text);
+}
+.wt-timeline li.is-current .wt-dot {
+  border-color: var(--nx-accent);
+  background: var(--nx-accent);
+  color: var(--nx-on-accent);
+  transform: scale(1.14);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--nx-accent) 24%, transparent);
+}
+.wt-dot-label {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--nx-muted);
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  transition: color 0.2s;
+}
+.wt-timeline li.is-current .wt-dot-label {
+  color: var(--nx-text);
+  font-weight: 650;
+}
+.wt-timeline[data-dense] .wt-dot-label {
+  display: none;
+}
+@media (max-width: 767.98px) {
+  .wt-dot-label {
+    display: none;
+  }
+  .wt-dot {
+    width: 26px;
+    height: 26px;
+    font-size: 11.5px;
+  }
+  .wt-timeline li:not(:last-child)::before,
+  .wt-timeline li:not(:last-child)::after {
+    top: 12px;
+  }
+}
+
+/* ── guide ── */
+.wt-guide {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.wt-guide-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 46px;
+  padding: 10px 18px 0;
+  font: 650 13.5px/1 var(--nx-font-mono);
+}
+.wt-guide-scroll {
+  padding: 10px 18px 20px;
+}
+.wt-guide .rich {
+  font-size: 15.5px;
+  line-height: 1.62;
+}
+.wt-step-title {
+  font: 700 clamp(20px, 1.45vw, 23px) / 1.16 var(--nx-font-display);
+  letter-spacing: -0.025em;
+}
+.wt-callout {
+  display: flex;
+  gap: 12px;
+  margin-top: 18px;
+  padding: 13px 14px;
+  border: 1px solid color-mix(in oklab, var(--hue) 40%, var(--nx-line));
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--hue) 10%, var(--nx-surface));
+}
+.wt-callout .tile {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+.wt-callout-label {
+  font: 700 13.5px/1.2 var(--nx-font-sans);
+  color: color-mix(in oklab, var(--hue) 75%, var(--nx-text));
+}
+.wt-guide-foot {
+  flex: none;
+  padding: 12px 14px 12px;
+  border-top: 1px solid var(--nx-line);
+  background: color-mix(in oklab, var(--nx-surface-2) 55%, transparent);
+}
+.wt-keys {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--nx-muted);
+  font-size: 12.5px;
+}
+.wt-keys .kbd + .kbd {
+  margin-left: -2px;
+}
+.wt-keys .kbd:not(:first-child):not(.kbd + .kbd) {
+  margin-left: 10px;
+}
+
+/*
+ * Changing step, timed as on the reference: the old explanation slides out the
+ * way you came (150ms), then the title, the text and the callout slide in from
+ * the side you are heading to, 30ms apart (360ms each, from 130ms).
+ */
+.wt-guide-scroll {
+  position: relative;
+}
+.wt-guide .wt-slide {
+  animation: none;
+}
+.wt-slide > * {
+  animation: nx-guide-in 0.36s var(--nx-ease) 0.13s both;
+}
+.wt-slide > :nth-child(2) {
+  animation-delay: 0.16s;
+}
+.wt-slide > :nth-child(3) {
+  animation-delay: 0.19s;
+}
+.wt-slide > :nth-child(n + 4) {
+  animation-delay: 0.22s;
+}
+.wt-ghost {
+  position: absolute;
+  inset: 10px 18px auto;
+  pointer-events: none;
+  animation: nx-guide-out 0.15s ease-in both;
+}
+@keyframes nx-guide-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--slide, 0));
+  }
+}
+@keyframes nx-guide-out {
+  to {
+    opacity: 0;
+    transform: translateX(var(--slide, 0));
+  }
+}
+@keyframes nx-fresh-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+/* The dot you have just arrived at lands with a bounce and a ripple. */
+.wt-timeline li.is-current .wt-dot {
+  animation: nx-dot-in 0.55s var(--nx-ease-pop);
+}
+@keyframes nx-dot-in {
+  from {
+    transform: scale(0.7);
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--nx-accent) 55%, transparent);
+  }
+  60% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+
+/* What changed at this step, as chips under the picture; each one pops in. */
+.wt-changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.wt-changes li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 26px;
+  padding: 2px 10px 2px 7px;
+  border: 1px solid color-mix(in oklab, var(--nx-green) 40%, transparent);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--nx-green) 13%, transparent);
+  color: var(--nx-text);
+  font: 500 12.5px/1.3 var(--nx-font-mono);
+  overflow-wrap: anywhere;
+  animation: nx-pop-into 0.45s var(--nx-ease-pop) both;
+}
+.wt-changes li::before {
+  content: '+';
+  color: var(--nx-green);
+  font-weight: 700;
+}
+.wt-changes li:nth-child(2) {
+  animation-delay: 80ms;
+}
+.wt-changes li:nth-child(3) {
+  animation-delay: 160ms;
+}
+.wt-changes li:nth-child(n + 4) {
+  animation-delay: 240ms;
+}
+
+/* ── code card: the code, and under it the only output panel ── */
+.wt-code {
+  border: 1px solid var(--nx-line);
+  border-radius: var(--nx-r-xl);
+  background: var(--nx-stage);
+  box-shadow: var(--nx-lift);
+  min-width: 0;
+  overflow: hidden;
+}
+.wt-code > .nxv-code {
+  border: 0;
+  border-radius: 0;
+}
+.wt-code .nxv-code-title {
+  min-height: 46px;
+  padding-block: 5px;
+  padding-right: 8px;
+}
+.wt-out {
+  border-top: 1px solid var(--nx-line);
+  background: color-mix(in oklab, var(--nx-surface) 60%, var(--nx-stage));
+}
+.wt-out-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px 0;
+  color: var(--nx-muted);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.wt-out-note {
+  font-weight: 500;
+}
+.wt-out-body {
+  margin: 0;
+  padding: 6px 14px 12px;
+  min-height: 40px;
+  max-height: 180px;
+  overflow: auto;
+  color: var(--nx-text);
+  font: 400 13px/1.6 var(--nx-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  animation: nx-fresh-in 0.35s var(--nx-ease) both;
+}
+.wt-out-body[data-tone='quiet'] {
+  color: var(--nx-muted);
+}
+.wt-out-body[data-tone='bad'] {
+  color: var(--nx-rose);
+}
+
+/* ── two columns on a wide screen ── */
+@media (min-width: 1024px) {
+  .wt {
+    grid-template-columns: minmax(0, 1.5fr) minmax(360px, 1fr);
+    align-items: start;
+  }
+  .wt-keys {
+    display: flex;
+  }
+  .wt:not(.wt-fill) .wt-code .nxv-code-body {
+    max-height: 300px;
+    overflow: auto;
+  }
+
+  /* Filling a pane: columns are as tall as the pane; the stage and the code take the slack. */
+  .wt-fill {
+    height: 100%;
+    min-height: 0;
+    align-items: stretch;
+  }
+  .wt-fill .wt-main,
+  .wt-fill .wt-aside {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .wt-fill .wt-stage-card {
+    flex: 1 1 0;
+    min-height: 240px;
+  }
+  .wt-fill .wt-stage {
+    display: flex;
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .wt-fill .wt-stage > .nxv-stage {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  /* The picture is always drawn to fit, so nothing on the stage scrolls. */
+  .wt-fill .nxv-canvas {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 0;
+    align-items: center;
+    overflow: hidden;
+  }
+  /* A drawn diagram scales to the stage, up to 1.25 times its natural size, and is never clipped. */
+  .wt-fill .nxv-canvas > .nxv-svg {
+    position: absolute;
+    inset: 12px;
+    width: calc(100% - 24px);
+    height: calc(100% - 24px);
+    min-width: 0 !important;
+    max-width: calc(var(--nxv-w, 100%) * 1.4) !important;
+    margin: auto;
+  }
+  .wt-fill .wt-timeline {
+    flex: none;
+  }
+  /* The guide is as tall as its text needs, never more than its share; its text scrolls with room to spare. */
+  .wt-fill .wt-guide {
+    flex: 0 1 auto;
+    min-height: 220px;
+  }
+  .wt-fill.no-code .wt-guide {
+    flex: 1 1 0;
+  }
+  .wt-fill .wt-guide-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 26px;
+    mask-image: linear-gradient(#000 calc(100% - 20px), transparent);
+  }
+  /* The code card takes what the guide leaves: the code scrolls, its output stays in view under it. */
+  .wt-fill .wt-code {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 158px;
+  }
+  .wt-fill .wt-code > .nxv-code {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .wt-fill .wt-code .nxv-code-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+  }
+  .wt-fill .wt-out-body {
+    max-height: 96px;
+  }
+}
+
+/*
+ * A short screen (a 768px laptop): everything that is not the picture, the
+ * explanation or the code gives up room, so the explanation still fits without
+ * scrolling. Measured across 218 steps: 65 scrolled before this rule, 1 after.
+ */
+/* A medium-height screen gives up the keyboard hints and a little type size first. */
+@media (min-width: 1024px) and (max-height: 960px) {
+  .wt-keys {
+    display: none;
+  }
+  .wt-guide-head {
+    min-height: 40px;
+  }
+  .wt-step-title {
+    font-size: 22px;
+  }
+  .wt-guide .rich {
+    font-size: 15.5px;
+    line-height: 1.62;
+  }
+  .wt-callout {
+    margin-top: 14px;
+    padding: 11px 12px;
+  }
+  .wt-fill .wt-out-body {
+    max-height: 70px;
+  }
+  .wt-fill .wt-code {
+    min-height: 146px;
+  }
+}
+@media (min-width: 1024px) and (max-height: 840px) {
+  .wt,
+  .wt-fill .wt-main,
+  .wt-fill .wt-aside {
+    gap: 10px;
+  }
+  .wt-dot-label,
+  .wt-legend,
+  .wt-keys {
+    display: none;
+  }
+  .wt-stage-foot:not(:has(.wt-changes li)) {
+    display: none;
+  }
+  .wt-stage-foot {
+    min-height: 38px;
+    padding-block: 5px;
+  }
+  .wt-timeline {
+    padding: 8px 14px 10px;
+  }
+  .wt-timeline ol {
+    margin-top: 8px;
+  }
+  .wt-stage-bar {
+    min-height: 44px;
+    padding-block: 5px;
+  }
+  .wt-step-title {
+    font-size: 20px;
+  }
+  .wt-guide .rich {
+    font-size: 15px;
+    line-height: 1.58;
+  }
+  .wt-callout {
+    margin-top: 12px;
+    padding: 10px 12px;
+  }
+  .wt-guide-head {
+    min-height: 38px;
+  }
+  .wt-guide-foot {
+    padding: 9px 12px;
+  }
+  .wt-fill .wt-guide-scroll {
+    padding-bottom: 18px;
+  }
+  .wt-fill .wt-guide {
+    min-height: 180px;
+  }
+  .wt-fill .wt-code {
+    min-height: 132px;
+  }
+  .wt-fill .wt-out-body {
+    max-height: 46px;
+  }
+}
+
+/* Narrow screens: one column in reading order — picture, explanation, timeline, code with its output. */
+@media (max-width: 1023.98px) {
+  .wt-main,
+  .wt-aside {
+    display: contents;
+  }
+  .wt-stage-card {
+    order: 1;
+  }
+  .wt-guide {
+    order: 2;
+  }
+  .wt-timeline {
+    order: 3;
+  }
+  .wt-code {
+    order: 4;
+  }
+}
+
+/* A switch among the stage tools, when it is on. */
+.wt-tools .btn[aria-pressed='true'] {
+  --btn-bg: color-mix(in oklab, var(--nx-accent) 22%, var(--nx-surface-2));
+  --btn-bd: var(--nx-accent);
+}
+
+.wt-hint {
+  display: none;
+  margin-left: auto;
+  color: var(--nx-muted);
+  font-size: 12.5px;
+}
+.wt-hint + .wt-legend {
+  margin-left: 0;
+}
+@media (min-width: 1280px) and (min-height: 841px) {
+  .wt-hint {
+    display: inline;
+  }
+}

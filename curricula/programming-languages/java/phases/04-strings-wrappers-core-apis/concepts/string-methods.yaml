@@ -1,0 +1,402 @@
+id: string-methods
+title: "Essential String methods"
+summary: "Find, slice, replace, split and join text. See every character sitting at its index, and watch `indexOf`, `substring` and `lastIndexOf` pick out exactly the positions they are defined to."
+classification: core
+difficulty: beginner
+minutes: 30
+status: interactive
+objectives:
+  - "Use `length`, `charAt`, `indexOf`, `lastIndexOf` and `substring` without off-by-one errors."
+  - "Search, replace, change case, trim, split and join strings."
+  - "Create strings from `char` arrays, byte arrays, builders and other values."
+  - "Chain several String methods in one expression and read the chain left to right."
+prerequisites: [string-immutability]
+covers:
+  - n11.string-methods
+  - n11.string-constructors
+  - n11.method-chaining
+
+why: |
+  Real input is never in the shape you need. A file name carries an extension you must cut off, a form field arrives with stray spaces, a line of a CSV file has to be broken into columns, a date has to be pulled out of the middle of a log message.
+
+  `String` has a method for each of these jobs. Learning the dozen you will use every day — and exactly which positions they include and exclude — saves you from writing loops by hand and from the off-by-one mistakes those loops invite.
+
+analogy: |
+  Picture the text written on a strip of squared paper, one character per square, with a ruler underneath whose marks start at 0. Every question about the text is a question about the ruler: "what is in square 10?", "in which square does this word start?", "cut me the piece from mark 0 up to, but not including, mark 9".
+
+  The squares are the characters, the ruler marks are the indices, and scissors that never damage the original strip are `substring`.
+
+explain:
+  beginner: |
+    Every character in a string has a position, called its **index**. The first character is at index 0 and the last at `length() - 1`.
+
+    - `length()` — how many characters.
+    - `charAt(i)` — the character at index `i`.
+    - `indexOf(x)` — the index where `x` first appears, or `-1` if it does not appear.
+    - `substring(begin, end)` — the piece starting at `begin` and stopping **just before** `end`.
+    - `contains(x)`, `startsWith(x)`, `endsWith(x)` — yes/no questions.
+    - `toUpperCase()`, `toLowerCase()`, `trim()` — a changed copy.
+    - `replace(old, new)` — a copy with every `old` swapped for `new`.
+
+    None of these changes the original string; each one hands you a result.
+  intermediate: |
+    The ranges are always **begin inclusive, end exclusive**. `substring(0, 9)` returns indices 0 to 8, so its length is `end - begin`. `substring(10)` means "from index 10 to the end". Asking for an index outside the string throws `StringIndexOutOfBoundsException`; `substring(s.length())` is allowed and returns the empty string.
+
+    Searching: `indexOf` scans from the left and `lastIndexOf` from the right; both accept a character or a string and an optional starting index, and both answer `-1` for "not found". Always check for `-1` before passing the result to `substring`.
+
+    Splitting and joining are opposites. `"a,b,c".split(",")` returns the array `{"a", "b", "c"}`; `String.join(",", parts)` puts it back together. The argument of `split` is a **regular expression**, which matters for characters such as `.` and `|` (covered with regular expressions).
+
+    Two `replace` methods take literal text — `replace(char, char)` and `replace(CharSequence, CharSequence)` — and replace **every** occurrence. `replaceAll` and `replaceFirst` take a regular expression instead.
+
+    Strings are also created from other data: `new String(char[])`, `new String(char[], offset, count)`, `new String(byte[], charset)`, `new String(stringBuilder)`, and the static `String.valueOf(...)` for any primitive or object. The array constructors **copy** the data, so later changes to the array do not affect the string.
+
+    Because each method returns a `String`, calls can be **chained**: `raw.trim().toUpperCase().replace(' ', '_')`. The chain is evaluated left to right, each call working on the result of the one before.
+  advanced: |
+    `substring` copies the selected characters into a new array (O(k) for a piece of length k); it has not shared the parent's array since Java 7u6. `substring(0)`, like `concat("")` and a `trim()` that removes nothing, returns the receiver itself.
+
+    `indexOf(String)` is a straightforward search accelerated by CPU intrinsics, not a linear-time algorithm such as Knuth–Morris–Pratt: the worst case is O(n × m), which is irrelevant for normal text and noticeable only for pathological inputs such as long runs of one character.
+
+    `trim()` removes every leading and trailing `char` whose value is `U+0020` or below. It does not know about Unicode spaces such as the em space or the ideographic space; `strip()` (Java 11) removes everything `Character.isWhitespace` accepts. Neither removes a no-break space (`U+00A0`), which Java does not class as whitespace.
+
+    `toUpperCase()` and `toLowerCase()` without an argument use the JVM's default locale, which changes results for a few letters (the Turkish dotted and dotless i). For keys, identifiers and protocol text pass `Locale.ROOT`. Case conversion can also change the length: the German `ß` upper-cases to `SS`.
+
+    `String.valueOf` is overloaded, and a bare `null` selects the most specific overload, `valueOf(char[])`, which throws `NullPointerException`. `String.valueOf((Object) null)` returns the four-character string `"null"`.
+
+    When decoding bytes always name the charset. `new String(bytes)` without one has used UTF-8 by default since Java 18 (JEP 400) but depended on the operating system before that.
+
+walkthrough:
+  title: "Indices on a real string"
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            String title = "Effective Java";
+            System.out.println(title.length());
+            System.out.println(title.charAt(10));
+            System.out.println(title.indexOf("Java"));
+            System.out.println(title.substring(0, 9));
+            System.out.println(title.substring(10));
+            System.out.println(title.lastIndexOf('e'));
+            System.out.println(title.indexOf("Kotlin"));
+        }
+    }
+  steps:
+    - title: "Fourteen characters, indices 0 to 13"
+      body: "Every character has an index, starting at 0. The space counts as a character too. `length()` is 14, which is one more than the last index."
+      lines: [3, 4]
+      output: "14"
+      scene:
+        kind: cells
+        rows:
+          - label: "title"
+            cells: ["E", "f", "f", "e", "c", "t", "i", "v", "e", { v: "␣", sub: "space" }, "J", "a", "v", "a"]
+            pointers: [{ at: 14, label: "length" }]
+    - title: "charAt(10) reads one square"
+      body: "`charAt` goes straight to index 10 and returns the `char` stored there: `J`. Asking for index 14 or above would throw `StringIndexOutOfBoundsException`."
+      lines: [5]
+      output: "14\nJ"
+      scene:
+        kind: cells
+        rows:
+          - label: "title"
+            cells: ["E", "f", "f", "e", "c", "t", "i", "v", "e", { v: "␣", sub: "space" }, { v: "J", state: active }, "a", "v", "a"]
+            pointers: [{ at: 10, label: "charAt(10)" }]
+    - title: "indexOf finds where a word starts"
+      body: "`indexOf(\"Java\")` tries each starting position from the left until all four characters match. It returns the index of the **first character** of the match: 10."
+      lines: [6]
+      output: "14\nJ\n10"
+      scene:
+        kind: cells
+        rows:
+          - label: "title"
+            cells: [{ v: "E", state: dim }, { v: "f", state: dim }, { v: "f", state: dim }, { v: "e", state: dim }, { v: "c", state: dim }, { v: "t", state: dim }, { v: "i", state: dim }, { v: "v", state: dim }, { v: "e", state: dim }, { v: "␣", state: dim, sub: "space" }, { v: "J", state: found }, { v: "a", state: found }, { v: "v", state: found }, { v: "a", state: found }]
+            pointers: [{ at: 10, label: "match starts" }]
+    - title: "substring(0, 9): begin in, end out"
+      body: "The piece starts at index 0 and stops **before** index 9. Indices 0 to 8 are copied into a new string; the space at index 9 is not included. The length of the result is 9 − 0."
+      lines: [7]
+      output: "14\nJ\n10\nEffective"
+      callout: { kind: insight, text: "End is exclusive everywhere in Java: `substring`, array ranges, list `subList`. The length is always `end - begin`." }
+      scene:
+        kind: cells
+        rows:
+          - label: "title"
+            cells: [{ v: "E", state: active }, { v: "f", state: active }, { v: "f", state: active }, { v: "e", state: active }, { v: "c", state: active }, { v: "t", state: active }, { v: "i", state: active }, { v: "v", state: active }, { v: "e", state: active }, { v: "␣", sub: "space" }, "J", "a", "v", "a"]
+            pointers: [{ at: 0, label: "begin" }, { at: 9, label: "end" }]
+          - label: "new String"
+            cells: [{ v: "E", state: new }, { v: "f", state: new }, { v: "f", state: new }, { v: "e", state: new }, { v: "c", state: new }, { v: "t", state: new }, { v: "i", state: new }, { v: "v", state: new }, { v: "e", state: new }]
+    - title: "substring(10): to the end"
+      body: "With one argument the piece runs from that index to the end of the string. The result is a separate string with its own indices, starting again at 0."
+      lines: [8]
+      output: "14\nJ\n10\nEffective\nJava"
+      scene:
+        kind: cells
+        rows:
+          - label: "title"
+            cells: ["E", "f", "f", "e", "c", "t", "i", "v", "e", { v: "␣", sub: "space" }, { v: "J", state: active }, { v: "a", state: active }, { v: "v", state: active }, { v: "a", state: active }]
+            pointers: [{ at: 10, label: "begin" }]
+          - label: "new String"
+            cells: [{ v: "J", state: new }, { v: "a", state: new }, { v: "v", state: new }, { v: "a", state: new }]
+    - title: "lastIndexOf searches from the right"
+      body: "There is a lower-case `e` at index 3 and another at index 8. `lastIndexOf('e')` returns the rightmost one, 8. The capital `E` at index 0 is a different character and is never considered."
+      lines: [9]
+      output: "14\nJ\n10\nEffective\nJava\n8"
+      scene:
+        kind: cells
+        rows:
+          - label: "title"
+            cells: ["E", "f", "f", { v: "e", state: compare }, "c", "t", "i", "v", { v: "e", state: found }, { v: "␣", sub: "space" }, "J", "a", "v", "a"]
+            pointers: [{ at: 8, label: "last 'e'" }]
+    - title: "Not found is -1"
+      body: "`\"Kotlin\"` does not occur anywhere, so `indexOf` returns `-1`. It never throws. Code that feeds this result into `substring` without checking fails on exactly the inputs nobody tested."
+      lines: [10]
+      output: "14\nJ\n10\nEffective\nJava\n8\n-1"
+      callout: { kind: warn, text: "Check for `-1` before using the result of `indexOf` as an index." }
+      scene:
+        kind: cells
+        rows:
+          - label: "title"
+            cells: [{ v: "E", state: dim }, { v: "f", state: dim }, { v: "f", state: dim }, { v: "e", state: dim }, { v: "c", state: dim }, { v: "t", state: dim }, { v: "i", state: dim }, { v: "v", state: dim }, { v: "e", state: dim }, { v: "␣", state: dim, sub: "space" }, { v: "J", state: dim }, { v: "a", state: dim }, { v: "v", state: dim }, { v: "a", state: dim }]
+            caption: "no match anywhere → -1"
+
+examples:
+  - title: "Asking questions and making changed copies"
+    runnable: true
+    code: |
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              String file = "Report-2025.PDF";
+
+              System.out.println(file.isEmpty());
+              System.out.println(file.startsWith("Report"));
+              System.out.println(file.endsWith(".pdf"));
+              System.out.println(file.toLowerCase(Locale.ROOT).endsWith(".pdf"));
+              System.out.println(file.contains("2025"));
+              System.out.println(file.replace('-', '_'));
+              System.out.println(file.replace("Report", "Summary"));
+              System.out.println(file.substring(file.lastIndexOf('.') + 1));
+              System.out.println(file.concat(".bak"));
+          }
+      }
+    notes:
+      - { lines: "9", text: "`false`: the extension is upper case and `endsWith` is case-sensitive." }
+      - { lines: "10", text: "Lower-case a copy first, then test. `Locale.ROOT` keeps the conversion the same on every machine." }
+      - { lines: "12-13", text: "`replace` swaps every occurrence of a character or of a piece of literal text." }
+      - { lines: "14", text: "The last dot is at index 11, so the extension starts at 12." }
+      - { lines: "15", text: "`concat` appends; `file` itself is still `Report-2025.PDF` on every line." }
+    output: |
+      false
+      true
+      false
+      true
+      true
+      Report_2025.PDF
+      Summary-2025.PDF
+      PDF
+      Report-2025.PDF.bak
+  - title: "Chaining, splitting and joining"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String raw = "  Asha Rao  ";
+              String key = raw.trim().toUpperCase().replace(' ', '_');
+              System.out.println(key);
+
+              String csv = "red,green,blue";
+              String[] colours = csv.split(",");
+              System.out.println(colours.length);
+              System.out.println(colours[1]);
+              System.out.println(String.join(" | ", colours));
+          }
+      }
+    notes:
+      - { lines: "4", text: "Read the chain left to right: `trim` gives `\"Asha Rao\"`, `toUpperCase` gives `\"ASHA RAO\"`, `replace` gives `\"ASHA_RAO\"`. Each call runs on the previous result." }
+      - { lines: "8", text: "`split` cuts the string at every comma and returns the pieces as an array." }
+      - { lines: "11", text: "`String.join` is the reverse: it glues the pieces together with the separator between them." }
+    output: |
+      ASHA_RAO
+      3
+      green
+      red | green | blue
+  - title: "Building strings from arrays, builders and values"
+    runnable: true
+    code: |
+      import java.nio.charset.StandardCharsets;
+
+      public class Main {
+          public static void main(String[] args) {
+              char[] letters = {'j', 'a', 'v', 'a'};
+              String fromChars = new String(letters);
+              String middle = new String(letters, 1, 2);
+              letters[0] = 'l';
+
+              byte[] bytes = {74, 97, 118, 97};
+              String fromBytes = new String(bytes, StandardCharsets.UTF_8);
+              String fromBuilder = new String(new StringBuilder("built"));
+              String fromValues = String.valueOf(42) + String.valueOf(true);
+
+              System.out.println(fromChars);
+              System.out.println(middle);
+              System.out.println(fromBytes);
+              System.out.println(fromBuilder);
+              System.out.println(fromValues);
+              System.out.println(fromChars.toCharArray().length);
+          }
+      }
+    notes:
+      - { lines: "6", text: "The constructor copies the array into the new string." }
+      - { lines: "7", text: "Offset 1, count 2: the characters at indices 1 and 2." }
+      - { lines: "8", text: "Changing the array afterwards has no effect on `fromChars` — it has its own copy." }
+      - { lines: "11", text: "Bytes become text only through a charset. Name it explicitly." }
+      - { lines: "12", text: "Equivalent to `builder.toString()`, which is what you would normally write." }
+      - { lines: "20", text: "`toCharArray()` goes the other way and also returns a copy." }
+    output: |
+      java
+      av
+      Java
+      built
+      42true
+      4
+
+useCases:
+  - "Pulling the extension, directory or base name out of a file path."
+  - "Cleaning form input: trimming, normalising case, replacing separators."
+  - "Breaking a delimited line into fields and reassembling fields into a line."
+  - "Building lookup keys from display names."
+  - "Scanning a log line for a marker and extracting what follows it."
+
+mistakes:
+  - title: "Using substring's end index as if it were inclusive"
+    detail: "`\"2025-01-31\".substring(0, 3)` returns `\"202\"`, not `\"2025\"`. The character at the end index is not part of the result."
+    fix: "Remember `end - begin` is the length you get: for four characters starting at 0 write `substring(0, 4)`."
+  - title: "Not checking indexOf for -1"
+    detail: "`email.substring(0, email.indexOf('@'))` throws `StringIndexOutOfBoundsException` for input without an `@`, because the end index is −1."
+    fix: "Store the index, test it, and handle the missing case explicitly."
+  - title: "Passing a regex metacharacter to split"
+    detail: "`\"a.b.c\".split(\".\")` returns an empty array: `.` is a regular expression meaning any character, so every character is a separator."
+    fix: "Escape it — `split(\"\\\\.\")` — or use `Pattern.quote`."
+  - title: "Confusing replace with replaceAll"
+    detail: "`replace` treats both arguments as plain text. `replaceAll` treats the first as a regular expression, so `price.replaceAll(\"$\", \"USD\")` does not replace dollar signs."
+    fix: "Use `replace` for literal text; use `replaceAll` only when you mean a pattern."
+  - title: "Expecting trim to remove every kind of space"
+    detail: "`trim()` removes characters up to `U+0020` only. A wide Unicode space pasted from a document — an em space, an ideographic space — survives it."
+    fix: "Use `strip()` (Java 11), which removes every character `Character.isWhitespace` accepts. A no-break space (`U+00A0`) is not one of them; replace it explicitly if your input can contain it."
+
+bestPractices:
+  - "Think in half-open ranges: begin inclusive, end exclusive."
+  - "Prefer `contains`, `startsWith` and `endsWith` to `indexOf(...) >= 0` arithmetic when you only need yes or no."
+  - "Pass `Locale.ROOT` to `toLowerCase` and `toUpperCase` when the result is a key, an identifier or protocol text."
+  - "Name the charset whenever you convert between bytes and strings."
+  - "Use `String.join` or `Collectors.joining` instead of a loop that appends separators and then trims the last one."
+  - "Keep chains readable: three or four calls on one line, otherwise break after each dot."
+
+performance: |
+  `length()`, `isEmpty()` and `charAt()` are O(1). `indexOf`, `contains`, `replace`, case conversion, `trim` and `substring` are O(n) in the characters they examine or copy, and each transforming method allocates a new string.
+
+  `split` compiles a regular expression on every call unless the separator is a single ordinary character, for which there is a fast path. In a hot loop with a complex separator, compile a `Pattern` once and call its `split` method.
+
+comparison:
+  title: "The four replace methods"
+  columns: ["Method", "First argument is", "Replaces", "Example on \"a.b.c\""]
+  rows:
+    - ["`replace(char, char)`", "A character", "Every occurrence", "`replace('.', '-')` → `a-b-c`"]
+    - ["`replace(CharSequence, CharSequence)`", "Literal text", "Every occurrence", "`replace(\".\", \"-\")` → `a-b-c`"]
+    - ["`replaceAll(String, String)`", "A regular expression", "Every match", "`replaceAll(\".\", \"-\")` → `-----`"]
+    - ["`replaceFirst(String, String)`", "A regular expression", "The first match", "`replaceFirst(\"\\\\.\", \"-\")` → `a-b.c`"]
+
+interview:
+  - q: "What does `\"hello\".substring(1, 3)` return and why?"
+    a: "`\"el\"`. The begin index is inclusive and the end index exclusive, so the characters at indices 1 and 2 are returned. The length of the result is `end - begin`."
+  - q: "What is the difference between replace and replaceAll?"
+    a: "Both replace every occurrence. `replace` takes a character or literal text; `replaceAll` takes a regular expression and a replacement in which `$1` and `\\` have special meaning. Using `replaceAll` with a literal that contains regex metacharacters is a common bug."
+  - q: "Does substring share memory with the original string?"
+    a: "Not since Java 7u6. `substring` copies the selected characters into a new array. Earlier versions shared the parent's array through offset and count fields, which could keep a very large array alive because of one small substring."
+  - q: "What is method chaining and why does it work with String?"
+    a: "Calling a method on the result of another call in one expression, such as `s.trim().toLowerCase()`. It works because each of these methods returns a `String`, on which the next method can be invoked. The calls are evaluated left to right."
+  - q: "How do you convert a char array to a String and back?"
+    a: "`new String(chars)` or `String.valueOf(chars)` creates a string from a copy of the array; `s.toCharArray()` returns a new array copied from the string. Neither direction shares storage, so the string stays immutable."
+
+exercise:
+  title: "Take an e-mail address apart"
+  prompt: |
+    The address arrives with surrounding spaces and mixed case. Print two lines: the part before the `@` and the part after it, both trimmed and in lower case.
+
+    Use `trim`, `toLowerCase`, `indexOf` and `substring`.
+  starter: |
+    import java.util.Locale;
+
+    public class Main {
+        public static void main(String[] args) {
+            String input = "  Asha.Rao@Nexora.DEV  ";
+
+            // 1. Clean the input: no surrounding spaces, all lower case.
+            // 2. Find the position of '@'.
+            // 3. Print the user part, then the domain part.
+        }
+    }
+  expectedOutput: |
+    asha.rao
+    nexora.dev
+  hints:
+    - "`String clean = input.trim().toLowerCase(Locale.ROOT);`"
+    - "`int at = clean.indexOf('@');`"
+    - "The user part is `clean.substring(0, at)`; the domain starts one position after the `@`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String s = "2025-01-31";
+              System.out.println(s.substring(5, 7) + "/" + s.substring(8));
+          }
+      }
+    options:
+      - "01/31"
+      - "01-/31"
+      - "-01/31"
+      - "01/1"
+    answer: 0
+    explain: "Indices 5 and 6 hold `0` and `1`; index 7 (the second hyphen) is excluded because the end is exclusive. `substring(8)` runs from index 8 to the end: `31`."
+  - type: mcq
+    prompt: "What does `\"banana\".indexOf(\"na\")` return?"
+    options:
+      - "3"
+      - "2"
+      - "4"
+      - "-1"
+    answer: 1
+    explain: "`indexOf` returns the index of the first character of the **first** match. `b` is 0, `a` is 1, and the first `na` starts at 2. `lastIndexOf(\"na\")` would return 4."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String s = " x y ";
+              System.out.println("[" + s.trim().replace(" ", "") + "]" + s.length());
+          }
+      }
+    options:
+      - "[xy]2"
+      - "[x y]5"
+      - "[xy]5"
+      - "[xy]3"
+    answer: 2
+    explain: "`trim` and `replace` produce new strings: `\"x y\"` and then `\"xy\"`. The original `s` is untouched, so its length is still 5."
+  - type: mcq
+    prompt: "Which call returns `-1`?"
+    options:
+      - "`\"Java\".indexOf('a')`"
+      - "`\"Java\".lastIndexOf('a')`"
+      - "`\"Java\".indexOf(\"java\")`"
+      - "`\"Java\".indexOf(\"\")`"
+    answer: 2
+    explain: "Searching is case-sensitive, and `\"java\"` with a lower-case `j` does not occur in `\"Java\"`. The empty string is found at index 0, and `a` occurs at 1 and 3."
+
+related: [modern-string-methods, string-comparison, regex-in-practice]
+references:
+  - { label: "String — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" }
+  - { label: "Strings — dev.java", url: "https://dev.java/learn/numbers-strings/strings/" }
+  - { label: "JEP 400: UTF-8 by Default", url: "https://openjdk.org/jeps/400" }

@@ -1,0 +1,15 @@
+id: "docker-fundamentals"
+title: "Docker fundamentals"
+summary: "A container is an ordinary process with its own file system, network and resource limits; an image is the layered, read-only template it starts from. Build an image from a Dockerfile, run it, publish it to a registry and see why layer order decides build speed."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Explain how a container differs from a virtual machine."
+  - "Write a Dockerfile and predict which layers are rebuilt after a change."
+  - "Run a container with published ports, environment variables and a mounted volume."
+  - "Tag and push an image, and explain why deployments should reference an immutable tag or digest."
+prerequisites: []
+covers:
+  - "r15.docker"

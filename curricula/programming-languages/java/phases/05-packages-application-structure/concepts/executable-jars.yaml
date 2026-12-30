@@ -1,0 +1,481 @@
+id: executable-jars
+title: "Executable JAR files"
+summary: "Give a JAR a `Main-Class` so that `java -jar app.jar` can start it, follow what the launcher reads from the manifest, and see why `-cp` is ignored when you launch this way."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Build an executable JAR with a `Main-Class` manifest entry."
+  - "Explain what `java -jar` reads and why the `-cp` option is ignored."
+  - "Use the manifest `Class-Path` entry to reach library JARs."
+  - "List the ways a Java program can be launched and pick one for a given situation."
+prerequisites: [jar-files]
+covers:
+  - r05.executable-jar-files
+  - n02.executable-jar
+  - n02.batch-file-launch
+  - n02.ways-to-run-java-program
+
+why: |
+  A plain JAR still leaves the person running it with homework: which class has the `main` method, and which other JARs must be on the classpath? `java -cp "app.jar:lib/text.jar:lib/report.jar" com.acme.app.App` is a command you can get wrong in four places.
+
+  An **executable JAR** carries the answers inside itself. Its manifest names the main class and, if needed, the libraries beside it, so the whole launch shrinks to `java -jar app.jar`. This is how command-line tools, desktop programs and most server applications are started.
+
+analogy: |
+  A board game with loose parts needs someone who knows the rules to set it up. A good game prints "start here" on the box lid and lists which expansion boxes to open as well. Anyone can then begin by reading the lid.
+
+  The lid is the manifest, "start here" is `Main-Class`, the list of expansion boxes is `Class-Path`, and `java -jar` is the player who reads the lid and nothing else.
+
+explain:
+  beginner: |
+    An executable JAR is an ordinary JAR whose manifest contains one extra line:
+
+    `Main-Class: com.acme.app.App`
+
+    The `jar` tool writes that line for you when you pass `--main-class`:
+
+    `jar --create --file app.jar --main-class com.acme.app.App -C out .`
+
+    Now the program starts with `java -jar app.jar`. The launcher opens the JAR, reads the manifest, finds the main class and runs its `main` method. Words after the JAR name are passed to the program: `java -jar app.jar report.txt` puts `report.txt` in `args[0]`.
+
+    If the manifest has no `Main-Class`, the launcher stops with the message `no main manifest attribute, in app.jar`.
+  intermediate: |
+    There are three ways to get `Main-Class` into the manifest:
+
+    - `--main-class com.acme.app.App` (classic letter `e`, for entry point: `jar cfe app.jar com.acme.app.App -C out .`).
+    - A text file with the attributes you want, merged in with `--manifest manifest.txt` (classic letter `m`: `jar cfm app.jar manifest.txt -C out .`). In the classic style the file names follow in the same order as the letters `f` and `m`.
+    - A build tool, which generates the manifest from its configuration.
+
+    **`-jar` replaces the classpath.** With `java -jar app.jar`, the JAR is the only source of application classes. The `-cp` option and the `CLASSPATH` variable are ignored, with no warning. Libraries are reached through a second manifest attribute:
+
+    `Class-Path: lib/text.jar lib/report.jar`
+
+    The entries are separated by **spaces** and are resolved **relative to the directory of the JAR**, not the directory you are standing in. So the application is shipped as `app.jar` with a `lib` directory beside it.
+
+    JVM options go before `-jar`; program arguments go after the JAR name: `java -Xmx512m -jar app.jar input.csv`.
+
+    An executable JAR is still a normal JAR. `java -cp app.jar com.acme.app.Other` ignores `Main-Class` and runs a different class from it.
+  advanced: |
+    The launcher's sequence for `-jar` is: open the archive, parse `META-INF/MANIFEST.MF`, read `Main-Class`, set the application classpath to the JAR plus the transitive closure of `Class-Path` attributes (a library JAR's own `Class-Path` is followed too), load the main class through the application class loader and invoke `main`. The system property `java.class.path` then holds just the path of the JAR.
+
+    `Class-Path` entries are relative URLs. There are no wildcards, a directory entry must end with `/`, and a missing file is skipped silently — the failure appears later as `NoClassDefFoundError`. Like every manifest line, the attribute is limited to 72 bytes per line; tools wrap long values onto continuation lines that begin with a space.
+
+    A few manifest attributes are honoured only in the main JAR of a `java -jar` launch: `Add-Opens` and `Add-Exports` (module access for classpath code), `Enable-Native-Access` and `Launcher-Agent-Class`.
+
+    Because nested JARs are not searched, a single-file ("fat") application needs help. One approach unpacks every library into the same archive. Another, used by Spring Boot, keeps the library JARs nested, sets `Main-Class` to the framework's own launcher and records the real entry point in a custom `Start-Class` attribute; the launcher builds a class loader that can read nested archives and then calls your `main`. Both are covered in the packaging lesson.
+
+    Double-clicking a JAR works only where the desktop associates `.jar` files with a Java launcher. On Windows that association normally uses `javaw`, which has no console window, so a program that only prints text appears to do nothing.
+
+walkthrough:
+  title: "What java -jar app.jar reads"
+  intro: "`App` prints a URL-friendly form of its first argument, using the class `Slug` from the library `text.jar`. The application is shipped as `app.jar` with `lib/text.jar` beside it."
+  code: |
+    // File: manifest.txt
+    Main-Class: com.acme.app.App
+    Class-Path: lib/text.jar
+
+    // Build and run:
+    //   jar --create --file app.jar --manifest manifest.txt -C out .
+    //   java -jar app.jar "Executable JARs"
+    //
+    // Shipped directory:
+    //   app.jar
+    //   lib/text.jar
+  steps:
+    - title: "One file name, no class name"
+      body: "The command names a JAR and nothing else: no main class, no classpath. Everything the launcher needs has to come from inside the file."
+      lines: [7]
+      scene:
+        kind: flow
+        nodes:
+          - { id: cmd, label: "java -jar app.jar", sub: "the launcher", col: 0, row: 1, tone: blue, state: active }
+          - { id: ign, label: "-cp, CLASSPATH", sub: "not consulted", col: 0, row: 2.5 }
+          - { id: mf, label: "MANIFEST.MF", sub: "META-INF/", col: 1.25, row: 1 }
+          - { id: mc, label: "Main-Class", sub: "com.acme.app.App", col: 2.5, row: 0 }
+          - { id: cp, label: "Class-Path", sub: "lib/text.jar", col: 2.5, row: 1 }
+          - { id: app, label: "App.class", sub: "com/acme/app/", col: 3.75, row: 0 }
+          - { id: lib, label: "lib/text.jar", sub: "beside app.jar", col: 3.75, row: 2.5 }
+          - { id: run, label: "main(args)", sub: "not started", col: 5, row: 1 }
+        edges:
+          - { from: cmd, to: mf }
+          - { from: mf, to: mc }
+          - { from: mf, to: cp }
+          - { from: mc, to: app }
+          - { from: cp, to: lib }
+          - { from: app, to: run }
+          - { from: lib, to: run, dashed: true }
+        groups:
+          - { label: "inside app.jar", nodes: [mf, mc, cp, app], tone: violet }
+    - title: "The launcher opens the manifest"
+      body: "It opens `app.jar` as an archive and reads the entry `META-INF/MANIFEST.MF`. This small text file is the only place it looks for instructions."
+      lines: [1, 2, 3]
+      scene:
+        kind: flow
+        nodes:
+          - { id: cmd, label: "java -jar app.jar", sub: "the launcher", col: 0, row: 1, tone: blue, state: done }
+          - { id: ign, label: "-cp, CLASSPATH", sub: "not consulted", col: 0, row: 2.5 }
+          - { id: mf, label: "MANIFEST.MF", sub: "META-INF/", col: 1.25, row: 1, tone: violet, state: active }
+          - { id: mc, label: "Main-Class", sub: "com.acme.app.App", col: 2.5, row: 0 }
+          - { id: cp, label: "Class-Path", sub: "lib/text.jar", col: 2.5, row: 1 }
+          - { id: app, label: "App.class", sub: "com/acme/app/", col: 3.75, row: 0 }
+          - { id: lib, label: "lib/text.jar", sub: "beside app.jar", col: 3.75, row: 2.5 }
+          - { id: run, label: "main(args)", sub: "not started", col: 5, row: 1 }
+        edges:
+          - { from: cmd, to: mf, state: flow }
+          - { from: mf, to: mc }
+          - { from: mf, to: cp }
+          - { from: mc, to: app }
+          - { from: cp, to: lib }
+          - { from: app, to: run }
+          - { from: lib, to: run, dashed: true }
+        groups:
+          - { label: "inside app.jar", nodes: [mf, mc, cp, app], tone: violet }
+    - title: "Main-Class names the entry point"
+      body: "The attribute holds a fully qualified class name — dots, no `.class`, no path. This is the class whose `main` method will run."
+      lines: [2]
+      callout: { kind: warn, text: "Without this line the launch ends with “no main manifest attribute, in app.jar”." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: cmd, label: "java -jar app.jar", sub: "the launcher", col: 0, row: 1, tone: blue, state: done }
+          - { id: ign, label: "-cp, CLASSPATH", sub: "not consulted", col: 0, row: 2.5 }
+          - { id: mf, label: "MANIFEST.MF", sub: "META-INF/", col: 1.25, row: 1, tone: violet, state: done }
+          - { id: mc, label: "Main-Class", sub: "com.acme.app.App", col: 2.5, row: 0, tone: amber, state: active }
+          - { id: cp, label: "Class-Path", sub: "lib/text.jar", col: 2.5, row: 1 }
+          - { id: app, label: "App.class", sub: "com/acme/app/", col: 3.75, row: 0 }
+          - { id: lib, label: "lib/text.jar", sub: "beside app.jar", col: 3.75, row: 2.5 }
+          - { id: run, label: "main(args)", sub: "not started", col: 5, row: 1 }
+        edges:
+          - { from: cmd, to: mf, state: done }
+          - { from: mf, to: mc, state: flow }
+          - { from: mf, to: cp }
+          - { from: mc, to: app }
+          - { from: cp, to: lib }
+          - { from: app, to: run }
+          - { from: lib, to: run, dashed: true }
+        groups:
+          - { label: "inside app.jar", nodes: [mf, mc, cp, app], tone: violet }
+    - title: "Class-Path lists the libraries"
+      body: "The second attribute names the JARs the program needs, separated by spaces. Each one is located relative to the directory that holds `app.jar`, so `lib/text.jar` means the `lib` directory next to it."
+      lines: [3, 10, 11]
+      scene:
+        kind: flow
+        nodes:
+          - { id: cmd, label: "java -jar app.jar", sub: "the launcher", col: 0, row: 1, tone: blue, state: done }
+          - { id: ign, label: "-cp, CLASSPATH", sub: "not consulted", col: 0, row: 2.5 }
+          - { id: mf, label: "MANIFEST.MF", sub: "META-INF/", col: 1.25, row: 1, tone: violet, state: done }
+          - { id: mc, label: "Main-Class", sub: "com.acme.app.App", col: 2.5, row: 0, tone: amber, state: done }
+          - { id: cp, label: "Class-Path", sub: "lib/text.jar", col: 2.5, row: 1, tone: amber, state: active }
+          - { id: app, label: "App.class", sub: "com/acme/app/", col: 3.75, row: 0 }
+          - { id: lib, label: "lib/text.jar", sub: "beside app.jar", col: 3.75, row: 2.5, tone: cyan, state: active }
+          - { id: run, label: "main(args)", sub: "not started", col: 5, row: 1 }
+        edges:
+          - { from: cmd, to: mf, state: done }
+          - { from: mf, to: mc, state: done }
+          - { from: mf, to: cp, state: flow }
+          - { from: mc, to: app }
+          - { from: cp, to: lib, state: flow }
+          - { from: app, to: run }
+          - { from: lib, to: run, dashed: true }
+        groups:
+          - { label: "inside app.jar", nodes: [mf, mc, cp, app], tone: violet }
+    - title: "The classpath is now fixed"
+      body: "The application classpath is `app.jar` plus `lib/text.jar`, and that is final. A `-cp` option on the same command line and a `CLASSPATH` variable are both ignored, without any message."
+      callout: { kind: insight, text: "With `-jar`, the manifest is the classpath. Add a library by changing `Class-Path`, not the command." }
+      metrics:
+        - { label: "Classpath", value: "app.jar, lib/text.jar" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: cmd, label: "java -jar app.jar", sub: "the launcher", col: 0, row: 1, tone: blue, state: done }
+          - { id: ign, label: "-cp, CLASSPATH", sub: "ignored with -jar", col: 0, row: 2.5, tone: rose, state: error }
+          - { id: mf, label: "MANIFEST.MF", sub: "META-INF/", col: 1.25, row: 1, tone: violet, state: done }
+          - { id: mc, label: "Main-Class", sub: "com.acme.app.App", col: 2.5, row: 0, tone: amber, state: done }
+          - { id: cp, label: "Class-Path", sub: "lib/text.jar", col: 2.5, row: 1, tone: amber, state: done }
+          - { id: app, label: "App.class", sub: "com/acme/app/", col: 3.75, row: 0 }
+          - { id: lib, label: "lib/text.jar", sub: "beside app.jar", col: 3.75, row: 2.5, tone: cyan, state: done }
+          - { id: run, label: "main(args)", sub: "not started", col: 5, row: 1 }
+        edges:
+          - { from: cmd, to: mf, state: done }
+          - { from: mf, to: mc, state: done }
+          - { from: mf, to: cp, state: done }
+          - { from: mc, to: app }
+          - { from: cp, to: lib, state: done }
+          - { from: app, to: run }
+          - { from: lib, to: run, dashed: true }
+        groups:
+          - { label: "inside app.jar", nodes: [mf, mc, cp, app], tone: violet }
+    - title: "The main class is loaded from the JAR"
+      body: "The launcher asks for `com.acme.app.App`. The name becomes the path `com/acme/app/App.class`, which is found as an entry of `app.jar` itself."
+      lines: [2]
+      scene:
+        kind: flow
+        nodes:
+          - { id: cmd, label: "java -jar app.jar", sub: "the launcher", col: 0, row: 1, tone: blue, state: done }
+          - { id: ign, label: "-cp, CLASSPATH", sub: "ignored with -jar", col: 0, row: 2.5, state: dim }
+          - { id: mf, label: "MANIFEST.MF", sub: "META-INF/", col: 1.25, row: 1, tone: violet, state: done }
+          - { id: mc, label: "Main-Class", sub: "com.acme.app.App", col: 2.5, row: 0, tone: amber, state: done }
+          - { id: cp, label: "Class-Path", sub: "lib/text.jar", col: 2.5, row: 1, tone: amber, state: done }
+          - { id: app, label: "App.class", sub: "com/acme/app/", col: 3.75, row: 0, tone: cyan, state: active }
+          - { id: lib, label: "lib/text.jar", sub: "beside app.jar", col: 3.75, row: 2.5, tone: cyan, state: done }
+          - { id: run, label: "main(args)", sub: "not started", col: 5, row: 1 }
+        edges:
+          - { from: cmd, to: mf, state: done }
+          - { from: mf, to: mc, state: done }
+          - { from: mf, to: cp, state: done }
+          - { from: mc, to: app, state: flow }
+          - { from: cp, to: lib, state: done }
+          - { from: app, to: run }
+          - { from: lib, to: run, dashed: true }
+        groups:
+          - { label: "inside app.jar", nodes: [mf, mc, cp, app], tone: violet }
+    - title: "main runs with your arguments"
+      body: "`main` starts with `args[0]` set to `Executable JARs`. When it first uses `Slug`, the class is loaded from `lib/text.jar`, and the program prints its line."
+      lines: [7]
+      output: "executable-jars"
+      scene:
+        kind: flow
+        nodes:
+          - { id: cmd, label: "java -jar app.jar", sub: "the launcher", col: 0, row: 1, tone: blue, state: done }
+          - { id: ign, label: "-cp, CLASSPATH", sub: "ignored with -jar", col: 0, row: 2.5, state: dim }
+          - { id: mf, label: "MANIFEST.MF", sub: "META-INF/", col: 1.25, row: 1, tone: violet, state: done }
+          - { id: mc, label: "Main-Class", sub: "com.acme.app.App", col: 2.5, row: 0, tone: amber, state: done }
+          - { id: cp, label: "Class-Path", sub: "lib/text.jar", col: 2.5, row: 1, tone: amber, state: done }
+          - { id: app, label: "App.class", sub: "com/acme/app/", col: 3.75, row: 0, tone: cyan, state: done }
+          - { id: lib, label: "lib/text.jar", sub: "Slug loaded here", col: 3.75, row: 2.5, tone: cyan, state: active }
+          - { id: run, label: "main(args)", sub: "running", col: 5, row: 1, tone: green, state: active }
+        edges:
+          - { from: cmd, to: mf, state: done }
+          - { from: mf, to: mc, state: done }
+          - { from: mf, to: cp, state: done }
+          - { from: mc, to: app, state: done }
+          - { from: cp, to: lib, state: done }
+          - { from: app, to: run, state: flow }
+          - { from: lib, to: run, dashed: true, state: flow }
+        groups:
+          - { label: "inside app.jar", nodes: [mf, mc, cp, app], tone: violet }
+
+examples:
+  - title: "Three ways to build it, one way to run it"
+    runnable: false
+    code: |
+      // File: out/com/acme/app/App.class     (already compiled)
+      // File: manifest.txt
+      Main-Class: com.acme.app.App
+      Class-Path: lib/text.jar
+
+      // 1. Let the tool write Main-Class:
+      //   jar --create --file app.jar --main-class com.acme.app.App -C out .
+      //   jar cfe app.jar com.acme.app.App -C out .          (classic form)
+      //
+      // 2. Merge your own manifest file (needed for Class-Path):
+      //   jar --create --file app.jar --manifest manifest.txt -C out .
+      //   jar cfm app.jar manifest.txt -C out .              (classic form)
+      //
+      // Run:
+      //   java -jar app.jar "Executable JARs"
+      //   java -Xmx256m -jar app.jar "Executable JARs"
+      //
+      // Check what was written:
+      //   jar --extract --file app.jar META-INF/MANIFEST.MF
+    notes:
+      - { lines: "3-4", text: "A manifest file is plain text, one attribute per line, and its last line must end with a line break. The tool adds `Manifest-Version` and `Created-By` itself." }
+      - { lines: "7-8", text: "Enough when the program needs no other JARs. In the classic form `e` is followed by the class name, after the file name that belongs to `f`." }
+      - { lines: "11-12", text: "The tool merges the file's attributes into the manifest it generates. In `cfm` the archive name comes first and the manifest file second, matching the order of the letters." }
+      - { lines: "16", text: "Options for the JVM stand before `-jar`. Anything after the JAR name is handed to the program." }
+      - { lines: "19", text: "Extracts only the manifest, so you can read exactly what the launcher will see." }
+  - title: "Reading a manifest the way the launcher does"
+    runnable: true
+    code: |
+      import java.io.ByteArrayInputStream;
+      import java.io.IOException;
+      import java.util.jar.Attributes;
+      import java.util.jar.Manifest;
+
+      public class Main {
+          public static void main(String[] args) throws IOException {
+              String text = """
+                      Manifest-Version: 1.0
+                      Main-Class: com.acme.app.App
+                      Class-Path: lib/text.jar lib/report.jar
+                      """;
+              Manifest manifest = new Manifest(new ByteArrayInputStream(text.getBytes()));
+              Attributes main = manifest.getMainAttributes();
+
+              System.out.println("Start: " + main.getValue("Main-Class"));
+              for (String entry : main.getValue("Class-Path").split(" ")) {
+                  System.out.println("Also search: " + entry);
+              }
+              System.out.println("Created-By: " + main.getValue("Created-By"));
+          }
+      }
+    notes:
+      - { lines: "8-12", text: "The manifest text, held in a string so that the example needs no file. Every line, including the last, ends with a line break." }
+      - { lines: "13", text: "`java.util.jar.Manifest` is the JDK's own parser for this format. `throws IOException` on `main` is explained in the next phase." }
+      - { lines: "16", text: "The value of `Main-Class` is the name the launcher loads." }
+      - { lines: "17-19", text: "`Class-Path` is one value with spaces between the entries." }
+      - { lines: "20", text: "Asking for an attribute that is not present returns `null` — which is what the launcher finds when `Main-Class` is missing." }
+    output: |
+      Start: com.acme.app.App
+      Also search: lib/text.jar
+      Also search: lib/report.jar
+      Created-By: null
+  - title: "A launch script for double-click and fixed options"
+    runnable: false
+    code: |
+      // File: run.bat  (Windows)
+      //   @echo off
+      //   java -Xmx256m -jar "%~dp0app.jar" %*
+      //
+      // File: run.sh   (Linux, macOS; make it executable with chmod +x run.sh)
+      //   #!/bin/sh
+      //   exec java -Xmx256m -jar "$(dirname "$0")/app.jar" "$@"
+      //
+      // Usage:
+      //   run.bat report.txt
+      //   ./run.sh report.txt
+    notes:
+      - { lines: "3", text: "`%~dp0` is the directory of the batch file, so the script works from any location. `%*` forwards all arguments." }
+      - { lines: "7", text: "The shell equivalent: the script's own directory, then every argument passed through unchanged." }
+      - { lines: "10-11", text: "Users start the program by name or by double-clicking the script. The JVM options and the JAR name are decided once, by you." }
+
+useCases:
+  - "Shipping a command-line tool or a service as one file plus an optional `lib` directory."
+  - "Starting a Spring Boot or other framework application: `java -jar service.jar` is the standard entry point in containers."
+  - "Giving non-developers a program they can start from a script or a double click."
+  - "Writing a deployment or systemd unit that needs a short, stable start command."
+
+mistakes:
+  - title: "Adding -cp to a -jar launch"
+    detail: "`java -cp lib/text.jar -jar app.jar` looks right and starts, then fails with `NoClassDefFoundError` at the first use of a library class. The `-cp` option is ignored when `-jar` is present."
+    fix: "List the libraries in the manifest's `Class-Path`, or drop `-jar` and launch with `java -cp \"app.jar:lib/*\" com.acme.app.App`."
+  - title: "Writing Main-Class as a file path"
+    detail: "`Main-Class: com/acme/app/App.class` or `Main-Class: App` (for a class in a package) makes the launcher report that it could not find or load the main class."
+    fix: "Use the fully qualified class name with dots and no extension: `com.acme.app.App`."
+  - title: "A manifest file with no final line break"
+    detail: "The manifest parser reads complete lines. If the last line of your manifest file does not end with a line break, that attribute is dropped — and when it was `Main-Class`, the JAR is not executable."
+    fix: "End the file with an empty line, then confirm by extracting `META-INF/MANIFEST.MF` from the finished JAR."
+  - title: "JVM options after the JAR name"
+    detail: "In `java -jar app.jar -Xmx1g`, the text `-Xmx1g` is delivered to the program as `args[0]`. The heap size is unchanged."
+    fix: "Put every JVM option, including `-D` properties, before `-jar`."
+  - title: "Class-Path written like a command-line classpath"
+    detail: "`Class-Path: lib/a.jar;lib/b.jar` or an entry such as `lib/*` is read as one odd file name and matches nothing."
+    fix: "Separate entries with spaces, name each JAR, and keep the paths relative to the main JAR."
+
+bestPractices:
+  - "Let the build tool generate the manifest; check it once by extracting it from the built JAR."
+  - "Ship the main JAR and its `lib` directory together and never move one without the other."
+  - "Keep exactly one obvious entry point per application JAR."
+  - "Put JVM options in a launch script or service definition, not in people's memories."
+  - "Document the start command in the project's README: `java -jar app.jar [arguments]`."
+
+security: |
+  Double-clicking a JAR runs its code with all the rights of the user who clicked. Treat an executable JAR from an unknown source exactly like any other executable. For software you distribute, signing the JAR or packaging it as a signed native installer lets users verify where it came from.
+
+comparison:
+  title: "Ways to start a Java program"
+  columns: ["Way", "Command", "Classpath comes from", "Typical use"]
+  rows:
+    - ["Class in a directory", "`java -cp out com.acme.app.App`", "`-cp`, `CLASSPATH` or the default `.`", "Development, quick tests"]
+    - ["Class in a JAR", "`java -cp app.jar com.acme.app.App`", "`-cp`, `CLASSPATH` or the default `.`", "Choosing one of several entry points"]
+    - ["Executable JAR", "`java -jar app.jar`", "The manifest only", "Shipping tools and services"]
+    - ["Double click", "The desktop runs `-jar` for you", "The manifest only", "Desktop programs with a window"]
+    - ["Script or batch file", "`run.sh`, `run.bat` wrapping a `java` command", "Whatever the script passes", "Fixed JVM options, services"]
+    - ["Source file", "`java App.java`", "`-cp` for libraries", "Small scripts and experiments (Java 11+)"]
+
+interview:
+  - q: "What makes a JAR executable?"
+    a: "A `Main-Class` attribute in `META-INF/MANIFEST.MF` holding the fully qualified name of a class with a `main` method. `java -jar app.jar` reads the manifest, loads that class and runs `main`. Without the attribute the launcher prints `no main manifest attribute`."
+  - q: "Why is `-cp` ignored when you use `-jar`?"
+    a: "By definition of the option: with `-jar`, the named JAR is the source of all user classes. The classpath consists of the JAR and whatever its manifest's `Class-Path` attribute lists, and the `-cp` option and `CLASSPATH` variable are not read. To use a command-line classpath, launch with `-cp` and name the main class explicitly."
+  - q: "How does an executable JAR find the libraries it depends on?"
+    a: "Through the manifest attribute `Class-Path`: a space-separated list of relative URLs, resolved against the location of the JAR. The usual layout is the application JAR with a `lib` directory beside it. The alternative is a fat JAR, which contains the libraries' classes itself or loads nested JARs through its own launcher."
+  - q: "What are the ways to run a Java program?"
+    a: "Run a class from a directory or JAR on the classpath by name; run an executable JAR with `java -jar`; double-click an executable JAR where the desktop is set up for it; run a script or batch file that wraps the `java` command; run a single source file directly with `java File.java`. Modular applications add `java --module`, and packaged applications have a native launcher."
+
+exercise:
+  title: "Be the launcher"
+  prompt: |
+    Complete `launch` so that it does what `java -jar` does with a manifest. It receives the manifest as a list of lines.
+
+    - If a line starts with `Main-Class: `, print `Run ` followed by the class name.
+    - If no such line exists, print `no main manifest attribute`.
+  starter: |
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            launch(List.of(
+                    "Manifest-Version: 1.0",
+                    "Main-Class: com.acme.app.App",
+                    "Class-Path: lib/text.jar"));
+            launch(List.of(
+                    "Manifest-Version: 1.0",
+                    "Created-By: 21"));
+        }
+
+        static void launch(List<String> manifestLines) {
+            // Find the Main-Class attribute and report what the launcher would do.
+        }
+    }
+  expectedOutput: |
+    Run com.acme.app.App
+    no main manifest attribute
+  hints:
+    - "`line.startsWith(\"Main-Class: \")` recognises the attribute."
+    - "The value is the rest of the line: `line.substring(\"Main-Class: \".length())`."
+    - "Return from the method as soon as you have printed the `Run` line; print the error after the loop."
+
+checkpoint:
+  - type: mcq
+    prompt: "`app.jar` has `Main-Class` but no `Class-Path`, and `App` uses a class from `lib/text.jar`. What happens with `java -cp lib/text.jar -jar app.jar`?"
+    options:
+      - "It runs normally: `-cp` supplies the library"
+      - "The launcher rejects the command because `-cp` and `-jar` cannot be combined"
+      - "It starts, then fails with `NoClassDefFoundError` when the library class is first needed"
+      - "It fails at once with `no main manifest attribute`"
+    answer: 2
+    explain: "`-cp` is silently ignored with `-jar`, so the classpath is `app.jar` alone. The main class is found and starts; the missing library shows up only when one of its classes is first used."
+  - type: mcq
+    prompt: "What does the message `no main manifest attribute, in tool.jar` mean?"
+    options:
+      - "The file is damaged and cannot be opened as an archive"
+      - "The manifest has no `Main-Class` line"
+      - "The class named in `Main-Class` has no `main` method"
+      - "The JAR is not on the classpath"
+    answer: 1
+    explain: "The launcher found the JAR and read its manifest but saw no `Main-Class` attribute, so it does not know which class to run. A main class that is named but lacks a `main` method produces a different error."
+  - type: mcq
+    prompt: "In `java -jar app.jar -Xmx1g report`, what is `-Xmx1g`?"
+    options:
+      - "A JVM option that sets the maximum heap to 1 GB"
+      - "The first program argument, `args[0]`"
+      - "An error: options are not allowed after the JAR name"
+      - "An option for the `jar` tool"
+    answer: 1
+    explain: "Everything after the JAR name belongs to the program, whatever it looks like. To set the heap it must stand before `-jar`."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String line = "Class-Path: lib/a.jar lib/b.jar";
+              String value = line.substring(line.indexOf(": ") + 2);
+              String[] entries = value.split(" ");
+              System.out.println(entries.length + " " + entries[1]);
+          }
+      }
+    options:
+      - "2 lib/b.jar"
+      - "2 lib/a.jar"
+      - "3 lib/a.jar"
+      - "1 lib/a.jar lib/b.jar"
+    answer: 0
+    explain: "The value after the colon and space is `lib/a.jar lib/b.jar`. Splitting on a space gives two entries, and index 1 is the second. A manifest `Class-Path` is separated by spaces, unlike a command-line classpath."
+
+related: [jar-files, classpath, application-packaging, jar-war-ear]
+references:
+  - { label: "java — the launcher: the -jar option (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" }
+  - { label: "jar — the Java archive tool (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/jar.html" }
+  - { label: "JAR File Specification: the manifest and main attributes", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/jar/jar.html" }

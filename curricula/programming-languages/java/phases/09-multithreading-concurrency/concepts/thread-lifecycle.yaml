@@ -1,0 +1,710 @@
+id: thread-lifecycle
+title: "Thread lifecycle and states"
+summary: "Follow one thread through all six `Thread.State` values — from the moment it is created, through running, blocking, waiting and sleeping, to the point where it ends and can never be started again."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Name the six states of `Thread.State` and say what a thread in each one is doing."
+  - "Trace which method call or event moves a thread from one state to the next."
+  - "Tell BLOCKED, WAITING and TIMED_WAITING apart, including in a thread dump."
+  - "Explain why a thread cannot be started twice and what to do instead."
+prerequisites: [thread-creation, runnable]
+covers:
+  - r09.thread-lifecycle
+  - n08.thread-lifecycle
+  - n08.restarting-a-thread
+
+why: |
+  A thread is not simply "running" or "not running". It can be created but not yet started, ready but waiting for a processor, stuck behind a lock, parked until another thread signals it, asleep on a timer, or finished. Each of those situations has a different cause and a different cure.
+
+  Knowing the states is what makes concurrent programs readable. It tells you what `start`, `sleep`, `join`, `wait` and `synchronized` actually do to a thread, and it is the vocabulary of every thread dump: when a server hangs, the dump shows a list of threads with a state next to each, and the states tell you whether you are looking at a deadlock, an exhausted thread pool or a slow database.
+
+analogy: |
+  Think of a customer in a barber shop. They walk in but have not taken a ticket yet (**NEW**). With a ticket they are either in the chair or ready for the next free one (**RUNNABLE** — the shop does not distinguish). If the only sink is in use they queue for it (**BLOCKED**). If they are waiting for a friend to arrive with the money, they sit down until the friend shows up (**WAITING**), or they say "I'll give them ten minutes" (**TIMED_WAITING**). When the haircut is done they leave (**TERMINATED**) — and the same ticket cannot be used again.
+
+  The chair is a processor, the sink is a lock, the friend is another thread's signal and the ticket is the `Thread` object.
+
+explain:
+  beginner: |
+    Every thread goes through a life: it is created, it is started, it does its work — possibly pausing along the way — and it ends.
+
+    Java describes where a thread is in that life with one of six **states**. You can ask any thread for its state with `thread.getState()`.
+
+    - **NEW** — the `Thread` object exists, but `start()` has not been called.
+    - **RUNNABLE** — the thread has been started and is running, or is ready to run as soon as a processor is free.
+    - **BLOCKED** — it wants to enter a `synchronized` block that another thread is inside.
+    - **WAITING** — it is waiting, with no time limit, for another thread to do something.
+    - **TIMED_WAITING** — it is waiting, but only for a limited time. `Thread.sleep` puts a thread here.
+    - **TERMINATED** — its `run` method has finished.
+
+    A thread is always in exactly one of these. It moves forward through its life and never back to NEW: once a thread has terminated it cannot be started again.
+  intermediate: |
+    What moves a thread from state to state:
+
+    - **NEW → RUNNABLE**: `start()`. The JVM creates a new thread of execution, which will call `run()`.
+    - **RUNNABLE → BLOCKED**: the thread reaches a `synchronized` block or method whose monitor is held by another thread. It returns to RUNNABLE when it gets the monitor.
+    - **RUNNABLE → WAITING**: `object.wait()`, `otherThread.join()` or `LockSupport.park()`, all without a timeout. It leaves when it is notified, when the joined thread ends, when it is unparked or when it is interrupted.
+    - **RUNNABLE → TIMED_WAITING**: `Thread.sleep(ms)`, `wait(ms)`, `join(ms)`, `LockSupport.parkNanos(...)`. It leaves for the same reasons as WAITING, or when the time runs out.
+    - **RUNNABLE → TERMINATED**: `run()` returns, or an exception escapes from it.
+
+    Three things are worth fixing in your mind.
+
+    **There is no separate "running" state.** RUNNABLE covers both "executing right now" and "ready, waiting for the scheduler to give it a processor". Older textbooks draw *ready* and *running* as two boxes; the JVM reports one.
+
+    **BLOCKED and WAITING are different.** A BLOCKED thread wants a *monitor* and will continue by itself when the monitor is free. A WAITING thread wants a *signal* and stays where it is until some other thread acts.
+
+    **A thread that was woken from `wait()` is not immediately RUNNABLE.** It was inside a `synchronized` block when it called `wait()`, and it must get that monitor back first, so it passes through BLOCKED.
+
+    Calling `start()` on a thread that has already been started — whether it is still alive or long finished — throws `IllegalThreadStateException`. `isAlive()` is true from the moment the thread has been started until it terminates.
+  advanced: |
+    These are JVM states, not operating-system states. A thread blocked in a native I/O call — reading from a socket, waiting for a database — reports **RUNNABLE**, because from the JVM's point of view it is executing code. A thread dump full of RUNNABLE threads sitting in `socketRead` is a program waiting on the network, not one burning processor time.
+
+    **BLOCKED is only about monitors.** A thread waiting for a `ReentrantLock`, a `Semaphore`, or an element from a `BlockingQueue` is parked with `LockSupport.park` and reports WAITING or TIMED_WAITING. Thread dumps add a detail: `BLOCKED (on object monitor)`, `WAITING (parking)`, `WAITING (on object monitor)`, `TIMED_WAITING (sleeping)`.
+
+    **Interruption** wakes a thread from WAITING or TIMED_WAITING with an `InterruptedException`. It does not release a BLOCKED thread: acquiring a monitor cannot be interrupted, which is one reason explicit locks offer `lockInterruptibly()` and `tryLock`.
+
+    **`sleep` keeps its locks.** A thread that sleeps inside a `synchronized` block still owns the monitor, and everyone queueing for it stays BLOCKED for the whole sleep. `wait` is the opposite: it releases the monitor while it waits.
+
+    `getState()` returns a snapshot that can be out of date before you look at it. It is meant for monitoring and diagnostics. Never use it to coordinate threads — use `join`, a latch or a lock.
+
+    `start()` may be called once because the `Thread` object stands for a single execution with its own stack; when `run()` ends, that stack is gone. If an exception escapes `run()`, the thread's uncaught-exception handler is called and the thread terminates; other threads carry on. The JVM itself exits when the last non-daemon thread has terminated.
+
+    Virtual threads (Java 21) report the same six states. The difference is underneath: a virtual thread that waits is unmounted from the platform thread that carried it, so the carrier is free to run another virtual thread.
+
+walkthrough:
+  title: "One thread, six states"
+  intro: "The diagram is the complete state machine. The highlighted box is where the `worker` thread is right now. The helper `await` only polls `getState()` so that the program can print each state at the right moment."
+  code: |
+    public class Main {
+        static final Object lock = new Object();
+        static boolean released = false;
+
+        public static void main(String[] args) throws InterruptedException {
+            Thread worker = new Thread(Main::work, "worker");
+            System.out.println("created: " + worker.getState());
+
+            synchronized (lock) {
+                worker.start();
+                System.out.println("wants the monitor: " + await(worker, Thread.State.BLOCKED));
+            }
+
+            System.out.println("inside wait(): " + await(worker, Thread.State.WAITING));
+            synchronized (lock) {
+                released = true;
+                lock.notifyAll();
+            }
+
+            worker.join();
+            System.out.println("after join(): " + worker.getState());
+        }
+
+        static void work() {
+            try {
+                synchronized (lock) {
+                    while (!released) {
+                        lock.wait();
+                    }
+                }
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        static Thread.State await(Thread thread, Thread.State wanted) {
+            Thread.State seen = thread.getState();
+            while (seen != wanted) {
+                Thread.onSpinWait();
+                seen = thread.getState();
+            }
+            return seen;
+        }
+    }
+  steps:
+    - title: "Six states, one at a time"
+      body: "A thread is always in exactly one of these six states, the values of the enum `Thread.State`. Everything passes through RUNNABLE: it is the only state from which a thread does any work. The arrows show what sends a thread out of RUNNABLE; each wait ends with a return to it."
+      scene:
+        kind: flow
+        nodes:
+          - { id: new, label: "NEW", sub: "created, not started", col: 0, row: 1, tone: blue }
+          - { id: runnable, label: "RUNNABLE", sub: "ready or running", col: 2, row: 1, tone: green }
+          - { id: blocked, label: "BLOCKED", sub: "wants a monitor", col: 4, row: 0, tone: rose }
+          - { id: waiting, label: "WAITING", sub: "until signalled", col: 4, row: 1, tone: amber }
+          - { id: timed, label: "TIMED_WAITING", sub: "signal or timeout", col: 4, row: 2, tone: amber }
+          - { id: terminated, label: "TERMINATED", sub: "run() has ended", col: 2, row: 3, tone: violet }
+        edges:
+          - { from: new, to: runnable, label: "start()" }
+          - { from: runnable, to: blocked, label: "monitor busy" }
+          - { from: runnable, to: waiting, label: "wait() / join()" }
+          - { from: runnable, to: timed, label: "sleep(ms)" }
+          - { from: runnable, to: terminated, label: "run() ends" }
+    - title: "NEW: an object, not yet a thread"
+      body: "`new Thread(...)` builds an ordinary Java object that remembers what to run. No thread of execution exists yet: nothing is scheduled and `work()` has not been called."
+      lines: [6, 7]
+      output: "created: NEW"
+      metrics:
+        - { label: "worker", value: "NEW", tone: blue }
+        - { label: "main", value: "RUNNABLE" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: new, label: "NEW", sub: "created, not started", col: 0, row: 1, tone: blue, state: active }
+          - { id: runnable, label: "RUNNABLE", sub: "ready or running", col: 2, row: 1, tone: green }
+          - { id: blocked, label: "BLOCKED", sub: "wants a monitor", col: 4, row: 0, tone: rose }
+          - { id: waiting, label: "WAITING", sub: "until signalled", col: 4, row: 1, tone: amber }
+          - { id: timed, label: "TIMED_WAITING", sub: "signal or timeout", col: 4, row: 2, tone: amber }
+          - { id: terminated, label: "TERMINATED", sub: "run() has ended", col: 2, row: 3, tone: violet }
+        edges:
+          - { from: new, to: runnable, label: "start()" }
+          - { from: runnable, to: blocked, label: "monitor busy" }
+          - { from: runnable, to: waiting, label: "wait() / join()" }
+          - { from: runnable, to: timed, label: "sleep(ms)" }
+          - { from: runnable, to: terminated, label: "run() ends" }
+    - title: "start() makes it RUNNABLE"
+      body: "`start()` asks the JVM for a real thread with its own call stack, and returns at once. The new thread will call `work()` by itself. Note that `main` took the monitor of `lock` on the line before — that matters in a moment."
+      lines: [9, 10]
+      output: "created: NEW"
+      metrics:
+        - { label: "worker", value: "RUNNABLE", tone: green }
+        - { label: "main", value: "RUNNABLE" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: new, label: "NEW", sub: "created, not started", col: 0, row: 1, tone: blue }
+          - { id: runnable, label: "RUNNABLE", sub: "ready or running", col: 2, row: 1, tone: green, state: active }
+          - { id: blocked, label: "BLOCKED", sub: "wants a monitor", col: 4, row: 0, tone: rose }
+          - { id: waiting, label: "WAITING", sub: "until signalled", col: 4, row: 1, tone: amber }
+          - { id: timed, label: "TIMED_WAITING", sub: "signal or timeout", col: 4, row: 2, tone: amber }
+          - { id: terminated, label: "TERMINATED", sub: "run() has ended", col: 2, row: 3, tone: violet }
+        edges:
+          - { from: new, to: runnable, label: "start()", state: flow }
+          - { from: runnable, to: blocked, label: "monitor busy" }
+          - { from: runnable, to: waiting, label: "wait() / join()" }
+          - { from: runnable, to: timed, label: "sleep(ms)" }
+          - { from: runnable, to: terminated, label: "run() ends" }
+    - title: "RUNNABLE means ready or running"
+      body: "The worker may be executing `work()` on a processor right now, or it may be ready and waiting for the scheduler to give it one. Java reports RUNNABLE for both, and the program cannot tell which. This is why the order in which threads do things is not predictable."
+      lines: [24, 25]
+      output: "created: NEW"
+      callout: { kind: insight, text: "There is no RUNNING state in Java. A RUNNABLE thread is allowed to run; when it actually runs is the scheduler's decision." }
+    - title: "BLOCKED: the monitor is taken"
+      body: "The worker reaches `synchronized (lock)`, but `main` is still inside its own synchronized block on the same object. Only one thread can own a monitor, so the worker stops and waits for it. It uses no processor time while it is BLOCKED."
+      lines: [26, 11]
+      output: |
+        created: NEW
+        wants the monitor: BLOCKED
+      metrics:
+        - { label: "worker", value: "BLOCKED", tone: rose }
+        - { label: "main", value: "RUNNABLE" }
+        - { label: "monitor owner", value: "main" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: new, label: "NEW", sub: "created, not started", col: 0, row: 1, tone: blue }
+          - { id: runnable, label: "RUNNABLE", sub: "ready or running", col: 2, row: 1, tone: green }
+          - { id: blocked, label: "BLOCKED", sub: "wants a monitor", col: 4, row: 0, tone: rose, state: active }
+          - { id: waiting, label: "WAITING", sub: "until signalled", col: 4, row: 1, tone: amber }
+          - { id: timed, label: "TIMED_WAITING", sub: "signal or timeout", col: 4, row: 2, tone: amber }
+          - { id: terminated, label: "TERMINATED", sub: "run() has ended", col: 2, row: 3, tone: violet }
+        edges:
+          - { from: new, to: runnable, label: "start()" }
+          - { from: runnable, to: blocked, label: "monitor busy", state: flow }
+          - { from: runnable, to: waiting, label: "wait() / join()" }
+          - { from: runnable, to: timed, label: "sleep(ms)" }
+          - { from: runnable, to: terminated, label: "run() ends" }
+    - title: "The monitor is free: RUNNABLE again"
+      body: "`main` leaves its synchronized block, which releases the monitor. Nobody has to wake the worker: the JVM hands the monitor to it and it continues into its own synchronized block."
+      lines: [12, 26]
+      output: |
+        created: NEW
+        wants the monitor: BLOCKED
+      metrics:
+        - { label: "worker", value: "RUNNABLE", tone: green }
+        - { label: "main", value: "RUNNABLE" }
+        - { label: "monitor owner", value: "worker" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: new, label: "NEW", sub: "created, not started", col: 0, row: 1, tone: blue }
+          - { id: runnable, label: "RUNNABLE", sub: "ready or running", col: 2, row: 1, tone: green, state: active }
+          - { id: blocked, label: "BLOCKED", sub: "wants a monitor", col: 4, row: 0, tone: rose }
+          - { id: waiting, label: "WAITING", sub: "until signalled", col: 4, row: 1, tone: amber }
+          - { id: timed, label: "TIMED_WAITING", sub: "signal or timeout", col: 4, row: 2, tone: amber }
+          - { id: terminated, label: "TERMINATED", sub: "run() has ended", col: 2, row: 3, tone: violet }
+        edges:
+          - { from: new, to: runnable, label: "start()" }
+          - { from: blocked, to: runnable, label: "monitor acquired", state: flow }
+          - { from: runnable, to: waiting, label: "wait() / join()" }
+          - { from: runnable, to: timed, label: "sleep(ms)" }
+          - { from: runnable, to: terminated, label: "run() ends" }
+    - title: "wait() parks it in WAITING"
+      body: "`released` is still false, so the worker calls `lock.wait()`. That does two things: it **gives the monitor back**, and it parks the thread with no time limit. The worker will stay here until another thread notifies it, however long that takes."
+      lines: [27, 28, 14]
+      output: |
+        created: NEW
+        wants the monitor: BLOCKED
+        inside wait(): WAITING
+      metrics:
+        - { label: "worker", value: "WAITING", tone: amber }
+        - { label: "main", value: "RUNNABLE" }
+        - { label: "monitor owner", value: "nobody" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: new, label: "NEW", sub: "created, not started", col: 0, row: 1, tone: blue }
+          - { id: runnable, label: "RUNNABLE", sub: "ready or running", col: 2, row: 1, tone: green }
+          - { id: blocked, label: "BLOCKED", sub: "wants a monitor", col: 4, row: 0, tone: rose }
+          - { id: waiting, label: "WAITING", sub: "until signalled", col: 4, row: 1, tone: amber, state: active }
+          - { id: timed, label: "TIMED_WAITING", sub: "signal or timeout", col: 4, row: 2, tone: amber }
+          - { id: terminated, label: "TERMINATED", sub: "run() has ended", col: 2, row: 3, tone: violet }
+        edges:
+          - { from: new, to: runnable, label: "start()" }
+          - { from: runnable, to: blocked, label: "monitor busy" }
+          - { from: runnable, to: waiting, label: "wait() / join()", state: flow }
+          - { from: runnable, to: timed, label: "sleep(ms)" }
+          - { from: runnable, to: terminated, label: "run() ends" }
+    - title: "Notified — but the monitor comes first"
+      body: "`main` takes the monitor, sets `released` and calls `notifyAll()`. The worker is no longer waiting for a signal, yet it cannot run: `wait()` may only return once the worker owns the monitor again, and `main` has not left its synchronized block. The worker moves from WAITING to **BLOCKED**."
+      lines: [15, 16, 17]
+      output: |
+        created: NEW
+        wants the monitor: BLOCKED
+        inside wait(): WAITING
+      callout: { kind: insight, text: "notify does not hand over the monitor. The notified thread competes for it like any other thread and continues only after the notifier has left its synchronized block." }
+      metrics:
+        - { label: "worker", value: "BLOCKED", tone: rose }
+        - { label: "main", value: "RUNNABLE" }
+        - { label: "monitor owner", value: "main" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: new, label: "NEW", sub: "created, not started", col: 0, row: 1, tone: blue }
+          - { id: runnable, label: "RUNNABLE", sub: "ready or running", col: 2, row: 1, tone: green }
+          - { id: blocked, label: "BLOCKED", sub: "wants a monitor", col: 4, row: 0, tone: rose, state: active }
+          - { id: waiting, label: "WAITING", sub: "until signalled", col: 4, row: 1, tone: amber }
+          - { id: timed, label: "TIMED_WAITING", sub: "signal or timeout", col: 4, row: 2, tone: amber }
+          - { id: terminated, label: "TERMINATED", sub: "run() has ended", col: 2, row: 3, tone: violet }
+        edges:
+          - { from: new, to: runnable, label: "start()" }
+          - { from: runnable, to: blocked, label: "monitor busy" }
+          - { from: runnable, to: waiting, label: "wait() / join()" }
+          - { from: waiting, to: blocked, label: "notified", state: flow }
+          - { from: runnable, to: timed, label: "sleep(ms)" }
+          - { from: runnable, to: terminated, label: "run() ends" }
+    - title: "Monitor re-acquired: RUNNABLE"
+      body: "`main` leaves its block, the worker gets the monitor and `wait()` finally returns. The loop checks `released` again, finds it true, and the worker leaves its synchronized block."
+      lines: [18, 27, 30]
+      output: |
+        created: NEW
+        wants the monitor: BLOCKED
+        inside wait(): WAITING
+      metrics:
+        - { label: "worker", value: "RUNNABLE", tone: green }
+        - { label: "main", value: "RUNNABLE" }
+        - { label: "monitor owner", value: "worker" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: new, label: "NEW", sub: "created, not started", col: 0, row: 1, tone: blue }
+          - { id: runnable, label: "RUNNABLE", sub: "ready or running", col: 2, row: 1, tone: green, state: active }
+          - { id: blocked, label: "BLOCKED", sub: "wants a monitor", col: 4, row: 0, tone: rose }
+          - { id: waiting, label: "WAITING", sub: "until signalled", col: 4, row: 1, tone: amber }
+          - { id: timed, label: "TIMED_WAITING", sub: "signal or timeout", col: 4, row: 2, tone: amber }
+          - { id: terminated, label: "TERMINATED", sub: "run() has ended", col: 2, row: 3, tone: violet }
+        edges:
+          - { from: new, to: runnable, label: "start()" }
+          - { from: blocked, to: runnable, label: "monitor acquired", state: flow }
+          - { from: runnable, to: waiting, label: "wait() / join()" }
+          - { from: runnable, to: timed, label: "sleep(ms)" }
+          - { from: runnable, to: terminated, label: "run() ends" }
+    - title: "sleep() is TIMED_WAITING"
+      body: "`Thread.sleep(20)` parks the worker with a deadline: it will continue after 20 milliseconds without anybody's help. Meanwhile `main` has called `worker.join()`, so `main` is itself WAITING — for the worker to finish."
+      lines: [31, 20]
+      output: |
+        created: NEW
+        wants the monitor: BLOCKED
+        inside wait(): WAITING
+      metrics:
+        - { label: "worker", value: "TIMED_WAITING", tone: amber }
+        - { label: "main", value: "WAITING", tone: amber }
+        - { label: "monitor owner", value: "nobody" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: new, label: "NEW", sub: "created, not started", col: 0, row: 1, tone: blue }
+          - { id: runnable, label: "RUNNABLE", sub: "ready or running", col: 2, row: 1, tone: green }
+          - { id: blocked, label: "BLOCKED", sub: "wants a monitor", col: 4, row: 0, tone: rose }
+          - { id: waiting, label: "WAITING", sub: "until signalled", col: 4, row: 1, tone: amber }
+          - { id: timed, label: "TIMED_WAITING", sub: "signal or timeout", col: 4, row: 2, tone: amber, state: active }
+          - { id: terminated, label: "TERMINATED", sub: "run() has ended", col: 2, row: 3, tone: violet }
+        edges:
+          - { from: new, to: runnable, label: "start()" }
+          - { from: runnable, to: blocked, label: "monitor busy" }
+          - { from: runnable, to: waiting, label: "wait() / join()" }
+          - { from: runnable, to: timed, label: "sleep(ms)", state: flow }
+          - { from: runnable, to: terminated, label: "run() ends" }
+    - title: "Time is up: RUNNABLE"
+      body: "The 20 milliseconds pass and the worker becomes RUNNABLE again. That only means it *may* run; if every processor is busy it still has to wait its turn, which is why a sleep can last longer than the time you asked for."
+      lines: [31]
+      output: |
+        created: NEW
+        wants the monitor: BLOCKED
+        inside wait(): WAITING
+      metrics:
+        - { label: "worker", value: "RUNNABLE", tone: green }
+        - { label: "main", value: "WAITING", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: new, label: "NEW", sub: "created, not started", col: 0, row: 1, tone: blue }
+          - { id: runnable, label: "RUNNABLE", sub: "ready or running", col: 2, row: 1, tone: green, state: active }
+          - { id: blocked, label: "BLOCKED", sub: "wants a monitor", col: 4, row: 0, tone: rose }
+          - { id: waiting, label: "WAITING", sub: "until signalled", col: 4, row: 1, tone: amber }
+          - { id: timed, label: "TIMED_WAITING", sub: "signal or timeout", col: 4, row: 2, tone: amber }
+          - { id: terminated, label: "TERMINATED", sub: "run() has ended", col: 2, row: 3, tone: violet }
+        edges:
+          - { from: new, to: runnable, label: "start()" }
+          - { from: runnable, to: blocked, label: "monitor busy" }
+          - { from: runnable, to: waiting, label: "wait() / join()" }
+          - { from: timed, to: runnable, label: "time is up", state: flow }
+          - { from: runnable, to: terminated, label: "run() ends" }
+    - title: "work() returns: TERMINATED"
+      body: "The method the thread was started with comes to its end, and with it the thread. Its stack is released. That is the event `main` was waiting for: `join()` returns and `main` prints the worker's final state."
+      lines: [35, 20, 21]
+      output: |
+        created: NEW
+        wants the monitor: BLOCKED
+        inside wait(): WAITING
+        after join(): TERMINATED
+      metrics:
+        - { label: "worker", value: "TERMINATED", tone: violet }
+        - { label: "main", value: "RUNNABLE" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: new, label: "NEW", sub: "created, not started", col: 0, row: 1, tone: blue }
+          - { id: runnable, label: "RUNNABLE", sub: "ready or running", col: 2, row: 1, tone: green }
+          - { id: blocked, label: "BLOCKED", sub: "wants a monitor", col: 4, row: 0, tone: rose }
+          - { id: waiting, label: "WAITING", sub: "until signalled", col: 4, row: 1, tone: amber }
+          - { id: timed, label: "TIMED_WAITING", sub: "signal or timeout", col: 4, row: 2, tone: amber }
+          - { id: terminated, label: "TERMINATED", sub: "run() has ended", col: 2, row: 3, tone: violet, state: active }
+        edges:
+          - { from: new, to: runnable, label: "start()" }
+          - { from: runnable, to: blocked, label: "monitor busy" }
+          - { from: runnable, to: waiting, label: "wait() / join()" }
+          - { from: runnable, to: timed, label: "sleep(ms)" }
+          - { from: runnable, to: terminated, label: "run() ends", state: flow }
+    - title: "TERMINATED is final"
+      body: "No arrow leaves TERMINATED. The `Thread` object is still there — you can read its name and its state — but calling `worker.start()` again throws `IllegalThreadStateException`. To do the work a second time, create a new `Thread` for the same task."
+      output: |
+        created: NEW
+        wants the monitor: BLOCKED
+        inside wait(): WAITING
+        after join(): TERMINATED
+      callout: { kind: warn, text: "A Thread object is good for one run. This is why thread pools keep their threads alive and hand them new tasks instead of restarting them." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: new, label: "NEW", sub: "created, not started", col: 0, row: 1, tone: blue, state: dim }
+          - { id: runnable, label: "RUNNABLE", sub: "ready or running", col: 2, row: 1, tone: green, state: dim }
+          - { id: blocked, label: "BLOCKED", sub: "wants a monitor", col: 4, row: 0, tone: rose, state: dim }
+          - { id: waiting, label: "WAITING", sub: "until signalled", col: 4, row: 1, tone: amber, state: dim }
+          - { id: timed, label: "TIMED_WAITING", sub: "signal or timeout", col: 4, row: 2, tone: amber, state: dim }
+          - { id: terminated, label: "TERMINATED", sub: "run() has ended", col: 2, row: 3, tone: violet, state: error }
+        edges:
+          - { from: new, to: runnable, label: "start()" }
+          - { from: runnable, to: blocked, label: "monitor busy" }
+          - { from: runnable, to: waiting, label: "wait() / join()" }
+          - { from: runnable, to: timed, label: "sleep(ms)" }
+          - { from: runnable, to: terminated, label: "run() ends", state: done }
+
+examples:
+  - title: "Watching a thread change state"
+    runnable: true
+    code: |
+      public class Main {
+          static final Object lock = new Object();
+          static boolean released = false;
+
+          public static void main(String[] args) throws InterruptedException {
+              Thread worker = new Thread(Main::work, "worker");
+              System.out.println("created: " + worker.getState());
+
+              synchronized (lock) {
+                  worker.start();
+                  System.out.println("wants the monitor: " + await(worker, Thread.State.BLOCKED));
+              }
+
+              System.out.println("inside wait(): " + await(worker, Thread.State.WAITING));
+              synchronized (lock) {
+                  released = true;
+                  lock.notifyAll();
+              }
+
+              worker.join();
+              System.out.println("after join(): " + worker.getState());
+          }
+
+          static void work() {
+              try {
+                  synchronized (lock) {
+                      while (!released) {
+                          lock.wait();
+                      }
+                  }
+                  Thread.sleep(20);
+              } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+              }
+          }
+
+          static Thread.State await(Thread thread, Thread.State wanted) {
+              Thread.State seen = thread.getState();
+              while (seen != wanted) {
+                  Thread.onSpinWait();
+                  seen = thread.getState();
+              }
+              return seen;
+          }
+      }
+    notes:
+      - { lines: "6", text: "`Main::work` tells the thread which method to run; `\"worker\"` is its name. The thread is NEW until `start()` is called." }
+      - { lines: "9-12", text: "`main` owns the monitor of `lock` while it starts the worker, so the worker is certain to find the monitor taken and become BLOCKED." }
+      - { lines: "14", text: "Once `main` has released the monitor, the worker enters its block and calls `wait()`. `await` returns as soon as it observes WAITING." }
+      - { lines: "27-29", text: "`wait()` is called in a loop that re-checks the condition, because a waiting thread is allowed to wake up without having been notified." }
+      - { lines: "20", text: "`join()` puts `main` into WAITING until the worker has terminated, so the state read on the next line can only be TERMINATED." }
+      - { lines: "37-44", text: "A polling loop like this is acceptable for a demonstration only. Real code coordinates threads with `join`, locks and latches, never by watching `getState()`." }
+    output: |
+      created: NEW
+      wants the monitor: BLOCKED
+      inside wait(): WAITING
+      after join(): TERMINATED
+  - title: "TIMED_WAITING, and waking a sleeper early"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) throws InterruptedException {
+              Thread sleeper = new Thread(() -> {
+                  try {
+                      Thread.sleep(60_000);
+                      System.out.println("slept for the full minute");
+                  } catch (InterruptedException e) {
+                      System.out.println("woken early by an interrupt");
+                  }
+              });
+
+              sleeper.start();
+              while (sleeper.getState() != Thread.State.TIMED_WAITING) {
+                  Thread.onSpinWait();
+              }
+              System.out.println("the sleeper reached TIMED_WAITING");
+
+              sleeper.interrupt();
+              sleeper.join();
+              System.out.println("after join(): " + sleeper.getState());
+          }
+      }
+    notes:
+      - { lines: "5", text: "`sleep` puts the calling thread into TIMED_WAITING for up to the given time." }
+      - { lines: "18", text: "`interrupt()` ends the sleep at once: `sleep` throws `InterruptedException` inside the sleeping thread, which runs the `catch` block. The program therefore finishes in milliseconds, not in a minute." }
+      - { lines: "19-20", text: "After `join()` the thread has terminated, whatever route it took to get there." }
+    output: |
+      the sleeper reached TIMED_WAITING
+      woken early by an interrupt
+      after join(): TERMINATED
+  - title: "A thread cannot be started twice"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) throws InterruptedException {
+              Runnable job = () -> System.out.println("working");
+              Thread worker = new Thread(job);
+              worker.start();
+              worker.join();
+              System.out.println(worker.getState() + " alive=" + worker.isAlive());
+
+              try {
+                  worker.start();
+              } catch (IllegalThreadStateException e) {
+                  System.out.println("second start() refused: " + e.getClass().getSimpleName());
+              }
+
+              Thread replacement = new Thread(job);
+              replacement.start();
+              replacement.join();
+          }
+      }
+    notes:
+      - { lines: "7", text: "A finished thread is TERMINATED and `isAlive()` is false. The object still exists and can be inspected." }
+      - { lines: "10", text: "`start()` checks that the thread is NEW. It is not, so the call throws and no thread is created." }
+      - { lines: "15-16", text: "The task is reusable even though the thread is not: the same `Runnable` is given to a fresh `Thread`." }
+    output: |
+      working
+      TERMINATED alive=false
+      second start() refused: IllegalThreadStateException
+      working
+
+useCases:
+  - "Reading a thread dump: BLOCKED threads point at lock contention or a deadlock, WAITING (parking) threads at an idle or starved pool, RUNNABLE threads in a socket read at a slow remote system."
+  - "Understanding what `sleep`, `join`, `wait` and `synchronized` do to the calling thread, and which of them release a lock."
+  - "Explaining why thread pools exist: threads cannot be restarted, so a pool keeps them alive between tasks."
+  - "Monitoring dashboards that count threads per state to spot contention."
+
+mistakes:
+  - title: "Calling start() a second time"
+    detail: "A thread that has been started — running or finished — throws `IllegalThreadStateException` when `start()` is called again."
+    fix: "Create a new `Thread` for the same `Runnable`, or submit the task to an executor, which reuses its threads for you."
+  - title: "Calling run() instead of start()"
+    detail: "`run()` is an ordinary method call. The work happens on the calling thread, no new thread is created, and the `Thread` object stays in NEW."
+    fix: "Call `start()`. The JVM creates the thread and calls `run()` on it."
+  - title: "Reading RUNNABLE as “is using a processor”"
+    detail: "RUNNABLE covers threads that are ready but not scheduled, and threads blocked in native I/O such as a socket read. Counting RUNNABLE threads does not tell you how many are doing work."
+    fix: "Look at the stack trace of each RUNNABLE thread in the dump to see what it is really doing."
+  - title: "Confusing BLOCKED with WAITING"
+    detail: "BLOCKED means the thread wants a monitor held by another thread. WAITING means it is waiting for a signal: a notify, the end of a joined thread, an unpark. Threads queueing for a `ReentrantLock` or an empty queue show up as WAITING, not BLOCKED."
+    fix: "For BLOCKED, find who owns the monitor. For WAITING, find who is supposed to send the signal."
+  - title: "Expecting sleep() to release locks"
+    detail: "A thread that sleeps inside a `synchronized` block keeps the monitor for the whole sleep, and every thread that needs it stays BLOCKED."
+    fix: "Do not sleep while holding a lock. To pause until a condition changes, use `wait()`, which releases the monitor."
+  - title: "Coordinating threads by polling getState() or isAlive()"
+    detail: "The state can change between the moment you read it and the moment you act on it, and a polling loop burns a processor."
+    fix: "Use `join()` to wait for a thread to end, and locks, latches or queues for everything else."
+
+bestPractices:
+  - "Treat a `Thread` object as single-use; put the work in a `Runnable` so that it can be run again on another thread."
+  - "Give threads meaningful names. The name is printed next to the state in every thread dump."
+  - "Use `getState()` for logging and diagnostics only, never for control flow."
+  - "When a program hangs, take a thread dump (`jcmd <pid> Thread.print`) and read the states before guessing."
+  - "Call `wait()` in a loop that re-checks its condition, and keep the time a thread spends holding a monitor short."
+
+comparison:
+  title: "The three states in which a thread is not running"
+  columns: ["State", "Waiting for", "Entered by", "Ends when"]
+  rows:
+    - ["BLOCKED", "A monitor that another thread owns", "Reaching `synchronized`, or returning from `wait()`", "The monitor is acquired"]
+    - ["WAITING", "An action by another thread, with no time limit", "`wait()`, `join()`, `LockSupport.park()`", "notify, the joined thread ends, unpark, or interrupt"]
+    - ["TIMED_WAITING", "The same, or a deadline", "`sleep(ms)`, `wait(ms)`, `join(ms)`, `parkNanos(...)`", "Any of the above, or the time runs out"]
+
+interview:
+  - q: "What are the states of a thread in Java?"
+    a: "Six, defined by the enum `Thread.State`: NEW (created, not started), RUNNABLE (running or ready to run), BLOCKED (waiting to acquire a monitor), WAITING (waiting indefinitely for another thread's action), TIMED_WAITING (waiting with a time limit) and TERMINATED (`run()` has completed)."
+  - q: "Is there a RUNNING state?"
+    a: "No. RUNNABLE covers both a thread that is executing on a processor and one that is ready and waiting for the scheduler. The JVM does not expose the difference, and a thread blocked in native I/O is also reported as RUNNABLE."
+  - q: "What is the difference between BLOCKED and WAITING?"
+    a: "A BLOCKED thread is trying to enter a `synchronized` block or method and resumes automatically when the monitor becomes free. A WAITING thread has called `wait()`, `join()` or `park()` and resumes only when another thread notifies it, the joined thread ends, it is unparked or it is interrupted. Threads waiting for `java.util.concurrent` locks are WAITING, because those locks park the thread instead of using a monitor."
+  - q: "Can you start a thread twice?"
+    a: "No. `start()` is legal only in the NEW state; a second call throws `IllegalThreadStateException`, even after the thread has terminated. Create a new `Thread` with the same `Runnable`, or use an executor."
+  - q: "What state is a thread in during sleep() and during wait(), and which one releases the lock?"
+    a: "`Thread.sleep(ms)` puts it in TIMED_WAITING and keeps every monitor it holds. `wait()` puts it in WAITING (or TIMED_WAITING with a timeout) and releases the monitor of the object it was called on; before `wait()` returns the thread must re-acquire that monitor, so it passes through BLOCKED."
+  - q: "How do you find out what the threads of a running JVM are doing?"
+    a: "Take a thread dump with `jcmd <pid> Thread.print` or `jstack <pid>`. It lists every thread with its name, its state and its stack trace, and reports any deadlock between monitors it detects."
+
+exercise:
+  title: "Report the life of a thread"
+  prompt: |
+    Complete the program so that it:
+
+    - prints the state of `task` before it is started,
+    - starts it and waits until it has finished,
+    - prints its state again,
+    - runs the same job a second time.
+
+    The job prints `job done` each time it runs, so the finished program prints exactly the expected output.
+  starter: |
+    public class Main {
+        public static void main(String[] args) throws InterruptedException {
+            Runnable job = () -> System.out.println("job done");
+            Thread task = new Thread(job);
+
+            // 1. Print the state of task before it is started.
+
+            // 2. Start it and wait until it has finished.
+
+            // 3. Print its state again.
+
+            // 4. Run the job a second time. Calling task.start() again will not work.
+        }
+    }
+  expectedOutput: |
+    NEW
+    job done
+    TERMINATED
+    job done
+  hints:
+    - "`task.getState()` returns a `Thread.State`; printing it shows its name."
+    - "`task.join()` makes the calling thread wait until `task` has terminated."
+    - "A terminated thread cannot be restarted, but the `Runnable` can be given to a new `Thread`."
+
+checkpoint:
+  - type: mcq
+    prompt: "A thread has been started and is ready to run, but every processor is busy with other threads. What does `getState()` return for it?"
+    options:
+      - "NEW"
+      - "RUNNABLE"
+      - "WAITING"
+      - "BLOCKED"
+    answer: 1
+    explain: "RUNNABLE covers both running and ready-to-run. WAITING and BLOCKED are for threads that could not run even if a processor were free: one needs a signal, the other needs a monitor."
+  - type: mcq
+    prompt: "Thread A calls `lock.lock()` on a `ReentrantLock` that thread B is holding. Which state does A report?"
+    options:
+      - "BLOCKED, because it is waiting for a lock"
+      - "WAITING, because explicit locks park the thread instead of using a monitor"
+      - "RUNNABLE, because it keeps retrying"
+      - "TIMED_WAITING, because every lock has a timeout"
+    answer: 1
+    explain: "BLOCKED is reserved for threads waiting to enter a `synchronized` block or method. `ReentrantLock` suspends a waiting thread with `LockSupport.park`, which the JVM reports as WAITING. In a thread dump it appears as `WAITING (parking)`."
+  - type: predict
+    prompt: "What does this program do?"
+    code: |
+      public class Main {
+          public static void main(String[] args) throws InterruptedException {
+              Thread t = new Thread(() -> System.out.println("run"));
+              t.start();
+              t.join();
+              t.start();
+              System.out.println("end");
+          }
+      }
+    options:
+      - "Prints run, run, end"
+      - "Prints run, then fails with IllegalThreadStateException; end is never printed"
+      - "Prints run, end — the second start() is silently ignored"
+      - "It does not compile"
+    answer: 1
+    explain: "After `join()` the thread is TERMINATED. A second `start()` is not ignored and does not rerun the task: it throws `IllegalThreadStateException`. Nothing catches it, so `main` ends before reaching the last line. The compiler cannot detect this."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Thread t = new Thread(() -> System.out.println("hello"));
+              t.run();
+              System.out.println(t.getState() + " " + t.isAlive());
+          }
+      }
+    options:
+      - "hello, then TERMINATED false"
+      - "hello, then NEW false"
+      - "hello, then RUNNABLE true"
+      - "NEW false, then hello"
+    answer: 1
+    explain: "`run()` is a plain method call: the lambda executes on the main thread and prints hello first. No thread was ever started, so `t` is still NEW and not alive. TERMINATED would require `start()` followed by the end of the run."
+  - type: mcq
+    prompt: "A thread waiting in `obj.wait()` is notified by another thread that is still inside `synchronized (obj)`. Which state does the notified thread move to first?"
+    options:
+      - "RUNNABLE"
+      - "BLOCKED"
+      - "TIMED_WAITING"
+      - "TERMINATED"
+    answer: 1
+    explain: "`wait()` can return only after the thread owns the monitor of `obj` again, and the notifier still holds it. So the thread goes from WAITING to BLOCKED, and to RUNNABLE only once the notifier has left its synchronized block."
+
+related: [thread-creation, sleep-and-join, thread-interruption, wait-notify, intrinsic-locks, virtual-threads]
+references:
+  - { label: "Thread.State — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.State.html" }
+  - { label: "Thread — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.html" }
+  - { label: "JLS §17.2: Wait Sets and Notification", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.2" }
+  - { label: "jcmd — JDK tool reference", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/jcmd.html" }

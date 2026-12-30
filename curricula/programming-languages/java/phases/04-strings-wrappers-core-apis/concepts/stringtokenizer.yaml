@@ -1,0 +1,280 @@
+id: stringtokenizer
+title: "StringTokenizer and splitting text"
+summary: "The Java 1.0 way to cut a string into pieces, why it quietly loses empty fields, and the three tools that replaced it: `split`, `Scanner` and regular expressions."
+classification: legacy
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "Read code that loops with `hasMoreTokens` and `nextToken`."
+  - "Explain two limitations that make StringTokenizer unsuitable for structured data."
+  - "Split text with `String.split`, including the behaviour of empty and trailing fields."
+  - "Pick between `split`, `Scanner` and a regular expression for a parsing job."
+prerequisites: [string-methods]
+covers:
+  - r04.stringtokenizer
+  - n14.stringtokenizer
+  - n14.string-split
+
+why: |
+  Programs constantly receive several values packed into one string: words separated by spaces, fields separated by commas, a date separated by hyphens. Before you can use the values you have to cut the string apart — to **tokenise** it.
+
+  Java 1.0 had no regular expressions and no `split`, so it shipped a small class for the job: `java.util.StringTokenizer`. Regular expressions arrived in Java 1.4 and made it obsolete. Its documentation now calls it a legacy class whose use is discouraged in new code. It still compiles, still works, and still turns up in older codebases and interview questions.
+
+explain:
+  beginner: |
+    A `StringTokenizer` walks through a string and hands you one piece — one **token** — at a time. The pieces are whatever lies between **delimiter** characters.
+
+    - `new StringTokenizer(text)` splits on whitespace.
+    - `new StringTokenizer(text, ",")` splits on commas.
+    - `hasMoreTokens()` asks whether another piece is left.
+    - `nextToken()` returns the next piece.
+    - `countTokens()` says how many pieces remain.
+
+    The usual pattern is a loop: `while (st.hasMoreTokens()) { String piece = st.nextToken(); ... }`.
+
+    In new code you would write `text.split(",")` instead, which gives you all the pieces at once as an array.
+  intermediate: |
+    Two properties of `StringTokenizer` cause trouble.
+
+    **The delimiter argument is a set of characters, not a separator.** `new StringTokenizer(text, "=;")` splits on `=` *or* `;`. You cannot ask it to split on a two-character sequence such as `", "` or `"::"` — it would split on each of those characters individually.
+
+    **Consecutive delimiters are merged.** In `"Asha,,Pune"` the two commas are treated as one gap, so you get two tokens, not three. The empty middle field has vanished, and every later field has shifted one position to the left. For records with fixed columns that is silent data corruption.
+
+    `String.split(regex)` keeps empty fields in the middle: `"Asha,,Pune".split(",")` has three elements, the second being `""`. It has one surprise of its own: **trailing** empty strings are removed, so `"a,b,,".split(",")` has length 2. Pass a negative limit — `split(",", -1)` — to keep them all.
+
+    The argument of `split` is a regular expression. That is what makes `split("\\s+")` (any run of whitespace) and `split("\\s*,\\s*")` (a comma with optional spaces around it) possible, and it is also why a literal `.` or `|` must be escaped.
+
+    When the pieces have different types — an `int`, then a word, then another number — `java.util.Scanner` reads them one at a time with `nextInt()`, `next()` and `hasNextInt()`.
+  advanced: |
+    `StringTokenizer` implements `Enumeration<Object>`, the pre-collections iteration interface, which is why it also has `hasMoreElements()` and `nextElement()`. A third constructor argument, `returnDelims`, makes the delimiters come back as tokens of their own — the only way to recover empty fields, at the cost of writing a small state machine. `nextToken(String delim)` switches the delimiter set mid-stream. Calling `nextToken()` when nothing is left throws `NoSuchElementException`.
+
+    Its one advantage is that it does no regular-expression work and allocates only the tokens you ask for. That mattered more before `String.split` gained a **fast path**: when the separator is a single character that is not a regex metacharacter (or an escaped one), `split` scans with `indexOf` and never touches the regex engine. For a separator that is a genuine pattern used in a hot loop, compile it once — `Pattern.compile("\\s*,\\s*")` — and call `pattern.split(text)`, or `pattern.splitAsStream(text)` to avoid building the array.
+
+    `split` with a positive limit `n` returns at most `n` elements, the last holding the unsplit remainder — the right tool for `key=value` lines whose value may itself contain `=`: `line.split("=", 2)`.
+
+    None of these is a CSV parser. Real CSV has quoted fields that contain separators and line breaks; use a library for it.
+
+examples:
+  - title: "The classic tokenizer loop"
+    runnable: true
+    code: |
+      import java.util.StringTokenizer;
+
+      public class Main {
+          public static void main(String[] args) {
+              StringTokenizer words = new StringTokenizer("red green  blue");
+              System.out.println(words.countTokens());
+              while (words.hasMoreTokens()) {
+                  System.out.println(words.nextToken());
+              }
+              System.out.println(words.countTokens());
+
+              StringTokenizer date = new StringTokenizer("2025-01-31", "-");
+              System.out.println(date.nextToken() + "|" + date.nextToken() + "|" + date.nextToken());
+
+              StringTokenizer pairs = new StringTokenizer("a=1;b=2", "=;");
+              System.out.println(pairs.countTokens());
+          }
+      }
+    notes:
+      - { lines: "5", text: "No delimiter argument: split on spaces, tabs and line breaks. The double space between `green` and `blue` counts as one gap." }
+      - { lines: "7-9", text: "Ask, take, repeat. Each `nextToken` consumes one token." }
+      - { lines: "10", text: "`countTokens` reports what is left — now nothing." }
+      - { lines: "15", text: "`\"=;\"` means the character `=` or the character `;`, so there are four tokens: `a`, `1`, `b`, `2`." }
+    output: |
+      3
+      red
+      green
+      blue
+      0
+      2025|01|31
+      4
+  - title: "The empty field that disappears"
+    runnable: true
+    code: |
+      import java.util.Arrays;
+      import java.util.StringTokenizer;
+
+      public class Main {
+          public static void main(String[] args) {
+              String line = "Asha,,Pune";
+
+              System.out.println(new StringTokenizer(line, ",").countTokens());
+
+              String[] fields = line.split(",");
+              System.out.println(fields.length);
+              System.out.println(Arrays.toString(fields));
+
+              System.out.println("a,b,,".split(",").length);
+              System.out.println("a,b,,".split(",", -1).length);
+              System.out.println(Arrays.toString("one  two\tthree".split("\\s+")));
+          }
+      }
+    notes:
+      - { lines: "8", text: "Two tokens. The tokenizer merged the two commas, so the missing middle name is lost and `Pune` becomes the second field." }
+      - { lines: "10-12", text: "`split` keeps the empty string between the commas: three fields, in their correct positions." }
+      - { lines: "14", text: "Trailing empty strings are dropped by default: length 2." }
+      - { lines: "15", text: "A negative limit keeps every field, including the two empty ones at the end." }
+      - { lines: "16", text: "`\\s+` is a regular expression for one or more whitespace characters — spaces and the tab alike." }
+    output: |
+      2
+      3
+      [Asha, , Pune]
+      2
+      4
+      [one, two, three]
+  - title: "Scanner for tokens of mixed types"
+    runnable: true
+    code: |
+      import java.util.Scanner;
+
+      public class Main {
+          public static void main(String[] args) {
+              Scanner scanner = new Scanner("12 apples 7 pears");
+              int total = 0;
+              while (scanner.hasNext()) {
+                  if (scanner.hasNextInt()) {
+                      total += scanner.nextInt();
+                  } else {
+                      scanner.next();
+                  }
+              }
+              System.out.println(total);
+          }
+      }
+    notes:
+      - { lines: "5", text: "A `Scanner` can read from a string as well as from the keyboard or a file." }
+      - { lines: "8-9", text: "`hasNextInt` looks at the next token without consuming it; `nextInt` consumes it and converts it." }
+      - { lines: "11", text: "A token that is not a number is read and ignored." }
+    output: |
+      19
+
+useCases:
+  - "Maintaining older code that tokenises with `StringTokenizer`."
+  - "Splitting delimited lines, paths, tags and query strings with `split`."
+  - "Reading typed values from console input or small text files with `Scanner`."
+  - "Parsing `key=value` settings with `split(\"=\", 2)`."
+
+mistakes:
+  - title: "Using StringTokenizer on data with empty fields"
+    detail: "Adjacent delimiters are collapsed, so `\"1,,3\"` yields two tokens and the third column is read as the second."
+    fix: "Use `split(\",\", -1)`, which keeps every field."
+  - title: "Expecting a multi-character delimiter"
+    detail: "`new StringTokenizer(text, \"::\")` does not split on a double colon; it splits on every single colon."
+    fix: "`text.split(\"::\")`."
+  - title: "Forgetting that split takes a regular expression"
+    detail: "`\"a|b\".split(\"|\")` splits between every character, and `\"a.b\".split(\".\")` returns an empty array, because `|` and `.` are regex operators."
+    fix: "Escape them (`\"\\\\|\"`, `\"\\\\.\"`) or wrap the separator in `Pattern.quote(...)`."
+  - title: "Losing trailing empty columns"
+    detail: "`\"a,b,,\".split(\",\")` returns two elements. Code that then reads `fields[3]` throws `ArrayIndexOutOfBoundsException`."
+    fix: "Pass a negative limit when the number of columns matters: `split(\",\", -1)`."
+  - title: "Calling nextToken without checking"
+    detail: "`nextToken()` on an exhausted tokenizer throws `NoSuchElementException`."
+    fix: "Guard each call with `hasMoreTokens()`."
+
+bestPractices:
+  - "Do not use `StringTokenizer` in new code; reach for `split`, `Scanner` or `Pattern`."
+  - "Use `split(sep, -1)` for records where every column must be present."
+  - "Use `split(sep, 2)` to cut a line into a key and the rest."
+  - "Trim around separators in the pattern (`\"\\\\s*,\\\\s*\"`) instead of trimming each field afterwards."
+  - "Compile the `Pattern` once when the same non-trivial separator is used many times."
+  - "Use a CSV or JSON library for CSV or JSON."
+
+performance: |
+  `StringTokenizer` and single-character `split` are both linear scans. `split` with a real regular expression compiles the pattern on every call; hoist it into a `static final Pattern` when it runs in a loop. `Scanner` is the slowest of the three — it is built on regular expressions and buffers its input — and is meant for convenience, not for parsing large files.
+
+comparison:
+  title: "Ways to cut a string into pieces"
+  columns: ["Aspect", "StringTokenizer", "String.split", "Scanner"]
+  rows:
+    - ["Since", "Java 1.0 (legacy)", "Java 1.4", "Java 5"]
+    - ["Separator", "Any one of a set of characters", "A regular expression", "A regular expression (whitespace by default)"]
+    - ["Empty fields between separators", "Lost", "Kept", "Depends on the delimiter pattern"]
+    - ["Result", "One token per call", "A `String[]` of all pieces", "One token per call, converted to a type on request"]
+    - ["Use it for", "Reading old code", "Delimited text", "Mixed-type input"]
+
+interview:
+  - q: "Why is StringTokenizer discouraged?"
+    a: "It predates regular expressions and is limited to single-character delimiters taken from a set. It merges consecutive delimiters, so empty fields are lost, and it exposes the old `Enumeration` style of iteration. Its own documentation labels it a legacy class and recommends `String.split` or `java.util.regex`."
+  - q: "What is the difference between StringTokenizer and String.split?"
+    a: "`StringTokenizer` treats its delimiter string as a set of characters and returns tokens one at a time, skipping empty ones. `split` takes a regular expression, returns all pieces in an array and preserves empty strings between separators (dropping only trailing ones unless given a negative limit)."
+  - q: "What does `\"a,b,,\".split(\",\")` return?"
+    a: "An array of two elements, `a` and `b`. With the default limit of zero, trailing empty strings are removed. `split(\",\", -1)` returns four elements, the last two empty."
+  - q: "How would you split a string on a literal dot?"
+    a: "`text.split(\"\\\\.\")` or `text.split(Pattern.quote(\".\"))`. An unescaped `.` is the regex for any character, so every character would be a separator and the result would be empty."
+
+exercise:
+  title: "Parse a settings string"
+  prompt: |
+    The string holds settings separated by semicolons; each setting is a key and a value separated by `=`.
+
+    Print one line per setting in the form `key -> value`. Use `split`, not `StringTokenizer`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String settings = "host=localhost;port=8080;mode=prod";
+
+            // Split into settings, then split each setting into key and value.
+        }
+    }
+  expectedOutput: |
+    host -> localhost
+    port -> 8080
+    mode -> prod
+  hints:
+    - "`settings.split(\";\")` gives three strings such as `host=localhost`."
+    - "Inside a for-each loop, `String[] pair = setting.split(\"=\", 2);`"
+    - "`System.out.println(pair[0] + \" -> \" + pair[1]);`"
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.StringTokenizer;
+
+      public class Main {
+          public static void main(String[] args) {
+              String data = "x,,y";
+              int tokens = new StringTokenizer(data, ",").countTokens();
+              int parts = data.split(",").length;
+              System.out.println(tokens + " " + parts);
+          }
+      }
+    options:
+      - "3 3"
+      - "2 3"
+      - "2 2"
+      - "3 2"
+    answer: 1
+    explain: "The tokenizer merges the two commas and finds two tokens. `split` keeps the empty string between them, giving three parts. Only trailing empty strings are removed by `split`."
+  - type: mcq
+    prompt: "How many tokens does `new StringTokenizer(\"a-b_c\", \"-_\")` produce?"
+    options:
+      - "1 — the sequence `-_` never appears"
+      - "2"
+      - "3"
+      - "5"
+    answer: 2
+    explain: "The second argument is a set of delimiter characters. Both `-` and `_` separate tokens, giving `a`, `b` and `c`."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("10.20.30".split(".").length + " " + "10.20.30".split("\\.").length);
+          }
+      }
+    options:
+      - "3 3"
+      - "0 3"
+      - "1 3"
+      - "8 3"
+    answer: 1
+    explain: "An unescaped `.` matches every character, so the string consists only of separators; all resulting pieces are empty and trailing empties are removed, leaving length 0. Escaped, the dot is literal and the result has three parts."
+
+related: [string-methods, regular-expressions, regex-in-practice]
+references:
+  - { label: "StringTokenizer — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/StringTokenizer.html" }
+  - { label: "String.split — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html#split(java.lang.String,int)" }
+  - { label: "Scanner — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Scanner.html" }

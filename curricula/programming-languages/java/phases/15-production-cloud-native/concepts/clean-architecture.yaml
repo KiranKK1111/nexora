@@ -1,0 +1,16 @@
+id: "clean-architecture"
+title: "Clean architecture"
+summary: "Concentric layers of entities, use cases, interface adapters and frameworks, with one rule: source-code dependencies point only inward. Compare it with hexagonal and onion architecture, which express the same idea, and enforce the rule in a build."
+classification: "core"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "State the dependency rule and show how an interface in an inner layer inverts a dependency on an outer one."
+  - "Map the layers to packages or build modules in a Java project."
+  - "Relate clean, hexagonal and onion architecture to one another."
+  - "Avoid the common excess: a mapping class at every layer for a simple CRUD feature."
+prerequisites:
+  - "hexagonal-architecture"
+covers:
+  - "r15.clean-architecture"

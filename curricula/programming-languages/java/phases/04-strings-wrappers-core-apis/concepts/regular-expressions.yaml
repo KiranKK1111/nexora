@@ -1,0 +1,455 @@
+id: regular-expressions
+title: "Regular expressions: Pattern and Matcher"
+summary: "Describe the shape of the text you are looking for and let the regex engine find it. Step through a `Matcher` as it scans a string character by character, and learn the difference between `find` and `matches`."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Explain what a regular expression is and name typical uses."
+  - "Compile a `Pattern`, create a `Matcher` and loop over all matches with `find`, `group`, `start` and `end`."
+  - "Distinguish `find`, `matches` and `lookingAt`."
+  - "Write a regex inside a Java string literal with the correct backslashes."
+  - "Say which of `Pattern` and `Matcher` can be shared between threads."
+prerequisites: [string-methods, stringtokenizer]
+covers:
+  - r04.regular-expressions
+  - n14.regex-introduction
+  - n14.pattern-class
+  - n14.matcher-class
+
+why: |
+  `indexOf` and `contains` find text you know exactly. Much of the time you know only its **shape**: "a run of digits", "something that looks like an e-mail address", "a date in the form year-month-day", "the word error in any letter case". Writing a loop with a pile of `if` statements for each shape is slow to write and easy to get wrong.
+
+  A **regular expression** — regex for short — is a compact notation for a shape of text. One pattern can validate input, find every occurrence in a document, pull out the interesting parts, split a string or replace what matched. The same notation, with small variations, is built into editors, command-line tools, databases and almost every programming language, so learning it once pays off everywhere.
+
+analogy: |
+  A regex is a description you give to a sorter at a conveyor belt: "pick out every run of one or more digits". The sorter does not know the numbers in advance. It walks along the belt, and at each position asks: could a match start here? If yes, it takes as much as fits the description, notes where it started and ended, and carries on from there.
+
+  The description is the `Pattern`. The sorter with its current position on one particular belt is the `Matcher`.
+
+explain:
+  beginner: |
+    A regular expression is a string that describes a set of strings. `\d+` means "one or more digits"; it describes `7`, `42`, `2025` and every other run of digits.
+
+    Using one in Java takes three steps, with two classes from `java.util.regex`:
+
+    - `Pattern pattern = Pattern.compile("\\d+");` — turn the regex into a `Pattern` object.
+    - `Matcher matcher = pattern.matcher(text);` — get a `Matcher` for the text you want to search.
+    - `matcher.find()` — look for the next match. It returns `true` if it found one, and then `matcher.group()` gives the matched text, `matcher.start()` where it begins and `matcher.end()` where it stops.
+
+    Notice the **two backslashes**. The regex is `\d+`, but inside a Java string literal a backslash must itself be written as `\\`.
+
+    For a quick yes/no check on a whole string there is a shortcut: `text.matches("\\d+")`.
+  intermediate: |
+    **`Pattern`** is the compiled form of a regex. It has no public constructor; you obtain one from the static factory `Pattern.compile`. Compiling parses the regex and builds an internal program, which is the expensive part — so compile once and reuse the `Pattern`. A malformed regex throws `PatternSyntaxException` when it is compiled, at run time.
+
+    **`Matcher`** is the engine applied to one input, and it remembers its position. Three methods start a match, and they ask different questions:
+
+    - `find()` — is there a match **anywhere** from the current position on? Each call continues after the previous match, which is what makes `while (m.find())` visit every occurrence.
+    - `matches()` — does the **entire** input match?
+    - `lookingAt()` — does the **beginning** of the input match?
+
+    After a successful match, `group()` returns the matched text, `start()` its first index and `end()` the index just past its last character — the usual half-open range. Calling them without a successful match throws `IllegalStateException`.
+
+    Matches found by `find` do not overlap: after matching `aa` at 0–2 in `aaaa`, the search resumes at index 2.
+
+    **Flags** change how a pattern is interpreted: `Pattern.CASE_INSENSITIVE`, `Pattern.MULTILINE` (`^` and `$` match at every line, not only at the ends of the input), `Pattern.DOTALL` (`.` also matches line breaks). Pass them as the second argument of `compile`.
+
+    The shortcuts `String.matches`, `String.replaceAll`, `String.split` and `Pattern.matches(regex, input)` compile the pattern on every call.
+  advanced: |
+    Java's engine is a **backtracking** matcher. The compiled pattern is a graph of nodes; matching walks it depth-first, and when a choice leads to a dead end the engine returns to the last decision point and tries the alternative. This design supports features such as backreferences and lookaround, and it means matching time depends on the pattern and the input, not only on their lengths — the root of catastrophic backtracking, covered with regex in practice.
+
+    A `Pattern` is immutable and safe to share between threads; the idiom is `private static final Pattern`. A `Matcher` is mutable and must not be shared — create one per use, or `reset(newInput)` an existing one within a single thread.
+
+    A matcher works on a *region* of its input, by default all of it; `region(start, end)` narrows it, and `find(int from)` resets and searches from an index. `hitEnd()` reports whether more input could have changed the result, which is useful for validating text as it is typed. Since Java 9, `matcher.results()` returns a stream of `MatchResult` objects, one per match.
+
+    By default `\d`, `\w`, `\s` and `\b` are ASCII-oriented. `Pattern.UNICODE_CHARACTER_CLASS` makes them follow Unicode, and `CASE_INSENSITIVE` covers non-ASCII letters only together with `UNICODE_CASE`.
+
+    Java has no raw string literal, so every backslash in a regex is doubled in source code; a literal backslash in the text needs four. A text block does not change this. `Pattern.quote(text)` wraps arbitrary text so that it is matched literally, which is what you want when part of a pattern comes from a user.
+
+walkthrough:
+  title: "A Matcher scanning a string"
+  intro: "The pattern `\\d+` means one or more digits. Watch where each attempt starts, where it fails and how far a successful match extends."
+  code: |
+    import java.util.regex.Matcher;
+    import java.util.regex.Pattern;
+
+    public class Main {
+        public static void main(String[] args) {
+            Pattern digits = Pattern.compile("\\d+");
+            Matcher m = digits.matcher("ab12c345");
+            while (m.find()) {
+                System.out.println(m.group() + " at " + m.start() + "-" + m.end());
+            }
+            System.out.println(m.matches());
+        }
+    }
+  steps:
+    - title: "Compile the pattern, attach the input"
+      body: "`Pattern.compile` turns the regex into a reusable matching program. `matcher(...)` creates a cursor for this particular input. Nothing has been searched yet; the search position is index 0."
+      lines: [6, 7]
+      scene:
+        kind: cells
+        rows:
+          - label: "input"
+            cells: ["a", "b", "1", "2", "c", "3", "4", "5"]
+            pointers: [{ at: 0, label: "search from" }]
+            caption: "pattern: \\d+  (one or more digits)"
+    - title: "find(): try at index 0"
+      body: "The engine asks whether a match can start here. The pattern needs a digit first, and `a` is not one. The attempt fails immediately."
+      lines: [8]
+      scene:
+        kind: cells
+        rows:
+          - label: "input"
+            cells: [{ v: "a", state: removed }, "b", "1", "2", "c", "3", "4", "5"]
+            pointers: [{ at: 0, label: "try here" }]
+            caption: "\\d does not match 'a'"
+    - title: "Slide one position right and try again"
+      body: "A failed attempt costs nothing but time: the engine moves the starting point to index 1 and tries the whole pattern again. `b` fails too."
+      lines: [8]
+      scene:
+        kind: cells
+        rows:
+          - label: "input"
+            cells: [{ v: "a", state: dim }, { v: "b", state: removed }, "1", "2", "c", "3", "4", "5"]
+            pointers: [{ at: 1, label: "try here" }]
+            caption: "\\d does not match 'b'"
+    - title: "Index 2: a digit, so the match begins"
+      body: "`1` satisfies `\\d`. The `+` now asks for as many more digits as possible — quantifiers are greedy — so `2` is taken as well."
+      lines: [8]
+      scene:
+        kind: cells
+        rows:
+          - label: "input"
+            cells: [{ v: "a", state: dim }, { v: "b", state: dim }, { v: "1", state: compare }, { v: "2", state: compare }, "c", "3", "4", "5"]
+            pointers: [{ at: 2, label: "start" }]
+            caption: "\\d+ keeps consuming digits"
+    - title: "A non-digit ends the match"
+      body: "`c` is not a digit, so `+` stops. The pattern is complete: `find()` returns `true`. `group()` is `12`, `start()` is 2 and `end()` is 4 — the index just after the match."
+      lines: [8, 9]
+      output: "12 at 2-4"
+      metrics:
+        - { label: "group()", value: "12", tone: green }
+        - { label: "start()", value: "2" }
+        - { label: "end()", value: "4" }
+      scene:
+        kind: cells
+        rows:
+          - label: "input"
+            cells: [{ v: "a", state: dim }, { v: "b", state: dim }, { v: "1", state: found }, { v: "2", state: found }, "c", "3", "4", "5"]
+            pointers: [{ at: 2, label: "start" }, { at: 4, label: "end" }]
+    - title: "The next find() resumes at end()"
+      body: "The matcher remembers where the last match stopped. The second call to `find()` starts searching at index 4. `c` fails, so the starting point slides to 5."
+      lines: [8]
+      output: "12 at 2-4"
+      callout: { kind: insight, text: "A Matcher has state. That is what makes `while (m.find())` walk through every match — and why a Matcher cannot be shared between threads." }
+      scene:
+        kind: cells
+        rows:
+          - label: "input"
+            cells: [{ v: "a", state: dim }, { v: "b", state: dim }, { v: "1", state: dim }, { v: "2", state: dim }, { v: "c", state: removed }, "3", "4", "5"]
+            pointers: [{ at: 4, label: "try here" }]
+    - title: "Second match: to the end of the input"
+      body: "From index 5 the engine takes `3`, `4` and `5`, then runs out of input. One or more digits were found, so this is a match: `345`, from 5 to 8."
+      lines: [8, 9]
+      output: "12 at 2-4\n345 at 5-8"
+      metrics:
+        - { label: "group()", value: "345", tone: green }
+        - { label: "start()", value: "5" }
+        - { label: "end()", value: "8" }
+      scene:
+        kind: cells
+        rows:
+          - label: "input"
+            cells: [{ v: "a", state: dim }, { v: "b", state: dim }, { v: "1", state: dim }, { v: "2", state: dim }, { v: "c", state: dim }, { v: "3", state: found }, { v: "4", state: found }, { v: "5", state: found }]
+            pointers: [{ at: 5, label: "start" }, { at: 8, label: "end" }]
+    - title: "Third find(): nothing left"
+      body: "The search position is 8, the length of the input. No digit can be found there, so `find()` returns `false` and the loop ends."
+      lines: [8]
+      output: "12 at 2-4\n345 at 5-8"
+      scene:
+        kind: cells
+        rows:
+          - label: "input"
+            cells: [{ v: "a", state: dim }, { v: "b", state: dim }, { v: "1", state: dim }, { v: "2", state: dim }, { v: "c", state: dim }, { v: "3", state: dim }, { v: "4", state: dim }, { v: "5", state: dim }]
+            pointers: [{ at: 8, label: "search from" }]
+            caption: "find() returns false"
+    - title: "matches() asks about the whole input"
+      body: "`matches()` succeeds only if the pattern covers the input from the first character to the last. The input starts with `a`, so the answer is `false` — even though it **contains** two matches."
+      lines: [11]
+      output: "12 at 2-4\n345 at 5-8\nfalse"
+      callout: { kind: warn, text: "`find` means \"contains a match\". `matches` means \"is a match, entirely\". Mixing them up is the most common regex bug in Java." }
+      scene:
+        kind: cells
+        rows:
+          - label: "input"
+            cells: [{ v: "a", state: removed }, { v: "b", state: removed }, { v: "1", state: found }, { v: "2", state: found }, { v: "c", state: removed }, { v: "3", state: found }, { v: "4", state: found }, { v: "5", state: found }]
+            caption: "not every character is a digit → matches() is false"
+
+examples:
+  - title: "Visiting and counting every occurrence"
+    runnable: true
+    code: |
+      import java.util.regex.Matcher;
+      import java.util.regex.Pattern;
+
+      public class Main {
+          public static void main(String[] args) {
+              Pattern pattern = Pattern.compile("ab");
+              Matcher matcher = pattern.matcher("abbbabbcbdab");
+
+              int count = 0;
+              while (matcher.find()) {
+                  count++;
+                  System.out.println(matcher.start() + " " + matcher.end() + " " + matcher.group());
+              }
+              System.out.println("count " + count);
+          }
+      }
+    notes:
+      - { lines: "6", text: "A regex made of ordinary characters matches exactly that text." }
+      - { lines: "10", text: "Each `find()` continues after the previous match and returns `false` when no more are left." }
+      - { lines: "12", text: "`start` is inclusive and `end` exclusive, so `end - start` is the length of the match." }
+    output: |
+      0 2 ab
+      4 6 ab
+      10 12 ab
+      count 3
+  - title: "matches, lookingAt and find"
+    runnable: true
+    code: |
+      import java.util.regex.Pattern;
+
+      public class Main {
+          public static void main(String[] args) {
+              Pattern threeDigits = Pattern.compile("\\d{3}");
+
+              System.out.println(threeDigits.matcher("123").matches());
+              System.out.println(threeDigits.matcher("1234").matches());
+              System.out.println(threeDigits.matcher("1234").lookingAt());
+              System.out.println(threeDigits.matcher("ab123cd").find());
+
+              System.out.println("123".matches("\\d{3}"));
+              System.out.println(Pattern.matches("\\d{3}", "12"));
+          }
+      }
+    notes:
+      - { lines: "5", text: "`\\d{3}` is exactly three digits." }
+      - { lines: "8", text: "`false`: three digits match, but one character is left over, and `matches` demands the entire input." }
+      - { lines: "9", text: "`lookingAt` is satisfied by a match at the beginning." }
+      - { lines: "10", text: "`find` is satisfied by a match anywhere." }
+      - { lines: "12-13", text: "Two shortcuts for a whole-string test. Both compile the regex each time they are called." }
+    output: |
+      true
+      false
+      true
+      true
+      true
+      false
+  - title: "Flags change the rules"
+    runnable: true
+    code: |
+      import java.util.regex.Matcher;
+      import java.util.regex.Pattern;
+
+      public class Main {
+          public static void main(String[] args) {
+              Pattern anyCase = Pattern.compile("java", Pattern.CASE_INSENSITIVE);
+              System.out.println(anyCase.matcher("I like JAVA and Java").results().count());
+
+              Matcher firstWords = Pattern.compile("^\\w+", Pattern.MULTILINE).matcher("one two\nthree four");
+              while (firstWords.find()) {
+                  System.out.println(firstWords.group());
+              }
+
+              System.out.println("a\nb".matches("a.b"));
+              System.out.println(Pattern.compile("a.b", Pattern.DOTALL).matcher("a\nb").matches());
+          }
+      }
+    notes:
+      - { lines: "6-7", text: "With `CASE_INSENSITIVE`, both spellings match. `results()` (Java 9) gives one result per match; here they are only counted." }
+      - { lines: "9", text: "`^` normally matches only at the start of the input. With `MULTILINE` it also matches after every line break." }
+      - { lines: "14-15", text: "The dot matches any character except a line break, unless `DOTALL` is set." }
+    output: |
+      2
+      one
+      three
+      false
+      true
+  - title: "A bad pattern fails when it is compiled"
+    runnable: true
+    code: |
+      import java.util.regex.Pattern;
+      import java.util.regex.PatternSyntaxException;
+
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  Pattern.compile("(\\d+");
+              } catch (PatternSyntaxException e) {
+                  System.out.println("invalid pattern");
+              }
+          }
+      }
+    notes:
+      - { lines: "7", text: "The opening parenthesis is never closed. The compiler cannot check the contents of a string, so the error appears only when this line runs." }
+      - { lines: "8", text: "`PatternSyntaxException` is unchecked. Patterns held in `static final` constants fail as soon as the class is loaded, which surfaces mistakes early." }
+    output: |
+      invalid pattern
+
+useCases:
+  - "Validating the format of input: postcodes, phone numbers, identifiers, version strings."
+  - "Searching logs and documents for everything of a certain shape and extracting it."
+  - "Tokenising: lexers in compilers and interpreters are built on regular expressions."
+  - "Find-and-replace with rules, in code and in editors."
+  - "Routing and filtering by pattern: URL paths, file names, message topics."
+
+mistakes:
+  - title: "Using matches when you mean find"
+    detail: "`text.matches(\"error\")` is `true` only when the whole string is exactly `error`. It is `false` for a log line that contains the word."
+    fix: "Use `Pattern.compile(\"error\").matcher(text).find()`, or `text.contains(\"error\")` for plain text."
+  - title: "Forgetting to double the backslash"
+    detail: "`\"\\d+\"` written with one backslash does not compile, because `\\d` is not a Java string escape. `\"\\b\"` with one backslash compiles — as a backspace character — and silently never matches."
+    fix: "Write every regex backslash twice in a Java string literal: `\"\\\\d+\"`, `\"\\\\bword\\\\b\"`."
+  - title: "Calling group() before a successful match"
+    detail: "`matcher.group()` without a preceding `find()`, `matches()` or `lookingAt()` that returned `true` throws `IllegalStateException: No match found`."
+    fix: "Call a matching method first and use `group` only inside the `if` or `while` that checked its result."
+  - title: "Compiling the same pattern in a loop"
+    detail: "`line.matches(regex)` or `Pattern.compile(regex)` inside a loop over a million lines compiles the pattern a million times."
+    fix: "Compile once into a `static final Pattern` and create a matcher per line."
+  - title: "Sharing a Matcher between threads"
+    detail: "A `Matcher` holds the current position and the last match. Two threads using one produce wrong groups or exceptions."
+    fix: "Share the `Pattern`; create a new `Matcher` wherever you need one."
+
+bestPractices:
+  - "Keep patterns in `private static final Pattern` constants with descriptive names."
+  - "Choose the matching method by the question: `matches` to validate a whole value, `find` to search inside text."
+  - "Prefer `contains`, `startsWith` and `indexOf` when the text is fixed — they are faster and clearer."
+  - "Add a comment or a test showing what a non-trivial pattern accepts and rejects."
+  - "Use `Pattern.quote` for any part of a pattern that comes from data."
+  - "Limit the length of input you run complex patterns against."
+
+performance: |
+  Compiling a pattern costs far more than using it once, so reuse compiled patterns. Matching simple patterns is roughly linear in the input. Each failed attempt at a starting position is cheap, but a pattern with ambiguous repetition can make a single attempt explore an exponential number of paths.
+
+  For fixed text, the dedicated `String` methods avoid the engine entirely and are considerably faster.
+
+security: |
+  A regular expression is code that runs on your input. If the pattern has nested or overlapping repetition and the input is chosen by an attacker, matching can take seconds or minutes per request — a *regular expression denial of service*. Do not build patterns from user input without `Pattern.quote`, bound the input length, and review patterns that repeat a group which itself contains a repetition.
+
+comparison:
+  title: "Three ways to start a match"
+  columns: ["Method", "Succeeds when", "\"1234\" with \\d{3}", "Typical use"]
+  rows:
+    - ["`matches()`", "The whole input matches", "false", "Validating a complete value"]
+    - ["`lookingAt()`", "The input starts with a match", "true", "Checking a prefix"]
+    - ["`find()`", "A match occurs anywhere after the current position", "true", "Searching and iterating over matches"]
+
+interview:
+  - q: "What are Pattern and Matcher?"
+    a: "`Pattern` is the compiled, immutable representation of a regular expression, created with `Pattern.compile`. `Matcher` is a stateful engine created by `pattern.matcher(input)` that applies the pattern to one character sequence and exposes the results through `find`, `matches`, `group`, `start` and `end`."
+  - q: "What is the difference between find() and matches()?"
+    a: "`matches()` returns true only if the entire input matches the pattern. `find()` returns true if any substring matches, starting after the previous match, so it can be called repeatedly to iterate over all matches."
+  - q: "Why should a Pattern be compiled once and reused?"
+    a: "Compilation parses the expression and builds the matching structure, which is relatively expensive. `String.matches`, `split` and `replaceAll` recompile on every call. A `static final Pattern` pays the cost once and is thread-safe."
+  - q: "Are Pattern and Matcher thread-safe?"
+    a: "`Pattern` is immutable and safe to share. `Matcher` holds mutable matching state and is not; each thread should create its own from the shared pattern."
+  - q: "Why does a regex need double backslashes in Java?"
+    a: "The backslash is an escape character both in Java string literals and in regex syntax. To give the regex engine `\\d`, the string literal must contain a backslash followed by `d`, which is written `\"\\\\d\"`. Matching a literal backslash requires four in the source."
+
+exercise:
+  title: "Add up the numbers hidden in a sentence"
+  prompt: |
+    Find every whole number in the text and print their sum.
+
+    Use one compiled `Pattern` and a `while (matcher.find())` loop.
+  starter: |
+    import java.util.regex.Matcher;
+    import java.util.regex.Pattern;
+
+    public class Main {
+        public static void main(String[] args) {
+            String text = "order 12: 3 apples, 40 pears";
+            int sum = 0;
+
+            // Find each run of digits, convert it to an int and add it to sum.
+
+            System.out.println(sum);
+        }
+    }
+  expectedOutput: |
+    55
+  hints:
+    - "The pattern for one or more digits is `\\d+`; in a Java string write `\"\\\\d+\"`."
+    - "`matcher.group()` returns the matched text; `Integer.parseInt` turns it into a number."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.regex.Matcher;
+      import java.util.regex.Pattern;
+
+      public class Main {
+          public static void main(String[] args) {
+              Matcher m = Pattern.compile("aa").matcher("aaaaa");
+              int count = 0;
+              while (m.find()) {
+                  count++;
+              }
+              System.out.println(count + " " + "aaaaa".matches("aa"));
+          }
+      }
+    options:
+      - "4 true"
+      - "2 false"
+      - "2 true"
+      - "4 false"
+    answer: 1
+    explain: "Matches do not overlap: `aa` is found at 0–2 and 2–4, and the single `a` left at index 4 is not enough for a third. `matches` requires the whole five-character string to be `aa`, which it is not."
+  - type: mcq
+    prompt: "Which statement about thread safety is correct?"
+    options:
+      - "Both `Pattern` and `Matcher` can be shared between threads"
+      - "`Pattern` can be shared; each thread needs its own `Matcher`"
+      - "`Matcher` can be shared; each thread needs its own `Pattern`"
+      - "Neither can be shared"
+    answer: 1
+    explain: "A `Pattern` is immutable. A `Matcher` stores the position and groups of the current match and is changed by every `find` call."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.regex.Matcher;
+      import java.util.regex.Pattern;
+
+      public class Main {
+          public static void main(String[] args) {
+              Matcher m = Pattern.compile("\\d+").matcher("x100y20");
+              m.find();
+              System.out.println(m.group() + " " + m.start() + " " + m.end());
+          }
+      }
+    options:
+      - "100 1 3"
+      - "100 1 4"
+      - "1 1 2"
+      - "20 5 7"
+    answer: 1
+    explain: "The first match is the greedy run `100`. It starts at index 1 and `end()` is the index just past the last matched character, 4 — not 3."
+  - type: mcq
+    prompt: "A log line is `2025-01-31 ERROR disk full`. Which expression is `true`?"
+    options:
+      - "`line.matches(\"ERROR\")`"
+      - "`Pattern.compile(\"ERROR\").matcher(line).find()`"
+      - "`Pattern.matches(\"ERROR\", line)`"
+      - "`Pattern.compile(\"ERROR\").matcher(line).lookingAt()`"
+    answer: 1
+    explain: "Only `find` looks for the pattern anywhere in the input. `matches` (in all its forms) needs the whole line to be `ERROR`, and `lookingAt` needs the line to start with it."
+
+related: [regex-syntax, regex-in-practice, stringtokenizer]
+references:
+  - { label: "Pattern — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/regex/Pattern.html" }
+  - { label: "Matcher — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/regex/Matcher.html" }
+  - { label: "Regular Expressions — dev.java", url: "https://dev.java/learn/regex/" }

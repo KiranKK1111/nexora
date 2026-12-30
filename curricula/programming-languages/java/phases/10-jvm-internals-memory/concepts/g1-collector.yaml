@@ -1,0 +1,16 @@
+id: "g1-collector"
+title: "G1: the Garbage-First collector"
+summary: "Study the default collector since Java 9: a heap divided into equal regions, young and mixed collections that evacuate the regions with the most garbage first, concurrent marking, and a pause-time target you set with one flag."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Describe the region-based heap and how regions take the roles of Eden, survivor, old and humongous."
+  - "Trace a G1 cycle: young collections, concurrent marking, mixed collections."
+  - "Explain how `-XX:MaxGCPauseMillis` steers G1 and what it costs in throughput."
+  - "Recognise humongous allocations and evacuation failure in a GC log."
+prerequisites:
+  - "generational-collection"
+covers:
+  - "r10.g1-gc"

@@ -1,0 +1,16 @@
+id: "gradle-tasks"
+title: "Gradle projects and tasks"
+summary: "A Gradle build is a graph of tasks with declared inputs and outputs. Watch Gradle configure the build, pick the tasks a request needs, skip the ones that are up to date and reuse cached results for the rest."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Describe the initialization, configuration and execution phases of a Gradle build."
+  - "Explain how task inputs and outputs enable up-to-date checks and the build cache."
+  - "Run builds through the Gradle Wrapper and explain why the wrapper is committed."
+  - "Trace the task graph behind `gradle build` for a Java project."
+prerequisites:
+  - "build-lifecycle"
+covers:
+  - "r12.gradle"

@@ -1,0 +1,17 @@
+id: "java-12-13-releases"
+title: "Java 12 and 13: the first previews"
+summary: "Survey two short-lived releases (March and September 2019) that introduced the preview mechanism: switch expressions as a preview in both, text blocks as a preview in 13. The permanent additions were API-level, such as `Collectors.teeing`, `String.indent` and `String.transform`."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "State which language features of Java 12 and 13 were previews and that none was final."
+  - "Explain what a preview feature is and how `--enable-preview` gates it at compile time and run time."
+  - "Use the standard API additions: `Collectors.teeing`, `String.indent`, `String.transform`, `Files.mismatch`."
+prerequisites:
+  - "switch-expressions-evolution"
+  - "text-blocks"
+  - "stream-collectors"
+covers:
+  - "r11.java-12-13-language-and-api-changes"

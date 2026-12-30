@@ -1,0 +1,16 @@
+id: "design-patterns-overview"
+title: "Design patterns: what they are and when to use one"
+summary: "A pattern is a named, reusable answer to a design problem that keeps recurring. Learn the creational, structural and behavioural families, how to read a pattern description, and why forcing a pattern onto simple code is a defect of its own."
+classification: "core"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Describe a pattern by its intent, participants and consequences."
+  - "Sort the common patterns into creational, structural and behavioural families."
+  - "Name patterns already used by the JDK, such as iterators, comparators and I/O stream wrappers."
+  - "Explain how lambdas and records shrink several classic patterns in modern Java."
+prerequisites:
+  - "oop-design-principles"
+covers:
+  - "r12.common-design-patterns"

@@ -1,0 +1,697 @@
+id: hashmap
+title: "HashMap"
+summary: "Look a value up by its key in one step. Watch `put` and `get` turn a key into a bucket number, see what happens when two keys collide, and follow the table as it doubles in size."
+classification: core
+difficulty: intermediate
+minutes: 40
+status: interactive
+objectives:
+  - "Trace a `put` and a `get` from `hashCode()` through the spread step to a bucket index."
+  - "Explain how colliding keys share a bucket and how `equals` tells them apart."
+  - "Predict when a HashMap resizes and where each entry lands afterwards."
+  - "State why keys need consistent `equals` and `hashCode` and should not change while they are in the map."
+  - "Choose between HashMap, LinkedHashMap and TreeMap from the ordering a task needs."
+prerequisites: [map-interface]
+covers:
+  - r07.hashmap
+  - n15.hashmap
+
+why: |
+  A list can answer "what is at position 5?" in one step, but most programs ask a different question: "what is the price of *this* product?", "which user has *this* email?". With a list you would have to look at the elements one by one until you found the right one, and that gets slower with every element you add.
+
+  A `HashMap` answers a lookup by key without searching. It runs a small calculation on the key to work out *where* the value must be, and goes straight there. The cost stays practically the same whether the map holds ten entries or ten million, which is why `HashMap` sits underneath caches, indexes, counters, configuration, JSON objects and a large part of every Java program.
+
+analogy: |
+  Think of the wall of numbered pigeonholes in an office mailroom. Nobody searches every slot for your letters. A fixed rule turns your name into a slot number, and the clerk walks straight to that slot. Now and then the rule sends two people to the same slot; their letters share it, and the clerk reads the name on each of those few envelopes to pick the right one. When the wall gets crowded, the office builds a wall twice as wide and re-files everything.
+
+  The wall is the **table**, a slot is a **bucket**, the rule is the **hash function**, reading the name on an envelope is **`equals`**, and the move to a wider wall is a **resize**.
+
+explain:
+  beginner: |
+    A `HashMap<K, V>` stores **entries**. Each entry is a **key** and the **value** that belongs to it.
+
+    - `put(key, value)` stores a value under a key.
+    - `get(key)` gives back the value stored under that key, or `null` when the key is not there.
+    - `containsKey(key)` tells you whether the key is present, `remove(key)` deletes its entry and `size()` counts the entries.
+
+    Every key appears at most once. Putting a key that is already there does not add a second entry: it replaces the old value and hands the old value back to you.
+
+    A `HashMap` does not remember the order in which you added things. If you loop over it, the entries can come out in any order. Use it when you want to find things by key, not when you care about order.
+  intermediate: |
+    Inside the map is an array called the **table**. Each slot of the table is a **bucket**. The table length is always a power of two — 16 by default.
+
+    `put(key, value)` does this:
+
+    - **Hash.** Call `key.hashCode()` to get an `int`, then mix it: `hash = h ^ (h >>> 16)`.
+    - **Index.** Keep only the low bits: `index = hash & (table.length - 1)`. For a table of 8 that is a number from 0 to 7.
+    - **Look in that bucket.** If it is empty, store the entry there. If it is not, walk the entries already in it. An entry whose stored hash is the same and whose key `equals` the new key is the *same key*: its value is replaced. If none matches, the new entry is linked to the end of the chain. Two different keys in one bucket are a **collision**.
+
+    `get(key)` takes exactly the same path — hash, index, walk one bucket — and never looks at any other bucket.
+
+    This is why keys need a correct pair of `equals` and `hashCode`: **keys that are equal must return the same hash code**, otherwise `get` goes to a different bucket from the one `put` used. It is also why a key must not change in a way that alters its hash code while it is in the map: the entry stays in its old bucket and can no longer be found. `String`, the wrapper types, enums and records make good keys.
+
+    The map keeps chains short by growing. When the number of entries exceeds `capacity × load factor` (0.75 by default, so 12 entries for a table of 16), the table **doubles** and every entry is placed again.
+
+    Two more rules: one `null` key is allowed (it always lives in bucket 0) and any number of `null` values; and the iteration order is unspecified and may change when the map resizes.
+  advanced: |
+    Each entry is a node holding `hash`, `key`, `value` and `next`. The hash is stored so that a lookup can reject most non-matching entries with one `int` comparison before it ever calls `equals`, and so that a resize does not have to call `hashCode()` again.
+
+    **Why spread the hash?** Only the low bits choose the bucket. In a table of 16, hash codes that differ only above bit 3 would all collide. XOR-ing the top 16 bits into the bottom 16 lets the high bits influence the index at the cost of one shift and one XOR.
+
+    **Why a power of two?** `hash & (n - 1)` replaces a slower remainder operation, and it makes resizing cheap. Doubling the table adds exactly one bit to the mask, so every entry in bucket `j` either stays in `j` (that bit of its hash is 0) or moves to `j + oldCapacity` (the bit is 1). The JDK splits each chain into those two lists and keeps the relative order of the entries.
+
+    **Tree bins.** Since Java 8 a bucket does not have to be a linked list. When a `put` adds a node to a bucket that already holds 8, and the table has at least 64 buckets, that bucket is converted into a red-black tree ordered by hash (and by `compareTo` when the keys are `Comparable`). Lookups in that bucket drop from O(n) to O(log n). If the table is still smaller than 64, the map resizes instead, which usually spreads the chain out. A tree bin goes back to a list when a resize leaves it with 6 nodes or fewer. With a reasonable `hashCode` such long chains almost never form; tree bins are protection against bad or hostile keys.
+
+    **Sizing.** The table is allocated lazily on the first `put`. `new HashMap<>(n)` treats `n` as a *capacity*, rounded up to a power of two, not as the number of entries you plan to store: `new HashMap<>(100)` gets 128 buckets and resizes at the 97th entry. `HashMap.newHashMap(100)` (since Java 19) sizes the table so that 100 entries fit without a resize.
+
+    **Costs and limits.** Iteration visits every bucket, so it costs O(capacity + size); a huge, mostly empty map is slow to iterate. The table never shrinks. `HashMap` is not thread-safe: concurrent `put`s can lose entries or corrupt the structure, so share a `ConcurrentHashMap` instead. Its iterators are fail-fast and throw `ConcurrentModificationException` when the map is structurally changed during iteration.
+
+walkthrough:
+  title: "put, get and resize in a table of eight buckets"
+  intro: "This map is created with 8 buckets instead of the default 16 so that the whole table fits on the stage. Every bucket number below is what Java really computes for these keys."
+  code: |
+    import java.util.HashMap;
+    import java.util.Map;
+
+    public class Main {
+        public static void main(String[] args) {
+            Map<String, Integer> seen = new HashMap<>(8);
+            seen.put("cat", 3);
+            seen.put("dog", 1);
+            seen.put("owl", 2);
+            seen.put("cat", 4);
+            System.out.println(seen.get("owl"));
+            seen.put("hen", 5);
+            seen.put("bee", 9);
+            seen.put("cow", 1);
+            seen.put("fox", 2);
+            System.out.println(seen.size());
+        }
+    }
+  steps:
+    - title: "An empty table of eight buckets"
+      body: "The map is an array of **buckets**, all empty. With 8 buckets and the default load factor of 0.75 it will tolerate 6 entries before it grows. (The JDK allocates the array on the first `put`; it is drawn here from the start.)"
+      lines: [6]
+      metrics:
+        - { label: "size", value: "0" }
+        - { label: "capacity", value: "8" }
+        - { label: "resize above", value: "6" }
+      scene:
+        kind: buckets
+        caption: "index = hash & 7"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+    - title: "Turn the key into a bucket number"
+      body: "`\"cat\".hashCode()` is 99 × 31² + 97 × 31 + 116 = **98262**. The map mixes the high bits into the low ones, `98262 ^ (98262 >>> 16)` = 98262 ^ 1 = **98263**, and keeps the three lowest bits: `98263 & 7` = **7**. No bucket was searched to get this answer; it was calculated."
+      lines: [7]
+      metrics:
+        - { label: "hashCode()", value: "98262" }
+        - { label: "after spread", value: "98263" }
+        - { label: "bucket", value: "7", tone: amber }
+      scene:
+        kind: buckets
+        caption: "\"cat\" → 98263 & 7 = 7"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { state: active, entries: [] }
+    - title: "The bucket is empty, so the entry goes in"
+      body: "Bucket 7 holds nothing, so a new entry `cat → 3` is stored there together with its hash, 98263. Size becomes 1."
+      lines: [7]
+      metrics:
+        - { label: "size", value: "1", tone: green }
+        - { label: "capacity", value: "8" }
+        - { label: "resize above", value: "6" }
+      scene:
+        kind: buckets
+        caption: "\"cat\" → 98263 & 7 = 7"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { state: active, entries: [{ k: "cat", v: "3", state: new }] }
+    - title: "A different key, a different bucket"
+      body: "`\"dog\".hashCode()` is 99644. Spread: 99644 ^ 1 = 99645. Index: `99645 & 7` = **5**. Bucket 5 is empty, so `dog → 1` goes straight in."
+      lines: [8]
+      metrics:
+        - { label: "size", value: "2", tone: green }
+        - { label: "capacity", value: "8" }
+        - { label: "resize above", value: "6" }
+      scene:
+        kind: buckets
+        caption: "\"dog\" → 99645 & 7 = 5"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { state: active, entries: [{ k: "dog", v: "1", state: new }] }
+          - { entries: [] }
+          - { entries: [{ k: "cat", v: "3" }] }
+    - title: "Two keys, one bucket: a collision"
+      body: "`\"owl\".hashCode()` is 110468, which spreads to 110469, and `110469 & 7` is **5** — the bucket `dog` already lives in. The map compares the newcomer with `dog`: the stored hashes differ (99645 against 110469), so they cannot be the same key and `equals` is not even called."
+      lines: [9]
+      metrics:
+        - { label: "hash of dog", value: "99645" }
+        - { label: "hash of owl", value: "110469" }
+        - { label: "bucket", value: "5", tone: amber }
+      scene:
+        kind: buckets
+        caption: "\"owl\" → 110469 & 7 = 5"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { state: active, entries: [{ k: "dog", v: "1", state: compare }] }
+          - { entries: [] }
+          - { entries: [{ k: "cat", v: "3" }] }
+    - title: "The new entry is chained behind the old one"
+      body: "No entry in the bucket matched, so `owl → 2` is linked after `dog`. Both entries now share bucket 5 as a short chain. Nothing was overwritten and nothing was lost."
+      lines: [9]
+      callout: { kind: insight, text: "A collision is normal and harmless. It only costs a little time: lookups in this bucket now compare up to two entries instead of one." }
+      metrics:
+        - { label: "size", value: "3", tone: green }
+        - { label: "longest chain", value: "2", tone: amber }
+        - { label: "resize above", value: "6" }
+      scene:
+        kind: buckets
+        caption: "\"owl\" → 110469 & 7 = 5"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { state: active, entries: [{ k: "dog", v: "1" }, { k: "owl", v: "2", state: new }] }
+          - { entries: [] }
+          - { entries: [{ k: "cat", v: "3" }] }
+    - title: "The same key again replaces the value"
+      body: "`put(\"cat\", 4)` computes bucket 7 again. This time the entry there has the same hash *and* its key `equals(\"cat\")`, so it is the same key. The value changes from 3 to 4, `put` returns the old value 3, and the size stays 3."
+      lines: [10]
+      metrics:
+        - { label: "size", value: "3" }
+        - { label: "put returned", value: "3" }
+      scene:
+        kind: buckets
+        caption: "\"cat\" → 98263 & 7 = 7"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "dog", v: "1" }, { k: "owl", v: "2" }] }
+          - { entries: [] }
+          - { state: active, entries: [{ k: "cat", v: "4", state: found }] }
+    - title: "get follows the same path"
+      body: "`get(\"owl\")` hashes the key exactly as `put` did and lands on bucket 5. It checks `dog` (different hash, skip), then `owl` (same hash, `equals` is true) and returns 2. Buckets 0 to 4, 6 and 7 were never touched."
+      lines: [11]
+      output: "2"
+      metrics:
+        - { label: "buckets searched", value: "1" }
+        - { label: "entries compared", value: "2" }
+      scene:
+        kind: buckets
+        caption: "\"owl\" → 110469 & 7 = 5"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { state: active, entries: [{ k: "dog", v: "1", state: compare }, { k: "owl", v: "2", state: found }] }
+          - { entries: [] }
+          - { entries: [{ k: "cat", v: "4" }] }
+    - title: "Three more keys fill three more buckets"
+      body: "`hen` hashes to bucket 0, `bee` to bucket 3 and `cow` to bucket 2. The map now holds 6 entries, exactly the limit of 8 × 0.75. One more will push it over."
+      lines: [12, 13, 14]
+      output: "2"
+      metrics:
+        - { label: "size", value: "6", tone: amber }
+        - { label: "capacity", value: "8" }
+        - { label: "resize above", value: "6", tone: amber }
+      scene:
+        kind: buckets
+        caption: "index = hash & 7"
+        buckets:
+          - { entries: [{ k: "hen", v: "5", state: new }] }
+          - { entries: [] }
+          - { entries: [{ k: "cow", v: "1", state: new }] }
+          - { entries: [{ k: "bee", v: "9", state: new }] }
+          - { entries: [] }
+          - { entries: [{ k: "dog", v: "1" }, { k: "owl", v: "2" }] }
+          - { entries: [] }
+          - { entries: [{ k: "cat", v: "4" }] }
+    - title: "The seventh entry crosses the limit"
+      body: "`fox` spreads to 101582 and `101582 & 7` is 6, so it goes into bucket 6. The map then counts its entries: 7 is more than 6. The table is too full to keep chains short, so it must grow before `put` returns."
+      lines: [15]
+      output: "2"
+      metrics:
+        - { label: "size", value: "7", tone: rose }
+        - { label: "capacity", value: "8" }
+        - { label: "resize above", value: "6", tone: rose }
+      scene:
+        kind: buckets
+        caption: "\"fox\" → 101582 & 7 = 6"
+        buckets:
+          - { entries: [{ k: "hen", v: "5" }] }
+          - { entries: [] }
+          - { entries: [{ k: "cow", v: "1" }] }
+          - { entries: [{ k: "bee", v: "9" }] }
+          - { entries: [] }
+          - { entries: [{ k: "dog", v: "1" }, { k: "owl", v: "2" }] }
+          - { state: active, entries: [{ k: "fox", v: "2", state: new }] }
+          - { entries: [{ k: "cat", v: "4" }] }
+    - title: "Resize: a table twice as long"
+      body: "A new table of 16 buckets is allocated and every entry is placed again, now with `hash & 15`. Four entries keep their bucket number. Three move: `cow` from 2 to 10, `dog` from 5 to 13 and `fox` from 6 to 14. The new limit is 16 × 0.75 = 12."
+      lines: [15]
+      output: "2"
+      metrics:
+        - { label: "size", value: "7" }
+        - { label: "capacity", value: "8 → 16", tone: amber }
+        - { label: "resize above", value: "12" }
+        - { label: "entries moved", value: "3", tone: amber }
+      scene:
+        kind: buckets
+        caption: "index = hash & 15"
+        buckets:
+          - { entries: [{ k: "hen", v: "5" }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "bee", v: "9" }] }
+          - { entries: [] }
+          - { entries: [{ k: "owl", v: "2" }] }
+          - { entries: [] }
+          - { entries: [{ k: "cat", v: "4" }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "cow", v: "1", state: moved }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "dog", v: "1", state: moved }] }
+          - { entries: [{ k: "fox", v: "2", state: moved }] }
+          - { entries: [] }
+    - title: "One more bit splits the chain"
+      body: "`dog` and `owl` shared bucket 5 because their hashes end in the same three bits, 101. The bigger table looks at four bits: `owl` ends in **0**101 = 5, `dog` ends in **1**101 = 13. Every entry either stays where it was or moves exactly 8 buckets along — the old capacity — depending on that one extra bit."
+      lines: [15]
+      output: "2"
+      callout: { kind: insight, text: "Doubling a power-of-two table never shuffles entries at random. Each old bucket splits cleanly into at most two new ones, which is what keeps a resize cheap." }
+      metrics:
+        - { label: "owl: 110469 & 15", value: "5" }
+        - { label: "dog: 99645 & 15", value: "13", tone: amber }
+        - { label: "longest chain", value: "1", tone: green }
+      scene:
+        kind: buckets
+        caption: "index = hash & 15"
+        buckets:
+          - { state: dim, entries: [{ k: "hen", v: "5" }] }
+          - { state: dim, entries: [] }
+          - { state: dim, entries: [] }
+          - { state: dim, entries: [{ k: "bee", v: "9" }] }
+          - { state: dim, entries: [] }
+          - { state: active, entries: [{ k: "owl", v: "2", state: active }] }
+          - { state: dim, entries: [] }
+          - { state: dim, entries: [{ k: "cat", v: "4" }] }
+          - { state: dim, entries: [] }
+          - { state: dim, entries: [] }
+          - { state: dim, entries: [{ k: "cow", v: "1" }] }
+          - { state: dim, entries: [] }
+          - { state: dim, entries: [] }
+          - { state: active, entries: [{ k: "dog", v: "1", state: moved }] }
+          - { state: dim, entries: [{ k: "fox", v: "2" }] }
+          - { state: dim, entries: [] }
+    - title: "Seven keys, seven entries"
+      body: "`size()` reports 7: eight calls to `put`, but one of them replaced the value of a key that was already present. From the outside, the resize was invisible — `put(\"fox\", 2)` simply returned."
+      lines: [16]
+      output: |
+        2
+        7
+      metrics:
+        - { label: "size", value: "7", tone: green }
+        - { label: "capacity", value: "16" }
+        - { label: "resize above", value: "12" }
+      scene:
+        kind: buckets
+        caption: "index = hash & 15"
+        buckets:
+          - { entries: [{ k: "hen", v: "5" }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "bee", v: "9" }] }
+          - { entries: [] }
+          - { entries: [{ k: "owl", v: "2" }] }
+          - { entries: [] }
+          - { entries: [{ k: "cat", v: "4" }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "cow", v: "1" }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "dog", v: "1" }] }
+          - { entries: [{ k: "fox", v: "2" }] }
+          - { entries: [] }
+    - title: "Iteration follows the buckets, not your order"
+      body: "A loop over this map walks the table from bucket 0 upwards: hen, bee, owl, cat, cow, dog, fox. That is not the order the keys were added in, and it is not even the order the same entries had one step before the resize, when `cow` sat in bucket 2 and `dog` in bucket 5."
+      output: |
+        2
+        7
+      callout: { kind: warn, text: "Never write code that depends on HashMap's iteration order. Use LinkedHashMap for insertion order or TreeMap for sorted keys." }
+      scene:
+        kind: buckets
+        caption: "iteration visits bucket 0, 1, 2, …"
+        buckets:
+          - { entries: [{ k: "hen", v: "5", state: active }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "bee", v: "9", state: active }] }
+          - { entries: [] }
+          - { entries: [{ k: "owl", v: "2", state: active }] }
+          - { entries: [] }
+          - { entries: [{ k: "cat", v: "4", state: active }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "cow", v: "1", state: active }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [{ k: "dog", v: "1", state: active }] }
+          - { entries: [{ k: "fox", v: "2", state: active }] }
+          - { entries: [] }
+    - title: "What if one chain kept growing?"
+      body: "Resizing keeps chains short only when hash codes are well spread. If many keys land in one bucket anyway — a weak `hashCode`, or keys chosen by an attacker — a chain search becomes slow. So once a `put` adds to a bucket that already holds 8 entries, and the table has at least 64 buckets, Java turns that bucket's chain into a balanced red-black tree and its lookups go from O(n) to O(log n)."
+      output: |
+        2
+        7
+      callout: { kind: tip, text: "Tree buckets are a safety net, not a plan. A good hashCode keeps almost every bucket at zero or one entry." }
+
+playground:
+  simulator: hash-table
+  title: "Try it: put keys into buckets"
+  intro: "Put a few keys and watch where each one lands. Try `dog` and then `owl` to cause a collision, put the same key twice to see a replacement, and keep adding keys until the table doubles."
+  config: { capacity: 8, loadFactor: 0.75 }
+
+examples:
+  - title: "The everyday operations"
+    runnable: true
+    code: |
+      import java.util.HashMap;
+      import java.util.Map;
+
+      public class Main {
+          public static void main(String[] args) {
+              Map<String, Integer> stock = new HashMap<>();
+              stock.put("pen", 40);
+              stock.put("ink", 12);
+              Integer previous = stock.put("pen", 35);
+
+              System.out.println(previous);
+              System.out.println(stock.get("pen"));
+              System.out.println(stock.get("paper"));
+              System.out.println(stock.getOrDefault("paper", 0));
+              System.out.println(stock.containsKey("ink"));
+              System.out.println(stock.remove("ink"));
+              System.out.println(stock.size());
+          }
+      }
+    notes:
+      - { lines: "6", text: "Declare the variable as `Map`, the interface, and create a `HashMap`. Keys are `String`, values are `Integer`." }
+      - { lines: "9", text: "The key `\"pen\"` is already present, so its value is replaced. `put` returns the value that was there before, 40." }
+      - { lines: "13", text: "`get` returns `null` for a key that is not in the map." }
+      - { lines: "14", text: "`getOrDefault` returns the fallback instead of `null` and does not add anything to the map." }
+      - { lines: "16", text: "`remove` deletes the entry and returns its value." }
+    output: |
+      40
+      35
+      null
+      0
+      true
+      12
+      1
+  - title: "Counting with merge"
+    runnable: true
+    code: |
+      import java.util.HashMap;
+      import java.util.Map;
+      import java.util.TreeMap;
+
+      public class Main {
+          public static void main(String[] args) {
+              String[] words = {"tea", "milk", "tea", "rice", "milk", "tea"};
+              Map<String, Integer> counts = new HashMap<>();
+              for (String word : words) {
+                  counts.merge(word, 1, Integer::sum);
+              }
+              System.out.println(new TreeMap<>(counts));
+          }
+      }
+    notes:
+      - { lines: "10", text: "`merge` stores 1 when the word is new, and otherwise replaces the old count with `old + 1`. One hash lookup does the work of `containsKey`, `get` and `put`." }
+      - { lines: "12", text: "Printing a `HashMap` directly would show the entries in bucket order. Copying them into a `TreeMap` sorts them by key, so the output is the same on every run and every JDK." }
+    output: |
+      {milk=2, rice=1, tea=3}
+  - title: "A record as a key"
+    runnable: true
+    code: |
+      import java.util.HashMap;
+      import java.util.Map;
+
+      public class Main {
+          record Seat(int row, int number) {}
+
+          public static void main(String[] args) {
+              Map<Seat, String> booked = new HashMap<>();
+              booked.put(new Seat(4, 12), "Meera");
+
+              System.out.println(booked.get(new Seat(4, 12)));
+              System.out.println(booked.containsKey(new Seat(4, 13)));
+          }
+      }
+    notes:
+      - { lines: "5", text: "A record gets `equals` and `hashCode` generated from its components, and its fields cannot change. That is everything a key needs." }
+      - { lines: "11", text: "This is a *different* `Seat` object from the one that was stored, but it is equal to it and has the same hash code, so the lookup finds the entry." }
+    output: |
+      Meera
+      false
+  - title: "A key that changes after it is stored"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.HashMap;
+      import java.util.List;
+      import java.util.Map;
+
+      public class Main {
+          public static void main(String[] args) {
+              Map<List<String>, String> owners = new HashMap<>();
+              List<String> key = new ArrayList<>(List.of("a"));
+              owners.put(key, "Asha");
+              System.out.println(owners.get(key));
+
+              key.add("b");
+              System.out.println(owners.get(key));
+              System.out.println(owners.get(List.of("a")));
+              System.out.println(owners.size());
+          }
+      }
+    notes:
+      - { lines: "10", text: "The entry is filed under the hash of the list `[a]`, which is 128." }
+      - { lines: "13", text: "Adding an element changes the list's hash code to 4066. The entry is still filed under 128." }
+      - { lines: "14", text: "The lookup uses the new hash, finds no entry with that hash and returns `null`." }
+      - { lines: "15", text: "A fresh `[a]` has the old hash, 128, and reaches the entry — but the key stored there is now `[a, b]`, so `equals` fails. The entry cannot be reached by either key." }
+      - { lines: "16", text: "The entry is still in the map and still uses memory. It is only unreachable through `get`." }
+    output: |
+      Asha
+      null
+      null
+      1
+
+useCases:
+  - "Indexes: finding a user by id, a product by SKU or a session by its token without scanning a list."
+  - "Counting and grouping: word frequencies, orders per customer, errors per status code."
+  - "Caches and memoisation: remembering the result of an expensive computation under its input."
+  - "Representing loosely structured data such as a parsed JSON object or request parameters."
+  - "Removing duplicates and joining two datasets on a common key."
+
+mistakes:
+  - title: "Overriding equals but not hashCode"
+    detail: "Two keys that are equal get different hash codes from `Object.hashCode()`. `put` files the entry in one bucket, `get` with an equal key looks in another, and the lookup returns `null` even though an equal key is in the map."
+    fix: "Always override both together, using the same fields. A record does it for you."
+  - title: "Changing a key while it is in the map"
+    detail: "The entry stays in the bucket chosen from the old hash code. Lookups with the changed key go to a different place and miss, and the entry can no longer be removed through its key."
+    fix: "Use immutable keys: `String`, wrapper types, enums, records. If a key has to change, remove the entry first and put it back afterwards."
+  - title: "Relying on iteration order"
+    detail: "Entries come out in bucket order. That order has nothing to do with insertion order, and it can change when the map resizes or on a different JDK. Tests that compare printed HashMaps pass by accident until they do not."
+    fix: "Use `LinkedHashMap` for insertion order or `TreeMap` for sorted keys."
+  - title: "Treating a null from get as “key not present”"
+    detail: "`get` returns `null` both when the key is missing and when the key is present with a `null` value."
+    fix: "Use `containsKey` when the difference matters, or do not store `null` values and use `getOrDefault`."
+  - title: "Passing the expected number of entries to the constructor"
+    detail: "`new HashMap<>(100)` creates 128 buckets with a limit of 96 entries, so loading 100 entries still triggers a resize."
+    fix: "Use `HashMap.newHashMap(100)` (Java 19 and later), which sizes the table for 100 entries."
+  - title: "Sharing one HashMap between threads"
+    detail: "`HashMap` does no locking. Two threads calling `put` at the same time can lose entries or leave the table in a corrupt state."
+    fix: "Use `ConcurrentHashMap` for a map that several threads modify."
+
+bestPractices:
+  - "Declare variables, parameters and return types as `Map<K, V>`; name `HashMap` only where you create it."
+  - "Use immutable key types, and give your own key classes `equals` and `hashCode` built from the same fields."
+  - "Reach for `getOrDefault`, `putIfAbsent`, `computeIfAbsent` and `merge` instead of a `containsKey` check followed by `get` and `put`."
+  - "Iterate over `entrySet()` when you need both key and value; looping over `keySet()` and calling `get` hashes every key twice."
+  - "Size a large map up front with `HashMap.newHashMap(expectedEntries)` to avoid repeated resizing while it loads."
+  - "Pick the map for the order you need: `HashMap` for none, `LinkedHashMap` for insertion order, `TreeMap` for sorted keys."
+
+performance: |
+  `get`, `put`, `containsKey` and `remove` are O(1) on average: one hash computation, one array index and usually one comparison. The worst case, when many keys share a bucket, is O(n) for a list bucket and O(log n) once the bucket has become a tree.
+
+  A resize is O(n) because every entry is placed again, but the table doubles each time, so the cost averaged over all the `put` calls stays constant. Iteration is O(capacity + size).
+
+  Each entry is a separate node object — roughly 32 bytes on a typical 64-bit JVM, plus the key and value objects themselves — so a `HashMap<Integer, Integer>` uses several times the memory of two `int` arrays. A lower load factor buys shorter chains at the price of a larger table; the default 0.75 is a good trade and rarely worth changing.
+
+security: |
+  If an attacker can choose the keys — HTTP parameter names, JSON field names — they can craft many keys with the same hash code and turn every lookup into a walk down one long chain. This is a denial-of-service attack known as hash flooding. Tree buckets were added in Java 8 largely as a defence: with `Comparable` keys such as `String`, the worst case is bounded at O(log n). Still limit the size of untrusted input before you put it into a map.
+
+comparison:
+  title: "HashMap, LinkedHashMap and TreeMap"
+  columns: ["Aspect", "HashMap", "LinkedHashMap", "TreeMap"]
+  rows:
+    - ["Iteration order", "Unspecified", "Insertion order (or access order)", "Sorted by key"]
+    - ["get / put", "O(1) average", "O(1) average", "O(log n)"]
+    - ["Structure", "Hash table", "Hash table plus a linked list through the entries", "Red-black tree"]
+    - ["Null key", "One allowed", "One allowed", "Not with natural ordering"]
+    - ["Key requirement", "equals and hashCode", "equals and hashCode", "Comparable, or a Comparator"]
+    - ["Extra abilities", "None", "Can evict the eldest entry (LRU caches)", "Range and nearest-key queries"]
+
+interview:
+  - q: "How does HashMap work internally?"
+    a: "It keeps an array of buckets whose length is a power of two. `put` takes the key's `hashCode()`, XORs its upper 16 bits into the lower 16, and uses `hash & (length - 1)` as the bucket index. An empty bucket receives the entry; otherwise the entries in the bucket are compared by stored hash and then `equals` — a match has its value replaced, and with no match the new entry is appended to the chain. `get` repeats the same calculation and searches only that one bucket. When the size exceeds capacity × load factor the table doubles and the entries are redistributed."
+  - q: "What happens when two different keys have the same hash code?"
+    a: "They land in the same bucket and are stored as separate entries in that bucket's chain. A lookup goes to the bucket and uses `equals` to pick the right entry. Nothing is lost; the lookup is only a little slower. If a bucket collects many entries in a table of at least 64 buckets, its chain is converted to a red-black tree."
+  - q: "Why must equals and hashCode be consistent, and why should keys be immutable?"
+    a: "The bucket is chosen from the hash code and the entry within it by `equals`. If equal keys had different hash codes, a lookup would search the wrong bucket. If a key's hash code changes after insertion, the entry remains in the old bucket and lookups with the changed key miss it. Immutable keys rule that out."
+  - q: "Why is the table length always a power of two?"
+    a: "The index can be computed with a bit mask, `hash & (n - 1)`, instead of a remainder. And doubling the table adds one bit to the mask, so each entry either keeps its index or moves by exactly the old capacity; a bucket can be split into two without rehashing its keys."
+  - q: "What changed in HashMap in Java 8?"
+    a: "Buckets with many collisions became red-black trees (a put into a bucket already holding 8 entries, in a table of at least 64 buckets), bounding the worst-case lookup at O(log n). New entries are appended to the end of a chain instead of inserted at its head, and a resize preserves the relative order of the entries in each chain."
+  - q: "How do HashMap, Hashtable and ConcurrentHashMap differ?"
+    a: "`HashMap` is unsynchronised and allows one null key and null values. `Hashtable` is a legacy class that locks the whole table on every call and rejects nulls. `ConcurrentHashMap` is the thread-safe choice: reads do not block, writes lock only the bucket involved, and it also rejects null keys and values."
+
+exercise:
+  title: "Count the votes"
+  prompt: |
+    The array holds one name per vote. Count the votes for each name in the map, then find the name with the most votes and store it in `winner`.
+
+    The print statements are already written; your program must produce exactly the expected output.
+  starter: |
+    import java.util.HashMap;
+    import java.util.Map;
+
+    public class Main {
+        public static void main(String[] args) {
+            String[] votes = {"Ravi", "Lena", "Ravi", "Omar", "Lena", "Ravi", "Omar", "Ravi"};
+            Map<String, Integer> tally = new HashMap<>();
+
+            // 1. Count the votes for each name.
+
+            // 2. Find the name with the most votes.
+            String winner = "";
+
+            System.out.println("Ravi=" + tally.get("Ravi"));
+            System.out.println("Lena=" + tally.get("Lena"));
+            System.out.println("Omar=" + tally.get("Omar"));
+            System.out.println("Winner: " + winner);
+        }
+    }
+  expectedOutput: |
+    Ravi=4
+    Lena=2
+    Omar=2
+    Winner: Ravi
+  hints:
+    - "`tally.merge(name, 1, Integer::sum)` adds one to a name's count, starting from 1 when the name is new."
+    - "Loop over `tally.entrySet()`; each entry gives you `getKey()` and `getValue()`."
+    - "Keep the highest count seen so far in an `int` and update `winner` whenever an entry beats it."
+
+checkpoint:
+  - type: mcq
+    prompt: "Two different keys end up in the same bucket. What does the HashMap do?"
+    options:
+      - "It replaces the first entry with the second"
+      - "It keeps both entries in that bucket and uses `equals` to tell them apart"
+      - "It throws an exception because the bucket is taken"
+      - "It immediately doubles the table so that each key gets its own bucket"
+    answer: 1
+    explain: "A collision is not an error and does not overwrite anything: both entries live in the bucket's chain. A value is replaced only when the keys are equal. A resize is triggered by the total number of entries, not by a single collision."
+  - type: mcq
+    prompt: "An `Integer` key with the value 21 is put into a HashMap whose table has 16 buckets. Which bucket does it go to?"
+    options:
+      - "Bucket 1"
+      - "Bucket 5"
+      - "Bucket 15"
+      - "Bucket 21"
+    answer: 1
+    explain: "`Integer.hashCode()` is the value itself, 21. Its upper 16 bits are zero, so spreading leaves it at 21. `21 & 15` keeps the four lowest bits of 10101, which is 0101 = 5. There is no bucket 21 in a table of 16."
+  - type: mcq
+    prompt: "A HashMap is created with `new HashMap<>()`: 16 buckets and a load factor of 0.75. When does it first resize?"
+    options:
+      - "When the 12th entry is added"
+      - "When the 13th entry is added"
+      - "When the 16th entry is added"
+      - "When any bucket holds more than one entry"
+    answer: 1
+    explain: "The limit is 16 × 0.75 = 12, and the map grows when the size becomes *greater* than the limit. Twelve entries fit; the thirteenth triggers the resize to 32 buckets."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.HashMap;
+      import java.util.Map;
+
+      public class Main {
+          public static void main(String[] args) {
+              Map<String, Integer> scores = new HashMap<>();
+              scores.put("a", 1);
+              scores.put("b", 2);
+              scores.put("a", 3);
+              System.out.println(scores.size() + " " + scores.get("a") + " " + scores.get("c"));
+          }
+      }
+    options:
+      - "3 1 null"
+      - "2 3 null"
+      - "2 1 0"
+      - "3 3 null"
+    answer: 1
+    explain: "The second `put` for `\"a\"` finds an equal key and replaces its value, so there are two entries and `\"a\"` maps to 3. `\"c\"` was never added, and `get` returns `null` for a missing key — not 0 and not an exception."
+  - type: mcq
+    prompt: "A class overrides `equals` to compare by `id` but does not override `hashCode`. An object is used as a HashMap key, and later a different object with the same `id` is passed to `get`. What is the likely result?"
+    options:
+      - "The value is found, because `equals` returns true"
+      - "`null`, because the two objects almost certainly have different hash codes and so different buckets"
+      - "A `ClassCastException`"
+      - "The code does not compile"
+    answer: 1
+    explain: "`get` chooses the bucket from the hash code before `equals` is ever called. The inherited `Object.hashCode()` differs from object to object, so the lookup searches the wrong bucket — or the right bucket with a non-matching stored hash — and returns `null`. The compiler does not check the contract."
+
+related: [map-interface, map-compute-and-merge, linkedhashmap, treemap, hashset, concurrenthashmap]
+references:
+  - { label: "HashMap — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/HashMap.html" }
+  - { label: "Object.hashCode and its contract — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html#hashCode()" }
+  - { label: "JEP 180: Handle Frequent HashMap Collisions with Balanced Trees", url: "https://openjdk.org/jeps/180" }
+  - { label: "Using Maps to Store Key Value Pairs — dev.java", url: "https://dev.java/learn/api/collections-framework/maps/" }

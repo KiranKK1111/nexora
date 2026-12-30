@@ -1,0 +1,16 @@
+id: "spring-aop"
+title: "Aspect-oriented programming"
+summary: "Logging, timing, transactions and security checks cut across many methods. An aspect writes that code once; Spring applies it by wrapping the target bean in a proxy. Trace a call through the proxy, the advice and the real method."
+classification: "core"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Define aspect, advice, pointcut and join point."
+  - "Write an `@Around` advice selected by an annotation-based pointcut."
+  - "Explain how JDK dynamic proxies and class-based proxies differ and when each is used."
+  - "Predict when advice does not run: self-invocation, `private` or `final` methods, and objects the container did not create."
+prerequisites:
+  - "spring-bean-lifecycle"
+covers:
+  - "r14.aop"

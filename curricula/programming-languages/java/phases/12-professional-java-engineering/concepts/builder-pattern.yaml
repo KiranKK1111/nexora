@@ -1,0 +1,15 @@
+id: "builder-pattern"
+title: "Builder pattern"
+summary: "Construct an object with many optional parts step by step, then get an immutable result from `build()`. Replaces telescoping constructors and half-initialised objects with a readable chain of calls."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Write a fluent builder with required and optional fields that produces an immutable object."
+  - "Validate invariants once, in `build()`, instead of in every setter."
+  - "Compare a builder with a record's canonical constructor and with static factory methods."
+prerequisites:
+  - "design-patterns-overview"
+covers:
+  - "r12.builder"

@@ -1,0 +1,18 @@
+id: "runnable"
+title: "Runnable: the task, apart from the thread"
+summary: "A `Runnable` is a piece of work with a single method, `run`. Hand it to a `Thread` — or later to an executor — and the same task can run anywhere. See why this beats subclassing `Thread`, and write tasks as lambdas."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Implement `Runnable` as a class and as a lambda and run it on a thread."
+  - "Predict which thread executes the code for `t.start()`, `t.run()` and `r.run()`."
+  - "Give the reasons to prefer `Runnable` over extending `Thread`: the class stays free to extend something else, and the task is separated from the way it is run."
+  - "Share one Runnable between several threads and explain what that means for its fields."
+prerequisites:
+  - "thread-creation"
+covers:
+  - "r09.runnable"
+  - "n08.thread-by-implementing-runnable"
+  - "n08.runnable-vs-thread-approach"

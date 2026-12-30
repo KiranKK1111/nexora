@@ -1,0 +1,20 @@
+id: "threadgroup"
+title: "ThreadGroup"
+summary: "Every thread belongs to a group, and groups form a tree under the `system` group. ThreadGroup was meant for managing threads in bulk; most of that was unsafe or never worked well, and its destroy and daemon-group features no longer do anything on current JDKs. It remains useful for one thing: listing the threads of a JVM. Executors do the managing now."
+classification: "legacy"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Describe the group tree: `system` at the root, `main` beneath it, and where a new thread is placed."
+  - "Read a group's `getName`, `getParent`, `activeCount` and `getMaxPriority`, and explain that a lowered maximum affects only threads added later."
+  - "List the threads of the system group with `enumerate` and identify the JVM's own service threads."
+  - "Explain why executors and thread factories replaced thread groups for managing threads."
+prerequisites:
+  - "thread-scheduling-and-priorities"
+  - "daemon-threads"
+covers:
+  - "n09.thread-group"
+  - "n09.thread-group-methods"
+  - "n09.listing-system-threads"
+  - "n08.thread-group-and-thread-local-intro"

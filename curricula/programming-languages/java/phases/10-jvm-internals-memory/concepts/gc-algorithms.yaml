@@ -1,0 +1,16 @@
+id: "gc-algorithms"
+title: "GC algorithms: mark-sweep, mark-compact, copying"
+summary: "Compare the three classic ways to reclaim memory once the live objects are known — sweep the dead ones in place, slide the survivors together, or copy the survivors elsewhere — and the trade each makes between speed, fragmentation and space."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Describe mark-sweep, mark-compact and copying collection step by step."
+  - "Compare them on fragmentation, memory overhead and how their cost scales with live and dead objects."
+  - "Explain stop-the-world, concurrent and parallel as independent properties of a collector."
+  - "Explain why moving collectors must update references and how that enables bump-pointer allocation."
+prerequisites:
+  - "garbage-collection-basics"
+covers:
+  - "r10.gc-algorithms"

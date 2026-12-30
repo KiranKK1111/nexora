@@ -1,0 +1,305 @@
+id: comments
+title: "Comments"
+summary: "Write notes in your code that the compiler ignores: line comments, block comments and documentation comments. Learn what each is for, how Javadoc turns comments into reference pages, and when a comment helps."
+classification: core
+difficulty: beginner
+minutes: 12
+status: guide
+objectives:
+  - "Write line, block and documentation comments with the correct syntax."
+  - "Predict which parts of a file the compiler ignores."
+  - "Write a Javadoc comment with a summary sentence and `@param` and `@return` tags."
+  - "Decide when a comment adds value and when better naming would do the job."
+prerequisites: [java-program-structure]
+covers:
+  - r01.comments
+
+why: |
+  Code tells the computer what to do. It rarely tells the next person — often yourself, six months later — *why* it does it that way: why the limit is 50 and not 100, why this odd-looking check exists, what a method promises to its callers. That knowledge lives in the author's head unless it is written down next to the code it concerns.
+
+  A **comment** is text in a source file that the compiler skips entirely. Java has three kinds, and one of them, the documentation comment, is special: a tool turns it into the reference pages you read when you look up `String` or `ArrayList`. Every class in the JDK is documented this way, and yours can be too.
+
+analogy: |
+  Comments are the notes in the margin of a recipe. "Do not skip the resting time — the dough tears otherwise" is not an instruction the oven follows; it is there for the cook. A good margin note explains something the recipe cannot say for itself. A bad one repeats the line beside it: "add salt — this adds salt".
+
+explain:
+  beginner: |
+    A comment is a note for people. The compiler ignores it completely, so it has no effect on what the program does.
+
+    Java has two everyday kinds.
+
+    - A **line comment** starts with `//` and runs to the end of that line. Use it for a short note.
+    - A **block comment** starts with `/*` and ends with `*/`. Everything in between is ignored, even across many lines.
+
+    A comment can sit on its own line or after some code on the same line:
+
+    `int retries = 3; // the server usually answers on the second try`
+
+    You can also use `//` to switch a line of code off temporarily while you experiment. This is called commenting out.
+
+    One more kind starts with `/**` (two stars). It is a **documentation comment**: a description of a class or a method written for the people who will use it.
+  intermediate: |
+    **The three forms.**
+
+    - `// text` — to the end of the line.
+    - `/* text */` — a block. Blocks **do not nest**: the comment ends at the first `*/`, wherever it appears.
+    - `/** text */` — a documentation comment, placed immediately before a class, interface, method, constructor or field.
+
+    **Documentation comments** are read by the `javadoc` tool, which generates HTML pages from them, and by your IDE, which shows them when you hover over a name. The first sentence is the summary. After the description come **block tags**:
+
+    - `@param name` — what a parameter means.
+    - `@return` — what the method gives back.
+    - `@throws Type` — when an exception is thrown.
+    - `@see`, `@since`, `@deprecated` — cross-references and history.
+
+    Inside the text, `{@code value}` formats code and `{@link ClassName#method}` creates a link.
+
+    Since Java 23 a documentation comment can also be written in **Markdown**, as a run of lines that each start with `///`. Backticks replace `{@code …}` and the tags work as before.
+
+    **Where comments are not comments.** Inside a string literal, `//` and `/*` are just characters: `"http://example.com"` contains no comment.
+
+    **What deserves a comment.** The reason behind a decision, a warning about a non-obvious consequence, the contract of a public method, a reference to the rule or document the code implements. What the code does, line by line, should be readable from the code itself.
+  advanced: |
+    Comments are removed during lexical analysis, the compiler's first stage, and behave like white space: they separate tokens and leave no trace in the class file. There is no cost at run time and nothing to strip for production.
+
+    One sharp edge follows from the order of the compiler's stages. **Unicode escapes are translated before comments are recognised.** The six characters backslash, `u`, `000a` inside a line comment become a real line break, ending the comment early, so the rest of the line is compiled as code. Similarly, a path such as a Windows user directory containing backslash-`u` inside a comment is an error if the following characters are not four hexadecimal digits. It is rare, and worth knowing the day a comment causes a compile error.
+
+    Javadoc is a contract language as much as a formatting tool. The summary fragment appears in index tables; `{@inheritDoc}` copies documentation from an overridden method; `{@snippet}` (Java 18) embeds code examples that can be checked against real source files; and `-Xdoclint` makes the tools verify that the comments are well formed and complete. Javadoc placed anywhere other than directly before a declaration is silently ignored, as is a `/** … */` comment inside a method body.
+
+    `@deprecated` in a comment explains *why and what to use instead*; the `@Deprecated` **annotation** is what makes the compiler warn. Use both together.
+
+    Structured comments are also read by tools: `TODO` and `FIXME` markers are collected by IDEs, licence headers by auditing tools, and suppression comments by some static analysers. Being read by tools does not make them self-maintaining. A comment is not checked by the compiler, so it can drift out of date while the code beside it changes; a comment that is wrong is worse than none, because readers trust it.
+
+examples:
+  - title: "The three kinds in one program"
+    runnable: true
+    code: |
+      /**
+       * Prints the price of an order, including tax.
+       */
+      public class Main {
+          /*
+           * The tax rate is fixed by the finance team.
+           * Do not change it without asking them.
+           */
+          static final int TAX_PERCENT = 20;
+
+          /**
+           * Adds tax to a net price.
+           *
+           * @param netPrice the price before tax, in whole units
+           * @return the price including tax
+           */
+          static int withTax(int netPrice) {
+              return netPrice + netPrice * TAX_PERCENT / 100;
+          }
+
+          public static void main(String[] args) {
+              int net = 150; // one notebook and two pens
+              System.out.println(withTax(net));
+          }
+      }
+    notes:
+      - { lines: "1-3", text: "A documentation comment for the class. It starts with `/**` and sits directly above the declaration." }
+      - { lines: "5-8", text: "A block comment. The leading stars on the inner lines are a convention for readability; only `/*` and `*/` matter." }
+      - { lines: "11-16", text: "A documentation comment for a method: a summary sentence, then one tag per parameter and one for the result." }
+      - { lines: "22", text: "A line comment after code. It explains what the number stands for, which the code cannot say." }
+    output: |
+      180
+  - title: "What the compiler ignores"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              // System.out.println("one");
+              System.out.println("two"); // System.out.println("three");
+              /* System.out.println("four");
+              System.out.println("five"); */
+              System.out.println("// six");
+              System.out.println("seven /* eight */");
+          }
+      }
+    notes:
+      - { lines: "3", text: "A whole statement commented out: it never runs." }
+      - { lines: "4", text: "The code before `//` runs; everything after it on the line is ignored." }
+      - { lines: "5-6", text: "A block comment swallows both lines." }
+      - { lines: "7-8", text: "Inside quotation marks the comment symbols are ordinary characters and are printed." }
+    output: |
+      two
+      // six
+      seven /* eight */
+  - title: "Block comments do not nest"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              /*
+              System.out.println("first");   /* print the first line */
+              System.out.println("second");
+              */
+          }
+      }
+    notes:
+      - { lines: "4", text: "The comment opened on line 3 ends at the first `*/`, which is here — not on line 6." }
+      - { lines: "5", text: "So this line is live code again." }
+      - { lines: "6", text: "And this `*/` has nothing to close: the compiler reports an illegal start of expression. To disable code that contains block comments, put `//` in front of each line instead; IDEs do this with one shortcut." }
+  - title: "A Markdown documentation comment (Java 23 and later)"
+    runnable: false
+    code: |
+      /// Adds tax to a net price.
+      ///
+      /// The rate comes from `TAX_PERCENT`. Rounding is towards zero.
+      ///
+      /// @param netPrice the price before tax, in whole units
+      /// @return the price including tax
+      static int withTax(int netPrice) {
+          return netPrice + netPrice * TAX_PERCENT / 100;
+      }
+    notes:
+      - { lines: "1-6", text: "Each line starts with three slashes. The text is Markdown, so backticks mark code. The tags are unchanged." }
+      - { lines: "1", text: "On Java 21 these lines compile too, but only as ordinary `//` comments: the `javadoc` tool there does not treat them as documentation." }
+  - title: "A comment that repeats the code, and one that earns its place"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int attempts = 0;
+              attempts = attempts + 1; // add 1 to attempts
+
+              // The payment provider locks an account after 3 failures,
+              // so we stop one short of that.
+              int maxAttempts = 2;
+              System.out.println(attempts <= maxAttempts);
+          }
+      }
+    notes:
+      - { lines: "4", text: "This comment says what the line already says. It adds reading time and nothing else. Delete it." }
+      - { lines: "6-7", text: "This one records a reason that exists nowhere in the code. Without it, the next reader would wonder why the limit is 2, and might 'fix' it." }
+    output: |
+      true
+
+useCases:
+  - "Documenting the public classes and methods of a library with Javadoc so that users need not read the implementation."
+  - "Recording why a surprising piece of code is the way it is: a workaround, a business rule, a performance trade-off."
+  - "Marking unfinished work with `TODO` so that tools can list it."
+  - "Temporarily disabling a statement while tracking down a problem."
+
+mistakes:
+  - title: "Narrating the code"
+    detail: "Comments such as `// loop over the list` or `// increment i` restate what any reader can see. They double the text to maintain and bury the few comments that matter."
+    fix: "Comment the why. If the what is unclear, rename the variables or extract a well-named method."
+  - title: "Leaving comments to rot"
+    detail: "The code is changed and the comment above it is not. Now the comment describes something that no longer happens, and the next reader believes it."
+    fix: "Update or delete the comment in the same change as the code. Prefer comments about reasons, which change less often than mechanics."
+  - title: "Keeping dead code in comments"
+    detail: "Blocks of commented-out code accumulate because nobody dares remove them. Nobody knows whether they still work either."
+    fix: "Delete unused code. Version control remembers it if it is ever needed."
+  - title: "Trying to nest block comments"
+    detail: "Wrapping `/* … */` around code that already contains a block comment ends the outer comment at the inner `*/`, and the remainder is compiled."
+    fix: "Comment out with `//` on every line; your editor has a shortcut for it."
+  - title: "Javadoc in the wrong place or the wrong form"
+    detail: "A comment that starts with `/*` (one star), or a `/**` comment separated from its declaration or written inside a method, is not picked up as documentation."
+    fix: "Start with `/**` and put the comment immediately before the class, method or field it describes."
+
+bestPractices:
+  - "Write code that needs few comments: clear names and small methods come first."
+  - "Explain why, warn about what is not obvious, and state the contract of anything public."
+  - "Give every public class and method a documentation comment whose first sentence stands on its own."
+  - "Keep comments next to the code they describe and change both together."
+  - "Write complete sentences; a comment is prose for a colleague."
+  - "Never put passwords, keys or personal data in a comment."
+
+security: |
+  Comments are stripped from class files, but source code is shared, reviewed, pushed to repositories and sometimes published. Credentials, internal addresses and notes such as "validation disabled for testing" left in comments are regularly found by attackers reading leaked or open repositories. Treat a comment as something anyone with access to the source will read.
+
+comparison:
+  title: "The three kinds of comment"
+  columns: ["Kind", "Syntax", "Scope", "Typical use"]
+  rows:
+    - ["Line comment", "`// text`", "To the end of the line", "Short notes; commenting out code"]
+    - ["Block comment", "`/* text */`", "Until the first `*/`; may span lines; does not nest", "Longer explanations inside code; file headers"]
+    - ["Documentation comment", "`/** text */`, or `///` lines since Java 23", "Attached to the declaration that follows", "API documentation read by `javadoc` and IDEs"]
+
+interview:
+  - q: "What kinds of comments does Java have?"
+    a: "Line comments beginning with `//`, block comments between `/*` and `*/`, and documentation comments between `/**` and `*/` (or, since Java 23, lines beginning with `///` in Markdown). All are ignored by the compiler; documentation comments are additionally processed by the `javadoc` tool."
+  - q: "Do comments affect the size or speed of a compiled program?"
+    a: "No. They are discarded during lexical analysis and do not appear in the class file."
+  - q: "Can block comments be nested?"
+    a: "No. A block comment ends at the first `*/`. A `/*` inside it has no special meaning, so an attempt to nest leaves the tail of the outer comment exposed as code."
+  - q: "What is Javadoc?"
+    a: "Both a comment format and a tool. Documentation comments placed before declarations describe them using a summary sentence, free text and tags such as `@param`, `@return` and `@throws`; the `javadoc` tool generates HTML reference documentation from them, in the same format as the JDK's own API pages."
+  - q: "What makes a good comment?"
+    a: "It tells the reader something the code cannot: the reason for a decision, a constraint from outside the code, a warning, or the contract of an API. It is accurate, close to the code it describes and kept up to date."
+
+exercise:
+  title: "Silence two lines, document one method"
+  prompt: |
+    Do three things without deleting any code.
+
+    - Comment out the two debugging lines so that only the result is printed.
+    - Replace the useless comment above `area` with a documentation comment: a one-sentence summary, a `@param` tag for each parameter and a `@return` tag.
+    - Check that the output is exactly the expected output.
+  starter: |
+    public class Main {
+        // area
+        static int area(int width, int height) {
+            return width * height;
+        }
+
+        public static void main(String[] args) {
+            System.out.println("DEBUG: starting");
+            System.out.println(area(6, 7));
+            System.out.println("DEBUG: finished");
+        }
+    }
+  expectedOutput: |
+    42
+  hints:
+    - "Put `//` at the start of each debugging line."
+    - "A documentation comment starts with `/**` and ends with `*/`, directly above the method."
+    - "Tags look like `@param width the width in metres` and `@return the area in square metres`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("A"); // System.out.println("B");
+              /* System.out.println("C"); */
+              System.out.println("D // E");
+          }
+      }
+    options:
+      - "A, B, C, D on separate lines"
+      - "A and then D"
+      - "A and then D // E"
+      - "A, C and then D // E"
+    answer: 2
+    explain: "The statement after `//` on line 3 and the whole of line 4 are comments. On line 5 the `//` is inside a string literal, so it is ordinary text and is printed along with the rest."
+  - type: mcq
+    prompt: "Which comment will the `javadoc` tool turn into documentation for a method?"
+    options:
+      - "A `// …` comment on the line above the method"
+      - "A `/* … */` comment on the lines above the method"
+      - "A `/** … */` comment immediately before the method"
+      - "A `/** … */` comment inside the method body"
+    answer: 2
+    explain: "Documentation comments begin with two stars and must directly precede the declaration. A one-star block comment is an ordinary comment, and a `/**` comment inside a method body is ignored by the tool."
+  - type: mcq
+    prompt: "Which comment is the most useful to a future reader?"
+    options:
+      - "`// set x to 5`"
+      - "`// loop`"
+      - "`// 5 retries: the gateway drops about one request in four at peak time`"
+      - "`// this code was written on a Tuesday`"
+    answer: 2
+    explain: "It records a reason that cannot be recovered from the code. The first two repeat what the code says, and the last is irrelevant."
+
+related: [java-program-structure, naming-conventions, main-method]
+references:
+  - { label: "JLS 3.7: Comments", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-3.html#jls-3.7" }
+  - { label: "javadoc — the documentation generator (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/javadoc.html" }
+  - { label: "Documentation Comment Specification for the Standard Doclet", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/javadoc/doc-comment-spec.html" }
+  - { label: "JEP 467: Markdown Documentation Comments", url: "https://openjdk.org/jeps/467" }

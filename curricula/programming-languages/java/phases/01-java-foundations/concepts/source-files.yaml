@@ -1,0 +1,438 @@
+id: source-files
+title: "Source files and class files"
+summary: "The rules that tie a file's name to the class inside it, and what the compiler writes when one file declares several classes. Watch one source file become three class files."
+classification: core
+difficulty: beginner
+minutes: 15
+status: interactive
+objectives:
+  - "State the rule that links a public class to its file name."
+  - "Predict which class files the compiler produces from a given source file."
+  - "Explain why `javac` takes a file name and `java` takes a class name."
+  - "Decide how to split classes across files in line with convention."
+prerequisites: [compile-and-run, java-program-structure]
+covers:
+  - r01.source-files
+
+why: |
+  You write Java in **source files** and the JVM runs **class files**, and the two do not correspond one to one. A single source file can produce several class files, the name of the file is sometimes dictated by its contents and sometimes not, and the name you pass to `java` is neither of those file names.
+
+  A handful of small rules governs all of this. Not knowing them produces some of the most common early errors — `class X is public, should be declared in a file named X.java`, or `Could not find or load main class` — and they are a favourite source of trick questions in tests and interviews.
+
+analogy: |
+  A source file is a folder you hand to a print shop; the classes inside are separate documents. The shop prints **each document as its own booklet**, titled after the document, not after the folder. One rule applies to the folder's label: if it contains a document marked for *public* distribution, the folder must carry that document's title, so that anyone looking for it knows which folder to open.
+
+explain:
+  beginner: |
+    A **source file** is a text file whose name ends in `.java`. It contains one or more classes.
+
+    Three rules to remember:
+
+    - **A public class must live in a file with the same name.** `public class Shop` goes in `Shop.java` — same spelling, same capital letters.
+    - **A file may contain at most one public class.** It may contain other classes that are not marked `public`.
+    - **The compiler writes one `.class` file for every class**, named after the class. A file with three classes compiles to three class files.
+
+    Then the two commands make sense. `javac Shop.java` is given a **file**, because it reads source text. `java Shop` is given a **class**, because by then the JVM is looking for the compiled class called `Shop` — it neither knows nor cares which source file it came from.
+
+    In everyday work you put each class in its own file. Several classes in one file is something you mostly meet in small examples, like the ones in these lessons.
+  intermediate: |
+    The full set of rules.
+
+    - If a file has a `public` top-level class (or interface, enum or record), the file name must be that type's name plus `.java`. The match is case-sensitive, even on Windows.
+    - If a file has **no** public type, it can have any name. `Demo.java` may hold `class A` and `class B`; compiling it produces `A.class` and `B.class` and no `Demo.class`.
+    - Two public top-level types in one file is always an error, because the file cannot have both names.
+    - Class files are named after **classes**, never after the source file. A nested class gets its outer class's name as a prefix: `Outer$Inner.class`.
+    - Any class with a suitable `main` method can be started. With `class A` and `class B` each declaring `main`, `java A` runs one and `java B` the other.
+    - An empty `.java` file compiles without error and produces nothing.
+
+    Classes in a named package add one more correspondence: a class `com.nexora.shop.Cart` belongs in `com/nexora/shop/Cart.java`, and its class file is looked up as `com/nexora/shop/Cart.class`. Tools rely on the directory path matching the package name.
+
+    Source files are text, and since Java 18 the compiler reads them as **UTF-8** unless told otherwise with `-encoding`.
+
+    When `javac` compiles a file that refers to a class it has no class file for, it looks for a source file with the matching name and compiles that too. This is one practical reason for the file-name rule: the name of a class tells the compiler where to look.
+  advanced: |
+    The naming rule is narrower in the specification than in folklore. The JLS permits — it does not require — a compiler to insist on the file name when a type is public or is referred to from other compilation units. `javac` enforces it for public types only. A non-public class used from another file but declared in a file with an unrelated name compiles only if both files are passed to the compiler together; that fragility is why the convention is one top-level type per file, public or not.
+
+    Class-file naming covers every kind of type. Member classes are `Outer$Inner.class`, anonymous classes `Outer$1.class`, and local classes `Outer$1Name.class`. Enums, records, interfaces and annotation types each get a class file. Lambda expressions do not: they are compiled into a private method of the enclosing class and linked at run time with `invokedynamic`. Two special source files hold no class at all — `package-info.java` for package-level documentation and annotations, and `module-info.java` for a module declaration.
+
+    Because class files are only ever added, stale ones accumulate. Rename or delete a class and its old `.class` file stays in the output directory, where it can still be loaded. Build tools avoid the problem by compiling into a separate directory (`javac -d`) and wiping it for a clean build.
+
+    The source launcher relaxes the rules. `java Demo.java` (Java 11) compiles the file in memory, does not enforce the file-name rule, and runs the **first** top-level class in the file. Since Java 22 the launcher also finds and compiles other source files the program refers to. A Java 25 compact source file declares no class at all; the compiler creates an unnamed class whose name is derived from the file name, and no other class can refer to it.
+
+walkthrough:
+  title: "One source file, three class files"
+  code: |
+    public class Shop {
+        public static void main(String[] args) {
+            System.out.println(Greeter.welcome());
+            System.out.println(Prices.total(3, 40));
+        }
+    }
+
+    class Greeter {
+        static String welcome() {
+            return "Welcome to the shop";
+        }
+    }
+
+    class Prices {
+        static int total(int quantity, int price) {
+            return quantity * price;
+        }
+    }
+  steps:
+    - title: "One file holding three classes"
+      body: "This single file declares `Shop`, `Greeter` and `Prices`. Nothing stops a file from holding several classes, as long as no more than one of them is `public`."
+      lines: [1, 8, 14]
+      metrics:
+        - { label: "Files on disk", value: "1" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "Shop.java", sub: "3 classes inside", col: 0, row: 1, tone: blue, state: active }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1 }
+          - { id: c1, label: "Shop.class", sub: "not created yet", col: 2, row: 0, state: dim }
+          - { id: c2, label: "Greeter.class", sub: "not created yet", col: 2, row: 1, state: dim }
+          - { id: c3, label: "Prices.class", sub: "not created yet", col: 2, row: 2, state: dim }
+          - { id: jvm, label: "JVM", sub: "not started", col: 3, row: 1, state: dim }
+        edges:
+          - { from: file, to: javac }
+          - { from: javac, to: c1 }
+          - { from: javac, to: c2 }
+          - { from: javac, to: c3 }
+    - title: "The public class names the file"
+      body: "`Shop` is declared `public`, so the file **must** be called `Shop.java`. The other two classes are not public and have no say in the file name."
+      lines: [1]
+      callout: { kind: insight, text: "The rule lets people and the compiler find a class from its name alone: look for Shop in Shop.java." }
+      metrics:
+        - { label: "Files on disk", value: "1" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "Shop.java", sub: "named after Shop", col: 0, row: 1, tone: blue, state: active }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1 }
+          - { id: c1, label: "Shop.class", sub: "not created yet", col: 2, row: 0, state: dim }
+          - { id: c2, label: "Greeter.class", sub: "not created yet", col: 2, row: 1, state: dim }
+          - { id: c3, label: "Prices.class", sub: "not created yet", col: 2, row: 2, state: dim }
+          - { id: jvm, label: "JVM", sub: "not started", col: 3, row: 1, state: dim }
+        edges:
+          - { from: file, to: javac }
+          - { from: javac, to: c1 }
+          - { from: javac, to: c2 }
+          - { from: javac, to: c3 }
+    - title: "Compile: javac takes the file name"
+      body: "`javac Shop.java` hands the compiler a file to read. It checks all three classes in one go."
+      metrics:
+        - { label: "Files on disk", value: "1" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "Shop.java", sub: "named after Shop", col: 0, row: 1, tone: blue, state: done }
+          - { id: javac, label: "javac", sub: "javac Shop.java", col: 1, row: 1, tone: amber, state: active }
+          - { id: c1, label: "Shop.class", sub: "not created yet", col: 2, row: 0, state: dim }
+          - { id: c2, label: "Greeter.class", sub: "not created yet", col: 2, row: 1, state: dim }
+          - { id: c3, label: "Prices.class", sub: "not created yet", col: 2, row: 2, state: dim }
+          - { id: jvm, label: "JVM", sub: "not started", col: 3, row: 1, state: dim }
+        edges:
+          - { from: file, to: javac, state: flow }
+          - { from: javac, to: c1 }
+          - { from: javac, to: c2 }
+          - { from: javac, to: c3 }
+    - title: "One class file per class"
+      body: "Three classes went in, so three class files come out, each named after its **class**. There is one source file and three compiled files; the source file's name appears on only one of them."
+      metrics:
+        - { label: "Files on disk", value: "4", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "Shop.java", sub: "named after Shop", col: 0, row: 1, tone: blue, state: done }
+          - { id: javac, label: "javac", sub: "javac Shop.java", col: 1, row: 1, tone: amber, state: done }
+          - { id: c1, label: "Shop.class", sub: "bytecode of Shop", col: 2, row: 0, tone: cyan, state: active }
+          - { id: c2, label: "Greeter.class", sub: "bytecode of Greeter", col: 2, row: 1, tone: cyan, state: active }
+          - { id: c3, label: "Prices.class", sub: "bytecode of Prices", col: 2, row: 2, tone: cyan, state: active }
+          - { id: jvm, label: "JVM", sub: "not started", col: 3, row: 1, state: dim }
+        edges:
+          - { from: file, to: javac, state: done }
+          - { from: javac, to: c1, state: flow }
+          - { from: javac, to: c2, state: flow }
+          - { from: javac, to: c3, state: flow }
+    - title: "Run: java takes a class name"
+      body: "`java Shop` asks the JVM for the **class** `Shop`. The JVM loads `Shop.class` and starts its `main` method. The source file is no longer involved; you could delete it and the program would still run."
+      lines: [2]
+      metrics:
+        - { label: "Classes loaded", value: "Shop" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "Shop.java", sub: "no longer needed", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "javac Shop.java", col: 1, row: 1, tone: amber, state: dim }
+          - { id: c1, label: "Shop.class", sub: "bytecode of Shop", col: 2, row: 0, tone: cyan, state: active }
+          - { id: c2, label: "Greeter.class", sub: "bytecode of Greeter", col: 2, row: 1, tone: cyan }
+          - { id: c3, label: "Prices.class", sub: "bytecode of Prices", col: 2, row: 2, tone: cyan }
+          - { id: jvm, label: "JVM", sub: "java Shop", col: 3, row: 1, tone: green, state: active }
+        edges:
+          - { from: file, to: javac, state: done }
+          - { from: javac, to: c1, state: done }
+          - { from: javac, to: c2, state: done }
+          - { from: javac, to: c3, state: done }
+          - { from: c1, to: jvm, label: "load", state: flow }
+    - title: "Other classes load when first used"
+      body: "Line 3 mentions `Greeter` for the first time. Only now does the JVM look for `Greeter.class` and load it. Its `welcome` method runs and the first line is printed."
+      lines: [3]
+      output: "Welcome to the shop"
+      metrics:
+        - { label: "Classes loaded", value: "Shop, Greeter" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "Shop.java", sub: "no longer needed", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "javac Shop.java", col: 1, row: 1, tone: amber, state: dim }
+          - { id: c1, label: "Shop.class", sub: "bytecode of Shop", col: 2, row: 0, tone: cyan, state: done }
+          - { id: c2, label: "Greeter.class", sub: "bytecode of Greeter", col: 2, row: 1, tone: cyan, state: active }
+          - { id: c3, label: "Prices.class", sub: "bytecode of Prices", col: 2, row: 2, tone: cyan }
+          - { id: jvm, label: "JVM", sub: "running Shop.main", col: 3, row: 1, tone: green, state: active }
+        edges:
+          - { from: file, to: javac, state: done }
+          - { from: javac, to: c1, state: done }
+          - { from: javac, to: c2, state: done }
+          - { from: javac, to: c3, state: done }
+          - { from: c1, to: jvm, label: "load", state: done }
+          - { from: c2, to: jvm, label: "load", state: flow }
+    - title: "The third class file is needed too"
+      body: "Line 4 uses `Prices`, so `Prices.class` is loaded and `total(3, 40)` returns 120. All three class files had to be present. Copy only `Shop.class` to another machine and the program would fail at line 3 with `NoClassDefFoundError`."
+      lines: [4]
+      output: |
+        Welcome to the shop
+        120
+      callout: { kind: warn, text: "A program is all of its class files. Shipping one of them is not enough." }
+      metrics:
+        - { label: "Classes loaded", value: "Shop, Greeter, Prices" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "Shop.java", sub: "no longer needed", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "javac Shop.java", col: 1, row: 1, tone: amber, state: dim }
+          - { id: c1, label: "Shop.class", sub: "bytecode of Shop", col: 2, row: 0, tone: cyan, state: done }
+          - { id: c2, label: "Greeter.class", sub: "bytecode of Greeter", col: 2, row: 1, tone: cyan, state: done }
+          - { id: c3, label: "Prices.class", sub: "bytecode of Prices", col: 2, row: 2, tone: cyan, state: active }
+          - { id: jvm, label: "JVM", sub: "running Shop.main", col: 3, row: 1, tone: green, state: active }
+        edges:
+          - { from: file, to: javac, state: done }
+          - { from: javac, to: c1, state: done }
+          - { from: javac, to: c2, state: done }
+          - { from: javac, to: c3, state: done }
+          - { from: c1, to: jvm, label: "load", state: done }
+          - { from: c2, to: jvm, label: "load", state: done }
+          - { from: c3, to: jvm, label: "load", state: flow }
+    - title: "If the file had the wrong name"
+      body: "Save the same text as `Store.java` and the compiler stops at once: `class Shop is public, should be declared in a file named Shop.java`. No class files are written. Rename the file, or rename the class."
+      lines: [1]
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "Store.java", sub: "wrong name", col: 0, row: 1, tone: rose, state: error }
+          - { id: javac, label: "javac", sub: "refuses to compile", col: 1, row: 1, tone: rose, state: error }
+          - { id: c1, label: "Shop.class", sub: "not created", col: 2, row: 0, state: dim }
+          - { id: c2, label: "Greeter.class", sub: "not created", col: 2, row: 1, state: dim }
+          - { id: c3, label: "Prices.class", sub: "not created", col: 2, row: 2, state: dim }
+          - { id: jvm, label: "JVM", sub: "nothing to run", col: 3, row: 1, state: dim }
+        edges:
+          - { from: file, to: javac, state: error }
+          - { from: javac, to: c1 }
+          - { from: javac, to: c2 }
+          - { from: javac, to: c3 }
+
+examples:
+  - title: "Three classes in the lab's single file"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Greeter.welcome());
+              System.out.println(Prices.total(3, 40));
+          }
+      }
+
+      class Greeter {
+          static String welcome() {
+              return "Welcome to the shop";
+          }
+      }
+
+      class Prices {
+          static int total(int quantity, int price) {
+              return quantity * price;
+          }
+      }
+    notes:
+      - { lines: "1", text: "The one public class. This file must be `Main.java`." }
+      - { lines: "8", text: "No `public` here. Compiling produces `Greeter.class` alongside `Main.class`." }
+      - { lines: "14", text: "A third class, a third class file: `Prices.class`." }
+    output: |
+      Welcome to the shop
+      120
+  - title: "What appears on disk (terminal session, not Java)"
+    runnable: false
+    code: |
+      $ ls
+      Shop.java
+      $ javac Shop.java
+      $ ls
+      Greeter.class  Prices.class  Shop.class  Shop.java
+      $ java Shop
+      Welcome to the shop
+      120
+    notes:
+      - { lines: "3", text: "`javac` prints nothing when it succeeds." }
+      - { lines: "5", text: "One source file, three class files, each named after a class." }
+      - { lines: "6", text: "The class name, with no extension." }
+  - title: "Two public classes cannot share a file"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Helper.hint());
+          }
+      }
+
+      public class Helper {
+          static String hint() {
+              return "Only one public class per file";
+          }
+      }
+    notes:
+      - { lines: "7", text: "In `Main.java` this line fails with `class Helper is public, should be declared in a file named Helper.java`. Remove `public`, or move the class to its own file." }
+  - title: "No public class: the file name is free"
+    runnable: false
+    code: |
+      class Alpha {
+          public static void main(String[] args) {
+              System.out.println("Alpha started");
+          }
+      }
+
+      class Beta {
+          public static void main(String[] args) {
+              System.out.println("Beta started");
+          }
+      }
+    notes:
+      - { lines: "1", text: "Saved as `Demo.java`, this compiles to `Alpha.class` and `Beta.class`. There is no `Demo.class`." }
+      - { lines: "2", text: "`java Alpha` prints `Alpha started`; `java Beta` prints `Beta started`. `java Demo` fails with `Could not find or load main class Demo`." }
+
+useCases:
+  - "Reading compiler errors about file names and fixing them in seconds."
+  - "Understanding a build output directory: why there are more class files than source files, and what the `$` in a name means."
+  - "Packaging and deploying: knowing that every class file a program uses must travel with it."
+  - "Structuring a project: one top-level type per file, in a directory that mirrors its package."
+
+mistakes:
+  - title: "File name and public class differ"
+    detail: "`public class Shop` saved as `shop.java` or `Store.java` does not compile. The match is exact, including capital letters, on every operating system."
+    fix: "Make the file name identical to the public class name, plus `.java`."
+  - title: "Marking a second class public"
+    detail: "Adding `public` to a helper class in the same file gives the same file-name error, this time about the helper."
+    fix: "Leave helper classes in a shared file without `public`, or give each public class its own file."
+  - title: "Passing the source file's name to java"
+    detail: "After compiling `Demo.java`, which contains `class Alpha`, running `java Demo` fails: no class called `Demo` exists."
+    fix: "Run the class that contains `main`: `java Alpha`. The file name only matters to `javac`."
+  - title: "Shipping only the main class file"
+    detail: "A program made of several classes needs every one of their class files at run time. Leaving one behind compiles fine and fails later with `NoClassDefFoundError`."
+    fix: "Deploy the whole output directory, normally packed into a JAR."
+  - title: "Trusting leftover class files"
+    detail: "After renaming or deleting a class, its old `.class` file is still on disk and can still be loaded, so the program appears to work with code that no longer exists in the source."
+    fix: "Compile into a separate output directory with `javac -d` and delete it before a clean build."
+
+bestPractices:
+  - "Put each top-level class in its own file, named after it, even when it is not public."
+  - "Keep sources and compiled classes in separate directories."
+  - "Mirror packages with directories."
+  - "Save source files as UTF-8."
+  - "Use several classes in one file only for short examples and throwaway experiments."
+
+interview:
+  - q: "Can a Java source file contain more than one class?"
+    a: "Yes, any number, but at most one top-level class may be public, and if there is one the file must be named after it. Each class is compiled to its own class file."
+  - q: "Can a source file have no public class? What is it called then?"
+    a: "Yes. With no public top-level type the file may have any name ending in `.java`. The class files are still named after the classes, so the source file's name appears nowhere in the output."
+  - q: "How many class files does compiling one source file produce?"
+    a: "One per class, interface, enum or record declared in it, including nested and anonymous classes, which are named with a `$` — for example `Outer$Inner.class` and `Outer$1.class`."
+  - q: "Why must a public class be in a file of the same name?"
+    a: "So that a class can be located from its name: given `com.nexora.Shop`, both the compiler and a reader know to look in `com/nexora/Shop.java`. `javac` uses this to find and compile source files that other files refer to."
+  - q: "Can an empty .java file be compiled?"
+    a: "Yes. A file with no declarations is a valid compilation unit; it compiles without error and produces no class files."
+
+exercise:
+  title: "One public class per file"
+  prompt: |
+    This file is `Main.java`, and it does not compile for two reasons.
+
+    First, a rule from this lesson is broken — find it and fix it by changing one word. Second, `main` calls a method `footer()` that does not exist yet: add it to `Labels` so that it returns the text `End of report`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println(Labels.title());
+            System.out.println(Labels.footer());
+        }
+    }
+
+    public class Labels {
+        static String title() {
+            return "Monthly report";
+        }
+    }
+  expectedOutput: |
+    Monthly report
+    End of report
+  hints:
+    - "A file can have only one public top-level class, and this file is named after `Main`."
+    - "Remove the word `public` in front of `class Labels`."
+    - "Model `footer()` on `title()`: `static String footer() { return \"End of report\"; }`"
+
+checkpoint:
+  - type: mcq
+    prompt: "`Library.java` declares `public class Library`, `class Book` and `class Member`. Which class files does `javac Library.java` produce?"
+    options:
+      - "Only `Library.class`"
+      - "`Library.class`, `Book.class` and `Member.class`"
+      - "One file, `Library.class`, containing all three classes"
+      - "`Library.java.class`"
+    answer: 1
+    explain: "The compiler writes one class file per class, each named after its class. Classes are never merged into a single class file, whatever file they were declared in."
+  - type: mcq
+    prompt: "A file contains only `class Ticket { }`, with no `public` modifier. Which file name is allowed?"
+    options:
+      - "Only `Ticket.java`"
+      - "Only `ticket.java`"
+      - "Any name ending in `.java`"
+      - "None: every file needs a public class"
+    answer: 2
+    explain: "The file-name rule applies to public classes. Without one, the name is free, although naming the file after the class is still the convention. The compiled file will be `Ticket.class` either way."
+  - type: predict
+    prompt: "This is the whole of `Demo.java`. It is compiled with `javac Demo.java` and then run with `java Second`. What happens?"
+    code: |
+      class First {
+          public static void main(String[] args) {
+              System.out.println("first");
+          }
+      }
+
+      class Second {
+          public static void main(String[] args) {
+              System.out.println("second");
+          }
+      }
+    options:
+      - "It prints first"
+      - "It prints second"
+      - "It prints first and then second"
+      - "It fails: there is no class called Demo"
+    answer: 1
+    explain: "Compilation produces `First.class` and `Second.class`. `java Second` starts the `main` method of the class you named, so only `second` is printed. The missing `Demo` class would matter only if you ran `java Demo`."
+
+related: [java-program-structure, compile-and-run, main-method, javac-and-java-commands]
+references:
+  - { label: "JLS 7.6: Top Level Class and Interface Declarations", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-7.html#jls-7.6" }
+  - { label: "javac — the Java compiler (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/javac.html" }
+  - { label: "JEP 330: Launch Single-File Source-Code Programs", url: "https://openjdk.org/jeps/330" }
+  - { label: "JEP 400: UTF-8 by Default", url: "https://openjdk.org/jeps/400" }

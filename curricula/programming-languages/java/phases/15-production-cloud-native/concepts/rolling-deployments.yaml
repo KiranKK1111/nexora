@@ -1,0 +1,17 @@
+id: "rolling-deployments"
+title: "Rolling deployments"
+summary: "Replace instances a few at a time: start a new pod, wait until it is ready, stop an old one, repeat. During the rollout both versions serve traffic, which is why every change to an API or schema must be compatible with the previous version."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Trace a rolling update step by step and explain the surge and unavailability settings."
+  - "Explain how readiness probes pace the rollout and stop a broken version from spreading."
+  - "Make a database change in expand and contract steps so that old and new code both work."
+  - "Roll back and state what a rollback cannot undo."
+prerequisites:
+  - "cicd-pipelines"
+  - "kubernetes-for-java-services"
+covers:
+  - "r15.rolling-deployments"

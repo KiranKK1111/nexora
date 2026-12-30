@@ -1,0 +1,242 @@
+id: static-imports
+title: "Static imports"
+summary: "Use a static member by its bare name, without the class in front. See what `import static` really does, take `System.out.println` apart, and learn when the shortcut helps and when it hides too much."
+classification: core
+difficulty: beginner
+minutes: 12
+status: guide
+objectives:
+  - "Write a single static import and an on-demand static import."
+  - "Tell an ordinary import from a static import by what each one names."
+  - "Explain each of the three parts of `System.out.println`."
+  - "Predict which declaration wins when a statically imported name clashes with another one."
+prerequisites: [static-variables, static-methods]
+covers:
+  - r03.static-imports
+  - n05.static-import
+  - n05.general-vs-static-import
+  - n05.system-out-println-explained
+  - n05.java5-feature-list
+
+why: |
+  Static members are used through their class name, and in some code that name is pure repetition. A geometry formula reads `Math.sqrt(Math.pow(a, 2) + Math.pow(b, 2))`: the word `Math` appears three times and tells the reader nothing new after the first.
+
+  A static import lets a file say once, at the top, "when I write `sqrt` I mean `Math.sqrt`". The formula then looks like the mathematics it implements. The feature is small, but it is easy to overuse, so this lesson is as much about when not to use it.
+
+explain:
+  beginner: |
+    A static import goes at the top of the file, above the class, and names one static member:
+
+    `import static java.lang.Math.sqrt;`
+
+    After that line you can write `sqrt(49)` anywhere in the file instead of `Math.sqrt(49)`. It works for static methods and for static variables such as `Math.PI`.
+
+    To bring in every static member of a class at once, use a star:
+
+    `import static java.lang.Math.*;`
+
+    Nothing about the program's behaviour changes. A static import only saves typing the class name.
+  intermediate: |
+    Java has two kinds of import, and they name different things.
+
+    - An **ordinary import** (`import java.util.Scanner;`) names a **type**. Afterwards you can write `Scanner` instead of the full name `java.util.Scanner`.
+    - A **static import** (`import static java.lang.Math.max;`) names a **static member of a type**. Afterwards you can write `max` instead of `Math.max`.
+
+    A package is a named group of classes, and `java.lang.Math` is the full name of `Math`: the class `Math` in the package `java.lang`. Packages and ordinary imports are covered fully in a later phase. A static import must always use the full name, even for `java.lang` classes that never need an ordinary import.
+
+    This is a good moment to read `System.out.println("hi")` properly, because it is three separate things:
+
+    - `System` is a class in `java.lang`.
+    - `out` is a `public static final` field of `System`. Its type is `PrintStream`, a class whose objects know how to write text somewhere. This one writes to the console.
+    - `println` is an **instance** method of `PrintStream`, called on the object that `out` refers to.
+
+    So `import static java.lang.System.out;` is legal and lets you write `out.println("hi")`. You cannot static-import `println` itself: it is not a static member.
+
+    Clashes are resolved by a simple ranking. A name declared in your own class, or a local variable, wins over anything imported. A single static import wins over an on-demand (`*`) static import. If two on-demand imports supply the same name and you use it, the compiler reports that the reference is ambiguous.
+  advanced: |
+    An import of either kind exists only for the compiler. It produces no bytecode and has no run-time cost; the class file refers to `java/lang/Math.sqrt` exactly as if you had written the class name. Importing a class statically does not load or initialize it.
+
+    A single static import brings in *every* accessible static member with that simple name: `import static java.lang.Math.max;` covers all four overloads of `max`, and if a type had a static field and a static method of the same name, both would arrive.
+
+    Method lookup has a sharp edge. When a class declares or inherits *any* method named `max`, an unqualified call `max(...)` is resolved against that class only; the statically imported methods of the same name are shadowed entirely, even if their parameter lists would have matched better. The call then fails to compile, or silently binds to your own method. The fix is to qualify the call again: `Math.max(...)`.
+
+    On-demand static imports are also a compatibility risk: a later version of the imported class can add a static member whose name collides with one you already use.
+
+    Static import arrived in Java 5, the release that also introduced generics, the enhanced `for` loop, autoboxing, varargs, enums, annotations and covariant return types. Its original motivation was to stop people from "inheriting" constants by implementing an interface full of them.
+
+examples:
+  - title: "Single static imports"
+    runnable: true
+    code: |
+      import static java.lang.Math.PI;
+      import static java.lang.Math.max;
+      import static java.lang.Math.sqrt;
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(max(3, 9));
+              System.out.println(sqrt(49));
+              System.out.println(PI > 3);
+          }
+      }
+    notes:
+      - { lines: "1", text: "A static variable (a constant) can be imported just like a method." }
+      - { lines: "2-3", text: "Each line names one member by its full name: package, class, member." }
+      - { lines: "7-9", text: "The bare names compile to exactly the same calls as `Math.max`, `Math.sqrt` and `Math.PI`." }
+    output: |
+      9
+      7.0
+      true
+  - title: "Taking System.out.println apart"
+    runnable: true
+    code: |
+      import static java.lang.System.out;
+
+      import java.io.PrintStream;
+
+      public class Main {
+          public static void main(String[] args) {
+              out.println("printed through a static import");
+
+              PrintStream console = System.out;
+              console.println("same object, another name");
+          }
+      }
+    notes:
+      - { lines: "1", text: "`out` is a static field of the class `System`, so it can be statically imported." }
+      - { lines: "3", text: "An ordinary import: it names the type `PrintStream`." }
+      - { lines: "7", text: "`println` is an instance method, called on the `PrintStream` object that `out` refers to." }
+      - { lines: "9-10", text: "`System.out` is just a reference. Copy it into a variable and the variable prints to the same place." }
+    output: |
+      printed through a static import
+      same object, another name
+  - title: "Two on-demand imports that clash"
+    runnable: false
+    code: |
+      import static java.lang.Integer.*;
+      import static java.lang.Long.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(MAX_VALUE);
+          }
+      }
+    notes:
+      - { lines: "1-2", text: "Both classes have a static constant called `MAX_VALUE`. The imports themselves are accepted." }
+      - { lines: "6", text: "The use is rejected: `reference to MAX_VALUE is ambiguous`. Write `Integer.MAX_VALUE` or `Long.MAX_VALUE` to say which one you mean." }
+
+useCases:
+  - "Mathematical code where `sqrt`, `abs`, `PI` and friends appear many times in one formula."
+  - "Test code: assertion methods such as `assertEquals` are conventionally imported statically."
+  - "Enum constants and named constants used heavily in one file."
+  - "Small fluent APIs designed to be read as a sentence."
+
+mistakes:
+  - title: "Importing everything with a star"
+    detail: "`import static java.lang.Math.*;` plus two or three more star imports leaves a reader unable to tell where a bare name such as `max` or `of` comes from, and two of the classes may supply the same name."
+    fix: "Import the specific members you use, one per line."
+  - title: "Forgetting the word static"
+    detail: "`import java.lang.Math.sqrt;` asks for a *type* called `sqrt` inside `Math`. There is none, so the compiler reports that it cannot find the symbol."
+    fix: "A member needs `import static`. An ordinary import can only name a class, interface, enum or record."
+  - title: "Trying to import an instance method"
+    detail: "`import static java.io.PrintStream.println;` does not compile. `println` needs a `PrintStream` object; only static members can be imported."
+    fix: "Import the static field that holds the object (`System.out`), or keep the full expression."
+  - title: "A member of your own class shadows the import"
+    detail: "If your class declares a method named `max`, every unqualified `max(...)` in it refers to your method and the imported `Math.max` is ignored."
+    fix: "Qualify the call (`Math.max(...)`) or rename your method."
+
+bestPractices:
+  - "Use a static import when a name is used often in the file and is unmistakable without its class."
+  - "Prefer single static imports to on-demand ones."
+  - "Do not statically import names that are vague on their own, such as `of`, `get`, `valueOf` or `MAX_VALUE`."
+  - "Keep `System.out.println` as it is in application code: every Java reader recognises it instantly."
+
+comparison:
+  title: "Ordinary import and static import"
+  columns: ["Aspect", "import", "import static"]
+  rows:
+    - ["What it names", "A type: class, interface, enum or record", "A static member of a type: field or method"]
+    - ["Example", "`import java.util.Scanner;`", "`import static java.lang.Math.max;`"]
+    - ["What you can then write", "`Scanner` instead of `java.util.Scanner`", "`max(a, b)` instead of `Math.max(a, b)`"]
+    - ["On-demand form", "`import java.util.*;` — all types of a package", "`import static java.lang.Math.*;` — all static members of a class"]
+    - ["Needed for java.lang", "No, its types are always available", "Yes, the member must still be named in full"]
+    - ["Run-time effect", "None", "None"]
+
+interview:
+  - q: "What is the difference between import and import static?"
+    a: "An ordinary import makes a type available by its simple name. A static import makes a static member of a type, a static field or static method, available by its simple name without the class qualifier. Both are compile-time conveniences that generate no bytecode."
+  - q: "Explain System.out.println."
+    a: "`System` is a final class in `java.lang`. `out` is a `public static final` field of `System` holding a `PrintStream` connected to standard output. `println` is an overloaded instance method of `PrintStream` that writes its argument followed by a line separator."
+  - q: "What happens when two static imports bring in the same name?"
+    a: "Nothing, until the name is used. A use of a name supplied by two on-demand static imports is a compile error, because the reference is ambiguous. A single static import takes precedence over an on-demand one, and any member or local variable declared in the class itself takes precedence over both."
+  - q: "When would you avoid a static import?"
+    a: "When the bare name is unclear without its class, when several classes offer the same name, or when a reader would have to search the imports to know what is being called. Readability is the only benefit of the feature, so it should not be used where it reduces readability."
+
+exercise:
+  title: "Remove the repetition"
+  prompt: |
+    The program works, but `Math.` appears four times. Add static imports for the members it uses and remove every `Math.` prefix from the body of `main`. The output must stay the same.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            double a = 3;
+            double b = 4;
+            double hypotenuse = Math.sqrt(Math.pow(a, 2) + Math.pow(b, 2));
+            System.out.println(hypotenuse);
+            System.out.println(Math.abs(a - b));
+        }
+    }
+  expectedOutput: |
+    5.0
+    1.0
+  hints:
+    - "Static imports go at the very top of the file, before `public class Main`."
+    - "You need three: `sqrt`, `pow` and `abs`, each written as `import static java.lang.Math.name;`."
+
+checkpoint:
+  - type: mcq
+    prompt: "What does `import static java.lang.Math.*;` make available by simple name?"
+    options:
+      - "Every class in the `java.lang` package"
+      - "Every static field and static method of `Math`"
+      - "Every instance method of `Math`"
+      - "Only the constants of `Math`, not its methods"
+    answer: 1
+    explain: "The star in a static import means all accessible static members of the named class, fields and methods alike. Importing the types of a package is the job of an ordinary import, and `java.lang` needs none."
+  - type: mcq
+    prompt: "In `System.out.println(\"hi\")`, what is `out`?"
+    options:
+      - "A static method of the class `System`"
+      - "A package inside `java.lang`"
+      - "A static field of `System` that refers to a `PrintStream` object"
+      - "An instance field of every object"
+    answer: 2
+    explain: "`out` is a `public static final` field. That is why it is reached through the class name `System`. `println` is then an instance method called on the `PrintStream` object the field refers to."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import static java.lang.Math.max;
+
+      public class Main {
+          static int max(int a, int b) {
+              return 99;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(max(1, 2));
+          }
+      }
+    options:
+      - "2"
+      - "99"
+      - "1"
+      - "It does not compile: the call is ambiguous"
+    answer: 1
+    explain: "A method declared in the class itself shadows a statically imported method of the same name, so `max(1, 2)` calls `Main.max` and prints 99. There is no ambiguity error: the class's own members simply take precedence. `Math.max(1, 2)` would still reach the library method."
+
+related: [static-variables, static-methods, enums]
+references:
+  - { label: "JLS §7.5.3 — Single-static-import declarations", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-7.html#jls-7.5.3" }
+  - { label: "JLS §7.5.4 — Static-import-on-demand declarations", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-7.html#jls-7.5.4" }
+  - { label: "System — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/System.html" }
+  - { label: "PrintStream — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/PrintStream.html" }

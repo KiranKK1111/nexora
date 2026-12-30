@@ -1,0 +1,17 @@
+id: "tracking-java-releases"
+title: "Later releases and how to track them"
+summary: "Keep up without memorising: a feature release every six months, an LTS every two years, and a JEP for every change. Learn how preview, incubator and experimental features work, where the authoritative list for each release lives, and how to judge an upgrade."
+classification: "core"
+difficulty: "beginner"
+minutes: 15
+status: "outline"
+objectives:
+  - "Describe the release cadence and the LTS rhythm: 17, 21, 25, then every two years."
+  - "Distinguish preview language features, incubator modules and experimental JVM features, and how each is enabled."
+  - "Find the JEPs delivered in a release on openjdk.org and read a JEP's status."
+  - "Explain why a preview feature must not be relied on in production code."
+  - "Plan an upgrade between LTS releases using release notes and deprecation warnings."
+prerequisites:
+  - "java-25-release"
+covers:
+  - "r11.later-supported-java-lts-and-non-lts-releases"

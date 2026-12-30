@@ -1,0 +1,18 @@
+id: "externalization"
+title: "Externalizable"
+summary: "Implement `Externalizable` and you write every byte yourself in `writeExternal` and read it back in `readExternal`; `transient` no longer means anything. The object is created through its public no-argument constructor first. It exists for complete control over the format and is rare in modern code."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 20
+status: "outline"
+objectives:
+  - "Implement `writeExternal` and `readExternal` to save part of an object."
+  - "Explain why a public no-argument constructor is mandatory and what happens without one."
+  - "Compare Serializable and Externalizable: who controls the format, what is saved, constructor behaviour and the role of `transient`."
+  - "Judge when, if ever, Externalizable is worth choosing over custom `writeObject` and `readObject` methods."
+prerequisites:
+  - "custom-serialization"
+covers:
+  - "r08.externalization"
+  - "n13.externalization"
+  - "n13.serialization-vs-externalization"

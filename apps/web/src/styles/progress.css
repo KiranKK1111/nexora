@@ -1,0 +1,164 @@
+/* Progress on the Learn pages: a ring with one arc per stage, and a map with one cell per concept. */
+
+.ring-card {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2vw, 28px);
+  width: fit-content;
+  max-width: 100%;
+  padding: clamp(16px, 1.6vw, 22px);
+  border: 1px solid var(--nx-line);
+  border-radius: 22px;
+  /* A wash of the stage colours, so the card reads as "your progress" before the ring has anything in it. */
+  background:
+    radial-gradient(90% 120% at 0% 0%, color-mix(in oklab, var(--nx-green) 13%, transparent), transparent 62%),
+    radial-gradient(80% 110% at 100% 100%, color-mix(in oklab, var(--nx-violet) 12%, transparent), transparent 60%),
+    var(--nx-surface);
+  --ring: clamp(168px, 14vw, 208px);
+}
+/* Beside a phase's lesson list, and on a phone, there is less room: the ring sits above its legend. */
+.ring-card[data-compact] {
+  --ring: 148px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+}
+.ring-card[data-compact] > div {
+  flex: 1 1 100%;
+}
+@media (max-width: 560px) {
+  .ring-card {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+  }
+  .ring-card > div {
+    flex: 1 1 100%;
+  }
+}
+.big-ring {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--ring);
+  height: var(--ring);
+}
+.big-ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+  overflow: visible;
+}
+.big-ring circle {
+  fill: none;
+  stroke-width: 11;
+}
+.ring-track {
+  stroke: color-mix(in oklab, var(--nx-text) 9%, transparent);
+}
+.ring-arc {
+  stroke: var(--nx-blue);
+  stroke-linecap: butt;
+  animation: nx-ring 1s var(--nx-ease) both;
+}
+.ring-arc[data-s='cyan'] { stroke: color-mix(in oklab, var(--nx-cyan) 70%, transparent); }
+.ring-arc[data-s='blue'] { stroke: var(--nx-blue); }
+.ring-arc[data-s='violet'] { stroke: var(--nx-violet); }
+.ring-arc[data-s='amber'] { stroke: var(--nx-amber); }
+.ring-arc[data-s='green'] { stroke: var(--nx-green); }
+.ring-arc[data-s='rose'] { stroke: var(--nx-rose); }
+@keyframes nx-ring {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+.ring-value {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.ring-value > span {
+  font: 760 calc(var(--ring) * 0.25) / 1 var(--nx-font-display);
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.ring-value small {
+  margin-left: 2px;
+  color: var(--nx-muted);
+  font-size: 0.42em;
+  font-weight: 600;
+}
+.ring-value em {
+  color: var(--nx-muted);
+  font-size: 12.5px;
+  font-style: normal;
+  font-weight: 600;
+}
+/* The stages with how many concepts are at each: one column beside the ring, two beneath it. */
+.ring-legend {
+  display: grid;
+  min-width: 190px;
+  gap: 6px 18px;
+  color: var(--nx-text-2);
+  font-size: 13.5px;
+}
+.ring-card[data-compact] .ring-legend {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  font-size: 13px;
+}
+@media (max-width: 560px) {
+  .ring-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ring-legend li[data-none] {
+  color: var(--nx-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ring-arc {
+    animation: none;
+  }
+}
+
+.map-cells {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 10px;
+}
+/* One concept. Its colour is its stage; an untouched one is only an outline. */
+.map-cell {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--nx-text) 9%, transparent);
+  transition:
+    transform 0.2s var(--nx-ease-pop),
+    background-color 0.3s;
+}
+.map-cell[data-s='cyan'] { background: color-mix(in oklab, var(--nx-cyan) 55%, transparent); }
+.map-cell[data-s='blue'] { background: var(--nx-blue); }
+.map-cell[data-s='violet'] { background: var(--nx-violet); }
+.map-cell[data-s='amber'] { background: var(--nx-amber); }
+.map-cell[data-s='green'] { background: var(--nx-green); }
+.map-cell[data-s='rose'] { background: var(--nx-rose); }
+.map-cells .map-cell:hover {
+  transform: scale(1.5);
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  margin-inline: -8px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  font-size: 14.5px;
+  transition: background-color 0.12s;
+}
+.list-row:hover {
+  background: var(--nx-surface-2);
+}

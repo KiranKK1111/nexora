@@ -1,0 +1,17 @@
+id: "spring-batch"
+title: "Spring Batch"
+summary: "Process millions of records reliably outside any request: a job is a sequence of steps, and a chunk-oriented step reads, processes and writes items in transactions of fixed size. If it fails at record 700,000 it can restart from there."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 45
+status: "outline"
+objectives:
+  - "Model a job with steps, an item reader, a processor and a writer."
+  - "Explain how chunk size relates to transaction boundaries."
+  - "Describe what the job repository records and how it enables restart."
+  - "Configure skip and retry policies for bad records and transient failures."
+prerequisites:
+  - "spring-transactions"
+  - "spring-scheduling"
+covers:
+  - "r14.spring-batch"

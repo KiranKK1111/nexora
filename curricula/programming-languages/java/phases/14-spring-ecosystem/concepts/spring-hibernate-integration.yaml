@@ -1,0 +1,16 @@
+id: "spring-hibernate-integration"
+title: "How Spring Boot wires Hibernate"
+summary: "Boot assembles the whole persistence stack from a few properties: a pooled `DataSource`, an `EntityManagerFactory`, a transaction manager and a shared `EntityManager` bound to the current transaction. Understand each piece and the settings that bite, such as open-session-in-view and automatic schema generation."
+classification: "core"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Name the beans Boot creates for JPA and how they depend on one another."
+  - "Explain how one persistence context is bound to each transaction."
+  - "Evaluate open-session-in-view and decide whether to disable it."
+  - "Configure SQL logging, the connection pool and schema handling for development and production."
+prerequisites:
+  - "spring-data-query-methods"
+covers:
+  - "r14.hibernate-integration"

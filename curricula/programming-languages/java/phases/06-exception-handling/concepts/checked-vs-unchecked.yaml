@@ -1,0 +1,304 @@
+id: checked-vs-unchecked
+title: "Checked and unchecked exceptions"
+summary: "The compiler makes you deal with some exceptions and ignores others. Learn which is which, why the split exists and how to choose for your own code."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: guide
+objectives:
+  - "Classify any exception as checked or unchecked from its position in the hierarchy."
+  - "Apply the handle-or-declare rule and read the compile error it produces."
+  - "Explain why `Exception` and `Throwable` are only partially checked."
+  - "Explain the reasoning behind the two families and the criticism of checked exceptions."
+prerequisites: [throwable-hierarchy, throw-statement]
+covers:
+  - r06.checked-exceptions
+  - r06.unchecked-exceptions
+  - n07.checked-vs-unchecked
+  - n07.fully-vs-partially-checked
+
+why: |
+  `Integer.parseInt(text)` can fail, and the compiler lets you call it without a word. `new URI(text)` can fail too, and the same compiler refuses to build your program until you say what happens when it does. The difference is not in how the two failures behave when the program runs. It is a decision the designers of each method made about what kind of failure it is.
+
+  Java is one of the few languages that puts some failures into method signatures and has the compiler enforce them. Whether that was a good idea is still argued about, but the rule shapes every API you will call: file and network code, databases, threads, reflection. You need to know which exceptions the compiler tracks, what it demands of you and how to make the same decision for the exceptions your own methods throw.
+
+analogy: |
+  When you book a flight, the booking form makes you tick a box: flights can be delayed by weather. That risk is nobody's mistake, it is part of flying, and the airline wants proof that you were told and have thought about it. No form asks you to acknowledge that you might drive to the wrong airport. That would be your own error, and the cure is to not make it, not to plan around it on every booking.
+
+  The tick box is a checked exception: a known risk outside the program's control, written into the contract, that the caller must acknowledge. Driving to the wrong airport is an unchecked exception: a mistake in the code that should be fixed, not handled at every call.
+
+explain:
+  beginner: |
+    Exceptions come in two families, and the difference is what the **compiler** asks of you.
+
+    - A **checked** exception is one the compiler keeps track of. If a statement can throw one, your code must do one of two things: **handle** it, by putting the statement in a `try` with a matching `catch`, or **declare** it, by adding `throws ThatException` to your method so that the problem becomes your caller's. Do neither and the program does not compile.
+    - An **unchecked** exception is one the compiler ignores. You may catch it, but nothing forces you to.
+
+    Which family an exception belongs to depends only on its place in the hierarchy. `RuntimeException` and everything below it is unchecked. `Error` and everything below it is unchecked. Everything else is checked.
+
+    The names mislead in one way: both families are thrown while the program is **running**. "Checked" does not mean "happens at compile time". It means the compiler checks, ahead of time, that you have a plan.
+  intermediate: |
+    The precise rule: the checked exception classes are `Throwable` and all of its subclasses **except** `RuntimeException` and its subclasses and `Error` and its subclasses.
+
+    - Checked: `IOException`, `FileNotFoundException`, `SQLException`, `InterruptedException`, `ClassNotFoundException`, `URISyntaxException`, and any class of your own that extends `Exception` directly.
+    - Unchecked: `NullPointerException`, `IllegalArgumentException`, `NumberFormatException`, `ArithmeticException`, `ArrayIndexOutOfBoundsException`, `ClassCastException`, `IllegalStateException`; and the errors, such as `OutOfMemoryError` and `StackOverflowError`.
+
+    The compiler works from **declarations**, not from what will really happen. It looks at each `throw` statement and at the `throws` clause of each method and constructor you call. If a checked type can reach the end of your method without being caught, and your method does not declare it, you get `unreported exception X; must be caught or declared to be thrown`. The check goes by the declared type: a method declared `throws Exception` forces its callers to handle `Exception` even if it only ever throws an unchecked one.
+
+    A checked class is **fully checked** when all of its subclasses are checked as well: `IOException` and `InterruptedException` are. It is **partially checked** when some of its subclasses are unchecked. There are exactly two such classes: `Exception`, because `RuntimeException` sits below it, and `Throwable`, because `Error` does too. This matters for `catch`. Catching a fully checked exception that the `try` body cannot throw is a compile error: `exception IOException is never thrown in body of corresponding try statement`. `catch (Exception e)` and `catch (Throwable t)` are always accepted, because any code might throw one of their unchecked subclasses.
+
+    The intent behind the split, and a workable rule for your own exceptions:
+
+    - **Checked** for a failure the caller can reasonably be expected to recover from and that correct code cannot prevent: the file is missing, the network is down, the user's input is not a valid address.
+    - **Unchecked** for a programming error: a broken precondition, a null that should not be there, an index out of range. The fix is to correct the code, so forcing every caller to write a handler would only add noise.
+    - **Error** for a failure of the JVM or its environment that an application can rarely do anything about. You do not throw these yourself.
+  advanced: |
+    Checking is done by `javac` and by nothing else. A method's `throws` clause is recorded in the class file in an `Exceptions` attribute, but the JVM does not enforce it: `athrow` throws any `Throwable` from any method. Checked exceptions are therefore a property of the Java language, not of the platform. Kotlin, Scala and Groovy compile to the same bytecode and have none; they can throw an `IOException` out of a method that declares nothing, and Java code calling such a method gets no warning. Inside Java the same effect is possible through a generic trick, usually called a sneaky throw, in which the thrown type is inferred as an unchecked type variable. Dynamic proxies meet the case in the open: a checked exception that the proxied interface method does not declare is wrapped in `UndeclaredThrowableException`.
+
+    The strongest criticism of checked exceptions is that they do not compose with code passed as a value. The functional interfaces in `java.util.function` declare no checked exceptions, so a lambda given to `map` or `forEach` cannot let an `IOException` escape. The library's own answer was an unchecked twin, `UncheckedIOException` (Java 8), which `BufferedReader.lines()` and `Files.lines` throw from inside a stream. Other criticisms are practical:
+
+    - A `throws` clause exposes how a method is implemented. A repository interface that declares `SQLException` has told every caller it uses JDBC.
+    - Adding a checked exception to a public method breaks every caller at compile time, so APIs tend to declare something broad up front or never change.
+    - Code in the middle of a call chain usually can do nothing useful, and the pressure to make the compiler quiet produces empty `catch` blocks, which are worse than no handling at all.
+
+    The result is a split in practice. The JDK's older APIs (I/O, JDBC, reflection, threads) use checked exceptions heavily. Most modern libraries and frameworks, Spring among them, use unchecked exceptions almost exclusively and translate checked ones at the boundary. Both styles are legitimate; within one code base, pick one rule for where checked exceptions are allowed and apply it consistently.
+
+examples:
+  - title: "The same kind of failure, two different demands"
+    runnable: true
+    code: |
+      import java.net.URI;
+      import java.net.URISyntaxException;
+
+      public class Main {
+          public static void main(String[] args) {
+              int port = Integer.parseInt("8080");
+              System.out.println(port);
+
+              try {
+                  URI address = new URI("https://nexora.dev/java");
+                  System.out.println(address.getHost());
+                  URI broken = new URI("https://nexora.dev/a b");
+                  System.out.println(broken.getHost());
+              } catch (URISyntaxException e) {
+                  System.out.println("Bad address: " + e.getInput());
+              }
+          }
+      }
+    notes:
+      - { lines: "6", text: "`parseInt` throws `NumberFormatException` for bad text. That is a `RuntimeException`, so no `try` is required — and here none is needed, because the text is a constant we know is valid." }
+      - { lines: "10", text: "The `URI` constructor is declared `throws URISyntaxException`, a direct subclass of `Exception`. Without the `try` this line is a compile error, even though this particular text is valid too." }
+      - { lines: "12", text: "A space is not allowed in an address. The constructor throws, and line 13 is skipped." }
+      - { lines: "14-15", text: "The handler the compiler insisted on. `getInput()` returns the text that could not be parsed." }
+    output: |
+      8080
+      nexora.dev
+      Bad address: https://nexora.dev/a b
+  - title: "Choosing a family for your own methods"
+    runnable: true
+    code: |
+      import java.io.IOException;
+
+      public class Main {
+          static String fetch(String host) throws IOException {
+              if (host.equals("offline.example")) {
+                  throw new IOException("no route to " + host);
+              }
+              return "200 OK from " + host;
+          }
+
+          static int parsePort(String text) {
+              int port = Integer.parseInt(text);
+              if (port < 1 || port > 65535) {
+                  throw new IllegalArgumentException("port out of range: " + port);
+              }
+              return port;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(parsePort("8080"));
+              try {
+                  System.out.println(fetch("nexora.example"));
+                  System.out.println(fetch("offline.example"));
+              } catch (IOException e) {
+                  System.out.println("Try again later: " + e.getMessage());
+              }
+          }
+      }
+    notes:
+      - { lines: "4-6", text: "A host that cannot be reached is not a bug in the caller, and the caller can do something about it. `IOException` is checked, so the method must declare it with `throws` — the subject of the next lesson." }
+      - { lines: "13-15", text: "A port of 70000 can only come from wrong code or unvalidated input. `IllegalArgumentException` is unchecked: nothing is declared." }
+      - { lines: "20", text: "No `try` needed. The compiler does not track unchecked exceptions." }
+      - { lines: "21-26", text: "The compiler will not accept the calls to `fetch` without this handler or a `throws IOException` on `main`." }
+    output: |
+      8080
+      200 OK from nexora.example
+      Try again later: no route to offline.example
+  - title: "Three things the compiler says"
+    runnable: false
+    code: |
+      import java.io.IOException;
+
+      public class Main {
+          static void save(String text) throws IOException {
+              if (text.isEmpty()) {
+                  throw new IOException("nothing to save");
+              }
+          }
+
+          public static void main(String[] args) {
+              save("report");
+
+              try {
+                  System.out.println("no I/O here");
+              } catch (IOException e) {
+                  System.out.println("never reached");
+              }
+
+              try {
+                  System.out.println("no I/O here either");
+              } catch (Exception e) {
+                  System.out.println("allowed");
+              }
+          }
+      }
+    notes:
+      - { lines: "11", text: "`error: unreported exception IOException; must be caught or declared to be thrown`. It makes no difference that `\"report\"` is not empty: the compiler goes by the `throws` clause on line 4." }
+      - { lines: "15", text: "`error: exception IOException is never thrown in body of corresponding try statement`. `IOException` is fully checked, so the compiler can prove this handler is dead code." }
+      - { lines: "21", text: "Accepted. `Exception` is partially checked: its subclass `RuntimeException` can come out of any statement, so the handler might be needed." }
+
+useCases:
+  - "Reading an API: a `throws` clause with a checked exception tells you a failure the author expects you to plan for."
+  - "Designing a method: deciding whether a failure is the caller's bug (unchecked) or a condition of the outside world the caller should handle (checked)."
+  - "Wrapping a checked exception in an unchecked one so that it can leave a lambda or cross a layer boundary."
+  - "Understanding why framework code such as Spring's data access reports database failures with unchecked exceptions."
+
+mistakes:
+  - title: "Believing checked exceptions happen at compile time"
+    detail: "No exception is thrown while compiling. A checked exception is thrown at run time like any other; what happens at compile time is the check that a handler or a `throws` clause exists."
+    fix: "Read \"checked\" as \"checked by the compiler for a plan\". A compile error such as `unreported exception` is not an exception."
+  - title: "Silencing the compiler with an empty catch"
+    detail: "`catch (IOException e) { }` satisfies the rule and throws the information away. The program carries on as if the file had been read, and fails later somewhere unrelated."
+    fix: "If you cannot do anything useful here, declare the exception with `throws` or wrap it in an unchecked exception that keeps the original as its cause."
+  - title: "Declaring `throws Exception` everywhere"
+    detail: "It makes every compile error disappear, and it forces every caller to handle `Exception` — which they can only do by catching everything, bugs included."
+    fix: "Declare the specific checked types the method can really throw."
+  - title: "Making every custom exception checked"
+    detail: "An exception that extends `Exception` must be handled or declared at every level it passes through. For a failure no caller can recover from, that spreads `throws` clauses and catch-and-rethrow blocks through code that has nothing to add."
+    fix: "Extend `RuntimeException` unless a caller can realistically recover and you want the compiler to remind them."
+
+bestPractices:
+  - "Use checked exceptions for conditions outside the program's control that a caller can recover from; use unchecked exceptions for programming errors."
+  - "Never catch a checked exception only to make the code compile. Handle it, declare it or wrap it with its cause."
+  - "Do not fix an unchecked exception with a `catch`. A `NullPointerException` or `IndexOutOfBoundsException` is a bug to correct at its source."
+  - "Keep `throws` clauses specific, and do not let implementation types such as `SQLException` leak through a higher-level interface."
+  - "Inside a lambda or stream, wrap a checked exception in an unchecked one, such as `UncheckedIOException` for an `IOException`."
+  - "Apply one convention per code base for where checked exceptions are allowed."
+
+comparison:
+  title: "The three families of throwable"
+  columns: ["Question", "Checked exception", "Unchecked exception", "Error"]
+  rows:
+    - ["Position in the hierarchy", "`Exception` and its subclasses, except `RuntimeException`", "`RuntimeException` and its subclasses", "`Error` and its subclasses"]
+    - ["Must be handled or declared", "Yes — enforced by the compiler", "No", "No"]
+    - ["Typical cause", "The outside world: files, network, database, interruption", "A bug: bad argument, null, bad index, wrong state", "The JVM or its environment failing"]
+    - ["Examples", "`IOException`, `SQLException`, `InterruptedException`", "`NullPointerException`, `IllegalArgumentException`", "`OutOfMemoryError`, `StackOverflowError`"]
+    - ["Usual response", "Recover, retry, report to the user or translate", "Fix the code", "Let it end the task or the program"]
+
+interview:
+  - q: "What is the difference between a checked and an unchecked exception?"
+    a: "A checked exception is subject to the compiler's handle-or-declare rule: code that can throw it must catch it or list it in a `throws` clause. An unchecked exception is not. Unchecked means `RuntimeException`, `Error` and their subclasses; every other `Throwable` is checked. Both kinds are thrown at run time and behave identically once thrown."
+  - q: "Is `Exception` itself checked?"
+    a: "Yes. `Exception` and `Throwable` are checked classes, so a method that declares `throws Exception` forces callers to handle it. They are the two partially checked classes: they have unchecked subclasses, which is why `catch (Exception e)` is legal around any code while `catch (IOException e)` around code that cannot throw it is a compile error."
+  - q: "How do you decide whether a new exception should be checked?"
+    a: "Ask whether a caller can reasonably recover and whether correct code could have avoided the failure. A condition of the outside world that the caller should plan for can be checked. A violated precondition or an impossible state is a bug and should be unchecked. Many teams default to unchecked and reserve checked exceptions for a few recoverable cases at API boundaries."
+  - q: "Why are checked exceptions criticised?"
+    a: "They do not work with lambdas and streams, because the standard functional interfaces declare none. They leak implementation details into signatures, make adding a new failure a breaking change, and push developers towards empty catch blocks or `throws Exception`. The JVM does not enforce them at all, and most newer JVM languages and frameworks have dropped them."
+
+exercise:
+  title: "Handle what the compiler tracks"
+  prompt: |
+    `ping` is declared `throws IOException`, so it cannot be called without a plan.
+
+    Inside the loop, call `ping(host)` and print the text it returns. When it throws, print `failed: ` followed by the exception's message, and let the loop carry on with the next host. Do not add a `throws` clause to `main`.
+  starter: |
+    import java.io.IOException;
+
+    public class Main {
+        public static void main(String[] args) {
+            String[] hosts = {"alpha", "", "gamma"};
+            for (String host : hosts) {
+                // Call ping(host), print the result, and handle IOException.
+            }
+        }
+
+        static String ping(String host) throws IOException {
+            if (host.isEmpty()) {
+                throw new IOException("empty host name");
+            }
+            return host + " is up";
+        }
+    }
+  expectedOutput: |
+    alpha is up
+    failed: empty host name
+    gamma is up
+  hints:
+    - "Put the `try` inside the loop, so that one failure does not end the loop."
+    - "`catch (IOException e)` and `e.getMessage()` give you the text to print."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which of these is a checked exception?"
+    options:
+      - "`NullPointerException`"
+      - "`InterruptedException`"
+      - "`OutOfMemoryError`"
+      - "`IllegalArgumentException`"
+    answer: 1
+    explain: "`InterruptedException` extends `Exception` directly. `NullPointerException` and `IllegalArgumentException` are below `RuntimeException`, and `OutOfMemoryError` is below `Error`; both branches are unchecked."
+  - type: predict
+    prompt: "What happens when you compile and run this program?"
+    code: |
+      public class Main {
+          static void risky() throws Exception {
+              throw new IllegalStateException("not ready");
+          }
+
+          public static void main(String[] args) {
+              risky();
+              System.out.println("after");
+          }
+      }
+    options:
+      - "It prints after"
+      - "It compiles, then fails at run time with an IllegalStateException"
+      - "It does not compile: unreported exception Exception"
+      - "It does not compile: an unchecked exception cannot be thrown from a method that declares Exception"
+    answer: 2
+    explain: "The compiler goes by declarations. `risky` is declared `throws Exception`, a checked type, so `main` must catch or declare it. That the object actually thrown would be unchecked is something only the running program would discover."
+  - type: mcq
+    prompt: "A `try` block contains only `int total = a + b;`. Which `catch` clause makes the code fail to compile?"
+    options:
+      - "`catch (Exception e)`"
+      - "`catch (RuntimeException e)`"
+      - "`catch (Throwable t)`"
+      - "`catch (InterruptedException e)`"
+    answer: 3
+    explain: "`InterruptedException` is fully checked, and the compiler can see that nothing in the body throws it, so the handler is rejected as never reachable. `Exception` and `Throwable` are partially checked and `RuntimeException` is unchecked; an unchecked exception could come from any code, so those handlers are always allowed."
+  - type: mcq
+    prompt: "When are checked exceptions thrown?"
+    options:
+      - "At compile time; unchecked exceptions are thrown at run time"
+      - "At run time, like all exceptions; only the handle-or-declare check happens at compile time"
+      - "When the class is loaded"
+      - "Only when the method declares them with `throws`"
+    answer: 1
+    explain: "Every exception is an object thrown by running code. The compiler never throws anything; it only verifies that checked exceptions are caught or declared."
+
+related: [throwable-hierarchy, throw-statement, throws-clause, custom-exceptions, overriding-and-exceptions]
+references:
+  - { label: "The kinds of exceptions — Java Language Specification §11.1.1", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html#jls-11.1.1" }
+  - { label: "Compile-time checking of exceptions — Java Language Specification §11.2", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html#jls-11.2" }
+  - { label: "Exception — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Exception.html" }
+  - { label: "Unchecked exceptions: the controversy — dev.java", url: "https://dev.java/learn/exceptions/unchecked-exception-controversy/" }

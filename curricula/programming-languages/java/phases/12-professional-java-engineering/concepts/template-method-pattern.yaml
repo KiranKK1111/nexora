@@ -1,0 +1,15 @@
+id: "template-method-pattern"
+title: "Template Method pattern"
+summary: "Fix the skeleton of an algorithm in a base class and let subclasses fill in individual steps. `AbstractList` asking you only for `get` and `size`, and `HttpServlet` calling your `doGet`, both work this way."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Write a `final` template method that calls abstract steps and optional hook methods."
+  - "Explain the inversion of control: the framework calls your code, not the other way round."
+  - "Compare Template Method (inheritance) with Strategy (composition) for the same problem."
+prerequisites:
+  - "strategy-pattern"
+covers:
+  - "r12.template-method"

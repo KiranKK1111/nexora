@@ -1,0 +1,451 @@
+id: method-calls-and-pass-by-value
+title: "Method calls and pass-by-value"
+summary: "Write your first helper methods and watch a call happen in memory: a new stack frame, arguments copied into parameters, and the frame discarded on return. See why a method can change the contents of your array but never your variable."
+classification: core
+difficulty: beginner
+minutes: 30
+status: interactive
+objectives:
+  - "Declare a static method with parameters and a return type, and call it from main."
+  - "Describe what is created when a method is called and what is destroyed when it returns."
+  - "Predict whether a change made inside a method is visible to the caller, for primitives and for arrays."
+  - "Explain precisely what 'Java is always pass-by-value' means."
+prerequisites: [reference-types, arrays, array-variables-and-aliasing]
+covers:
+  - r02.reference-types
+  - r02.arrays
+  - n01.anonymous-arrays
+
+why: |
+  So far every program has been one long `main`. As soon as the same steps are needed twice — add up an array here, add up another there — you either copy the code or give it a name and call it. A named block of code is a **method**.
+
+  The moment you pass data to a method, one question decides whether your program is correct: when the method changes what it was given, does the caller see the change? Java's answer is a single rule with no exceptions, and it follows directly from what you know about values and references.
+
+analogy: |
+  You ask a colleague to work something out. You do not hand over your notebook; you write what they need on a fresh slip of paper and give them that. They can scribble all over the slip — your notebook is unaffected.
+
+  If what you wrote on the slip is a number, the story ends there. If what you wrote is the *location of a shared filing cabinet*, they can go to that cabinet and rearrange it, and you will find it rearranged. What they still cannot do is change what is written in your notebook: crossing out the location on their slip and writing another only changes their slip.
+
+explain:
+  beginner: |
+    A method is declared inside the class, next to `main`, not inside it:
+
+    - `static int square(int x) { return x * x; }`
+
+    Reading left to right: `static` lets `main` call it directly (the next phase explains the word); `int` is the type of the result; `square` is the name; `int x` is a **parameter**, a variable that receives a value from the caller; the body is the code to run; `return` hands the result back and ends the method.
+
+    You **call** it by name with a value in parentheses: `int result = square(7);`. The value you supply is the **argument**. The call is an expression whose value is whatever the method returned, here 49.
+
+    A method that only does something and produces no result has the return type `void` and needs no `return`.
+
+    The rule for passing: **the method receives a copy of the argument.** Assigning to a parameter inside the method never changes the caller's variable.
+  intermediate: |
+    **What a call does.** Each call creates a **stack frame** — a block of memory for that call's parameters and local variables — on top of the caller's frame. Then:
+
+    - the arguments are evaluated, left to right;
+    - each value is copied into the corresponding parameter, as if by assignment, so the usual conversions apply (an `int` argument widens to a `long` parameter; a `double` argument for an `int` parameter needs a cast);
+    - the body runs;
+    - at `return`, or at the end of a `void` method, the frame is discarded together with everything in it, and the caller continues where it left off.
+
+    A method cannot see the caller's local variables, and its own locals do not survive the call. The only connections are the arguments going in and the return value coming out.
+
+    **Pass-by-value with references.** When the argument is an array, the value that gets copied is the **reference**. Caller and method now hold two references to the same array:
+
+    - `data[0] = 99;` inside the method goes through the reference and changes the one shared array. The caller sees it.
+    - `data = new int[5];` inside the method re-points the method's own copy of the reference. The caller's variable still refers to the original array and sees nothing.
+
+    So a method can change the **object** the caller gave it, but never the caller's **variable**.
+
+    **Arrays in and out.** An argument can be created on the spot with an anonymous array — `sum(new int[] {10, 20, 30})` — when no variable is needed. A method can also return an array; what it returns is a reference to an array on the heap, which outlives the method's frame.
+  advanced: |
+    Java has exactly one parameter-passing mechanism: pass-by-value. The phrase "objects are passed by reference" is a common misdescription. In true pass-by-reference, as with a C++ `int&` parameter or C#'s `ref`, the parameter is an alias for the caller's *variable*, and assigning to it changes that variable. Java has no such thing. It passes a reference **by value**: the alias is to the object, never to the variable. The swap test settles any argument — a method `swap(a, b)` that exchanges its two parameters cannot be written in Java so that the caller's variables are exchanged.
+
+    Consequences in practice:
+
+    - A method that must "return two things" returns an object, a record or an array, or mutates an object it was given. There are no out-parameters.
+    - `String` and the wrapper types behave like primitives when passed, because they are immutable: with no way to change the object, the only thing left is re-pointing the parameter, which the caller never sees.
+    - A method that stores an array parameter in a long-lived place has created a lasting alias. Callers may later modify data the method's owner believes is fixed, so defensive code copies arrays at the boundary.
+    - Declaring a parameter `final` stops the method reassigning it; it does not stop the method modifying the object.
+
+    Frames live on the thread's stack, whose size is fixed when the thread starts. A chain of calls that never returns — unbounded recursion — exhausts it and throws `StackOverflowError`. The cost of a call itself is small, and the JIT compiler *inlines* short, frequently called methods so that no frame is created at all; splitting code into small methods is not something to avoid for speed.
+
+    How a call picks among several methods with the same name, what `static` means, and methods that belong to objects are the subject of the next phase.
+
+walkthrough:
+  title: "One call, seen in memory"
+  intro: "The method tries three ways to affect its caller. Only one of them works."
+  code: |
+    public class Main {
+        static void change(int number, int[] data) {
+            number = 99;
+            data[0] = 99;
+            data = new int[] {5, 5};
+        }
+
+        public static void main(String[] args) {
+            int n = 1;
+            int[] values = {1, 2};
+            change(n, values);
+            System.out.println(n + " " + values[0]);
+        }
+    }
+  steps:
+    - title: "Before the call"
+      body: "`main` has two local variables. `n` holds the number 1. `values` holds a reference to an array on the heap."
+      lines: [9, 10]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: n, type: int, value: "1" }
+              - { name: values, type: "int[]", ref: arr }
+        heap:
+          - { id: arr, type: "int[]", cells: ["1", "2"] }
+    - title: "The call copies both arguments"
+      body: "A new frame for `change` is pushed on top of `main`'s. Its parameters are filled with copies: `number` gets a copy of the 1, `data` gets a copy of the reference. One array, two arrows."
+      lines: [11, 2]
+      callout: { kind: insight, text: "Every argument is copied. The only question is what was in the variable: a value or a reference." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: n, type: int, value: "1" }
+              - { name: values, type: "int[]", ref: arr }
+          - frame: "change(number, data)"
+            state: new
+            vars:
+              - { name: number, type: int, value: "1", state: new }
+              - { name: data, type: "int[]", ref: arr, state: new }
+        heap:
+          - { id: arr, type: "int[]", cells: ["1", "2"], state: active }
+    - title: "Assigning to a primitive parameter"
+      body: "`number = 99;` overwrites the slot in `change`'s frame. The slot `n` in `main`'s frame is a different piece of memory and still holds 1."
+      lines: [3]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: n, type: int, value: "1" }
+              - { name: values, type: "int[]", ref: arr }
+          - frame: "change(number, data)"
+            state: active
+            vars:
+              - { name: number, type: int, value: "99", state: changed }
+              - { name: data, type: "int[]", ref: arr }
+        heap:
+          - { id: arr, type: "int[]", cells: ["1", "2"] }
+    - title: "Changing the object through the reference"
+      body: "`data[0] = 99;` follows the copied reference to the array and writes into it. The array is not in either frame; it is the same object `values` refers to, so this change will be visible in `main`."
+      lines: [4]
+      callout: { kind: warn, text: "The reference was copied, the array was not. A method can always modify an array it is given." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: n, type: int, value: "1" }
+              - { name: values, type: "int[]", ref: arr }
+          - frame: "change(number, data)"
+            state: active
+            vars:
+              - { name: number, type: int, value: "99" }
+              - { name: data, type: "int[]", ref: arr, state: active }
+        heap:
+          - { id: arr, type: "int[]", cells: [{ v: "99", state: changed }, "2"], state: changed }
+    - title: "Re-pointing the parameter"
+      body: "`data = new int[] {5, 5};` creates a second array and stores its reference in the parameter `data`. That is an assignment to a variable in `change`'s frame, exactly like line 3. `values` in `main` still points at the first array."
+      lines: [5]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: n, type: int, value: "1" }
+              - { name: values, type: "int[]", ref: arr }
+          - frame: "change(number, data)"
+            state: active
+            vars:
+              - { name: number, type: int, value: "99" }
+              - { name: data, type: "int[]", ref: other, state: changed }
+        heap:
+          - { id: arr, type: "int[]", cells: ["99", "2"] }
+          - { id: other, type: "int[]", cells: ["5", "5"], state: new }
+    - title: "Return: the frame disappears"
+      body: "The method ends. Its frame is popped, and `number` and `data` cease to exist. The second array has lost its only reference and becomes garbage."
+      lines: [6]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: n, type: int, value: "1" }
+              - { name: values, type: "int[]", ref: arr }
+        heap:
+          - { id: arr, type: "int[]", cells: ["99", "2"] }
+          - { id: other, type: "int[]", cells: ["5", "5"], state: garbage, note: "no references left" }
+    - title: "What the caller sees"
+      body: "`n` is still 1: the method only ever had a copy. `values[0]` is 99: the method changed the shared array. And `values` still refers to the original array, not to `{5, 5}`."
+      lines: [12]
+      output: "1 99"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: n, type: int, value: "1", state: active }
+              - { name: values, type: "int[]", ref: arr, state: active }
+        heap:
+          - { id: arr, type: "int[]", cells: [{ v: "99", state: active }, "2"] }
+
+examples:
+  - title: "Declaring and calling methods"
+    runnable: true
+    code: |
+      public class Main {
+          static int square(int x) {
+              return x * x;
+          }
+
+          static void greet(String name, int times) {
+              for (int i = 0; i < times; i++) {
+                  System.out.println("Hello, " + name);
+              }
+          }
+
+          public static void main(String[] args) {
+              int result = square(7);
+              System.out.println(result);
+              System.out.println(square(result - 40));
+              greet("Asha", 2);
+          }
+      }
+    notes:
+      - { lines: "2-4", text: "Takes one `int`, returns one `int`. `return` ends the method and supplies the value of the call." }
+      - { lines: "6-10", text: "`void`: this method produces no value. It is called for what it does." }
+      - { lines: "13", text: "The call `square(7)` is an expression of type `int` with the value 49." }
+      - { lines: "15", text: "An argument can be any expression. `result - 40` is evaluated first, giving 9, and that value is passed." }
+      - { lines: "16", text: "Arguments are matched to parameters by position: first to `name`, second to `times`." }
+    output: |
+      49
+      81
+      Hello, Asha
+      Hello, Asha
+  - title: "The swap that fails and the swap that works"
+    runnable: true
+    code: |
+      public class Main {
+          static void swap(int a, int b) {
+              int temp = a;
+              a = b;
+              b = temp;
+          }
+
+          static void swapFirstTwo(int[] pair) {
+              int temp = pair[0];
+              pair[0] = pair[1];
+              pair[1] = temp;
+          }
+
+          public static void main(String[] args) {
+              int x = 1;
+              int y = 2;
+              swap(x, y);
+              System.out.println(x + " " + y);
+
+              int[] pair = {1, 2};
+              swapFirstTwo(pair);
+              System.out.println(pair[0] + " " + pair[1]);
+          }
+      }
+    notes:
+      - { lines: "2-6", text: "Exchanges its own two parameters perfectly, then returns and throws them away. `x` and `y` in `main` were never involved." }
+      - { lines: "8-12", text: "Receives a copy of the reference and exchanges two elements of the array it leads to. The array is shared, so the caller sees the exchange." }
+    output: |
+      1 2
+      2 1
+  - title: "Arrays as arguments and as results"
+    runnable: true
+    code: |
+      import java.util.Arrays;
+
+      public class Main {
+          static int sum(int[] numbers) {
+              int total = 0;
+              for (int number : numbers) {
+                  total += number;
+              }
+              return total;
+          }
+
+          static int[] doubled(int[] numbers) {
+              int[] result = new int[numbers.length];
+              for (int i = 0; i < numbers.length; i++) {
+                  result[i] = numbers[i] * 2;
+              }
+              return result;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(sum(new int[] {10, 20, 30}));
+              int[] source = {1, 2, 3};
+              int[] twice = doubled(source);
+              System.out.println(Arrays.toString(source));
+              System.out.println(Arrays.toString(twice));
+          }
+      }
+    notes:
+      - { lines: "21", text: "An anonymous array: created, passed and forgotten in one expression. The short form `{10, 20, 30}` is not allowed here; it works only in a declaration." }
+      - { lines: "13", text: "The method builds a new array instead of altering its argument, so the caller's data is left alone." }
+      - { lines: "17", text: "Returning an array returns a reference. The array lives on the heap and survives the method's frame." }
+    output: |
+      60
+      [1, 2, 3]
+      [2, 4, 6]
+
+useCases:
+  - "Giving a name to a repeated calculation — `average(marks)`, `indexOf(values, target)` — and calling it wherever it is needed."
+  - "Breaking a long `main` into steps that can be read, tested and reused separately."
+  - "In-place operations on large data: sorting, reversing or filling an array without copying it."
+  - "Deciding API behaviour: whether a method modifies its argument or returns a new result is part of its contract."
+
+mistakes:
+  - title: "Expecting a method to change a primitive argument"
+    detail: "A method `static void addBonus(int salary) { salary += 500; }` changes its own copy. After `addBonus(pay);` the variable `pay` is exactly what it was."
+    fix: "Return the new value and assign it: `pay = addBonus(pay);`."
+  - title: "Reassigning an array parameter to 'return' a new array"
+    detail: "`numbers = new int[10];` inside a method re-points the parameter only. The caller's variable still refers to the old array."
+    fix: "Return the new array and let the caller assign it."
+  - title: "Modifying an argument the caller still needs"
+    detail: "A method that sorts or clears the array it receives changes the caller's data, because the array is shared. The caller may not expect that."
+    fix: "Either work on a copy, or make the modification obvious from the method's name and documentation."
+  - title: "Ignoring the return value"
+    detail: "Calling `square(5);` as a statement computes 25 and discards it. Nothing is stored or printed."
+    fix: "Use the call where the value is needed: assign it, print it or pass it on."
+  - title: "Declaring a method inside main"
+    detail: "Java does not allow a method declaration inside another method's body; the compiler reports an illegal start of expression."
+    fix: "Declare methods side by side inside the class."
+  - title: "Forgetting return on some path"
+    detail: "A non-`void` method must return a value on every path. An `if` with a `return` and no `else` leaves a path that falls off the end, and the compiler reports a missing return statement."
+    fix: "Make sure the last statement of every path is a `return`."
+
+bestPractices:
+  - "Name methods with a verb that says what they do: `sum`, `indexOf`, `printReport`."
+  - "Prefer methods that take values and return a result over methods that modify their arguments."
+  - "If a method does modify an array it receives, say so in its name or comment — `sortInPlace`, `fill`."
+  - "Do not assign to parameters. Treat them as read-only and use a new local variable instead."
+  - "Keep methods short enough to read without scrolling, with one clear job each."
+  - "Copy an incoming array if you need to keep it and must not be affected by later changes in the caller."
+
+comparison:
+  title: "What a method can do to its argument"
+  columns: ["Inside the method", "Argument is a primitive", "Argument is an array or other object"]
+  rows:
+    - ["The parameter holds", "A copy of the value", "A copy of the reference"]
+    - ["Assign a new value to the parameter", "Caller unaffected", "Caller unaffected"]
+    - ["Change an element or field through the parameter", "Not applicable", "Caller sees the change"]
+    - ["Make the caller's variable refer to something else", "Impossible", "Impossible"]
+
+interview:
+  - q: "Is Java pass-by-value or pass-by-reference?"
+    a: "Always pass-by-value. For a primitive, the value is copied. For an object or array, the reference is copied — so the method can modify the object the caller passed, but it cannot make the caller's variable refer to a different object, which is what real pass-by-reference would allow."
+  - q: "Why can a method not swap two int variables of its caller?"
+    a: "The method receives copies of the two values in its own frame. Exchanging the copies has no effect on the caller's variables, and Java offers no way to pass a variable itself. A swap must go through shared state such as two elements of an array."
+  - q: "If a method reassigns an array parameter, does the caller see the new array?"
+    a: "No. The parameter is a local variable holding a copy of the reference. Reassigning it changes that local only. Changes made to the original array *before* the reassignment are visible; changes made to the new array are not."
+  - q: "What is stored in a stack frame, and when is it removed?"
+    a: "The parameters and local variables of one method invocation, plus the working space for evaluating expressions. It is created when the method is called and removed when the method returns or throws. Objects created by the method live on the heap and survive if a reference to them was returned or stored elsewhere."
+  - q: "What is the difference between a parameter and an argument?"
+    a: "A parameter is the variable declared in the method header. An argument is the expression supplied in a call; its value initialises the parameter."
+
+exercise:
+  title: "Cap the values in place"
+  prompt: |
+    Complete the method `capAt` so that it replaces every element greater than `max` with `max`, changing the array it is given. It returns nothing.
+
+    `main` is already written. Do not change it.
+  starter: |
+    import java.util.Arrays;
+
+    public class Main {
+        static void capAt(int[] values, int max) {
+            // Replace every element that is greater than max with max.
+        }
+
+        public static void main(String[] args) {
+            int[] readings = {3, 12, 7, 40};
+            capAt(readings, 10);
+            System.out.println(Arrays.toString(readings));
+        }
+    }
+  expectedOutput: |
+    [3, 10, 7, 10]
+  hints:
+    - "You need to write into the array, so use an indexed loop, not a for-each loop."
+    - "`values` and `readings` refer to the same array. Writing to `values[i]` is all that is required; there is nothing to return."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static void reset(int count, int[] totals) {
+              count = 0;
+              totals[0] = 0;
+          }
+
+          public static void main(String[] args) {
+              int count = 5;
+              int[] totals = {5, 5};
+              reset(count, totals);
+              System.out.println(count + " " + totals[0] + " " + totals[1]);
+          }
+      }
+    options:
+      - "0 0 5"
+      - "5 0 5"
+      - "5 5 5"
+      - "0 0 0"
+    answer: 1
+    explain: "`count` in `reset` is a separate variable that happens to share a name with the one in `main`; zeroing it changes only the copy. `totals` in `reset` is a copy of the reference to the same array, so `totals[0] = 0` changes the array `main` sees."
+  - type: predict
+    prompt: "What does this print?"
+    code: |
+      public class Main {
+          static void replace(int[] data) {
+              data = new int[] {9, 9, 9};
+          }
+
+          public static void main(String[] args) {
+              int[] data = {1, 2, 3};
+              replace(data);
+              System.out.println(data[0]);
+          }
+      }
+    options:
+      - "9"
+      - "1"
+      - "0"
+      - "It throws an exception"
+    answer: 1
+    explain: "The method re-points its own parameter at a new array and returns. The caller's variable was never touched and still refers to `{1, 2, 3}`. To hand back a new array the method would have to return it."
+  - type: mcq
+    prompt: "Which statement about a method call is true?"
+    options:
+      - "The method works directly on the caller's variables"
+      - "Objects are copied in full when passed, so a method cannot affect them"
+      - "Each call gets a new frame holding copies of the argument values"
+      - "A method's local variables keep their values between calls"
+    answer: 2
+    explain: "Every invocation has its own frame, and parameters start as copies of the arguments. The caller's variables are out of reach, objects are *not* copied (only their references are), and a frame's locals vanish when the method returns."
+
+related: [reference-types, array-variables-and-aliasing, varargs, array-traversal-algorithms, search-swap-and-reverse]
+references:
+  - { label: "JLS §8.4.1 — Formal parameters", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.1" }
+  - { label: "JLS §15.12.4 — Run-time evaluation of method invocation", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.12.4" }
+  - { label: "JVMS §2.6 — Frames", url: "https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-2.html#jvms-2.6" }

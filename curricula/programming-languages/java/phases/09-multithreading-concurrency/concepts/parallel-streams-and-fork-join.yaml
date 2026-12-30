@@ -1,0 +1,17 @@
+id: "parallel-streams-and-fork-join"
+title: "Parallel streams"
+summary: "Add `.parallel()` to a stream and its work is split across the cores of the machine by the common fork/join pool. See how the source is divided and the partial results merged, and learn when that makes a pipeline faster, slower or wrong."
+classification: "modern"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Explain how a parallel stream splits its source and combines the results."
+  - "Identify what makes parallelism pay off: plenty of data, costly per-element work, a source that splits well."
+  - "Explain why shared mutable state in a lambda breaks a parallel stream and how collectors avoid it."
+  - "Explain why blocking I/O in a parallel stream ties up the common pool."
+  - "Predict which operations keep encounter order and what `forEach` does with it."
+prerequisites:
+  - "fork-join-framework"
+covers:
+  - "r09.parallel-streams"

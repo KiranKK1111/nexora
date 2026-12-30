@@ -1,0 +1,16 @@
+id: "escape-analysis"
+title: "Escape analysis and scalar replacement"
+summary: "See how C2 proves that an object never leaves the method that created it, then removes the allocation entirely by keeping its fields in registers — and removes locks on objects no other thread can see."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 25
+status: "outline"
+objectives:
+  - "Define what it means for an object to escape a method or a thread."
+  - "Explain scalar replacement and why it is not the same as allocating the object on the stack."
+  - "Explain lock elision as a result of escape analysis."
+  - "Identify code shapes that defeat escape analysis, and why you should measure before restructuring code for it."
+prerequisites:
+  - "method-inlining"
+covers:
+  - "r10.escape-analysis"

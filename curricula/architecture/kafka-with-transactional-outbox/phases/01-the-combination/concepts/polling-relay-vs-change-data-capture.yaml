@@ -1,0 +1,14 @@
+id: polling-relay-vs-change-data-capture
+title: Polling relay or change data capture
+summary: 'The two ways to move outbox rows into Kafka, side by side: what each needs, how each fails, and how to choose.'
+classification: advanced
+difficulty: intermediate
+minutes: 25
+status: outline
+objectives:
+- Build a polling relay that cannot skip a row.
+- Describe how a log-based connector turns an insert into a message.
+- Choose between the two for a given volume, delay and team.
+prerequisites:
+- outbox-and-kafka-together
+covers: []

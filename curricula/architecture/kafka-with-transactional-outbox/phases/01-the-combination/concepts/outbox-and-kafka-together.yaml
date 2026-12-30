@@ -1,0 +1,1835 @@
+id: outbox-and-kafka-together
+title: The outbox and Kafka, alone and together
+summary: Saving a change and announcing it are two writes to two systems, and a crash between them loses an event or invents one. See why neither Kafka nor the outbox solves this alone, what each contributes when they are combined, what the combination costs, and when it is not worth it.
+classification: advanced
+difficulty: intermediate
+minutes: 35
+status: interactive
+objectives:
+- Explain the dual-write problem and show both ways it fails.
+- Describe what the outbox table guarantees and what the relay does.
+- Say why the combination delivers at least once, and how a consumer makes duplicates harmless.
+- Compare two writes, outbox with polling, outbox with change data capture, and Kafka transactions.
+- Decide, for a given system, whether the combination is worth its cost.
+prerequisites: []
+covers: []
+why: |
+  Almost every service that owns data also has to tell other services when that data changes. The obvious code saves to the database and then publishes to Kafka. It works in every test and on every ordinary day.
+
+  It fails only when something stops the process between the two lines: a deploy, a crash, a broker that is briefly unreachable. Then an order exists that nobody was told about, or an event describes an order that was rolled back. These failures are rare, silent and expensive. They surface weeks later as stock that does not add up or a customer who was charged and never shipped.
+
+  The transactional outbox removes the gap. Kafka gives the result somewhere durable and shared to go. This lesson is about what each one does, what neither does alone, and what you pay for using both.
+analogy: |
+  A shop takes an order at the counter and must also tell the warehouse. If the clerk writes the order in the book and then phones the warehouse, a dropped call means an order nobody packs.
+
+  Instead the clerk writes one slip with two carbon copies in a single motion: one copy stays in the book, one goes in the out-tray. A runner empties the out-tray onto the warehouse noticeboard and only then stamps the slip "delivered". If the runner is interrupted, the slip is still in the tray and gets pinned up again; the warehouse checks the slip number so it does not pack the same order twice.
+
+  The out-tray is the outbox. The noticeboard, which every department can read and nobody can erase, is Kafka.
+explain:
+  beginner: |
+    A service often has to do two things when something happens: **save** it and **tell others**. These go to two different systems, a database and Kafka, and two systems cannot be changed in one step.
+
+    - If the service saves and then crashes, the others are never told.
+    - If it tells the others and then the save fails, they were told something untrue.
+
+    The **transactional outbox** fixes this by making it one write. The service saves the change and, in the same database transaction, saves a row that says "this event needs to be sent". A separate **relay** later reads those rows and sends them to **Kafka**.
+
+    Now the worst that can happen is that the relay sends an event **twice**. So every event carries an id, and each receiving service remembers the ids it has handled and ignores repeats.
+
+    - The outbox makes sure no event is lost and none is invented.
+    - Kafka carries the event to every service that needs it, in order, and keeps it.
+  intermediate: |
+    **What the outbox guarantees.** The business row and the event row commit together, so the set of events is exactly the set of committed changes. This is ordinary single-database atomicity; nothing distributed is involved in the write.
+
+    **What the relay does.** It moves rows from the table to a topic. Two designs exist:
+
+    - **Polling.** A job selects unsent rows in order, publishes each, waits for the acknowledgement and marks the row. Simple, runs anywhere, adds a query per interval and a delay of up to one interval.
+    - **Change data capture.** A connector such as Debezium reads the database's own log and turns each inserted outbox row into a Kafka message. No polling query and a shorter delay, in exchange for running Kafka Connect and watching a replication slot.
+
+    **Why delivery is at least once.** "Publish" and "mark as sent" are again two writes. If the relay stops between them it publishes the row again after a restart. The order is chosen on purpose: publish-then-mark can duplicate, mark-then-publish could lose. Duplicates can be handled; losses cannot.
+
+    **What the consumer must do.** Be idempotent. The usual form is an inbox: a table of handled event ids, written in the same transaction as the consumer's own change, with a unique constraint on the id.
+
+    **What Kafka contributes.** Durability, ordering within a partition, independent consumer groups each with its own position, and replay. Use the aggregate id (the order id) as the message key so all events of one order stay in order.
+
+    **Ordering.** Per-key order holds only if the relay publishes one key's rows in commit order: one relay instance per partition of the outbox, and producer retries that cannot reorder (`enable.idempotence=true`, `acks=all`).
+  advanced: |
+    **Commit order is not id order.** With a polling relay, a sequence or timestamp assigned at insert time is not the order transactions commit. A long transaction can commit a row with a lower id after the relay has already passed it. A relay that remembers "the highest id I sent" skips that row for good. Select by an unsent flag instead of a high-water mark, or read the log, which is in commit order by construction.
+
+    **Change data capture details.** Debezium's outbox event router expects columns `id`, `aggregatetype`, `aggregateid`, `type` and `payload` by default. It routes each row to a topic named after `aggregatetype`, uses `aggregateid` as the message key and puts `id` in a header for de-duplication. The row can be deleted in the same transaction that inserts it: the insert is still in the log, and the table stays empty. In PostgreSQL the connector holds a replication slot, and a slot keeps log files until its reader has consumed them. A connector that is stopped for days can fill the disk of the primary; alert on slot lag.
+
+    **Kafka transactions are a different tool.** A transactional producer makes writes to several partitions, and the consumer offsets of a read-process-write loop, atomic **inside Kafka**. It does not include your database. It removes duplicates in Kafka-to-Kafka pipelines; it does not solve the dual write.
+
+    **Listen to yourself.** An alternative is to publish only, and have the service update its own database by consuming its own event. This is atomic too, but the service cannot read its own write immediately and cannot enforce a database constraint before the event is public. Use it when the log is the source of truth; use the outbox when the database is.
+
+    **Scaling the relay.** One poller is a single point of delay, not of loss. To run several, partition the outbox by a hash of the aggregate id and give each poller its own partition, or claim rows with `SELECT ... FOR UPDATE SKIP LOCKED` and accept that per-key order then needs extra care.
+
+    **Housekeeping.** Sent rows are dead weight. Delete them, or partition the table by day and drop old partitions. An outbox that only grows turns the relay's query into the slowest statement in the system.
+walkthrough:
+  title: From two writes to one
+  intro: One order, followed from the request to the services that react to it. First the version that loses events, then the outbox, then Kafka, then the one failure that remains.
+  steps:
+  - title: One request, two jobs
+    body: 'A customer places an order. The order service has to do two things: **save** the order in its database, and **announce** it on Kafka so that stock is reserved and a receipt is sent. Two systems, two separate writes.'
+    metrics:
+    - label: Orders saved
+      value: '0'
+    - label: Events in Kafka
+      value: '0'
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: active
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: idle
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: dim
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: dim
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: idle
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: dim
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: orders
+        label: 1 save
+        state: active
+      - from: svc
+        to: topic
+        label: 2 announce
+        state: active
+        dashed: true
+  - title: The process dies between them
+    body: 'The database commit succeeds. Before the publish, the process is killed: a deploy, an out-of-memory kill, a lost network connection to the broker. The order exists and **nobody was told**. No stock is reserved, no receipt is sent, and nothing in the system knows an event is missing.'
+    callout:
+      kind: warn
+      text: This is the dual-write problem. It does not show up in tests; it shows up as one missing event in a hundred thousand.
+    metrics:
+    - label: Orders saved
+      value: '1'
+      tone: green
+    - label: Events in Kafka
+      value: '0'
+      tone: rose
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: error
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: done
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: dim
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: dim
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: idle
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: dim
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: orders
+        label: committed
+        state: done
+      - from: svc
+        to: topic
+        label: never sent
+        state: error
+        dashed: true
+  - title: Publishing first is no better
+    body: 'Swap the order: publish, then commit. Now the event goes out and the commit fails, perhaps on a constraint or a deadlock. Kafka carries an **event for an order that does not exist**, and other services act on it.'
+    metrics:
+    - label: Orders saved
+      value: '0'
+      tone: rose
+    - label: Events in Kafka
+      value: '1'
+      tone: amber
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: error
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: error
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: dim
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: dim
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: done
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: dim
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: topic
+        label: 1 sent
+        state: done
+        dashed: true
+      - from: svc
+        to: orders
+        label: 2 rolled back
+        state: error
+  - title: Why not one transaction over both?
+    body: A database transaction ends at the database. A Kafka transaction covers Kafka topics only. Neither can include the other, so no ordering of the two writes is safe. The way out is to stop making two writes.
+    callout:
+      kind: insight
+      text: If two systems cannot commit together, write to one of them and derive the other from it.
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: active
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: idle
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: dim
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: dim
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: idle
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: dim
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: orders
+        label: database only
+        state: idle
+      - from: svc
+        to: topic
+        label: Kafka only
+        state: idle
+        dashed: true
+  - title: 'The outbox: the event becomes a row'
+    body: 'Add one table, `outbox`, to the **same database**. Placing an order now inserts two rows in one transaction: the order, and a row describing the event. The service no longer talks to Kafka at all.'
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: active
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: active
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: active
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: dim
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: idle
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: dim
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: orders
+        label: INSERT order
+        state: active
+      - from: svc
+        to: outbox
+        label: INSERT event
+        state: active
+      groups: &id001
+      - label: one database transaction
+        nodes:
+        - orders
+        - outbox
+        tone: green
+  - title: 'Commit: both rows, or neither'
+    body: The database guarantees what the two-write version could not. If the transaction commits, the order **and** its event exist. If it rolls back, neither does. A crash at any moment leaves one of those two states and nothing in between.
+    metrics:
+    - label: Orders saved
+      value: '1'
+      tone: green
+    - label: Outbox rows waiting
+      value: '1'
+      tone: amber
+    - label: Events in Kafka
+      value: '0'
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: done
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: done
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: dim
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: idle
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: dim
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: orders
+        label: committed
+        state: done
+      - from: svc
+        to: outbox
+        label: committed
+        state: done
+      groups: *id001
+  - title: A relay picks up what is waiting
+    body: A separate piece, the **relay**, reads rows that have not been sent yet. It can poll the table on a timer, or follow the database log (change data capture). Either way it runs on its own, after the commit, and can be restarted at any time.
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: done
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: done
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: active
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: idle
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: dim
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: orders
+        state: done
+      - from: svc
+        to: outbox
+        state: done
+      - from: outbox
+        to: relay
+        label: unsent rows
+        state: flow
+      groups: *id001
+  - title: Publish, and wait for Kafka to confirm
+    body: The relay sends the event to the topic and **waits for the acknowledgement**. The order id is the message key, so every event of one order lands on the same partition and stays in order.
+    metrics:
+    - label: Outbox rows waiting
+      value: '1'
+      tone: amber
+    - label: Events in Kafka
+      value: '1'
+      tone: green
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: done
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: done
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: active
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: active
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: dim
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: orders
+        state: done
+      - from: svc
+        to: outbox
+        state: done
+      - from: outbox
+        to: relay
+        state: done
+      - from: relay
+        to: topic
+        label: send, await ack
+        state: flow
+      groups: *id001
+  - title: Only then mark the row as sent
+    body: 'After the acknowledgement, and not before, the relay marks the row as sent (or deletes it). The order of these two actions is the whole design: an event may wait, but it cannot be forgotten.'
+    metrics:
+    - label: Outbox rows waiting
+      value: '0'
+      tone: green
+    - label: Events in Kafka
+      value: '1'
+      tone: green
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: done
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: active
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: active
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: done
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: dim
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: dim
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: orders
+        state: done
+      - from: svc
+        to: outbox
+        state: done
+      - from: outbox
+        to: relay
+        state: done
+      - from: relay
+        to: topic
+        label: acknowledged
+        state: done
+      - from: relay
+        to: outbox
+        label: mark sent
+        state: active
+      groups: *id001
+  - title: 'What Kafka adds: many readers, one log'
+    body: The event is now in a durable, ordered log. The inventory service and the email service each read it at their own pace. A service added next year can read the same events from the beginning. The order service knows none of them.
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: done
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: done
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: done
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: active
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: active
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: active
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: dim
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: orders
+        state: done
+      - from: svc
+        to: outbox
+        state: done
+      - from: outbox
+        to: relay
+        state: done
+      - from: relay
+        to: topic
+        state: done
+      - from: topic
+        to: inv
+        label: OrderPlaced
+        state: flow
+      - from: topic
+        to: mail
+        label: OrderPlaced
+        state: flow
+  - title: The relay crashes at the worst moment
+    body: Kafka has acknowledged the event. Before the relay marks the row as sent, the relay dies. The row still says "unsent".
+    callout:
+      kind: warn
+      text: There is no way to make "publish" and "mark sent" one step. They are two writes again, but this time the failure is safe.
+    metrics:
+    - label: Outbox rows waiting
+      value: '1'
+      tone: amber
+    - label: Copies in Kafka
+      value: '1'
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: done
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: active
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: error
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: done
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: dim
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: orders
+        state: done
+      - from: svc
+        to: outbox
+        state: done
+      - from: outbox
+        to: relay
+        state: done
+      - from: relay
+        to: topic
+        label: acknowledged
+        state: done
+      - from: relay
+        to: outbox
+        label: never marked
+        state: error
+      - from: topic
+        to: inv
+        state: done
+      - from: topic
+        to: mail
+        state: done
+  - title: On restart it sends the event again
+    body: The relay comes back, finds the row unsent and publishes it a second time. Nothing was lost; one event was delivered **twice**. This is at-least-once delivery, and it is the price of never losing an event.
+    metrics:
+    - label: Outbox rows waiting
+      value: '0'
+      tone: green
+    - label: Copies in Kafka
+      value: '2'
+      tone: amber
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: done
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: done
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: active
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: active
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: active
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: active
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: dim
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: orders
+        state: done
+      - from: svc
+        to: outbox
+        state: done
+      - from: outbox
+        to: relay
+        label: same row again
+        state: flow
+      - from: relay
+        to: topic
+        label: duplicate
+        state: flow
+      - from: relay
+        to: outbox
+        label: mark sent
+        state: done
+      - from: topic
+        to: inv
+        label: OrderPlaced again
+        state: flow
+      - from: topic
+        to: mail
+        label: OrderPlaced again
+        state: flow
+  - title: The consumer makes the duplicate harmless
+    body: Every event carries a unique id. The inventory service records the id of each event it has handled, in the **same transaction** as the stock change. When the copy arrives, the id is already there and the event is skipped. Stock is reserved once.
+    callout:
+      kind: insight
+      text: At-least-once delivery plus an idempotent consumer gives the effect of exactly once.
+    metrics:
+    - label: Copies in Kafka
+      value: '2'
+      tone: amber
+    - label: Times stock was reserved
+      value: '1'
+      tone: green
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: done
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: done
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: done
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: done
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: active
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: active
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: orders
+        state: done
+      - from: svc
+        to: outbox
+        state: done
+      - from: outbox
+        to: relay
+        state: done
+      - from: relay
+        to: topic
+        state: done
+      - from: topic
+        to: inv
+        state: done
+      - from: topic
+        to: mail
+        state: done
+      - from: inv
+        to: seen
+        label: seen this id?
+        state: active
+  - title: Each half covers the other's gap
+    body: The **outbox** makes sure every committed change produces an event, and no uncommitted change does. **Kafka** makes that event durable, ordered per key and readable by any number of services. Alone, the outbox reaches nobody, and Kafka can be skipped by a crash. Together, a change in one database becomes a fact the whole system can rely on.
+    metrics:
+    - label: Lost events
+      value: '0'
+      tone: green
+    - label: Phantom events
+      value: '0'
+      tone: green
+    - label: Duplicates
+      value: possible, handled
+      tone: amber
+    scene:
+      kind: flow
+      nodes:
+      - id: svc
+        label: Order service
+        sub: handles "place order"
+        col: 0
+        row: 1
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: orders
+        label: orders table
+        sub: the business data
+        col: 1.5
+        row: 0
+        tone: green
+        state: done
+        shape: store
+        icon: database
+      - id: outbox
+        label: outbox table
+        sub: events waiting to go
+        col: 1.5
+        row: 2
+        tone: amber
+        state: done
+        shape: store
+        icon: database
+      - id: relay
+        label: Relay
+        sub: outbox to Kafka
+        col: 3
+        row: 2
+        tone: violet
+        state: done
+        shape: block
+        icon: gear
+      - id: topic
+        label: Kafka topic
+        sub: orders.events
+        col: 4.5
+        row: 1
+        tone: cyan
+        state: done
+        shape: store
+        icon: box
+      - id: inv
+        label: Inventory service
+        sub: reserves stock
+        col: 6
+        row: 0
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: mail
+        label: Email service
+        sub: sends the receipt
+        col: 6
+        row: 2
+        tone: blue
+        state: done
+        shape: block
+        icon: gear
+      - id: seen
+        label: processed ids
+        sub: events already handled
+        col: 7.5
+        row: 0
+        tone: rose
+        state: done
+        shape: store
+        icon: database
+      edges:
+      - from: svc
+        to: orders
+        state: done
+      - from: svc
+        to: outbox
+        state: done
+      - from: outbox
+        to: relay
+        state: done
+      - from: relay
+        to: topic
+        state: done
+      - from: topic
+        to: inv
+        state: done
+      - from: topic
+        to: mail
+        state: done
+      - from: inv
+        to: seen
+        state: done
+      groups:
+      - label: 'the outbox: never lost'
+        nodes:
+        - orders
+        - outbox
+        - relay
+        tone: amber
+      - label: 'Kafka: shared and replayable'
+        nodes:
+        - topic
+        - inv
+        - mail
+        tone: cyan
+examples:
+- title: Lost with two writes, duplicated with the outbox
+  code: |
+    import java.util.ArrayList;
+    import java.util.List;
+
+    public class Main {
+        // Stand-ins: two tables of one database, and one Kafka topic.
+        static List<String> orders = new ArrayList<>();
+        static List<String> outbox = new ArrayList<>();
+        static List<String> topic = new ArrayList<>();
+
+        // Way 1: save, then publish. Two separate writes.
+        static void saveThenPublish(String order, boolean crashInBetween) {
+            orders.add(order);                      // the database commit
+            if (crashInBetween) return;             // the process is killed here
+            topic.add("OrderPlaced:" + order);      // the publish
+        }
+
+        // Way 2: the order and its event are written together.
+        static void saveWithOutbox(String order) {
+            orders.add(order);
+            outbox.add("OrderPlaced:" + order);     // same commit as the line above
+        }
+
+        // The relay: publish a waiting row, then mark it as sent.
+        static void relay(boolean crashAfterPublish) {
+            while (!outbox.isEmpty()) {
+                topic.add(outbox.get(0));           // publish and wait for the acknowledgement
+                if (crashAfterPublish) return;      // killed before the row is marked
+                outbox.remove(0);                   // mark as sent
+            }
+        }
+
+        public static void main(String[] args) {
+            saveThenPublish("A1", false);
+            saveThenPublish("A2", true);
+            System.out.println("Two writes   orders=" + orders + " topic=" + topic);
+
+            orders.clear();
+            topic.clear();
+            saveWithOutbox("B1");
+            saveWithOutbox("B2");
+            relay(true);                            // crashes right after publishing B1
+            relay(false);                           // restarted
+            System.out.println("With outbox  orders=" + orders + " topic=" + topic);
+        }
+    }
+  output: |
+    Two writes   orders=[A1, A2] topic=[OrderPlaced:A1]
+    With outbox  orders=[B1, B2] topic=[OrderPlaced:B1, OrderPlaced:B1, OrderPlaced:B2]
+  runnable: true
+  notes:
+  - lines: 11-15
+    text: Two writes. A crash on line 13 leaves an order with no event, and nothing records that one is missing.
+  - lines: 18-21
+    text: One write. In a real system these two inserts share a database transaction.
+  - lines: 24-30
+    text: 'Publish first, mark second. A crash on line 27 leaves the row in place, so it is sent again: a duplicate, never a loss.'
+  - lines: 33-35
+    text: A2 is saved but its event never reaches the topic.
+  - lines: 39-43
+    text: Both events arrive. B1 arrives twice because the relay was killed after publishing it.
+- title: 'The write: an order and its event in one transaction'
+  code: |
+    // Placing an order: two inserts, one commit.
+    try (Connection db = dataSource.getConnection()) {
+        db.setAutoCommit(false);
+        try (PreparedStatement order = db.prepareStatement(
+                 "INSERT INTO orders (id, customer_id, total) VALUES (?, ?, ?)");
+             PreparedStatement event = db.prepareStatement(
+                 "INSERT INTO outbox (id, aggregatetype, aggregateid, type, payload) VALUES (?, ?, ?, ?, ?)")) {
+            order.setString(1, orderId);
+            order.setString(2, customerId);
+            order.setBigDecimal(3, total);
+            order.executeUpdate();
+
+            event.setString(1, eventId);        // unique per event
+            event.setString(2, "order");        // which kind of thing changed
+            event.setString(3, orderId);        // which one: becomes the Kafka key
+            event.setString(4, "OrderPlaced");
+            event.setString(5, payloadJson);
+            event.executeUpdate();
+
+            db.commit();                        // both rows, or neither
+        } catch (SQLException e) {
+            db.rollback();
+            throw e;
+        }
+    }
+  runnable: false
+  notes:
+  - lines: '3'
+    text: Everything until `commit` is one transaction.
+  - lines: 13-18
+    text: The event is a row. These column names are the ones Debezium's outbox router expects by default, so the same table works with a polling relay or with change data capture.
+  - lines: '20'
+    text: The only point where anything becomes visible. There is no call to Kafka in this code.
+- title: 'The relay: publish, wait, then mark'
+  code: |
+    // A polling relay. Runs on a timer; only one instance at a time.
+    List<OutboxRow> batch = outbox.findUnsent(100);        // ... WHERE sent_at IS NULL ORDER BY created_at, id LIMIT 100
+    for (OutboxRow row : batch) {
+        ProducerRecord<String, String> record =
+            new ProducerRecord<>("orders.events", row.aggregateId(), row.payload());
+        record.headers().add("id", row.id().getBytes(StandardCharsets.UTF_8));
+
+        producer.send(record).get();                       // block until Kafka has acknowledged it
+        outbox.markSent(row.id());                         // only now
+    }
+  runnable: false
+  notes:
+  - lines: '2'
+    text: 'Select by "not sent yet", not by "id greater than the last one I sent": rows can commit out of id order.'
+  - lines: 4-5
+    text: The aggregate id is the key, so one order's events share a partition and keep their order.
+  - lines: '6'
+    text: The event id travels with the message. Consumers use it to recognise a duplicate.
+  - lines: 8-9
+    text: '`get()` waits for the broker and throws if the send failed, so the row is marked only after Kafka has it.'
+comparison:
+  title: Four ways to save a change and announce it
+  columns:
+  - Question
+  - Save, then publish
+  - Outbox + polling relay
+  - Outbox + change data capture
+  - Kafka transactions alone
+  rows:
+  - - Can an event be lost?
+    - 'Yes: a crash or a broker outage between the two writes'
+    - 'No'
+    - 'No'
+    - 'Yes: the transaction does not include your database'
+  - - Can an event describe a change that was rolled back?
+    - Yes, if you publish first
+    - 'No'
+    - 'No'
+    - 'Yes'
+  - - Duplicates
+    - Possible when a publish is retried
+    - 'Possible: relay stops after publishing, before marking'
+    - 'Possible: connector restarts and re-reads part of the log'
+    - None between Kafka topics; the database is outside
+  - - Delay before the event is in Kafka
+    - None
+    - Up to one polling interval
+    - 'Short: the log is read continuously'
+    - None
+  - - Extra work for the database
+    - None
+    - One more insert per change, one query per interval
+    - One more insert per change; log is kept until read
+    - None
+  - - New parts to run
+    - None
+    - A relay job
+    - Kafka Connect, a connector, a replication slot
+    - Transactional producer settings
+  - - If Kafka is down
+    - Requests fail, or events are lost
+    - Requests succeed; events wait in the table
+    - Requests succeed; events wait in the log
+    - Requests fail
+  - - Order of one order's events
+    - Can break under retries and concurrency
+    - Kept, with one relay per outbox partition
+    - 'Kept: the log is in commit order'
+    - Kept within a partition
+tradeoffs:
+  gains:
+  - Every committed change produces an event, and no rolled-back change does.
+  - The service keeps accepting requests while Kafka is unreachable; events wait and are sent later.
+  - Request latency no longer includes a call to the broker.
+  - Events of one order reach consumers in the order they were committed.
+  - New consumers can be added, and can replay history, without touching the producing service.
+  - The outbox table is a record you can query when someone asks "was this event ever sent?".
+  costs:
+  - Consumers must be idempotent. This is real work in every consuming service, not a setting.
+  - One more insert per business change, and a table that must be cleaned.
+  - 'Events arrive later than the commit: by a polling interval, or by the connector''s lag.'
+  - A relay or a connector to run, monitor and alert on. If it stops, nothing fails loudly; events just stop.
+  - The producing service can no longer say "published" in its response, only "saved".
+  - Schema changes to the event now also touch a table and, with change data capture, a connector.
+useCases:
+- 'A service owns data in a relational database and other services must react to every change: orders, payments, account status, inventory.'
+- 'Losing one event has a business cost: money, stock, a legal record.'
+- The database is the source of truth and requests must be able to read their own writes immediately.
+- Kafka is already in use, or several independent consumers and replay are needed.
+- The service must keep working through broker maintenance or short outages.
+avoidWhen:
+- 'The event is advisory and a lost one is acceptable: a cache-invalidation hint, a metric, a "user is typing" signal. Publish directly.'
+- There is one consumer and it can be called in-process or read the same database. A queue table and a worker are enough; Kafka adds nothing.
+- 'The work is Kafka to Kafka: read a topic, transform, write a topic. Use Kafka transactions; there is no database write to protect.'
+- The log is the source of truth (event sourcing with Kafka as the store). Publish only, and build the database from the events.
+- The data store has no multi-row transactions. The outbox depends on them.
+- Consumers cannot be made idempotent and nobody can change them. Fix that first; the outbox will deliver duplicates.
+mistakes:
+- title: Marking the row before publishing
+  detail: If the relay marks a row as sent and then fails to publish, the event is gone and nothing will retry it. This turns a safe duplicate into a silent loss.
+  fix: Publish, wait for the acknowledgement, then mark.
+- title: Not waiting for the acknowledgement
+  detail: '`producer.send(record)` returns immediately; the message is only queued in the client. Marking the row at that point is marking it before it is sent.'
+  fix: Call `get()` on the returned future, or mark the row in the send callback when it reports success.
+- title: Tracking progress with "the last id I sent"
+  detail: Ids and timestamps are assigned when a row is inserted, not when its transaction commits. A slower transaction can commit a lower id after the relay has moved past it, and that row is never sent.
+  fix: Select rows by an unsent flag, or read the database log.
+- title: Assuming the consumer will see each event once
+  detail: The combination is at least once by design. A consumer that adds to a balance or sends an email for every message will do it twice sooner or later.
+  fix: Record handled event ids in the consumer's own transaction and skip repeats.
+- title: Writing the outbox row in a different transaction
+  detail: A helper that opens its own connection, or an "after commit" hook, puts the event row in a second transaction. That is the dual write again, inside one database.
+  fix: Insert the event through the same connection and transaction as the business change, and test it by forcing a rollback.
+- title: Never cleaning the table
+  detail: Sent rows accumulate. The unsent-rows query slows down, the relay falls behind and event delay grows without any error.
+  fix: Delete rows once sent, or partition the table by date and drop old partitions. With change data capture, delete the row in the transaction that inserts it.
+bestPractices:
+- Give every event a unique id when the row is created, and send it with the message.
+- Use the aggregate id as the Kafka key so that one entity's events stay in order.
+- Set `acks=all` and `enable.idempotence=true` on the relay's producer so that retries neither lose nor reorder messages.
+- 'Monitor two numbers: the age of the oldest unsent row, and with change data capture the replication slot lag. Alert on both.'
+- Make consumers idempotent with a unique constraint on the event id, in the same transaction as the consumer's change.
+- Put in the payload what consumers need to act. An event that forces every consumer to call back for details moves the coupling instead of removing it.
+- 'Treat the event schema as a public interface: add fields, do not rename or remove them.'
+- 'Test the failures on purpose: kill the relay after a publish, roll back a business transaction, stop Kafka for a minute.'
+performance: |
+  The write path pays one extra insert in a transaction that is already open; the round trip to the broker leaves the request entirely, which usually makes requests faster and steadier.
+
+  A polling relay adds a query per interval. Keep it cheap with a partial index on unsent rows, a small batch size and prompt cleanup. Throughput is limited by waiting for each acknowledgement in turn; sending a batch and waiting for all of its acknowledgements before marking the batch raises it a great deal, at the cost of re-sending the whole batch after a crash.
+
+  Change data capture adds no queries but makes the database keep log files until the connector has read them. End-to-end delay is typically well under a second with it and up to one interval with polling.
+security: |
+  The outbox table holds copies of business data, sometimes personal data, and is easy to forget in access reviews, backups and deletion requests. Give it the same protection as the tables it describes, and remove rows promptly.
+
+  A change data capture connector needs replication privileges on the database, which can read every change to every table it is allowed to see. Limit it to the outbox table.
+
+  Whatever is in the payload is readable by every service that can read the topic, and Kafka keeps it for the topic's retention period. Do not put secrets or more personal data than consumers need into an event.
+interview:
+- q: What is the dual-write problem?
+  a: 'A service must change two systems, for example a database and a message broker, and they cannot commit together. Whatever order the writes are made in, a failure between them leaves the systems disagreeing: a saved change with no event, or an event for a change that was rolled back.'
+- q: How does the transactional outbox solve it?
+  a: It replaces the second write with a row in the same database. The business change and an event row commit in one local transaction, so they succeed or fail together. A separate relay publishes the rows to the broker afterwards.
+- q: Does the outbox give exactly-once delivery?
+  a: No. It gives at-least-once delivery, because publishing a row and marking it as sent are two steps and a crash between them causes a re-send. Exactly-once *effect* comes from making consumers idempotent, usually by recording handled event ids.
+- q: 'Polling relay or change data capture: how do you choose?'
+  a: Polling is simpler to build and run and is enough for moderate volumes and delays of a second or so; it must select by an unsent flag and be cleaned up. Change data capture reads the database log, so it is in commit order, adds no queries and has a short delay, but it brings Kafka Connect, a connector and a replication slot that must be monitored.
+- q: Kafka has transactions. Why is an outbox still needed?
+  a: A Kafka transaction makes writes to Kafka topics, and the offsets of a read-process-write loop, atomic within Kafka. It does not cover a database. It is the right tool between topics; it does not make a database commit and a publish atomic.
+- q: When would you not use this combination?
+  a: When a lost event is acceptable, when a single consumer could read a plain queue table without Kafka, when the pipeline is Kafka to Kafka, when the log rather than the database is the source of truth, or when the store has no multi-row transactions.
+exercise:
+  title: Make the consumer idempotent
+  prompt: |
+    The inventory service received four messages, but one of them is a duplicate: the relay crashed after publishing `e-2` and sent it again.
+
+    As written, the program subtracts the duplicate too. Change it so that each event is applied **once**, however many times it is delivered. The stock should end at 12.
+  starter: |
+    import java.util.List;
+
+    public class Main {
+        record Event(String id, String product, int quantity) {}
+
+        public static void main(String[] args) {
+            // What the inventory service received. The relay crashed once, so e-2 arrived twice.
+            List<Event> delivered = List.of(
+                new Event("e-1", "pen", 2),
+                new Event("e-2", "pen", 5),
+                new Event("e-2", "pen", 5),
+                new Event("e-3", "pen", 1));
+
+            int stock = 20;
+            // Apply each event exactly once.
+            for (Event e : delivered) {
+                stock -= e.quantity();
+            }
+            System.out.println("stock=" + stock);
+        }
+    }
+  expectedOutput: |
+    stock=12
+  hints:
+  - Keep a `Set<String>` of the event ids you have already handled.
+  - '`set.add(id)` returns `false` when the id was already in the set.'
+  - 'Skip the event when its id has been seen: `if (!seen.add(e.id())) continue;`'
+checkpoint:
+- type: mcq
+  prompt: A service commits an order to its database and then publishes to Kafka. The process is killed between the two. What is the state of the system?
+  options:
+  - The order is rolled back because the publish did not happen
+  - The order exists and no event was published
+  - The event was published and the order does not exist
+  - Kafka retries the publish when the service restarts
+  answer: 1
+  explain: The commit already happened and nothing remembers that a publish was still owed. This is the lost-event half of the dual-write problem.
+- type: mcq
+  prompt: Why does the relay mark a row as sent only **after** Kafka acknowledges it?
+  options:
+  - Because marking is slower than publishing
+  - So that a crash between the two steps causes a duplicate and not a loss
+  - Because Kafka needs the row to stay locked
+  - So that consumers can read the outbox table
+  answer: 1
+  explain: One of the two steps must come first. Publish-then-mark can send an event twice; mark-then-publish could drop it. Duplicates can be handled by consumers, losses cannot.
+- type: predict
+  prompt: The relay crashes twice right after publishing `e-2`. What does this program print?
+  code: |
+    import java.util.ArrayList;
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<String> outbox = new ArrayList<>(List.of("e-1", "e-2", "e-3"));
+            List<String> topic = new ArrayList<>();
+            int crashesLeft = 2;
+
+            while (!outbox.isEmpty()) {
+                topic.add(outbox.get(0));
+                if (crashesLeft > 0 && outbox.get(0).equals("e-2")) {
+                    crashesLeft--;
+                    continue;                // crashed after publishing, restarted
+                }
+                outbox.remove(0);
+            }
+            System.out.println(topic.size() + " " + topic);
+        }
+    }
+  options:
+  - 3 [e-1, e-2, e-3]
+  - 4 [e-1, e-2, e-2, e-3]
+  - 5 [e-1, e-2, e-2, e-2, e-3]
+  - 2 [e-1, e-3]
+  answer: 2
+  explain: 'Each crash leaves `e-2` in the outbox, so it is published again after the restart: twice for the crashes and once more for the run that completes. Nothing is lost and one event arrives three times.'
+- type: mcq
+  prompt: Which statement about Kafka transactions is correct?
+  options:
+  - They make a database commit and a Kafka publish atomic
+  - They make writes to Kafka topics atomic and do not include a database
+  - They replace the need for idempotent consumers in every system
+  - They are required for the outbox to work
+  answer: 1
+  explain: A Kafka transaction covers Kafka only. It is the right tool for read-process-write between topics, and it does not solve the dual write.
+- type: mcq
+  prompt: A dashboard shows a live "orders per minute" counter fed by events. A lost event now and then would not matter. What should the counter's producer use?
+  options:
+  - An outbox with change data capture
+  - An outbox with a polling relay
+  - A direct publish to Kafka
+  - A two-phase commit
+  answer: 2
+  explain: The outbox costs an extra insert, a relay and idempotent consumers. When an occasional loss is acceptable, that cost buys nothing; publish directly.
+related: []
+references:
+- label: 'Pattern: Transactional outbox — microservices.io'
+  url: https://microservices.io/patterns/data/transactional-outbox.html
+- label: Outbox Event Router — Debezium documentation
+  url: https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html
+- label: Debezium connector for PostgreSQL
+  url: https://debezium.io/documentation/reference/stable/connectors/postgresql.html
+- label: Apache Kafka documentation
+  url: https://kafka.apache.org/documentation/

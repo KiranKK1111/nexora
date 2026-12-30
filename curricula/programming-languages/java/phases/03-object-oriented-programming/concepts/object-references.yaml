@@ -1,0 +1,564 @@
+id: object-references
+title: "Object references, null and pass-by-value"
+summary: "A variable never holds an object, only a reference to one. Watch two variables share one object, a method receive a copy of a reference, and an object become garbage when the last reference lets go."
+classification: core
+difficulty: beginner
+minutes: 30
+status: interactive
+objectives:
+  - "Explain what a reference variable stores and what assigning one reference variable to another copies."
+  - "Predict the effect of changing an object through one of several references to it."
+  - "Show that Java passes references by value: a method can change the caller's object but cannot make the caller's variable refer to a different one."
+  - "Describe `null`, what `==` compares for objects, and when an object becomes eligible for garbage collection."
+prerequisites: [classes-and-objects, fields-and-methods]
+covers:
+  - r03.objects
+
+why: |
+  With an `int`, `b = a` copies a number, and afterwards the two variables lead separate lives. Do the same with two `Dog` variables and something different happens: both variables now lead to the *same* dog, and a change made through one is visible through the other. Programmers who expect a copy lose hours to bugs where an object "changes by itself".
+
+  The same model answers three questions that come up constantly: what does a method receive when you pass it an object, what is `null`, and what happens to an object nobody uses any more.
+
+analogy: |
+  An object is a house; a reference is a slip of paper with its address. Copying the slip gives you two slips and still one house. If a friend uses their slip to go and repaint the door, you will find a repainted door when you follow yours.
+
+  Handing a slip to a method means handing over a photocopy. The method can visit the house and change it. It can also cross out the address on its photocopy and write a different one, but your own slip still shows the original address.
+
+  A blank slip is `null`: it leads nowhere. A house whose address is on no slip at all can never be visited again, and the city demolishes it. That is garbage collection.
+
+explain:
+  beginner: |
+    A variable of a class type, such as `Box a`, does not contain a `Box`. It contains a **reference**: the information needed to find a `Box` object somewhere else in memory.
+
+    - `Box a = new Box();` creates an object and stores a reference to it in `a`.
+    - `Box b = a;` copies the **reference**. No new object is created. `a` and `b` now refer to the same object.
+    - `b.value = 20;` changes that one object, so `a.value` is 20 as well.
+
+    A reference variable can also hold `null`, which means "no object". Using a dot on a `null` reference, as in `a.value`, stops the program with a `NullPointerException`.
+
+    To get a second, independent object you must call `new` a second time.
+  intermediate: |
+    **Java always passes arguments by value.** The value of a reference variable is the reference, so a method call copies the reference into the parameter. The consequences are exact:
+
+    - Through its parameter the method can reach the caller's object and change its fields. The caller sees those changes.
+    - If the method assigns a new object to its parameter, only the parameter changes. The caller's variable still refers to the original object.
+
+    **`==` compares references.** For two reference variables, `a == b` is true only when both refer to the very same object (or both are `null`). Two different objects with identical field values are not `==`. Comparing by content is the job of the `equals` method, covered later in this phase.
+
+    **`null`** is the default value of every reference field and array element. A local variable gets no default and must be assigned, with `null` if you really mean "nothing yet".
+
+    **Garbage.** An object stays alive as long as it can be reached by following references from a running method's variables or from static fields. When the last path to it disappears, because a variable was reassigned, set to `null` or went out of scope, the object is unreachable and the **garbage collector** may reclaim its memory. You never free an object yourself.
+  advanced: |
+    The language specification says only that a reference is a "pointer to an object" or null; it does not say how it is represented. In HotSpot a reference is a direct memory address, 64 bits wide or, with compressed ordinary object pointers (on by default for heaps under about 32 GB), 32 bits scaled by the object alignment. Unlike a C pointer it cannot be inspected, incremented or forged, and collectors are free to move objects and update every reference to them, which is why a reference is not a stable "address" you could print.
+
+    Reachability is defined from **GC roots**: local variables and operand stacks of live frames, static fields, JNI handles and a few JVM internals. Setting a local to `null` to "help the collector" is almost never needed: the JIT knows where a variable is last used and stops treating it as a root after that point. Nulling matters for long-lived containers, for example clearing the slot of a removed element in an array-backed stack.
+
+    Being unreachable does not mean being collected at once. The collector runs when it decides to, and `System.gc()` is only a request. `finalize()` was the old hook for running code before collection; it has been deprecated for removal since Java 18 and should not be used. `java.lang.ref.Cleaner` and try-with-resources replace it.
+
+    The `NullPointerException` message names what was null (for example `Cannot assign field "value" because "target" is null`). These helpful messages arrived in Java 14 (JEP 358) and have been switched on by default since Java 15.
+
+    Sharing a reference is called **aliasing**, and it is the reason immutable objects are valuable: if an object cannot change, it does not matter how many references to it exist. Mutable objects handed out freely are a common source of both ordinary bugs and thread-safety bugs.
+
+walkthrough:
+  title: "Two names, one object"
+  code: |
+    class Box {
+        int value;
+    }
+
+    public class Main {
+        static void fill(Box target) {
+            target.value = 99;
+            target = new Box();
+            target.value = 1;
+        }
+
+        public static void main(String[] args) {
+            Box a = new Box();
+            a.value = 10;
+            Box b = a;
+            b.value = 20;
+            System.out.println(a.value);
+            fill(a);
+            System.out.println(a.value);
+            a = null;
+            b = null;
+        }
+    }
+  steps:
+    - title: "One object, one reference"
+      body: "`new Box()` creates an object on the heap; `a` holds a reference to it. Line 14 follows that reference and stores 10 in the object."
+      lines: [13, 14]
+      metrics:
+        - { label: "Box objects", value: "1" }
+        - { label: "references to box 1", value: "1" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Box, ref: box1, state: new }
+        heap:
+          - id: box1
+            type: Box
+            state: new
+            fields:
+              - { name: value, type: int, value: "10" }
+    - title: "b = a copies the reference"
+      body: "No `new` ran, so no object was created. The assignment copied what `a` holds, the reference, into `b`. Both arrows end at the same object."
+      lines: [15]
+      callout: { kind: insight, text: "Assigning an object variable never copies the object." }
+      metrics:
+        - { label: "Box objects", value: "1" }
+        - { label: "references to box 1", value: "2", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Box, ref: box1 }
+              - { name: b, type: Box, ref: box1, state: new }
+        heap:
+          - id: box1
+            type: Box
+            fields:
+              - { name: value, type: int, value: "10" }
+    - title: "A change through b is seen through a"
+      body: "`b.value = 20` follows `b`'s arrow and changes the object. There is only one object, so `a.value` on line 17 reads the same slot and prints 20."
+      lines: [16, 17]
+      output: "20"
+      metrics:
+        - { label: "Box objects", value: "1" }
+        - { label: "references to box 1", value: "2" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Box, ref: box1 }
+              - { name: b, type: Box, ref: box1 }
+        heap:
+          - id: box1
+            type: Box
+            state: changed
+            fields:
+              - { name: value, type: int, value: "20", state: changed }
+    - title: "fill(a) passes a copy of the reference"
+      body: "Calling `fill(a)` creates a frame whose parameter `target` receives a copy of the reference in `a`. Three variables now refer to the one object. The object itself was not copied."
+      lines: [18, 6]
+      output: "20"
+      metrics:
+        - { label: "Box objects", value: "1" }
+        - { label: "references to box 1", value: "3", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Box, ref: box1 }
+              - { name: b, type: Box, ref: box1 }
+          - frame: "fill(target)"
+            state: new
+            vars:
+              - { name: target, type: Box, ref: box1, state: new }
+        heap:
+          - id: box1
+            type: Box
+            fields:
+              - { name: value, type: int, value: "20" }
+    - title: "The method changes the caller's object"
+      body: "`target.value = 99` follows the copied reference to the same object `main` is using. The method has reached out of its own frame and changed something the caller will see."
+      lines: [7]
+      output: "20"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Box, ref: box1 }
+              - { name: b, type: Box, ref: box1 }
+          - frame: "fill(target)"
+            state: active
+            vars:
+              - { name: target, type: Box, ref: box1 }
+        heap:
+          - id: box1
+            type: Box
+            state: changed
+            fields:
+              - { name: value, type: int, value: "99", state: changed }
+    - title: "Reassigning the parameter stays local"
+      body: "`target = new Box()` creates a second object and points the **parameter** at it. `a` and `b` in `main` are separate variables; their arrows have not moved."
+      lines: [8]
+      output: "20"
+      callout: { kind: warn, text: "A method cannot make the caller's variable refer to a different object. It only has a copy of the reference." }
+      metrics:
+        - { label: "Box objects", value: "2", tone: amber }
+        - { label: "references to box 1", value: "2" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Box, ref: box1 }
+              - { name: b, type: Box, ref: box1 }
+          - frame: "fill(target)"
+            state: active
+            vars:
+              - { name: target, type: Box, ref: box2, state: changed }
+        heap:
+          - id: box1
+            type: Box
+            fields:
+              - { name: value, type: int, value: "99" }
+          - id: box2
+            type: Box
+            state: new
+            fields:
+              - { name: value, type: int, value: "0" }
+    - title: "Writes now go to the new object"
+      body: "`target.value = 1` follows the parameter's new arrow. The original object keeps 99."
+      lines: [9]
+      output: "20"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Box, ref: box1 }
+              - { name: b, type: Box, ref: box1 }
+          - frame: "fill(target)"
+            state: active
+            vars:
+              - { name: target, type: Box, ref: box2 }
+        heap:
+          - id: box1
+            type: Box
+            fields:
+              - { name: value, type: int, value: "99" }
+          - id: box2
+            type: Box
+            state: changed
+            fields:
+              - { name: value, type: int, value: "1", state: changed }
+    - title: "The method returns; its object is garbage"
+      body: "The frame of `fill` is discarded, and `target` was the only reference to the second object. Nothing can reach it any more, so it is garbage. `main` prints `a.value`: 99."
+      lines: [10, 19]
+      output: "20\n99"
+      metrics:
+        - { label: "reachable Box objects", value: "1" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Box, ref: box1 }
+              - { name: b, type: Box, ref: box1 }
+        heap:
+          - id: box1
+            type: Box
+            fields:
+              - { name: value, type: int, value: "99", state: active }
+          - id: box2
+            type: Box
+            state: garbage
+            note: "unreachable"
+            fields:
+              - { name: value, type: int, value: "1" }
+    - title: "a = null removes one reference"
+      body: "`a` now refers to nothing. The object is still alive: `b` still leads to it. An object needs only one path from a live variable to stay reachable."
+      lines: [20]
+      output: "20\n99"
+      metrics:
+        - { label: "references to box 1", value: "1", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Box, value: "null", state: changed }
+              - { name: b, type: Box, ref: box1 }
+        heap:
+          - id: box1
+            type: Box
+            fields:
+              - { name: value, type: int, value: "99" }
+    - title: "The last reference lets go"
+      body: "With `b` also `null`, no variable anywhere refers to the object. It is unreachable, and the garbage collector is free to reclaim its memory whenever it next runs."
+      lines: [21]
+      output: "20\n99"
+      callout: { kind: insight, text: "You never delete an object in Java. You stop referring to it." }
+      metrics:
+        - { label: "references to box 1", value: "0", tone: rose }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Box, value: "null" }
+              - { name: b, type: Box, value: "null", state: changed }
+        heap:
+          - id: box1
+            type: Box
+            state: garbage
+            note: "unreachable"
+            fields:
+              - { name: value, type: int, value: "99" }
+
+examples:
+  - title: "== compares references, not contents"
+    runnable: true
+    code: |
+      class Point {
+          int x;
+          int y;
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Point p = new Point();
+              p.x = 3;
+              Point q = new Point();
+              q.x = 3;
+              Point r = p;
+
+              System.out.println(p == q);
+              System.out.println(p == r);
+              System.out.println(p.x == q.x);
+          }
+      }
+    notes:
+      - { lines: "14", text: "Two different objects. Their fields are identical, but `==` asks whether the two references lead to the same object. They do not." }
+      - { lines: "15", text: "`r` was assigned from `p`, so both refer to one object." }
+      - { lines: "16", text: "Here `==` compares two `int` values, and 3 equals 3." }
+    output: |
+      false
+      true
+      true
+  - title: "Primitive parameter and reference parameter"
+    runnable: true
+    code: |
+      class Wallet {
+          int coins;
+      }
+
+      public class Main {
+          static void addOne(int number) {
+              number = number + 1;
+          }
+
+          static void addOne(Wallet wallet) {
+              wallet.coins = wallet.coins + 1;
+          }
+
+          public static void main(String[] args) {
+              int count = 5;
+              addOne(count);
+              System.out.println(count);
+
+              Wallet mine = new Wallet();
+              mine.coins = 5;
+              addOne(mine);
+              System.out.println(mine.coins);
+          }
+      }
+    notes:
+      - { lines: "6-8", text: "The parameter is a copy of the number 5. Changing the copy does nothing to `count`." }
+      - { lines: "10-12", text: "The parameter is a copy of the reference. Following it leads to the caller's object, which is changed." }
+      - { lines: "16", text: "Both calls pass by value. What differs is the kind of value: a number in one case, a reference in the other." }
+    output: |
+      5
+      6
+  - title: "Checking for null before using a reference"
+    runnable: true
+    code: |
+      class Driver {
+          String name;
+      }
+
+      class Car {
+          Driver driver;
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Car car = new Car();
+
+              if (car.driver == null) {
+                  System.out.println("No driver assigned");
+              }
+
+              car.driver = new Driver();
+              car.driver.name = "Asha";
+              System.out.println(car.driver.name);
+          }
+      }
+    notes:
+      - { lines: "11", text: "The new car's `driver` field has the default value `null`: there is no `Driver` object yet." }
+      - { lines: "13", text: "Comparing with `null` is safe. Writing `car.driver.name` at this point would throw `NullPointerException`." }
+      - { lines: "18", text: "A chain of dots follows one reference after another: from `car` to its driver, from the driver to the name." }
+    output: |
+      No driver assigned
+      Asha
+
+useCases:
+  - "Passing a large object to a method costs the same as passing an `int`: only the reference is copied."
+  - "Several parts of a program working on one shared object, such as one cart shown on two screens."
+  - "Explaining an unexpected change: finding out which other variable refers to the same object."
+  - "Representing 'not there yet' with `null`, and checking for it at the boundary where it can occur."
+
+mistakes:
+  - title: "Expecting assignment to copy the object"
+    detail: "After `Box backup = original;` there is still one object. Changing `original.value` changes what `backup` sees, so the 'backup' protects nothing."
+    fix: "Create a new object and copy the field values across. The lessons on cloning and immutable objects show the proper techniques."
+  - title: "Trying to replace the caller's object inside a method"
+    detail: "`void reset(Box b) { b = new Box(); }` reassigns only the parameter. The caller's variable still refers to the old, unchanged object."
+    fix: "Change the fields of the object you were given, or return the new object and let the caller assign it: `box = reset(box);`."
+  - title: "Comparing objects with =="
+    detail: "`==` is true only for the same object. Two separate objects holding the same data compare as false, which surprises people most often with `String` values."
+    fix: "Use `equals` to compare contents. Keep `==` for primitives, for `null` checks and for the rare case where you really mean 'the same object'."
+  - title: "Using a reference that is null"
+    detail: "Calling a method or reading a field through `null` throws `NullPointerException` at run time. The usual cause is a field that was never assigned or an array element that was never created."
+    fix: "Initialize fields when the object is built. Where `null` is a legitimate value, check for it before the dot."
+
+bestPractices:
+  - "Read `Box b = a;` as 'b refers to the same box as a', never as 'b is a copy of a'."
+  - "Say in a method's name or documentation whether it changes the object it receives."
+  - "Prefer returning a new value to changing a parameter's object when callers may not expect the change."
+  - "Keep `null` out of your own designs where you can: give fields real starting values."
+  - "Do not set local variables to `null` to help the garbage collector; let them go out of scope."
+
+performance: |
+  Copying a reference costs the same as copying an `int`, whatever the size of the object behind it, so passing objects to methods is cheap. Following a reference has a small cost of its own: the object may not be in the processor's cache, which is why a tight loop over an `int[]` is faster than the same loop over an array of small objects.
+
+interview:
+  - q: "Is Java pass-by-value or pass-by-reference?"
+    a: "Always pass-by-value. For a primitive the value is the number itself. For an object the value is the reference, and that reference is copied into the parameter. The method can therefore modify the object the caller passed, but reassigning the parameter has no effect on the caller's variable. True pass-by-reference would let the method rebind the caller's variable, which Java cannot do."
+  - q: "What does `==` do when both operands are objects?"
+    a: "It compares the two references and is true only if they refer to the same object or are both `null`. It never looks at the objects' fields. Content comparison is done with `equals`."
+  - q: "When does an object become eligible for garbage collection?"
+    a: "When it is no longer reachable from any GC root, that is, from local variables of running methods, static fields and similar roots, through any chain of references. Typical causes are reassigning or nulling the last variable that referred to it, or that variable going out of scope. Eligibility does not mean immediate collection."
+  - q: "How many objects and how many references are there after `Box a = new Box(); Box b = a; Box c = b;`?"
+    a: "One object and three references to it. Each assignment copies the reference; only `new` creates an object."
+
+exercise:
+  title: "Fix the swap"
+  prompt: |
+    `swapContents` is meant to exchange the `label` of two tags, but the version in the starter only swaps its own parameters, so `main` prints the labels unchanged.
+
+    Rewrite the body of `swapContents` so that after the call the first tag's label is `"blue"` and the second's is `"red"`. Do not change `main` or the method's signature.
+  starter: |
+    class Tag {
+        String label;
+    }
+
+    public class Main {
+        static void swapContents(Tag first, Tag second) {
+            Tag temp = first;
+            first = second;
+            second = temp;
+        }
+
+        public static void main(String[] args) {
+            Tag a = new Tag();
+            a.label = "red";
+            Tag b = new Tag();
+            b.label = "blue";
+
+            swapContents(a, b);
+
+            System.out.println(a.label + " " + b.label);
+        }
+    }
+  expectedOutput: |
+    blue red
+  hints:
+    - "Reassigning `first` and `second` changes only the method's own copies of the references."
+    - "The method can reach both objects. Swap what is *inside* them."
+    - "Keep one label in a `String` local while you overwrite it."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Note {
+          String text;
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Note first = new Note();
+              first.text = "draft";
+              Note second = first;
+              second.text = "final";
+              second = new Note();
+              second.text = "other";
+              System.out.println(first.text);
+          }
+      }
+    options:
+      - "draft"
+      - "final"
+      - "other"
+      - "null"
+    answer: 1
+    explain: "`second = first` makes both variables refer to one object, so `second.text = \"final\"` changes the object `first` sees. After that, `second` is pointed at a brand-new object, and the write of `\"other\"` goes there. `first` still refers to the original object, which holds `\"final\"`."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Score {
+          int points;
+      }
+
+      public class Main {
+          static void update(Score s, int bonus) {
+              s.points = s.points + bonus;
+              bonus = 0;
+              s = null;
+          }
+
+          public static void main(String[] args) {
+              Score score = new Score();
+              int bonus = 7;
+              update(score, bonus);
+              System.out.println(score.points + " " + bonus);
+          }
+      }
+    options:
+      - "7 7"
+      - "7 0"
+      - "0 7"
+      - "It throws a NullPointerException"
+    answer: 0
+    explain: "The method changes the caller's object through its copy of the reference, so `points` becomes 7. Setting the parameters `bonus` and `s` afterwards only changes the method's own copies: `main`'s `bonus` is still 7 and `main`'s `score` still refers to the object, so there is no exception."
+  - type: mcq
+    prompt: "After `Box a = new Box(); Box b = new Box(); a = b;`, how many `Box` objects are reachable?"
+    options:
+      - "Two"
+      - "One"
+      - "None"
+      - "Three"
+    answer: 1
+    explain: "Two objects were created. After `a = b` both variables refer to the second one, and nothing refers to the first, so it is unreachable and eligible for garbage collection."
+  - type: mcq
+    prompt: "`p` and `q` refer to two different `Point` objects that both have `x = 1` and `y = 2`. What is `p == q`?"
+    options:
+      - "true, because the fields match"
+      - "false, because they are different objects"
+      - "A compile-time error"
+      - "It depends on the JVM"
+    answer: 1
+    explain: "For references `==` tests identity: is it the same object? Field values are never examined. Comparing contents requires an `equals` method written for the class."
+
+related: [classes-and-objects, this-keyword, equals-and-hashcode, immutable-objects, object-cloning]
+references:
+  - { label: "JLS 4.3: Reference types and values", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html#jls-4.3" }
+  - { label: "JLS 8.4.1: Formal parameters", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.1" }
+  - { label: "JEP 358: Helpful NullPointerExceptions", url: "https://openjdk.org/jeps/358" }
+  - { label: "JEP 421: Deprecate finalization for removal", url: "https://openjdk.org/jeps/421" }

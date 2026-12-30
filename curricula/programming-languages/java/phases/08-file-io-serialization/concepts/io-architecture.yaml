@@ -1,0 +1,488 @@
+id: "io-architecture"
+title: "Java I/O architecture"
+summary: "Every source and destination — a file, a socket, an array in memory, the console — looks the same to a Java program: a stream of data read or written in order. See the four base types, how small wrapper classes are stacked to add buffering or formatting, and where `java.io` ends and `java.nio` begins."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "interactive"
+objectives:
+  - "Place any I/O class in the grid of input or output, bytes or characters."
+  - "Tell a source or sink class (talks to a file or array) from a wrapper class (adds behaviour to another stream)."
+  - "Read a nested constructor call such as `new BufferedReader(new InputStreamReader(in))` from the inside out."
+  - "Explain why I/O methods throw `IOException` and why every stream must be closed."
+  - "Outline what `java.io`, `java.nio` and `java.nio.file` each contribute."
+prerequisites: []
+covers:
+  - "r08.java-i-o-architecture"
+
+why: |
+  Everything a program knows lives in memory and disappears when the program stops. To keep a result, or to use data that somebody else produced, the program has to move bytes across its own border: to a file, over the network, to the console.
+
+  Those places behave very differently, and a library with one set of methods for files, another for sockets and a third for the console would force you to write every piece of logic three times. Java chose a single abstraction instead. Whatever is at the other end, the program sees a **stream**: data that arrives, or leaves, one piece after another. Learn that one idea and the dozens of classes in `java.io` fall into a small grid.
+
+analogy: |
+  Think of the plumbing under a sink. Water comes out of the wall through one pipe. You screw a filter onto that pipe, and a tap onto the filter. The tap does not know or care whether the water comes from the city supply or a rain tank; the filter does not care what kind of tap is fitted after it. Each piece has the same thread at both ends.
+
+  The pipe from the wall is a **source stream** such as `FileInputStream`. The filter and the tap are **wrappers** such as `InputStreamReader` and `BufferedReader`. The standard thread is the base type they all share. Your code only ever turns the tap.
+
+explain:
+  beginner: |
+    A **stream** is a connection that delivers data in order. An **input** stream is one you read from; an **output** stream is one you write to. You cannot jump around in it: you take the next piece, then the next, until there is no more.
+
+    Java has two families of streams, depending on what a "piece" is:
+
+    - **Byte streams** move raw bytes. Their base types are `InputStream` and `OutputStream`. Use them for images, audio, zip files — anything that is not text.
+    - **Character streams** move characters. Their base types are `Reader` and `Writer`. Use them for text.
+
+    That gives a grid of four base types, and every I/O class in `java.io` belongs to exactly one box. The name usually tells you which: a class ending in `InputStream` reads bytes, one ending in `Writer` writes characters.
+
+    Two more things are true of every stream. Its methods can fail for reasons outside your program — the disk is full, the file was deleted — so they throw `IOException`, a checked exception. And a stream holds something the operating system lent you, so it must be **closed** when you are done; try-with-resources does that for you.
+  intermediate: |
+    Within each box there are two kinds of class.
+
+    - A **source** or **sink** is connected to a real place: `FileInputStream` (a file), `ByteArrayInputStream` (an array in memory), `StringReader` (a string), the stream a socket hands you.
+    - A **wrapper** is connected to *another stream*. Its constructor takes a stream and it adds one ability: `BufferedInputStream` adds a buffer, `DataInputStream` adds `readInt` and friends, `BufferedReader` adds `readLine`, `PrintWriter` adds `println`.
+
+    Because a wrapper accepts the base type and also *is* the base type, wrappers can be stacked in any sensible order on top of any source. This is the decorator pattern, and it is why you see nested constructors:
+
+    `new BufferedReader(new InputStreamReader(new FileInputStream("notes.txt"), StandardCharsets.UTF_8))`
+
+    Read it from the inside out: open the file as bytes; decode the bytes into characters; add buffering and `readLine`. Two classes cross between the families: `InputStreamReader` turns a byte stream into a character stream, and `OutputStreamWriter` does the same for output. There is no bridge the other way, because turning characters into bytes is what a writer already does.
+
+    Closing the outermost wrapper closes everything beneath it, so in everyday code you close only the object you actually use.
+  advanced: |
+    The Java platform has three generations of I/O, and current code uses all of them.
+
+    - **`java.io`** (Java 1.0, readers and writers in 1.1): the blocking stream model described here. A `read` call does not return until data is available, the end is reached or an error occurs.
+    - **`java.nio`** (Java 1.4): buffers, channels and selectors. Data moves in blocks through a `ByteBuffer`, a channel can be positioned or memory-mapped, and one thread can watch many non-blocking sockets. `java.nio.charset` holds the encoders and decoders that `InputStreamReader` uses internally.
+    - **`java.nio.file`** (Java 7, often called NIO.2): `Path` and `Files`, a file-system API with real error reporting, links, attributes, directory walking and file watching. It replaced `java.io.File` and hands out ordinary streams and readers (`Files.newInputStream`, `Files.newBufferedReader`), so the two worlds compose.
+
+    The stream classes are synchronous by design, which used to be a scaling limit: a thread parked in `read` was an expensive operating-system thread doing nothing. With virtual threads (Java 21) a blocked socket read parks cheaply, so simple blocking code scales well for network I/O. File reads still occupy a carrier thread while the operating system works.
+
+    `Closeable.close()` is required to be idempotent, and `InputStream`/`OutputStream` are abstract classes, not interfaces — a design from 1996 that is why you extend rather than implement them. `System.in`, `System.out` and `System.err` are ordinary members of the grid: an `InputStream` and two `PrintStream`s.
+
+walkthrough:
+  title: "A chain of three streams reading one line"
+  intro: "The program opens a text file and reads it line by line. No single class can do that: three are stacked, each adding one ability."
+  code: |
+    import java.io.BufferedReader;
+    import java.io.FileInputStream;
+    import java.io.IOException;
+    import java.io.InputStream;
+    import java.io.InputStreamReader;
+    import java.io.Reader;
+    import java.nio.charset.StandardCharsets;
+    import java.nio.file.Files;
+    import java.nio.file.Path;
+
+    public class Main {
+        public static void main(String[] args) throws IOException {
+            Path file = Path.of("notes.txt");
+            Files.writeString(file, "first line\nsecond line\n");
+
+            try (InputStream bytes = new FileInputStream("notes.txt");
+                 Reader chars = new InputStreamReader(bytes, StandardCharsets.UTF_8);
+                 BufferedReader lines = new BufferedReader(chars)) {
+                System.out.println(lines.readLine());
+                System.out.println(lines.readLine());
+            }
+            Files.delete(file);
+        }
+    }
+  steps:
+    - title: "A file is a run of bytes"
+      body: "Lines 13 and 14 only prepare something to read. On disk there are no lines and no characters, just 23 bytes one after another. Everything else in this program is about turning those bytes into something convenient."
+      lines: [13, 14]
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "notes.txt", sub: "23 bytes on disk", col: 0, row: 1, tone: neutral, state: active }
+          - { id: fis, label: "FileInputStream", sub: "reads bytes", col: 1, row: 1, state: dim }
+          - { id: isr, label: "InputStreamReader", sub: "bytes to characters", col: 2, row: 1, state: dim }
+          - { id: br, label: "BufferedReader", sub: "characters to lines", col: 3, row: 1, state: dim }
+          - { id: code, label: "your code", sub: "readLine()", col: 4, row: 1, state: dim }
+        edges:
+          - { from: file, to: fis }
+          - { from: fis, to: isr }
+          - { from: isr, to: br }
+          - { from: br, to: code }
+    - title: "A source stream opens the file"
+      body: "`FileInputStream` is a **source**: it is connected to a real place. It asks the operating system to open the file and can now hand out its bytes, and nothing more. It knows nothing about text."
+      lines: [16]
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "notes.txt", sub: "23 bytes on disk", col: 0, row: 1, tone: neutral, state: done }
+          - { id: fis, label: "FileInputStream", sub: "reads bytes", col: 1, row: 1, tone: blue, state: active }
+          - { id: isr, label: "InputStreamReader", sub: "bytes to characters", col: 2, row: 1, state: dim }
+          - { id: br, label: "BufferedReader", sub: "characters to lines", col: 3, row: 1, state: dim }
+          - { id: code, label: "your code", sub: "readLine()", col: 4, row: 1, state: dim }
+        edges:
+          - { from: file, to: fis, state: active }
+          - { from: fis, to: isr }
+          - { from: isr, to: br }
+          - { from: br, to: code }
+        groups:
+          - { label: "source", nodes: [fis], tone: blue }
+    - title: "A wrapper decodes bytes into characters"
+      body: "`InputStreamReader` is a **wrapper**: its constructor takes another stream, not a file name. It reads bytes from the stream inside it and decodes them into characters using the charset it was given. It is the bridge from the byte family to the character family."
+      lines: [17]
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "notes.txt", sub: "23 bytes on disk", col: 0, row: 1, tone: neutral, state: done }
+          - { id: fis, label: "FileInputStream", sub: "reads bytes", col: 1, row: 1, tone: blue, state: done }
+          - { id: isr, label: "InputStreamReader", sub: "bytes to characters", col: 2, row: 1, tone: violet, state: active }
+          - { id: br, label: "BufferedReader", sub: "characters to lines", col: 3, row: 1, state: dim }
+          - { id: code, label: "your code", sub: "readLine()", col: 4, row: 1, state: dim }
+        edges:
+          - { from: file, to: fis, state: done }
+          - { from: fis, to: isr, state: active }
+          - { from: isr, to: br }
+          - { from: br, to: code }
+        groups:
+          - { label: "source", nodes: [fis], tone: blue }
+          - { label: "wrappers", nodes: [isr], tone: violet }
+    - title: "A second wrapper adds lines"
+      body: "`BufferedReader` wraps the reader. It keeps a block of characters in memory and adds the one method this program wants: `readLine`. The chain is complete, and still nothing has been read."
+      lines: [18]
+      callout: { kind: insight, text: "Each class does one job. You get the combination you need by stacking, not by finding a class that does everything." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "notes.txt", sub: "23 bytes on disk", col: 0, row: 1, tone: neutral, state: done }
+          - { id: fis, label: "FileInputStream", sub: "reads bytes", col: 1, row: 1, tone: blue, state: done }
+          - { id: isr, label: "InputStreamReader", sub: "bytes to characters", col: 2, row: 1, tone: violet, state: done }
+          - { id: br, label: "BufferedReader", sub: "characters to lines", col: 3, row: 1, tone: violet, state: active }
+          - { id: code, label: "your code", sub: "readLine()", col: 4, row: 1, state: dim }
+        edges:
+          - { from: file, to: fis, state: done }
+          - { from: fis, to: isr, state: done }
+          - { from: isr, to: br, state: active }
+          - { from: br, to: code }
+        groups:
+          - { label: "source", nodes: [fis], tone: blue }
+          - { label: "wrappers", nodes: [isr, br], tone: violet }
+    - title: "readLine pulls data through the chain"
+      body: "Your code talks only to the outermost object. `readLine` finds the buffer empty and asks the `InputStreamReader` for characters, which asks the `FileInputStream` for bytes, which asks the operating system. The data comes back the other way: bytes, then characters, then one line without its line break."
+      lines: [19]
+      output: "first line"
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "notes.txt", sub: "23 bytes on disk", col: 0, row: 1, tone: neutral, state: active }
+          - { id: fis, label: "FileInputStream", sub: "reads bytes", col: 1, row: 1, tone: blue, state: active }
+          - { id: isr, label: "InputStreamReader", sub: "bytes to characters", col: 2, row: 1, tone: violet, state: active }
+          - { id: br, label: "BufferedReader", sub: "characters to lines", col: 3, row: 1, tone: violet, state: active }
+          - { id: code, label: "your code", sub: "readLine()", col: 4, row: 1, tone: green, state: active }
+        edges:
+          - { from: file, to: fis, label: "bytes", state: flow }
+          - { from: fis, to: isr, label: "bytes", state: flow }
+          - { from: isr, to: br, label: "chars", state: flow }
+          - { from: br, to: code, label: "a line", state: flow }
+        groups:
+          - { label: "source", nodes: [fis], tone: blue }
+          - { label: "wrappers", nodes: [isr, br], tone: violet }
+    - title: "The second line never touches the disk"
+      body: "The first call fetched the whole small file into the buffer. The second `readLine` is answered from memory: the inner streams are not asked again. That saving is the reason buffering wrappers exist."
+      lines: [20]
+      output: |
+        first line
+        second line
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "notes.txt", sub: "23 bytes on disk", col: 0, row: 1, tone: neutral, state: done }
+          - { id: fis, label: "FileInputStream", sub: "reads bytes", col: 1, row: 1, tone: blue, state: done }
+          - { id: isr, label: "InputStreamReader", sub: "bytes to characters", col: 2, row: 1, tone: violet, state: done }
+          - { id: br, label: "BufferedReader", sub: "answers from memory", col: 3, row: 1, tone: violet, state: active }
+          - { id: code, label: "your code", sub: "readLine()", col: 4, row: 1, tone: green, state: active }
+        edges:
+          - { from: file, to: fis, state: done }
+          - { from: fis, to: isr, state: done }
+          - { from: isr, to: br, state: done }
+          - { from: br, to: code, label: "a line", state: flow }
+        groups:
+          - { label: "source", nodes: [fis], tone: blue }
+          - { label: "wrappers", nodes: [isr, br], tone: violet }
+    - title: "Swap the source, keep the wrappers"
+      body: "The wrappers were written against the base types `InputStream` and `Reader`, so they fit on any source. Replace the file stream with the input stream of a network socket and lines 17 to 20 do not change at all."
+      lines: [17, 18]
+      callout: { kind: tip, text: "Write your own methods the same way: accept an `InputStream` or a `Reader`, never a file name, and they work on files, sockets and test data alike." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "network socket", sub: "bytes from a server", col: 0, row: 1, tone: amber, state: active }
+          - { id: fis, label: "socket stream", sub: "an InputStream", col: 1, row: 1, tone: amber, state: active }
+          - { id: isr, label: "InputStreamReader", sub: "bytes to characters", col: 2, row: 1, tone: violet, state: done }
+          - { id: br, label: "BufferedReader", sub: "characters to lines", col: 3, row: 1, tone: violet, state: done }
+          - { id: code, label: "your code", sub: "readLine()", col: 4, row: 1, tone: green, state: done }
+        edges:
+          - { from: file, to: fis, state: active }
+          - { from: fis, to: isr, state: active }
+          - { from: isr, to: br, state: done }
+          - { from: br, to: code, state: done }
+        groups:
+          - { label: "source", nodes: [fis], tone: amber }
+          - { label: "wrappers", nodes: [isr, br], tone: violet }
+    - title: "Closing unwinds the chain"
+      body: "At line 21 try-with-resources closes the three resources in reverse order. Closing the `BufferedReader` alone would have been enough, because a wrapper closes the stream it wraps; closing the file stream is what gives the file handle back to the operating system."
+      lines: [21]
+      output: |
+        first line
+        second line
+      scene:
+        kind: flow
+        nodes:
+          - { id: file, label: "notes.txt", sub: "handle released", col: 0, row: 1, tone: neutral, state: done }
+          - { id: fis, label: "FileInputStream", sub: "closed third", col: 1, row: 1, tone: blue, state: dim }
+          - { id: isr, label: "InputStreamReader", sub: "closed second", col: 2, row: 1, tone: violet, state: dim }
+          - { id: br, label: "BufferedReader", sub: "closed first", col: 3, row: 1, tone: violet, state: dim }
+          - { id: code, label: "your code", sub: "done", col: 4, row: 1, tone: green, state: done }
+        edges:
+          - { from: file, to: fis }
+          - { from: fis, to: isr }
+          - { from: isr, to: br }
+          - { from: br, to: code }
+        groups:
+          - { label: "source", nodes: [fis], tone: blue }
+          - { label: "wrappers", nodes: [isr, br], tone: violet }
+
+examples:
+  - title: "One method, two different sources"
+    runnable: true
+    code: |
+      import java.io.ByteArrayInputStream;
+      import java.io.FileInputStream;
+      import java.io.IOException;
+      import java.io.InputStream;
+      import java.nio.charset.StandardCharsets;
+      import java.nio.file.Files;
+      import java.nio.file.Path;
+
+      public class Main {
+          static int countSpaces(InputStream in) throws IOException {
+              int spaces = 0;
+              int b;
+              while ((b = in.read()) != -1) {
+                  if (b == ' ') {
+                      spaces++;
+                  }
+              }
+              return spaces;
+          }
+
+          public static void main(String[] args) throws IOException {
+              byte[] inMemory = "to be or not to be".getBytes(StandardCharsets.UTF_8);
+              try (InputStream in = new ByteArrayInputStream(inMemory)) {
+                  System.out.println("array: " + countSpaces(in));
+              }
+
+              Path file = Path.of("quote.txt");
+              Files.writeString(file, "the rest is silence");
+              try (InputStream in = new FileInputStream("quote.txt")) {
+                  System.out.println("file: " + countSpaces(in));
+              }
+              Files.delete(file);
+          }
+      }
+    notes:
+      - lines: "10"
+        text: "The parameter is the base type `InputStream`. The method cannot tell, and does not need to know, where the bytes come from."
+      - lines: "13"
+        text: "`read()` returns the next byte as a number from 0 to 255, or -1 when the stream has ended. The next lesson looks at this contract closely."
+      - lines: "23"
+        text: "A source that reads from an array in memory. No file, no operating system: ideal for tests."
+      - lines: "29"
+        text: "A source that reads from a file. The same method runs unchanged."
+    output: |
+      array: 5
+      file: 3
+  - title: "The four base types, one of each"
+    runnable: true
+    code: |
+      import java.io.ByteArrayInputStream;
+      import java.io.ByteArrayOutputStream;
+      import java.io.IOException;
+      import java.io.InputStream;
+      import java.io.OutputStream;
+      import java.io.Reader;
+      import java.io.StringReader;
+      import java.io.StringWriter;
+      import java.io.Writer;
+
+      public class Main {
+          public static void main(String[] args) throws IOException {
+              InputStream byteIn = new ByteArrayInputStream(new byte[] {72, 105});
+              OutputStream byteOut = new ByteArrayOutputStream();
+              int b;
+              while ((b = byteIn.read()) != -1) {
+                  byteOut.write(b);
+              }
+              System.out.println("bytes copied: " + byteOut);
+
+              Reader charIn = new StringReader("Hi");
+              Writer charOut = new StringWriter();
+              int c;
+              while ((c = charIn.read()) != -1) {
+                  charOut.write(c);
+              }
+              System.out.println("chars copied: " + charOut);
+          }
+      }
+    notes:
+      - lines: "13-14"
+        text: "The byte family: `InputStream` to read, `OutputStream` to write. The bytes 72 and 105 are the letters H and i in ASCII."
+      - lines: "21-22"
+        text: "The character family: `Reader` to read, `Writer` to write. The loop has the same shape; only the unit changed from byte to character."
+      - lines: "19"
+        text: "Both in-memory sinks give their contents back through `toString()`."
+    output: |
+      bytes copied: Hi
+      chars copied: Hi
+  - title: "Reading a nested constructor from the inside out"
+    runnable: false
+    code: |
+      PrintWriter out = new PrintWriter(
+              new BufferedWriter(
+                      new OutputStreamWriter(
+                              new FileOutputStream("report.txt"), StandardCharsets.UTF_8)));
+
+      // The same chain, built for you by the modern API:
+      BufferedWriter writer = Files.newBufferedWriter(Path.of("report.txt"));
+    notes:
+      - lines: "4"
+        text: "Innermost first. `FileOutputStream` is the sink: bytes go to a file."
+      - lines: "3"
+        text: "`OutputStreamWriter` is the bridge: it accepts characters and encodes them into bytes for the stream inside it."
+      - lines: "2"
+        text: "`BufferedWriter` collects characters in memory so that the file is written in large blocks."
+      - lines: "1"
+        text: "`PrintWriter`, the outermost layer, is the only one the program calls. It adds `println` and `printf`."
+      - lines: "7"
+        text: "`Files.newBufferedWriter` returns a buffered, UTF-8 writer in one call. You still need to recognise the long form: it is everywhere in existing code."
+
+useCases:
+  - "Reading configuration, logs and data files; writing reports and exports."
+  - "Talking to a network peer: a socket gives you an `InputStream` and an `OutputStream`, and the same wrappers apply."
+  - "Handling an upload or a download in a web application, where the request body and the response are streams."
+  - "Testing I/O code without touching the disk by substituting `ByteArrayInputStream` or `StringReader` for the real source."
+
+mistakes:
+  - title: "Using a character stream for binary data"
+    detail: "Copying an image through a `Reader` and a `Writer` decodes its bytes as if they were text and encodes them again. Bytes that are not valid text are replaced, and the copy is corrupt."
+    fix: "Bytes in, bytes out: use `InputStream` and `OutputStream` for anything that is not text."
+  - title: "Not closing a stream"
+    detail: "An unclosed output stream may never write its last buffered data, and every unclosed stream keeps a file handle. The program works in a short test and fails with `Too many open files` after hours of running."
+    fix: "Open every stream in a try-with-resources statement."
+  - title: "Looking for one class that does everything"
+    detail: "Beginners search for the file class that reads lines with a given charset. There is none in `java.io`: the ability comes from stacking a source, a bridge and a buffer."
+    fix: "Decide what you need — source, decoding, buffering, formatting — and stack one class for each. Or call `Files.newBufferedReader`, which stacks them for you."
+  - title: "Catching IOException and carrying on"
+    detail: "An empty `catch (IOException e) { }` hides a full disk or a missing file. The program continues with data it never read or believes it saved something it did not."
+    fix: "Let the exception propagate to code that can report it or retry, or wrap it with context such as the file name."
+
+bestPractices:
+  - "Choose the family first: readers and writers for text, byte streams for everything else."
+  - "Declare parameters with the base types (`InputStream`, `Reader`, `OutputStream`, `Writer`) so callers decide where the data comes from."
+  - "Always name the charset when bytes become text or text becomes bytes."
+  - "Put a buffer between your code and any file or socket stream."
+  - "Open streams in try-with-resources and close only what you opened."
+  - "For files in new code, start from `Path` and `Files`; drop to the stream classes when you need their wrappers."
+
+comparison:
+  title: "The grid: every java.io class sits in one box"
+  columns: ["Role", "Byte input", "Byte output", "Character input", "Character output"]
+  rows:
+    - ["Base type", "`InputStream`", "`OutputStream`", "`Reader`", "`Writer`"]
+    - ["File source or sink", "`FileInputStream`", "`FileOutputStream`", "`FileReader`", "`FileWriter`"]
+    - ["Memory source or sink", "`ByteArrayInputStream`", "`ByteArrayOutputStream`", "`StringReader`", "`StringWriter`"]
+    - ["Buffering wrapper", "`BufferedInputStream`", "`BufferedOutputStream`", "`BufferedReader`", "`BufferedWriter`"]
+    - ["Formatting wrapper", "`DataInputStream`", "`DataOutputStream`, `PrintStream`", "—", "`PrintWriter`"]
+    - ["Bridge between families", "—", "—", "`InputStreamReader`", "`OutputStreamWriter`"]
+
+interview:
+  - q: "What is the difference between a byte stream and a character stream?"
+    a: "A byte stream (`InputStream`, `OutputStream`) moves raw 8-bit bytes and is used for binary data. A character stream (`Reader`, `Writer`) moves 16-bit `char` values and is used for text; underneath it sits a byte stream plus a charset that converts between the two. `InputStreamReader` and `OutputStreamWriter` are the classes that do that conversion."
+  - q: "Which design pattern does java.io use, and what does it buy?"
+    a: "The decorator pattern. A wrapper such as `BufferedInputStream` extends `InputStream` and also holds an `InputStream`, so it can add behaviour to any stream and can itself be wrapped again. Abilities — buffering, decoding, formatting, compression — are combined at run time by stacking small classes instead of writing a class for every combination."
+  - q: "Why is IOException a checked exception?"
+    a: "Because I/O fails for reasons the program cannot prevent by being correct: a missing file, a full disk, a dropped connection. Making it checked forces every caller either to handle the failure or to declare that it can happen."
+  - q: "How do java.io, java.nio and java.nio.file relate?"
+    a: "`java.io` (1.0) is the blocking stream model. `java.nio` (1.4) added buffers, channels, selectors and charsets for block-oriented and non-blocking I/O. `java.nio.file` (7) added `Path` and `Files`, a full file-system API that replaces `java.io.File`. They interoperate: `Files` returns ordinary streams, readers and channels."
+  - q: "If you wrap a FileInputStream in a BufferedInputStream, which one do you close?"
+    a: "The outer one. A wrapper's `close()` closes the stream it wraps, so closing the `BufferedInputStream` releases the file as well. Declaring both in a try-with-resources is also correct and protects against the wrapper's constructor failing."
+
+exercise:
+  title: "Stack the wrappers"
+  prompt: |
+    The settings arrive as bytes in an array. Read them as text, line by line, and print each line with its number in the format shown in the expected output.
+
+    Build the chain yourself: a `ByteArrayInputStream` as the source, an `InputStreamReader` with UTF-8 as the bridge and a `BufferedReader` on top. Open it in a try-with-resources.
+  starter: |
+    import java.io.BufferedReader;
+    import java.io.ByteArrayInputStream;
+    import java.io.IOException;
+    import java.io.InputStreamReader;
+    import java.nio.charset.StandardCharsets;
+
+    public class Main {
+        public static void main(String[] args) throws IOException {
+            byte[] data = "status=ok\nretries=3\ncolour=blue\n".getBytes(StandardCharsets.UTF_8);
+
+            // Build the chain: ByteArrayInputStream -> InputStreamReader -> BufferedReader.
+            // Then read lines until readLine() returns null and print "1: status=ok" and so on.
+        }
+    }
+  expectedOutput: |
+    1: status=ok
+    2: retries=3
+    3: colour=blue
+  hints:
+    - "Start from the inside: `new ByteArrayInputStream(data)` is the source."
+    - "`new InputStreamReader(source, StandardCharsets.UTF_8)` turns it into a `Reader`."
+    - "`readLine()` returns `null` when there are no more lines, so loop with `while ((line = reader.readLine()) != null)`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which of these classes is a wrapper, not a source?"
+    options:
+      - "`FileInputStream`"
+      - "`ByteArrayInputStream`"
+      - "`BufferedInputStream`"
+      - "`StringReader`"
+    answer: 2
+    explain: "`BufferedInputStream` is constructed from another `InputStream` and adds a buffer to it. The other three are connected directly to a place where data lives: a file, a byte array and a string."
+  - type: mcq
+    prompt: "You need to copy a JPEG photo from one file to another. Which pair of base types is right?"
+    options:
+      - "`Reader` and `Writer`"
+      - "`InputStream` and `OutputStream`"
+      - "`Reader` and `OutputStream`"
+      - "Any pair; they all move the same data"
+    answer: 1
+    explain: "A photo is binary data, so it must travel as bytes. A `Reader` would decode the bytes as characters and damage every byte sequence that is not valid text."
+  - type: mcq
+    prompt: "In `new BufferedReader(new InputStreamReader(new FileInputStream(\"a.txt\")))`, which object talks to the operating system?"
+    options:
+      - "The `BufferedReader`, because it is the outermost"
+      - "The `InputStreamReader`, because it converts the data"
+      - "The `FileInputStream`"
+      - "All three, one after another"
+    answer: 2
+    explain: "Only the source at the centre is connected to the file. The two wrappers work on whatever the stream inside them delivers; the outermost is simply the one your code calls."
+  - type: mcq
+    prompt: "A program opens a `BufferedReader` over a `FileReader` and closes only the `BufferedReader`. What happens to the `FileReader`?"
+    options:
+      - "It stays open until the garbage collector runs"
+      - "It is closed too, because a wrapper closes what it wraps"
+      - "The program does not compile"
+      - "An `IOException` is thrown"
+    answer: 1
+    explain: "`close()` on a wrapper is passed down the chain, so the file is released. Relying on the garbage collector to close files is exactly the leak that explicit closing prevents."
+
+related: [byte-streams, character-streams, try-with-resources, nio2-path-and-files]
+references:
+  - { label: "Package java.io — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/package-summary.html" }
+  - { label: "Package java.nio.file — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/nio/file/package-summary.html" }
+  - { label: "The Java I/O API — dev.java", url: "https://dev.java/learn/java-io/" }

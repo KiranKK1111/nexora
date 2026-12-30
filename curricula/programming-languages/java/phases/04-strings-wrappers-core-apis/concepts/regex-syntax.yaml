@@ -1,0 +1,359 @@
+id: regex-syntax
+title: "Regex syntax: classes, quantifiers and groups"
+summary: "The vocabulary of regular expressions: character classes that say which characters are allowed, quantifiers that say how many, groups that capture parts of a match, and anchors that pin a pattern to a position."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: guide
+objectives:
+  - "Write character classes with sets, ranges and negation, and use the predefined classes `\\d`, `\\w`, `\\s` and the dot."
+  - "Apply the quantifiers `?`, `*`, `+` and `{n,m}` to a character, a class or a group."
+  - "Explain the difference between greedy, reluctant and possessive quantifiers."
+  - "Capture parts of a match with numbered and named groups, and use alternation and backreferences."
+  - "Anchor a pattern with `^`, `$` and `\\b`."
+prerequisites: [regular-expressions]
+covers:
+  - r04.regular-expressions
+  - n14.character-classes
+  - n14.predefined-character-classes
+  - n14.quantifiers
+
+why: |
+  `Pattern` and `Matcher` are only the machinery. What you can express depends on the pattern language itself, and that language is small: a few ways to say **which** characters are acceptable, a few ways to say **how many** of them, and a few ways to **group**, **choose** and **position**.
+
+  Almost every regex you will read or write — a postcode, a version number, a timestamp in a log line — is a combination of these few pieces. Knowing them precisely is the difference between a pattern you can explain and one you copied and hope is right.
+
+explain:
+  beginner: |
+    A regex is read left to right. Each piece matches some characters of the text.
+
+    **Which character?**
+
+    - An ordinary character matches itself: `a` matches `a`.
+    - `.` matches any one character.
+    - `[abc]` matches one character that is `a`, `b` or `c`. `[a-z]` is a range. `[^abc]` is any character **except** those.
+    - `\d` is a digit, `\w` is a "word" character (letter, digit or underscore), `\s` is whitespace. The capital versions mean the opposite: `\D`, `\W`, `\S`.
+
+    **How many?** A quantifier follows the thing it repeats.
+
+    - `?` — zero or one
+    - `*` — zero or more
+    - `+` — one or more
+    - `{3}` — exactly three; `{2,5}` — two to five; `{2,}` — two or more
+
+    **Where?** `^` is the start of the text and `$` is the end.
+
+    **Special characters** — `. * + ? ( ) [ ] { } ^ $ | \` — have a meaning of their own. To match one literally, put a backslash before it: `\.` is a real dot.
+
+    Remember that in Java source code every backslash is written twice: the regex `\d{4}` is the string `"\\d{4}"`.
+  intermediate: |
+    **Character classes.** Inside `[...]` most special characters are ordinary: `[.+*]` matches a dot, a plus or a star. Three characters keep a meaning there: `^` negates when it comes first, `-` makes a range when it stands between two characters, and `\` escapes. Classes can be combined: `[a-zA-Z0-9]` is a union, and `[a-z&&[^aeiou]]` is an intersection — a lower-case letter that is not a vowel. A class always matches exactly **one** character.
+
+    **Quantifiers** apply to the single element before them: a character, a class or a parenthesised group. `ab+` is `a` followed by one or more `b`; `(ab)+` is one or more `ab`.
+
+    By default quantifiers are **greedy**: they take as much as possible and give some back only if the rest of the pattern would otherwise fail. Adding `?` makes one **reluctant**: it takes as little as possible and expands only when it must. `<b>.*</b>` on two tags swallows both; `<b>.*?</b>` stops at the first closing tag.
+
+    **Groups.** Parentheses group and also **capture**: the text matched by each pair is remembered and numbered by the position of its opening parenthesis, starting at 1; group 0 is the whole match. `(?<name>...)` names a group, read with `matcher.group("name")`. `(?:...)` groups without capturing. A **backreference** `\1` matches the same text that group 1 just matched: `(\w)\1` finds a doubled character.
+
+    **Alternation.** `|` means "or" and has the lowest precedence of all: `cat|dog` is `cat` or `dog`, and `gr(a|e)y` limits the choice to one letter.
+
+    **Boundaries** match a position, not a character. `^` and `$` are the ends of the input (or of each line with `MULTILINE`). `\b` is a word boundary — the gap between a word character and a non-word character — so `\bcat\b` finds `cat` as a whole word.
+  advanced: |
+    Precedence from tightest to loosest: escapes and classes; grouping; quantifiers; concatenation; alternation. So `^abc|def$` means "starts with `abc`, **or** ends with `def`", not "is exactly `abc` or `def`" — that needs `^(abc|def)$`.
+
+    Greedy matching is implemented by backtracking. `.*` first runs to the end of the input; the engine then steps back one character at a time until the remainder of the pattern matches. A **possessive** quantifier (`*+`, `++`, `?+`) and an atomic group `(?>...)` never give anything back: they fail faster on non-matching input and are a tool against runaway backtracking, at the price that a pattern such as `a*+a` can never match.
+
+    **Lookaround** asserts something about the surrounding text without consuming it: `(?=...)` and `(?!...)` look ahead, `(?<=...)` and `(?<!...)` look behind. `\d+(?= kg)` matches the number in `12 kg` without including the unit.
+
+    The shorthand classes are ASCII by default: `\d` is `[0-9]`, `\w` is `[a-zA-Z_0-9]`. With `Pattern.UNICODE_CHARACTER_CLASS` they follow Unicode, and `\p{L}` (any letter), `\p{Lu}` (upper-case letter) and `\p{IsGreek}` select by Unicode property regardless of the flag. `\R` matches any line-break sequence and `\X` an extended grapheme cluster.
+
+    Flags can be embedded in the pattern: `(?i)` for case-insensitive, `(?s)` for dot-matches-all, `(?m)` for multiline, `(?x)` to allow whitespace and `#` comments inside the pattern. `\Q...\E` quotes a literal section, which is what `Pattern.quote` produces.
+
+examples:
+  - title: "Character classes and predefined classes"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("cat".matches("[cb]at") + " " + "rat".matches("[cb]at"));
+              System.out.println("x7".matches("[a-z]\\d") + " " + "X7".matches("[a-z]\\d"));
+              System.out.println("A".matches("[^a-z]") + " " + "a".matches("[^a-z]"));
+              System.out.println("k".matches("[a-z&&[^aeiou]]") + " " + "e".matches("[a-z&&[^aeiou]]"));
+              System.out.println("a_1".matches("\\w\\w\\w") + " " + "a-1".matches("\\w\\w\\w"));
+              System.out.println("a b".matches("a\\sb") + " " + "axb".matches("a.b"));
+              System.out.println("a.b".matches("a\\.b") + " " + "axb".matches("a\\.b"));
+          }
+      }
+    notes:
+      - lines: "3"
+        text: 'One character from the set, then `at`. `r` is not in the set.'
+      - lines: "4"
+        text: 'A lower-case letter, then a digit. The regex is `[a-z]\d`; the Java string doubles the backslash.'
+      - lines: "5"
+        text: 'A leading `^` inside brackets negates: any one character that is not a lower-case letter.'
+      - lines: "6"
+        text: 'An intersection: lower-case letters with the vowels removed.'
+      - lines: "7"
+        text: 'The underscore counts as a word character; the hyphen does not.'
+      - lines: "8-9"
+        text: 'An unescaped dot matches any character. `\.` matches only a real dot.'
+    output: |
+      true false
+      true false
+      true false
+      true false
+      true false
+      true true
+      true false
+  - title: "Quantifiers"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("".matches("a*") + " " + "aaa".matches("a*"));
+              System.out.println("".matches("a+") + " " + "aaa".matches("a+"));
+              System.out.println("color".matches("colou?r") + " " + "colour".matches("colou?r") + " " + "colouur".matches("colou?r"));
+              System.out.println("2025".matches("\\d{4}") + " " + "25".matches("\\d{4}"));
+              System.out.println("ab12".matches("\\w{2,6}") + " " + "a".matches("\\w{2,6}"));
+              System.out.println("abab".matches("(ab)+") + " " + "aba".matches("(ab)+") + " " + "abbb".matches("ab+"));
+          }
+      }
+    notes:
+      - lines: "3-4"
+        text: '`*` accepts zero occurrences, so it matches the empty string. `+` needs at least one.'
+      - lines: "5"
+        text: '`u?` makes the single letter `u` optional — once, not twice.'
+      - lines: "6-7"
+        text: 'Braces give an exact count or a range.'
+      - lines: "8"
+        text: 'A quantifier repeats the element just before it: the group `(ab)` in the first two, only the `b` in the last.'
+    output: |
+      true true
+      false true
+      true true false
+      true false
+      true false
+      true false true
+  - title: "Greedy, reluctant and possessive"
+    runnable: true
+    code: |
+      import java.util.regex.Matcher;
+      import java.util.regex.Pattern;
+
+      public class Main {
+          static String first(String text, String regex) {
+              Matcher matcher = Pattern.compile(regex).matcher(text);
+              return matcher.find() ? matcher.group() : "no match";
+          }
+
+          public static void main(String[] args) {
+              String html = "<b>one</b><b>two</b>";
+              System.out.println(first(html, "<b>.*</b>"));
+              System.out.println(first(html, "<b>.*?</b>"));
+              System.out.println(first("aaa", "a*a"));
+              System.out.println(first("aaa", "a*+a"));
+          }
+      }
+    notes:
+      - lines: "12"
+        text: 'Greedy `.*` runs to the end of the text and backs up only as far as the **last** `</b>`.'
+      - lines: "13"
+        text: 'Reluctant `.*?` grows one character at a time and stops at the **first** `</b>`.'
+      - lines: "14"
+        text: 'Greedy `a*` takes all three letters, then gives one back so that the final `a` can match.'
+      - lines: "15"
+        text: 'Possessive `a*+` takes all three and refuses to give any back, so the final `a` has nothing left.'
+    output: |
+      <b>one</b><b>two</b>
+      <b>one</b>
+      aaa
+      no match
+  - title: "Groups, names, backreferences, alternation and boundaries"
+    runnable: true
+    code: |
+      import java.util.regex.Matcher;
+      import java.util.regex.Pattern;
+
+      public class Main {
+          public static void main(String[] args) {
+              Matcher date = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})").matcher("due 2025-01-31");
+              if (date.find()) {
+                  System.out.println(date.group() + " | " + date.group(1) + " | " + date.group(2) + " | " + date.group(3));
+                  System.out.println(date.groupCount());
+              }
+
+              Matcher address = Pattern.compile("(?<user>\\w+)@(?<host>\\w+)").matcher("asha@nexora");
+              if (address.matches()) {
+                  System.out.println(address.group("user") + " " + address.group("host"));
+              }
+
+              System.out.println("hello".matches(".*(\\w)\\1.*") + " " + "world".matches(".*(\\w)\\1.*"));
+              System.out.println("photo.jpeg".matches(".+\\.(png|jpe?g|gif)") + " " + "photo.bmp".matches(".+\\.(png|jpe?g|gif)"));
+              System.out.println(Pattern.compile("\\bcat\\b").matcher("concat cat catalog").results().count());
+          }
+      }
+    notes:
+      - lines: "6-9"
+        text: 'Three pairs of parentheses, three captured groups. `group()` or `group(0)` is the whole match; `groupCount()` does not count group 0.'
+      - lines: "12-14"
+        text: 'Named groups read better than numbers and survive when another group is added in front.'
+      - lines: "17"
+        text: '`(\w)\1` is a word character followed by the same character again: the double `l` in `hello`.'
+      - lines: "18"
+        text: 'Alternation inside a group lists the allowed extensions; `e?` covers both `jpg` and `jpeg`.'
+      - lines: "19"
+        text: '`\b` demands a word boundary on both sides, so only the standalone word counts.'
+    output: |
+      2025-01-31 | 2025 | 01 | 31
+      3
+      asha nexora
+      true false
+      true false
+      1
+
+useCases:
+  - "Describing formats: identifiers, codes, version numbers, timestamps."
+  - "Capturing the parts of a structured line — a date's year, month and day, or the fields of a log entry."
+  - "Finding whole words, repeated words or text between delimiters."
+  - "Accepting several spellings or file types with alternation."
+
+mistakes:
+  - title: "Leaving the dot unescaped"
+    detail: "`\"1.5\".matches(\"1.5\")` is true, but so is `\"1x5\".matches(\"1.5\")`: the dot matches any character. Patterns for file extensions, IP addresses and decimal numbers are often too permissive for this reason."
+    fix: "Escape it (`\\.` in the regex) or put it in a class (`[.]`)."
+  - title: "Greedy matching between delimiters"
+    detail: "`\".*\"` applied to a line with two quoted strings matches from the first quote to the very last one."
+    fix: "Use a reluctant quantifier (`\".*?\"`) or, better, a negated class that cannot cross the delimiter (`\"[^\"]*\"`)."
+  - title: "Misjudging the scope of alternation"
+    detail: "`^cat|dog$` matches anything that starts with `cat` or ends with `dog`, such as `category`. The `|` splits the whole pattern, anchors included."
+    fix: "Group the alternatives: `^(cat|dog)$`."
+  - title: "Treating a character class as a word"
+    detail: "`[jpg]` is not the text `jpg`; it is one character that is `j`, `p` or `g`. `[png|gif]` likewise is a single character, and the `|` in it is literal."
+    fix: "Use a group for alternatives: `(png|gif)`."
+  - title: "Assuming \\d and \\w understand every alphabet"
+    detail: "By default they are ASCII-only, so `\\w+` does not match `José` in full or any word written in Devanagari."
+    fix: "Use Unicode properties (`\\p{L}+`) or compile with `Pattern.UNICODE_CHARACTER_CLASS`."
+  - title: "Applying a quantifier to more or less than intended"
+    detail: "`ab+` repeats only `b`. `(ab)+` repeats the pair."
+    fix: "Parenthesise the unit you want repeated; use `(?:...)` when you do not need to capture it."
+
+bestPractices:
+  - "Be as specific as the data allows: `[0-9]{4}` rather than `.+`."
+  - "Prefer a negated class (`[^,]*`) to a reluctant dot (`.*?`) when reading up to a delimiter."
+  - "Name your groups when a pattern has more than two."
+  - "Use non-capturing groups for pure grouping."
+  - "Anchor validation patterns, or use `matches()`, so that extra text cannot slip through."
+  - "Split a long pattern into named pieces or use the comments flag so that the next reader can follow it."
+
+performance: |
+  The more precisely a pattern says what may come next, the less the engine has to guess and retry. Specific classes beat the dot; a negated class beats a reluctant quantifier, which re-checks the rest of the pattern after every character; possessive quantifiers and atomic groups remove backtracking where it cannot help. Capturing groups cost a little bookkeeping each; non-capturing groups cost none.
+
+comparison:
+  title: "Quantifiers and their three modes"
+  columns: ["Greedy", "Meaning", "Reluctant", "Possessive"]
+  rows:
+    - ["`X?`", "Zero or one", "`X??`", "`X?+`"]
+    - ["`X*`", "Zero or more", "`X*?`", "`X*+`"]
+    - ["`X+`", "One or more", "`X+?`", "`X++`"]
+    - ["`X{n}`", "Exactly n", "`X{n}?`", "`X{n}+`"]
+    - ["`X{n,}`", "At least n", "`X{n,}?`", "`X{n,}+`"]
+    - ["`X{n,m}`", "Between n and m", "`X{n,m}?`", "`X{n,m}+`"]
+
+interview:
+  - q: "What is the difference between a greedy and a reluctant quantifier?"
+    a: "A greedy quantifier matches as many characters as it can and backs off only if the rest of the pattern fails. A reluctant one, written with a trailing `?`, matches as few as it can and extends only when necessary. On `<b>one</b><b>two</b>`, `<b>.*</b>` matches the whole string and `<b>.*?</b>` matches the first element."
+  - q: "What do \\d, \\w and \\s match?"
+    a: "`\\d` a digit, `\\w` a word character — letter, digit or underscore — and `\\s` a whitespace character. By default they are limited to ASCII. `\\D`, `\\W` and `\\S` are their complements."
+  - q: "What is a capturing group and how are groups numbered?"
+    a: "A parenthesised part of a pattern whose matched text is stored for later use. Groups are numbered from 1 in the order of their opening parentheses; group 0 is the entire match. `(?<name>...)` adds a name, and `(?:...)` groups without capturing."
+  - q: "What is the difference between [abc] and (abc)?"
+    a: "`[abc]` is a character class: it matches exactly one character, which may be `a`, `b` or `c`. `(abc)` is a group: it matches the three-character sequence `abc` and captures it."
+  - q: "What does \\b mean?"
+    a: "A word boundary: a zero-width position between a word character and a non-word character, or at the start or end of the input next to a word character. `\\bcat\\b` matches `cat` only as a whole word."
+  - q: "What is a possessive quantifier?"
+    a: "A quantifier written with a trailing `+`, such as `a*+`, that matches as much as possible and never releases what it matched. It prevents backtracking into that part of the pattern, which makes failures fast but can make a pattern unmatchable if later parts need those characters."
+
+exercise:
+  title: "A pattern for product codes"
+  prompt: |
+    A valid product code is two upper-case letters, a hyphen, four digits and then, optionally, one lower-case letter.
+
+    Put a regex in `CODE` so that the program prints the expected output. `matches` already requires the whole string to fit.
+  starter: |
+    public class Main {
+        static final String CODE = "";
+
+        public static void main(String[] args) {
+            String[] samples = {"AB-1234", "AB-1234x", "ab-1234", "ABC-1234", "AB-123", "AB-1234xy"};
+            for (String sample : samples) {
+                System.out.println(sample + " " + sample.matches(CODE));
+            }
+        }
+    }
+  expectedOutput: |
+    AB-1234 true
+    AB-1234x true
+    ab-1234 false
+    ABC-1234 false
+    AB-123 false
+    AB-1234xy false
+  hints:
+    - "Two upper-case letters: `[A-Z]{2}`."
+    - "Four digits: `\\d{4}`, which in a Java string is `\"\\\\d{4}\"`."
+    - "An optional lower-case letter at the end: `[a-z]?`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("aab".matches("a*b") + " " + "b".matches("a*b") + " " + "b".matches("a+b"));
+          }
+      }
+    options:
+      - "true true true"
+      - "true false false"
+      - "true true false"
+      - "false true false"
+    answer: 2
+    explain: "`a*` allows zero or more `a`, so both `aab` and `b` match `a*b`. `a+` requires at least one `a`, so `b` alone does not match `a+b`."
+  - type: mcq
+    prompt: "What does `[^0-9]` match?"
+    options:
+      - "The start of the input followed by a digit"
+      - "Any one character that is not a digit"
+      - "Any number of non-digits"
+      - "A literal caret or a digit"
+    answer: 1
+    explain: "Inside brackets a leading `^` negates the class. A class always matches exactly one character; repetition needs a quantifier. Outside brackets `^` is the start-of-input anchor."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String text = "a1b22c333";
+              System.out.println(text.replaceAll("\\d+", "#") + " " + text.replaceAll("\\d+?", "#"));
+          }
+      }
+    options:
+      - "a#b#c# a#b#c#"
+      - "a#b#c# a#b##c###"
+      - "a#b##c### a#b#c#"
+      - "### a#b#c#"
+    answer: 1
+    explain: "Greedy `\\d+` takes each whole run of digits, so each run becomes one `#`. Reluctant `\\d+?` takes the minimum — one digit — so every digit is replaced separately."
+  - type: mcq
+    prompt: "Which regex matches a string that is exactly `cat` or exactly `dog`, and nothing else, when used with `find()`?"
+    options:
+      - "`^cat|dog$`"
+      - "`^(cat|dog)$`"
+      - "`[cat|dog]`"
+      - "`cat|dog`"
+    answer: 1
+    explain: "Alternation has the lowest precedence, so without the group the anchors attach to one alternative each. The bracket form is a single character out of a set, and the unanchored form matches inside longer text."
+
+related: [regular-expressions, regex-in-practice, string-methods]
+references:
+  - { label: "Pattern — summary of regular-expression constructs", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/regex/Pattern.html" }
+  - { label: "Regular Expressions — dev.java", url: "https://dev.java/learn/regex/" }

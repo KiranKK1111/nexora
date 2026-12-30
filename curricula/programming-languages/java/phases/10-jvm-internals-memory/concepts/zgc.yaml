@@ -1,0 +1,16 @@
+id: "zgc"
+title: "ZGC"
+summary: "See how ZGC keeps pauses under a millisecond on heaps from megabytes to terabytes by doing marking and relocation concurrently, using coloured pointers and load barriers. It is generational since Java 21, and generational is its only mode since Java 24."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Explain how coloured pointers and load barriers let ZGC move objects while the application runs."
+  - "State ZGC's history: production-ready in Java 15, generational in Java 21, generational by default in Java 23, non-generational mode removed in Java 24."
+  - "Describe the cost of ZGC: lower throughput and more memory headroom than G1."
+  - "Enable ZGC with `-XX:+UseZGC` and judge whether a workload needs it."
+prerequisites:
+  - "g1-collector"
+covers:
+  - "r10.zgc"

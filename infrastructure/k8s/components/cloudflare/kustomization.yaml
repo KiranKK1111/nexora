@@ -1,0 +1,32 @@
+# Component: the site is behind Cloudflare (or another CDN that proxies every
+# request).
+#
+# Problem: once a CDN is in front, every request reaches Traefik from one of the
+# CDN's addresses. A per-IP rate limit would then count Cloudflare, not
+# visitors - thousands of learners would share a handful of buckets.
+#
+# Fix: key the ingress rate limit on `CF-Connecting-IP`, the header in which
+# Cloudflare reports the visitor's address.
+#
+# PREREQUISITE - or this is trivially bypassed: the server must accept web
+# traffic ONLY from Cloudflare. Anyone who can reach the origin directly can
+# send any CF-Connecting-IP they like. Restrict ports 80/443 to Cloudflare's
+# published ranges (https://www.cloudflare.com/ips/) in the Hostinger firewall.
+#
+# RELATED, for the gateway's own per-IP limit: Traefik must be told to trust
+# X-Forwarded-For from Cloudflare, see the commented block in
+# cluster-addons/traefik/helmchartconfig.yaml.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+patches:
+  - target:
+      group: traefik.io
+      kind: Middleware
+      name: api-rate-limit
+      namespace: nexora
+    patch: |-
+      - op: add
+        path: /spec/rateLimit/sourceCriterion
+        value:
+          requestHeaderName: CF-Connecting-IP

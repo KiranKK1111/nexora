@@ -1,0 +1,318 @@
+id: varargs
+title: "Varargs: variable-length argument lists"
+summary: "Let one method accept zero, one or many arguments. See that the three dots are an array in disguise, learn the two placement rules, and find out why a varargs method is always the compiler's last choice."
+classification: core
+difficulty: intermediate
+minutes: 20
+status: guide
+objectives:
+  - "Declare and call a method with a variable-length parameter."
+  - "Explain what the compiler does with the arguments of a varargs call."
+  - "State the rules for where a varargs parameter may appear and how many a method may have."
+  - "Predict which overload is chosen when a varargs method competes with fixed-parameter methods."
+  - "Describe when an array parameter can be replaced by varargs and when it cannot."
+prerequisites: [method-calls-and-pass-by-value, arrays, type-conversion]
+covers:
+  - r02.varargs
+  - n01.var-arg-methods
+  - n01.var-arg-vs-array-parameter
+
+why: |
+  A method's parameter list is fixed: `sum(int a, int b)` adds exactly two numbers. For three you need another method, for four another. Before Java 5 the only general solution was to take an array, which pushed the clutter onto every caller: `sum(new int[] {1, 2, 3})`.
+
+  A variable-length parameter — *varargs* — keeps the array inside the method and lets the caller simply list the values: `sum(1, 2, 3)`. It is how `System.out.printf`, `String.format` and `List.of` accept any number of arguments.
+
+explain:
+  beginner: |
+    Put three dots after the type of the last parameter:
+
+    - `static int sum(int... numbers) { ... }`
+
+    The method can now be called with any number of `int` arguments, including none: `sum()`, `sum(5)`, `sum(1, 2, 3, 4)`.
+
+    Inside the method, `numbers` is an ordinary `int[]`. It has a `length`, you index it with `numbers[0]`, and you loop over it like any array. With no arguments it is an empty array of length 0, not `null`.
+
+    A method may have normal parameters as well, as long as the varargs parameter comes last: `static void report(String label, double... readings)`.
+  intermediate: |
+    **What the compiler does.** `int... numbers` declares a parameter of type `int[]`. At each call written with separate values, the compiler creates the array for you: `sum(1, 2, 3)` is compiled as `sum(new int[] {1, 2, 3})` and `sum()` as `sum(new int[0])`. The method cannot tell the difference, and you may pass an existing array yourself: `sum(values)`.
+
+    **Two placement rules.**
+
+    - The varargs parameter must be the **last** parameter. Anything after it would make it impossible to tell where the list ends.
+    - A method may have **only one**.
+
+    **Varargs and array parameters.** Because `int... xs` *is* `int[] xs` as far as the method's signature is concerned, a class cannot declare both `m(int[] xs)` and `m(int... xs)`: the compiler reports that it cannot declare both. An existing `int[]` parameter can always be changed to `int...` — every existing call passes an array, which is still accepted. The reverse change breaks every caller that lists separate values. Even `main` can be written `public static void main(String... args)`.
+
+    A varargs parameter whose element type is itself an array, `int[]... rows`, is a two-dimensional array: `int[][]`.
+
+    **Overloading.** Several methods may share a name if their parameter lists differ; the compiler picks one for each call. It searches in three passes and stops at the first pass that finds a match:
+
+    - first, methods that match using only exact types and widening;
+    - second, methods that match if boxing or unboxing between primitives and their wrapper objects is also allowed;
+    - last, varargs methods.
+
+    So a fixed-parameter method always beats a varargs method that could also accept the call. Varargs is the fallback of last resort — which is what keeps old code compiling the same way after a varargs overload is added.
+  advanced: |
+    **The null and single-array traps.** Passing a bare `null` to a `String...` parameter passes a null *array*, not an array containing one null, and `args.length` then throws; the compiler warns about the ambiguous call. With `Object... items`, passing a `String[]` is taken as the whole argument array, so the method sees each string as a separate item; cast to `Object` to pass the array as a single element. Primitive arrays do the opposite: an `int[]` is not an `Object[]`, so passed to `Object...` it becomes one element. This is the reason `Arrays.asList(intArray)` yields a list with a single `int[]` in it.
+
+    **Ambiguity.** Two varargs overloads can both apply to one call. The compiler then prefers the more specific — `m(int...)` over `m(long...)` for `m(1, 2)` — and reports an error when neither is more specific, as with `m(int...)` and `m(boolean...)` called as `m()`. Overloading a varargs method is rarely worth the confusion.
+
+    **Cost.** Every call that lists values allocates a new array. The JIT often removes the allocation after inlining, but hot library methods do not rely on that: `List.of` has fixed overloads for up to ten elements, and logging APIs offer one- and two-argument versions, with varargs only for the long tail.
+
+    **Generics.** A varargs parameter of a generic type, such as `T... items`, needs an array of a type that cannot be fully checked at run time. The compiler warns of possible *heap pollution*, and a method that neither stores into the array nor lets it escape can declare itself safe with `@SafeVarargs`. That belongs to the generics lessons.
+
+    **API design.** When at least one argument is required, say so in the signature: `max(int first, int... rest)` makes an empty call a compile-time error instead of a run-time one. In the class file a varargs method is an ordinary method with an array parameter and the `ACC_VARARGS` flag set, which tells the compiler it may build the array.
+
+examples:
+  - title: "Zero, one, many — or an array"
+    runnable: true
+    code: |
+      public class Main {
+          static int sum(int... numbers) {
+              int total = 0;
+              for (int number : numbers) {
+                  total += number;
+              }
+              return total;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(sum());
+              System.out.println(sum(5));
+              System.out.println(sum(1, 2, 3, 4));
+              System.out.println(sum(new int[] {10, 20}));
+          }
+      }
+    notes:
+      - { lines: "2", text: "`int...` means: any number of ints. Inside the method `numbers` has type `int[]`." }
+      - { lines: "11", text: "No arguments: the method receives an empty array, the loop runs zero times and the total stays 0." }
+      - { lines: "13", text: "The compiler packs the four values into a new `int[4]` and passes that." }
+      - { lines: "14", text: "An existing array is passed as it is. No second array is wrapped around it." }
+    output: |
+      0
+      5
+      10
+      30
+  - title: "Normal parameters first, varargs last"
+    runnable: true
+    code: |
+      public class Main {
+          static void report(String label, double... readings) {
+              if (readings.length == 0) {
+                  System.out.println(label + ": no readings");
+                  return;
+              }
+              double total = 0;
+              for (double reading : readings) {
+                  total += reading;
+              }
+              System.out.println(label + ": " + readings.length + " readings, average " + total / readings.length);
+          }
+
+          public static void main(String[] args) {
+              report("Morning");
+              report("Noon", 20.5, 21.5);
+              report("Night", 18, 19, 20);
+          }
+      }
+    notes:
+      - { lines: "2", text: "The first argument always goes to `label`. Everything after it is collected into `readings`." }
+      - { lines: "3-6", text: "An empty argument list is legal, so a varargs method has to decide what zero values means. Here it avoids dividing by zero." }
+      - { lines: "17", text: "The `int` arguments widen to `double` one by one as they are stored in the array." }
+    output: |
+      Morning: no readings
+      Noon: 2 readings, average 21.0
+      Night: 3 readings, average 19.0
+  - title: "Varargs is the compiler's last choice"
+    runnable: true
+    code: |
+      public class Main {
+          static void show(int x) {
+              System.out.println("one int");
+          }
+
+          static void show(long x) {
+              System.out.println("one long");
+          }
+
+          static void show(int... xs) {
+              System.out.println("varargs, " + xs.length + " values");
+          }
+
+          public static void main(String[] args) {
+              byte b = 7;
+              show(7);
+              show(7L);
+              show(b);
+              show();
+              show(7, 8);
+          }
+      }
+    notes:
+      - { lines: "16", text: "Both `show(int)` and `show(int...)` could take one int. The fixed-parameter method is found in the first pass, so the varargs method is never considered." }
+      - { lines: "18", text: "A `byte` widens to `int` or to `long`. Both fixed methods apply; the more specific one, `int`, wins. Varargs is still not consulted." }
+      - { lines: "19-20", text: "No fixed-parameter method accepts zero or two arguments, so the search reaches the final pass and picks the varargs method." }
+    output: |
+      one int
+      one long
+      one int
+      varargs, 0 values
+      varargs, 2 values
+  - title: "Declarations the compiler accepts and rejects"
+    runnable: false
+    code: |
+      static void a(int... xs) { }                 // fine
+      static void b(String s, int... xs) { }       // fine: varargs is last
+      static void c(int[]... rows) { }             // fine: rows is an int[][]
+
+      // static void d(int... xs, String s) { }    error: varargs must be the last parameter
+      // static void e(int... xs, int... ys) { }   error: only one varargs parameter
+
+      static void f(int[] xs) { }
+      // static void f(int... xs) { }              error: cannot declare both f(int...) and f(int[])
+    notes:
+      - { lines: "3", text: "Each argument is an `int[]`; the collected parameter is an array of them." }
+      - { lines: "8-9", text: "To the JVM both methods have the same parameter type, `int[]`, so they are the same method declared twice." }
+
+useCases:
+  - "Formatting: `String.format(\"%s scored %d\", name, score)` and `System.out.printf` take a pattern followed by any number of values."
+  - "Small fixed collections: `List.of(\"a\", \"b\", \"c\")`, `Set.of(...)`, `Arrays.asList(...)`."
+  - "Utility methods where the natural call lists the values: `max(3, 9, 2)`, `String.join(\"-\", \"a\", \"b\", \"c\")`."
+  - "Logging and messages with placeholders, where the number of values depends on the message."
+
+mistakes:
+  - title: "Putting the varargs parameter first"
+    detail: "`static void log(String... parts, int level)` does not compile. With the variable part in front there is no way to know where it stops."
+    fix: "Move fixed parameters to the front: `log(int level, String... parts)`."
+  - title: "Assuming at least one argument"
+    detail: "`static int max(int... xs) { int best = xs[0]; ... }` throws `ArrayIndexOutOfBoundsException` when called as `max()`, which the compiler happily accepts."
+    fix: "Require the first value in the signature — `max(int first, int... rest)` — or handle `length == 0` explicitly."
+  - title: "Expecting the varargs overload to be chosen"
+    detail: "With `show(long x)` and `show(int... xs)` in the same class, `show(5)` calls the `long` version: widening is tried before varargs."
+    fix: "Do not overload a varargs method with methods that accept the same arguments. Give them different names."
+  - title: "Passing null"
+    detail: "`print(null)` for a parameter `String... words` sets `words` itself to `null`. A loop over it throws `NullPointerException`."
+    fix: "Call `print()` for no arguments. To pass one null element write `print((String) null)`."
+  - title: "Passing a primitive array to Object..."
+    detail: "`Arrays.asList(new int[] {1, 2, 3})` produces a list of size 1 holding the array, because an `int[]` is a single `Object`, not an `Object[]`."
+    fix: "Use an array of the wrapper type, or a method written for primitive arrays, such as `Arrays.stream(int[])`."
+
+bestPractices:
+  - "Use varargs when callers will usually list a handful of values; take a collection when they will usually already have one."
+  - "If at least one argument is required, declare it as a normal parameter in front of the varargs."
+  - "Decide and document what an empty argument list means."
+  - "Do not modify the varargs array and do not store it: the caller may have passed its own array."
+  - "Avoid overloading a varargs method; if you must, make sure no call can match two of them."
+  - "On hot paths, add fixed-parameter overloads for the common small cases to avoid allocating an array per call."
+
+performance: |
+  A call that lists its arguments allocates an array of that length each time. In ordinary code this is invisible. In a tight loop called millions of times it can become the dominant allocation, which is why performance-sensitive APIs pair a varargs method with fixed-parameter overloads for one, two or three arguments.
+
+comparison:
+  title: "Array parameter and varargs parameter"
+  columns: ["Aspect", "void m(int[] xs)", "void m(int... xs)"]
+  rows:
+    - ["Type of xs inside the method", "int[]", "int[]"]
+    - ["Call with an array", "m(values)", "m(values)"]
+    - ["Call with listed values", "Not allowed: m(new int[] {1, 2})", "m(1, 2)"]
+    - ["Call with nothing", "Not allowed: m(new int[0])", "m()"]
+    - ["Position in the parameter list", "Anywhere, any number", "Last only, at most one"]
+    - ["Priority among overloads", "Normal", "Lowest"]
+
+interview:
+  - q: "What is a varargs parameter and how is it implemented?"
+    a: "A parameter declared as `Type... name` that accepts zero or more arguments of that type. It is an array parameter: the compiler collects the listed arguments into a new array at each call site, or passes an array you supply directly. It was added in Java 5."
+  - q: "What are the rules for declaring varargs?"
+    a: "A method can have at most one varargs parameter and it must be the last parameter. Fixed parameters may come before it. A method `m(int...)` cannot coexist with `m(int[])`, because both have the same signature."
+  - q: "Given show(int), show(long) and show(int...), which does show(5) call, and why?"
+    a: "`show(int)`. Overload resolution works in phases: exact and widening conversions first, then boxing and unboxing, and only then varargs. A method found in an earlier phase wins, so varargs methods have the lowest priority."
+  - q: "Can you replace an array parameter with varargs, and the other way round?"
+    a: "Changing `int[]` to `int...` is safe: existing callers pass arrays, which remain valid. Changing `int...` to `int[]` breaks every caller that lists separate arguments or passes none."
+  - q: "What does a varargs method receive when it is called with no arguments?"
+    a: "An empty array of length zero, never `null`. The parameter is `null` only if the caller explicitly passes a null array reference."
+
+exercise:
+  title: "A max that needs at least one number"
+  prompt: |
+    Complete `max` so that it returns the largest of all the values it is given. Its signature requires one value and allows any number more, so `max()` would not compile.
+
+    `main` is already written. Do not change it.
+  starter: |
+    public class Main {
+        static int max(int first, int... rest) {
+            // Start with first, then compare against every value in rest.
+            return 0;
+        }
+
+        public static void main(String[] args) {
+            System.out.println(max(4));
+            System.out.println(max(3, 9, 2));
+            System.out.println(max(-5, -2, -8));
+        }
+    }
+  expectedOutput: |
+    4
+    9
+    -2
+  hints:
+    - "`rest` is an `int[]`. When only one argument is passed it is empty, and a loop over it does nothing."
+    - "Keep a variable `best` that starts as `first` and is replaced whenever a larger value turns up."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static int count(int... xs) {
+              return xs.length;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(count() + " " + count(4) + " " + count(new int[] {4, 5, 6}));
+          }
+      }
+    options:
+      - "0 1 3"
+      - "0 1 1"
+      - "0 4 3"
+      - "It throws NullPointerException on the first call"
+    answer: 0
+    explain: "No arguments gives an empty array, length 0. One argument gives an array of length 1 — the value 4 is the element, not the length. An array passed directly is used as the parameter itself, so its three elements count as three; it is not wrapped as a single element."
+  - type: mcq
+    prompt: "Which declaration compiles?"
+    options:
+      - "`static void m(int... a, int b) { }`"
+      - "`static void m(int... a, String... b) { }`"
+      - "`static void m(String a, int... b) { }`"
+      - "`static void m(int a..., int b) { }`"
+    answer: 2
+    explain: "There may be one varargs parameter and it must come last; ordinary parameters may precede it. The dots follow the type, not the name."
+  - type: predict
+    prompt: "What does this print?"
+    code: |
+      public class Main {
+          static void take(long x) {
+              System.out.println("long");
+          }
+
+          static void take(int... xs) {
+              System.out.println("varargs");
+          }
+
+          public static void main(String[] args) {
+              take(3);
+          }
+      }
+    options:
+      - "varargs"
+      - "long"
+      - "It does not compile: the call is ambiguous"
+      - "long, then varargs"
+    answer: 1
+    explain: "The argument `3` is an `int`. The compiler first looks for a method that fits without varargs, and `take(long)` does, by widening. The search stops there. The varargs method looks like the closer match, but it is only considered when nothing else applies."
+
+related: [method-calls-and-pass-by-value, arrays, type-conversion, array-traversal-algorithms]
+references:
+  - { label: "JLS §8.4.1 — Formal parameters (variable arity)", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.1" }
+  - { label: "JLS §15.12.2 — Compile-time step 2: determine method signature", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.12.2" }
+  - { label: "Varargs — Java language guide", url: "https://docs.oracle.com/javase/8/docs/technotes/guides/language/varargs.html" }

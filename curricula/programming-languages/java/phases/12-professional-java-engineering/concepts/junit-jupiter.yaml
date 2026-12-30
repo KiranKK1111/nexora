@@ -1,0 +1,17 @@
+id: "junit-jupiter"
+title: "JUnit Jupiter"
+summary: "The standard way to write tests on the JVM, introduced with JUnit 5 and carried forward by later generations. Write `@Test` methods, follow the lifecycle callbacks, and use assertions that report exactly what differed."
+classification: "core"
+difficulty: "beginner"
+minutes: 35
+status: "outline"
+objectives:
+  - "Write and run tests with `@Test`, `@BeforeEach`, `@AfterEach`, `@BeforeAll` and `@AfterAll`."
+  - "Use `assertEquals`, `assertThrows`, `assertAll` and `assertTimeout` appropriately."
+  - "Explain why a new test instance is created for each test method by default."
+  - "Describe how the JUnit Platform, Jupiter and the build tool's test task fit together."
+prerequisites:
+  - "unit-testing"
+covers:
+  - "r12.junit-5"
+  - "r12.unit-testing"

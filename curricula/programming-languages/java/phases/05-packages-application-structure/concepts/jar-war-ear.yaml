@@ -1,0 +1,291 @@
+id: jar-war-ear
+title: "JAR, WAR and EAR archives"
+summary: "Three archive formats for three deployment targets: what each one contains, which kind of server it is handed to, and why most new services ship as an executable JAR or a container image instead."
+classification: legacy
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "Describe the contents and purpose of a JAR, a WAR and an EAR."
+  - "Place classes, libraries and web files correctly inside a WAR."
+  - "Tell a servlet container from a full application server, and a web application from an enterprise application."
+  - "Explain why most new services ship as an executable JAR or a container image."
+prerequisites: [jar-files]
+covers:
+  - n02.jar-vs-war-vs-ear
+  - n02.web-vs-enterprise-applications
+  - n02.web-server-vs-application-server
+
+why: |
+  For about twenty years the standard way to run server-side Java was not to start your own program at all. An administrator ran one large, long-lived **server**, and developers handed it applications to host. The server needed each application in a known shape so that it could find the web pages, the classes and the configuration without being told. The WAR and EAR formats are those shapes.
+
+  New services rarely work this way now, which is why this lesson is classified as legacy. You still need the vocabulary: the formats are alive in many companies, build tools still offer `war` packaging, and job interviews still ask for the difference.
+
+analogy: |
+  A shopping centre gives every tenant the same kind of unit: shop window at the front, stockroom behind a staff-only door, a standard form listing what the shop sells. Because every unit has that layout, the centre can provide lighting, security and customers to any tenant without special arrangements.
+
+  The centre is the server and a shop unit is a WAR: public files at the front, `WEB-INF` as the staff-only stockroom, `web.xml` as the form. An EAR is one company renting several units plus a shared warehouse under a single contract.
+
+explain:
+  beginner: |
+    All three are ZIP archives made with the same `jar` tool. They differ in what is inside and who receives them.
+
+    - **JAR** (Java archive) — classes and resources. It is a library, or a program you start yourself with `java`. This is the format from the previous two lessons.
+    - **WAR** (web archive) — one web application: web pages, the application's classes and the library JARs it needs, in a fixed layout. You hand it to a web server that runs Java, and the server runs it.
+    - **EAR** (enterprise archive) — a bundle of several modules, typically WARs and JARs, that make up one large business application. You hand it to an application server.
+
+    A useful shorthand is: EAR = WARs + JARs.
+
+    Today a typical new service is neither a WAR nor an EAR. It is an executable JAR that contains its own web server, usually delivered inside a container image.
+  intermediate: |
+    **Inside a WAR.** The root holds what browsers may request directly: HTML, CSS, images. One special directory, `WEB-INF`, is never served to a browser:
+
+    - `WEB-INF/classes/` — the application's own compiled classes, in package directories.
+    - `WEB-INF/lib/` — the library JARs the application depends on.
+    - `WEB-INF/web.xml` — the deployment descriptor that maps URLs to classes. It has been optional since Servlet 3.0, when annotations took over most of its job.
+
+    **Inside an EAR.** Module archives at the root (`shop.war`, `billing-ejb.jar`), an optional `lib/` directory of JARs shared by all modules, and `META-INF/application.xml` listing the modules.
+
+    **Web application or enterprise application.** A web application uses only the web technologies: servlets, server pages, filters, WebSocket. An enterprise application also uses services of the wider platform, such as Enterprise JavaBeans, messaging (JMS) and distributed transactions.
+
+    **Which server.** The notes' terms "web server" and "application server" map onto two kinds of Java server:
+
+    - A **servlet container** (web server in this sense) such as Tomcat or Jetty implements the web technologies. It deploys WARs. It cannot deploy an EAR.
+    - An **application server** such as WildFly, GlassFish, Payara, Open Liberty or WebLogic implements the whole enterprise platform and contains a servlet container. It deploys WARs and EARs.
+
+    Plain HTTP servers such as nginx or Apache httpd are a third thing: they serve files and forward requests, and run no Java.
+  advanced: |
+    A server gives each deployed application its own class loader. For a WAR it searches `WEB-INF/classes` first and then the JARs in `WEB-INF/lib`, and — unlike the normal parent-first rule — web application loaders usually prefer the application's own copy of a class over the server's, except for JDK and platform API classes. This isolation lets two applications on one server use different versions of the same library. It is also the source of the classic redeploy memory leak: one stray reference from a server-level object to an application class keeps the whole old class loader, and every class it loaded, alive.
+
+    In an EAR the loaders form a tree: shared `lib/` JARs and EJB modules are visible to the WARs, while each WAR's own classes stay private. Packaging a "skinny" WAR, with common libraries moved to the EAR level, depends on that.
+
+    **Naming.** The platform was called J2EE, then Java EE. In 2017 Oracle handed it to the Eclipse Foundation, where it became **Jakarta EE**. Jakarta EE 9 (2020) renamed every API package from `javax.*` to `jakarta.*`, so `javax.servlet.http.HttpServlet` became `jakarta.servlet.http.HttpServlet`. Tomcat 10 and later use the new names; an application compiled against the old ones does not run there unchanged. The Java EE modules that used to ship inside the JDK (JAXB, JAX-WS and others) were removed in Java 11.
+
+    **Why the model changed.** With an embedded server — Tomcat, Jetty or Netty as a library inside your application — the relationship is turned round: the application starts the server, not the other way. One process holds one application with exactly the libraries it was tested with, it starts with `java -jar`, and it fits a container image and an orchestrator such as Kubernetes, which now does the isolating and restarting that application servers used to do. Frameworks such as Spring Boot, Quarkus and Micronaut work this way by default; a WAR is still produced when the target is an existing server.
+
+examples:
+  - title: "The layout of a WAR"
+    runnable: false
+    code: |
+      // shop.war
+      //   index.html
+      //   css/site.css
+      //   WEB-INF/web.xml
+      //   WEB-INF/classes/com/acme/shop/CartServlet.class
+      //   WEB-INF/classes/com/acme/shop/Cart.class
+      //   WEB-INF/lib/text.jar
+      //   META-INF/MANIFEST.MF
+      //
+      // Built from a directory that already has this shape:
+      //   jar --create --file shop.war -C webapp .
+      //
+      // Deployed by copying it into the server, for example Tomcat:
+      //   cp shop.war /opt/tomcat/webapps/
+      //   -> served at http://localhost:8080/shop/
+    notes:
+      - { lines: "2-3", text: "Files outside `WEB-INF` are public. A browser can request `/shop/index.html` and `/shop/css/site.css`." }
+      - { lines: "4", text: "The deployment descriptor. Optional on current servers when the classes use annotations such as `@WebServlet`." }
+      - { lines: "5-6", text: "The application's own classes, below `WEB-INF/classes`, in package directories. This directory acts as a classpath root." }
+      - { lines: "7", text: "Each library JAR in `WEB-INF/lib` is on the application's classpath automatically. No `-cp` and no manifest `Class-Path` are involved." }
+      - { lines: "11", text: "A WAR is created with the ordinary `jar` tool. Only the file ending and the internal layout make it a WAR." }
+      - { lines: "14-15", text: "The server notices the file, unpacks it and starts the application under a path taken from the archive's name." }
+  - title: "The layout of an EAR"
+    runnable: false
+    code: |
+      // acme.ear
+      //   shop.war                  the customer web site
+      //   admin.war                 the back-office web site
+      //   billing-ejb.jar           business components (EJB module)
+      //   lib/text.jar              shared by every module
+      //   META-INF/application.xml  lists the modules
+      //
+      // Deployed as one unit to an application server such as WildFly.
+      // A servlet container such as Tomcat cannot deploy it.
+    notes:
+      - { lines: "2-4", text: "Each module is a complete archive of its own kind. The EAR adds nothing but grouping." }
+      - { lines: "5", text: "Libraries here are visible to all modules, so they need not be repeated in each WAR's `WEB-INF/lib`." }
+      - { lines: "6", text: "The enterprise deployment descriptor. It names the modules and the URL path of each web module." }
+  - title: "Telling the three apart by their entries"
+    runnable: true
+    code: |
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(kind(List.of(
+                      "META-INF/MANIFEST.MF",
+                      "com/acme/text/Slug.class")));
+              System.out.println(kind(List.of(
+                      "index.html",
+                      "WEB-INF/web.xml",
+                      "WEB-INF/lib/text.jar")));
+              System.out.println(kind(List.of(
+                      "META-INF/application.xml",
+                      "shop.war",
+                      "billing-ejb.jar")));
+          }
+
+          static String kind(List<String> entries) {
+              boolean web = false;
+              for (String entry : entries) {
+                  if (entry.equals("META-INF/application.xml")) {
+                      return "EAR: deploy to an application server";
+                  }
+                  if (entry.startsWith("WEB-INF/")) {
+                      web = true;
+                  }
+              }
+              return web ? "WAR: deploy to a servlet container" : "JAR: put on the classpath";
+          }
+      }
+    notes:
+      - { lines: "21-23", text: "An enterprise descriptor identifies an EAR." }
+      - { lines: "24-26", text: "A `WEB-INF` directory identifies a web application." }
+      - { lines: "28", text: "Anything else is a plain JAR. The file ending is a convention; the layout is what a server actually relies on." }
+    output: |
+      JAR: put on the classpath
+      WAR: deploy to a servlet container
+      EAR: deploy to an application server
+
+useCases:
+  - "Maintaining an application that is deployed to a shared Tomcat or an application server."
+  - "Reading a build file whose packaging is `war` or `ear` and knowing what it will produce."
+  - "Migrating an older system from an application server to executable JARs in containers."
+  - "Answering the JAR, WAR and EAR question in an interview with what is true today as well."
+
+mistakes:
+  - title: "Putting classes at the root of a WAR"
+    detail: "Classes packed as `com/acme/shop/CartServlet.class` at the top of the archive are treated as downloadable files, not as code. The server reports `ClassNotFoundException` for the servlet."
+    fix: "Application classes go in `WEB-INF/classes/`, library JARs in `WEB-INF/lib/`."
+  - title: "Bundling the server's own API JARs"
+    detail: "Copying the servlet API JAR into `WEB-INF/lib` gives the application a second copy of classes the server already provides, which leads to confusing class-cast and linkage errors."
+    fix: "Compile against platform APIs but do not package them. Build tools call this the `provided` scope."
+  - title: "Deploying an EAR to a servlet container"
+    detail: "Tomcat and Jetty implement the web technologies only. They do not understand `application.xml` or EJB modules, so an EAR dropped into them is ignored or fails."
+    fix: "Use a full application server for an EAR, or repackage the application as WARs or executable JARs."
+  - title: "Mixing javax and jakarta"
+    detail: "A WAR compiled against `javax.servlet` fails on Tomcat 10 or later with class-not-found errors, because the server provides `jakarta.servlet`."
+    fix: "Match the application's API generation to the server's: `javax.*` up to Jakarta EE 8, `jakarta.*` from Jakarta EE 9."
+
+bestPractices:
+  - "For a new service, default to an executable JAR with an embedded server, delivered as a container image."
+  - "Choose WAR packaging only when the deployment target is an existing servlet container or application server."
+  - "Keep everything that is not meant for browsers under `WEB-INF`."
+  - "Do not package APIs that the server supplies."
+  - "Say “Jakarta EE” for the current platform and know that older material calls it Java EE or J2EE."
+
+security: |
+  `WEB-INF` and `META-INF` are the only parts of a WAR the server refuses to serve. A configuration file, a backup or a source file left anywhere else in the archive can be downloaded by anyone who guesses its URL. On a shared server, applications also share one JVM and one operating-system account, so a weakness in one can expose the others — another reason for the move to one application per process.
+
+comparison:
+  title: "JAR, WAR and EAR"
+  columns: ["Aspect", "JAR", "WAR", "EAR"]
+  rows:
+    - ["Stands for", "Java archive", "Web archive", "Enterprise archive"]
+    - ["Contains", "Classes and resources", "Web files, `WEB-INF/classes`, `WEB-INF/lib`", "WARs, EJB JARs, shared `lib`"]
+    - ["Descriptor", "`META-INF/MANIFEST.MF`", "`WEB-INF/web.xml` (optional)", "`META-INF/application.xml`"]
+    - ["Run by", "`java -cp` or `java -jar`", "A servlet container or application server", "An application server only"]
+    - ["Status today", "Universal", "Common where servers are already in place", "Rare outside older enterprise systems"]
+
+interview:
+  - q: "What is the difference between a JAR, a WAR and an EAR?"
+    a: "All three are ZIP-format archives. A JAR holds classes and resources and is used as a library or started directly. A WAR is one web application in the servlet layout — public files at the root, classes in `WEB-INF/classes`, libraries in `WEB-INF/lib` — and is deployed to a servlet container. An EAR groups several modules, usually WARs and EJB JARs, with `META-INF/application.xml` and is deployed to a full application server."
+  - q: "What is the difference between a web server and an application server in the Java world?"
+    a: "A servlet container such as Tomcat or Jetty implements the web part of the platform: servlets, server pages, WebSocket. An application server such as WildFly or WebLogic implements the complete Jakarta EE platform — EJB, messaging, transactions and more — and includes a servlet container. The first runs WARs; the second runs WARs and EARs."
+  - q: "Where do an application's classes and libraries go inside a WAR, and why?"
+    a: "Classes go in `WEB-INF/classes` and library JARs in `WEB-INF/lib`. The server builds the application's class loader from exactly those two locations, and it never serves anything under `WEB-INF` to a browser."
+  - q: "Why do most new Java services ship as an executable JAR instead of a WAR?"
+    a: "With an embedded server the application is a single self-contained process: it carries the exact server and library versions it was tested with, starts with `java -jar`, and maps cleanly onto a container image and an orchestrator. Sharing one large server between applications brought version conflicts, class-loader leaks on redeploy and coupled release schedules."
+
+exercise:
+  title: "What can a browser request?"
+  prompt: |
+    The list holds the entries of a WAR. A server serves an entry to browsers unless it lies under `WEB-INF/` or `META-INF/`.
+
+    Print one line per entry: `public: ` or `private: ` followed by the entry name.
+  starter: |
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<String> entries = List.of(
+                    "index.html",
+                    "css/site.css",
+                    "WEB-INF/web.xml",
+                    "WEB-INF/classes/com/acme/shop/CartServlet.class",
+                    "WEB-INF/lib/text.jar",
+                    "META-INF/MANIFEST.MF");
+
+            for (String entry : entries) {
+                // Decide whether a browser may request this entry.
+            }
+        }
+    }
+  expectedOutput: |
+    public: index.html
+    public: css/site.css
+    private: WEB-INF/web.xml
+    private: WEB-INF/classes/com/acme/shop/CartServlet.class
+    private: WEB-INF/lib/text.jar
+    private: META-INF/MANIFEST.MF
+  hints:
+    - "`entry.startsWith(\"WEB-INF/\")` is true for everything in that directory."
+    - "Combine the two tests with `||`."
+
+checkpoint:
+  - type: mcq
+    prompt: "In a WAR, where does the class `com.acme.shop.CartServlet` belong?"
+    options:
+      - "`com/acme/shop/CartServlet.class` at the root of the archive"
+      - "`WEB-INF/classes/com/acme/shop/CartServlet.class`"
+      - "`WEB-INF/lib/com/acme/shop/CartServlet.class`"
+      - "`META-INF/classes/CartServlet.class`"
+    answer: 1
+    explain: "`WEB-INF/classes` is the classpath root for the application's own classes. `WEB-INF/lib` holds JAR files, not loose classes, and the archive root is for files that browsers may download."
+  - type: mcq
+    prompt: "A team has an EAR containing two WARs and an EJB module. Which server can deploy it?"
+    options:
+      - "Tomcat"
+      - "nginx"
+      - "A full application server such as WildFly"
+      - "Any JVM, with `java -jar acme.ear`"
+    answer: 2
+    explain: "An EAR needs the whole enterprise platform. Tomcat is a servlet container and handles WARs only; nginx runs no Java; and an EAR has no `Main-Class` to start."
+  - type: mcq
+    prompt: "A new REST service is being started today with a current framework. What does it most likely ship as?"
+    options:
+      - "An EAR for an application server"
+      - "A WAR for a shared Tomcat"
+      - "An executable JAR with an embedded server, inside a container image"
+      - "Loose class files copied to the server"
+    answer: 2
+    explain: "Embedded servers made the self-contained executable JAR the default. WARs remain for existing servers, and EARs are confined mostly to older enterprise systems."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String[] entries = {"index.html", "WEB-INF/lib/text.jar", "WEB-INF/classes/App.class"};
+              int served = 0;
+              for (String entry : entries) {
+                  if (!entry.startsWith("WEB-INF/")) {
+                      served++;
+                  }
+              }
+              System.out.println(served + " of " + entries.length);
+          }
+      }
+    options:
+      - "1 of 3"
+      - "2 of 3"
+      - "3 of 3"
+      - "0 of 3"
+    answer: 0
+    explain: "Only `index.html` lies outside `WEB-INF`. The library JAR and the class are application internals: the server uses them to run the application and never sends them to a browser."
+
+related: [jar-files, executable-jars, application-packaging]
+references:
+  - { label: "Jakarta Servlet Specification: web applications and the WAR layout", url: "https://jakarta.ee/specifications/servlet/" }
+  - { label: "Jakarta EE Platform Specification: application assembly and deployment", url: "https://jakarta.ee/specifications/platform/" }
+  - { label: "JEP 320: Remove the Java EE and CORBA Modules", url: "https://openjdk.org/jeps/320" }
+  - { label: "jar — the Java archive tool (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/jar.html" }

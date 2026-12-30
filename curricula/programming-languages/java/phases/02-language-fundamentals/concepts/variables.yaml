@@ -1,0 +1,468 @@
+id: variables
+title: "Variables"
+summary: "Watch variables appear, change and disappear in memory as a small program runs, and learn the rules the compiler enforces about types, scope, `final`, `var` and reading a variable before it has a value."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Declare, initialise, assign and read a variable, and say what each of those four words means."
+  - "Trace the value of every variable in a short program, line by line."
+  - "Determine where a variable is in scope and explain why a name cannot be declared twice in overlapping scopes."
+  - "Explain why reading a local variable before assigning it is a compile-time error."
+  - "Use `final` and `var` correctly and state what each does and does not change."
+prerequisites: [lexical-structure, identifiers-and-keywords]
+covers:
+  - r02.variables
+  - n01.types-of-variables
+  - n01.local-variables
+
+why: |
+  A program that can only print fixed text is a poster. To calculate anything, a program has to remember values while it works: the price it just read, the running total, the number of items so far. A **variable** is how it remembers — a named place in memory that holds one value at a time.
+
+  Java is strict about variables in ways that prevent whole categories of bugs. Every variable has a type that never changes, so a number cannot silently become text. Every variable has a region of code where it exists, so a leftover value cannot leak into unrelated code. And a local variable cannot be read before it has been given a value, so there is no such thing as "whatever happened to be in memory". Each rule shows up as a compiler error the first time you meet it, and each is easier to live with once you know what it protects you from.
+
+analogy: |
+  Picture a row of labelled boxes on a workbench. Each box has a name written on the front and a shape cut into the top, so that only one kind of thing fits: whole numbers in one, text in another. Putting a new value in a box replaces what was there. Looking in a box does not empty it.
+
+  The label is the variable's **name**, the shape of the opening is its **type**, the contents are its **value**, and the workbench is the method's area of memory. When the job is finished the workbench is cleared, and the boxes go with it.
+
+explain:
+  beginner: |
+    A variable has three things: a **type**, a **name** and a **value**.
+
+    - **Declaring** a variable creates it: `int age;` says "there is a whole-number variable called `age`".
+    - **Initialising** it gives it its first value: `int age = 30;` declares and initialises in one line.
+    - **Assigning** stores a new value in a variable that already exists: `age = 31;`. Note there is no type this time — writing `int age = 31;` again would try to create a second variable with the same name.
+    - **Reading** is just using the name: `System.out.println(age);`.
+
+    The sign `=` does not mean "is equal to". It means "work out the right-hand side, then store the result in the variable on the left". That is why `age = age + 1;` makes sense: take the current value of `age`, add one, store the result back.
+
+    A few types are enough to get started: `int` for whole numbers, `double` for numbers with a decimal point, `boolean` for `true` or `false`, `char` for a single character and `String` for text. The type is fixed when the variable is declared and decides what may be stored in it: `int age = "thirty";` does not compile.
+
+    To print a label and a value together, join them with `+`: `System.out.println("Age: " + age);`.
+  intermediate: |
+    **Copying, not linking.** `int total = apples + oranges;` computes a number once and stores it. If `apples` changes later, `total` does not: a variable holds a value, not a formula.
+
+    **Scope.** A variable declared inside a method is a **local variable**. It exists from its declaration to the closing brace of the **block** (`{ ... }`) it was declared in. Outside that block the name is unknown and the compiler reports `cannot find symbol`.
+
+    - A nested block can use the variables of the blocks around it.
+    - A nested block **cannot declare** a local variable whose name is already in use in an enclosing block: `variable x is already defined`.
+    - Two separate blocks, one after the other, may each declare a variable with the same name. They are unrelated variables.
+
+    **Definite assignment.** A local variable has no default value. `int count;` creates a variable with nothing in it, and the compiler refuses any attempt to read it until it can prove a value has been assigned on every path to that point: `variable count might not have been initialized`.
+
+    **`final`.** A `final` variable can be assigned exactly once. A second assignment is a compile-time error. Use it for values that must not change after they are computed. `final` is the only modifier allowed on a local variable — `public`, `private` and `static` are for class members.
+
+    **`var`.** Since Java 10 you may write `var` instead of the type of a local variable when it is initialised on the same line: `var count = 42;`. The compiler works out the type from the right-hand side — here `int` — and from then on the variable behaves exactly as if you had written `int count = 42;`. `var` needs an initialiser, the initialiser cannot be `null` on its own, and `var` is available for local variables only.
+
+    **The kinds of variable.** By what they hold, variables are either **primitive** (the value itself, such as the number 30) or **reference** (a link to an object, such as a `String`). By where they are declared there are four kinds: **local variables** inside a method, **parameters** in a method's parentheses (like `args` in `main`), **instance variables** that belong to each object, and **static variables** that belong to a class. The last two are fields; they are covered with classes in Phase 03. Fields get a default value automatically. Locals never do.
+  advanced: |
+    **Definite assignment is a proof, not a guess.** The compiler follows the rules of JLS Chapter 16, a flow analysis over the structure of the code. It does not evaluate conditions, except for constant expressions. Given `int x; if (n > 0) x = 1; if (n <= 0) x = 2; print(x);` a human sees that one branch must run, but the compiler rejects the read, because neither `if` on its own guarantees an assignment. Restructure as `if ... else` and it is accepted. The same analysis proves a `final` local is *definitely unassigned* before each assignment, which is what lets you declare `final int x;` and assign it later in exactly one place per path.
+
+    **Where locals live.** Each method call gets a **stack frame** containing an array of local-variable slots. `int`, `float`, references and the smaller types take one slot; `long` and `double` take two. Scope is purely a compile-time idea: when a block ends, `javac` is free to reuse its slots for later variables, and the names themselves are not needed to run the program. They are kept in the class file's `LocalVariableTable` only when compiling with debug information (`-g`), which is what lets a debugger show them.
+
+    **`var` is static typing with less typing.** The inferred type is fixed at compile time and the bytecode is identical to the explicit form. What changes is what the reader can see, and occasionally what is inferred: `var list = new ArrayList<>();` infers `ArrayList<Object>`, and `var x = 1;` is `int` even if you meant `long`. Use `var` when the initialiser makes the type obvious and spell the type out when it does not.
+
+    **`final` and "effectively final".** A local that is never reassigned is *effectively final* even without the keyword. Lambdas and inner classes may capture only final or effectively final locals, because they receive a copy of the value, not the variable itself. For a reference variable, `final` freezes the reference, not the object it refers to.
+
+    **Constant variables.** A `final` variable of primitive type or `String`, initialised with a constant expression, is a *constant variable*. The compiler substitutes its value wherever it is used, which is why such a variable may appear as a `case` label and why `final byte b = 10; byte c = b;` compiles while the non-final version needs a cast.
+
+walkthrough:
+  title: "Variables in main's stack frame"
+  intro: "The picture shows the memory that belongs to this call of `main`. The parameter `args` is left out to keep it uncluttered."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int apples = 3;
+            int oranges;
+            oranges = 5;
+            int total = apples + oranges;
+            apples = 10;
+            final int limit = 20;
+            {
+                int spare = limit - total;
+                System.out.println(spare);
+            }
+            System.out.println(apples + " " + total);
+        }
+    }
+  steps:
+    - title: "Declare and initialise"
+      body: "`int apples = 3;` does two things: it creates a slot named `apples` that can hold an `int`, and it stores 3 in it."
+      lines: [3]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: apples, type: int, value: "3", state: new }
+    - title: "Declare without a value"
+      body: "`int oranges;` creates the slot but stores nothing. The variable exists, yet it has no value. Reading it now would be a compile-time error."
+      lines: [4]
+      callout: { kind: warn, text: "A local variable never gets a default value. The compiler rejects any read it cannot prove comes after an assignment." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: apples, type: int, value: "3" }
+              - { name: oranges, type: int, value: "no value yet", state: new }
+    - title: "Assignment fills the slot"
+      body: "`oranges = 5;` has no type in front, so it does not create anything. It stores 5 in the slot that already exists. From here on `oranges` may be read."
+      lines: [5]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: apples, type: int, value: "3" }
+              - { name: oranges, type: int, value: "5", state: changed }
+    - title: "Reading copies values out"
+      body: "The right-hand side is worked out first: read `apples` (3), read `oranges` (5), add them. The result, 8, is stored in a new slot `total`. Reading did not change `apples` or `oranges`."
+      lines: [6]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: apples, type: int, value: "3", state: active }
+              - { name: oranges, type: int, value: "5", state: active }
+              - { name: total, type: int, value: "8", state: new }
+    - title: "A new value replaces the old one"
+      body: "`apples = 10;` overwrites the 3. The old value is gone. Look at `total`: it is still 8."
+      lines: [7]
+      callout: { kind: insight, text: "`total` holds the number 8, not the formula `apples + oranges`. A variable never updates itself when the variables it was computed from change." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: apples, type: int, value: "10", state: changed }
+              - { name: oranges, type: int, value: "5" }
+              - { name: total, type: int, value: "8" }
+    - title: "final: assigned once"
+      body: "`limit` is an ordinary slot holding 20. The difference is in the compiler: any later line that assigns to `limit` is rejected, so every reader knows it stays 20."
+      lines: [8]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: apples, type: int, value: "10" }
+              - { name: oranges, type: int, value: "5" }
+              - { name: total, type: int, value: "8" }
+              - { name: limit, type: "final int", value: "20", state: new }
+    - title: "A block starts a new scope"
+      body: "The brace on line 9 opens a block. `spare` is declared inside it and can use everything declared outside: 20 − 8 is 12."
+      lines: [9, 10]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: apples, type: int, value: "10" }
+              - { name: oranges, type: int, value: "5" }
+              - { name: total, type: int, value: "8", state: active }
+              - { name: limit, type: "final int", value: "20", state: active }
+              - { name: spare, type: int, value: "12", state: new }
+    - title: "Print from inside the block"
+      body: "`spare` is in scope here, so it can be read and printed."
+      lines: [11]
+      output: "12"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: apples, type: int, value: "10" }
+              - { name: oranges, type: int, value: "5" }
+              - { name: total, type: int, value: "8" }
+              - { name: limit, type: "final int", value: "20" }
+              - { name: spare, type: int, value: "12", state: active }
+    - title: "The block ends; spare is gone"
+      body: "At the closing brace on line 12 the scope of `spare` ends. Using the name after this line gives `cannot find symbol`. The outer variables are untouched."
+      lines: [12]
+      output: "12"
+      callout: { kind: tip, text: "Declare a variable in the smallest block that needs it. The less code that can see a variable, the less code that can break it." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: apples, type: int, value: "10" }
+              - { name: oranges, type: int, value: "5" }
+              - { name: total, type: int, value: "8" }
+              - { name: limit, type: "final int", value: "20" }
+    - title: "Print the survivors"
+      body: "`apples` is 10 after the reassignment and `total` is still 8. The `\" \"` between them is a piece of text, so `+` joins everything into one line of output."
+      lines: [13]
+      output: "12\n10 8"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: apples, type: int, value: "10", state: active }
+              - { name: oranges, type: int, value: "5" }
+              - { name: total, type: int, value: "8", state: active }
+              - { name: limit, type: "final int", value: "20" }
+
+examples:
+  - title: "Declare, assign, read"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String name = "Asha";
+              int age = 30;
+              double height = 1.68;
+              boolean member = true;
+
+              age = age + 1;
+
+              System.out.println(name + " is " + age);
+              System.out.println("Height: " + height);
+              System.out.println("Member: " + member);
+          }
+      }
+    notes:
+      - { lines: "3-6", text: "Four declarations, each with a type, a name and an initial value. The type on the left must be able to hold the value on the right." }
+      - { lines: "8", text: "Read the current value (30), add one, store the result back. No type in front, so this is an assignment, not a new declaration." }
+      - { lines: "10-12", text: "`+` with text on one side joins the pieces into one string. Each value is converted to its printed form." }
+    output: |
+      Asha is 31
+      Height: 1.68
+      Member: true
+  - title: "Scope follows the braces"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int outer = 1;
+              {
+                  int inner = outer + 1;
+                  System.out.println(inner);
+              }
+              {
+                  int inner = outer + 10;
+                  System.out.println(inner);
+              }
+              System.out.println(outer);
+          }
+      }
+    notes:
+      - { lines: "5", text: "The inner block can read `outer`, which was declared in the enclosing block." }
+      - { lines: "7", text: "The first `inner` stops existing here." }
+      - { lines: "9", text: "A second, unrelated variable called `inner`. This is legal because the first one is out of scope. Declaring `int outer` here would not be: that name is still in scope." }
+    output: |
+      2
+      11
+      1
+  - title: "var lets the compiler write the type"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              var count = 42;
+              var price = 19.99;
+              var title = "Java";
+
+              count = count + 1;
+
+              System.out.println(count);
+              System.out.println(price);
+              System.out.println(title.length());
+          }
+      }
+    notes:
+      - { lines: "3", text: "The initialiser `42` is an `int`, so `count` is an `int` — permanently." }
+      - { lines: "4-5", text: "`price` is inferred as `double` and `title` as `String`." }
+      - { lines: "7", text: "Assigning another `int` is fine. `count = \"many\";` would be rejected exactly as it would for a variable declared with `int`." }
+      - { lines: "11", text: "`title` is a real `String`, so its `length()` is available: the text has 4 characters." }
+    output: |
+      43
+      19.99
+      4
+  - title: "Five lines the compiler refuses"
+    runnable: false
+    code: |
+      int score;
+      System.out.println(score);
+
+      final int max = 10;
+      max = 11;
+
+      int level = 1;
+      int level = 2;
+
+      var mystery;
+      int count = "three";
+    notes:
+      - { lines: "2", text: "`variable score might not have been initialized`. A local has no default value." }
+      - { lines: "5", text: "`cannot assign a value to final variable max`." }
+      - { lines: "8", text: "`variable level is already defined`. To change the value, drop the type: `level = 2;`." }
+      - { lines: "10", text: "`cannot infer type for local variable mystery`. `var` needs an initialiser to infer from." }
+      - { lines: "11", text: "`incompatible types: String cannot be converted to int`. The type of a variable decides what may go in it." }
+
+useCases:
+  - "Holding intermediate results so that a long calculation can be written, read and debugged one step at a time."
+  - "Naming a value once (`final double taxRate = 0.18;`) instead of repeating a bare number throughout the code."
+  - "Accumulating: counters, running totals and 'largest value seen so far' are all a variable updated again and again."
+  - "Using `var` to shorten declarations whose type is long and already obvious from the right-hand side."
+
+mistakes:
+  - title: "Reading a local variable before assigning it"
+    detail: "`int total; total = total + 5;` fails with `variable total might not have been initialized`. Unlike fields, local variables are never set to zero for you."
+    fix: "Give the variable a starting value where you declare it: `int total = 0;`."
+  - title: "Repeating the type when you meant to assign"
+    detail: "Writing `int total = 0;` and later `int total = total + 5;` is an attempt to declare a second variable with the same name: `variable total is already defined`."
+    fix: "The type appears once, at the declaration. Every later change is `total = ...;`."
+  - title: "Using a variable outside its block"
+    detail: "A variable declared inside `{ ... }` does not exist after the closing brace. Referring to it there gives `cannot find symbol`."
+    fix: "Declare the variable in the block that encloses every place it is needed, and assign to it inside the inner block."
+  - title: "Expecting a variable to follow the variables it came from"
+    detail: "After `int total = a + b;`, changing `a` leaves `total` unchanged. The addition happened once, when that line ran."
+    fix: "Recompute after the inputs change: `total = a + b;`."
+  - title: "Thinking var makes Java dynamically typed"
+    detail: "`var x = 10; x = \"ten\";` does not compile. `var` only saves you from writing the type; the variable is an `int` from its first line to its last."
+    fix: "Read `var` as “the type of whatever is on the right”. If that type is not obvious to a reader, write it out."
+  - title: "Reading = as “equals”"
+    detail: "`x = x + 1` looks impossible as mathematics. In Java `=` is an instruction: evaluate the right side, then store it in the left. Comparison uses a different operator, `==`."
+    fix: "Say “becomes” or “gets” when reading `=` aloud."
+
+bestPractices:
+  - "Initialise a variable where you declare it whenever you can; a variable with no value is a bug waiting for a place to happen."
+  - "Declare each variable as late as possible and in the smallest scope that works."
+  - "Give each variable one job. Do not reuse `temp` for three unrelated values."
+  - "Make a local `final` when reassigning it would be a mistake, so the compiler enforces your intention."
+  - "Use `var` only when the initialiser makes the type obvious (`var names = new ArrayList<String>();`), not to hide it (`var result = process();`)."
+  - "Declare one variable per line. `int a, b = 5;` initialises only `b`, and readers regularly miss that."
+
+performance: |
+  Local variables are as cheap as storage gets. They live in the method's stack frame, which is reserved in one step when the method is called and released in one step when it returns — no garbage collection is involved. The JIT compiler usually keeps hot locals in processor registers and removes ones that are never needed, so introducing a well-named local for an intermediate result costs nothing at run time.
+
+comparison:
+  title: "Local variables and fields"
+  columns: ["Aspect", "Local variable", "Field (instance or static variable)"]
+  rows:
+    - ["Declared", "Inside a method or block", "Inside a class, outside any method"]
+    - ["Lives", "From its declaration until its block ends", "As long as its object (instance) or class (static) does"]
+    - ["Default value", "None — must be assigned before it is read", "Yes: 0, 0.0, false or null"]
+    - ["Stored", "In the method's stack frame", "Inside the object on the heap, or with the class"]
+    - ["Modifiers allowed", "Only `final`", "Access modifiers, `static`, `final` and others"]
+    - ["`var` allowed", "Yes (Java 10+)", "No"]
+
+interview:
+  - q: "What is the difference between declaring, initialising and assigning a variable?"
+    a: "Declaring introduces the variable's name and type. Initialising is giving it its first value, usually as part of the declaration. Assigning stores a value in an existing variable and can happen many times unless the variable is `final`."
+  - q: "What is the default value of a local variable?"
+    a: "It has none. The compiler performs definite-assignment analysis and rejects any read of a local variable that is not preceded by an assignment on every possible path. Only fields and array elements receive default values."
+  - q: "What is the scope of a local variable?"
+    a: "From the point of its declaration to the end of the block that contains the declaration. Nested blocks can see it, and they cannot declare another local with the same name. Once the block ends the name can be reused."
+  - q: "Does `var` make Java dynamically typed?"
+    a: "No. `var` asks the compiler to infer the static type of a local variable from its initialiser. The type is fixed at compile time and the generated bytecode is the same as with an explicit type. It works only for local variables with an initialiser, not for fields, parameters or return types."
+  - q: "What does `final` mean on a local variable?"
+    a: "The variable can be assigned exactly once. It does not have to be initialised at the declaration, but the compiler must be able to prove it is assigned exactly once before use. For a reference type, `final` fixes which object the variable refers to, not the contents of that object."
+  - q: "What kinds of variable does Java have?"
+    a: "By content, primitive variables hold a value directly and reference variables hold a reference to an object. By position there are local variables, method parameters, instance variables (one copy per object) and static variables (one copy per class)."
+
+exercise:
+  title: "Track a balance"
+  prompt: |
+    An account starts with 1000. A deposit of 250 arrives, then 400 is withdrawn.
+
+    Complete the program so that it keeps the balance in **one** variable, updates that variable twice, and prints the three lines shown in the expected output. Declare the deposit and the withdrawal as `final` variables rather than typing the numbers into the calculation.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int balance = 1000;
+            System.out.println("Start: " + balance);
+
+            // Declare the deposit (250) and the withdrawal (400) as final variables.
+
+            // Add the deposit to balance, then print "After deposit: ...".
+
+            // Subtract the withdrawal from balance, then print "After withdrawal: ...".
+        }
+    }
+  expectedOutput: |
+    Start: 1000
+    After deposit: 1250
+    After withdrawal: 850
+  hints:
+    - "`final int deposit = 250;` declares a variable that cannot be reassigned."
+    - "To update a variable, use its own current value on the right: `balance = balance + deposit;`."
+    - "Do not write `int` in front of `balance` again — that would declare a second variable."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int a = 5;
+              int b = a;
+              a = 9;
+              System.out.println(a + " " + b);
+          }
+      }
+    options:
+      - "9 9"
+      - "9 5"
+      - "5 5"
+      - "5 9"
+    answer: 1
+    explain: "`int b = a;` copies the value 5 into `b`. The two variables are not linked, so assigning 9 to `a` afterwards leaves `b` at 5. “9 9” would require `b` to follow `a`, which variables never do."
+  - type: predict
+    prompt: "What happens when this program is compiled and run?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int total;
+              System.out.println(total);
+          }
+      }
+    options:
+      - "It prints 0"
+      - "It prints null"
+      - "It does not compile"
+      - "It compiles, then fails while running"
+    answer: 2
+    explain: "A local variable has no default value. The compiler reports `variable total might not have been initialized` and produces no class file. Printing 0 is what a field would do, not a local."
+  - type: mcq
+    prompt: "What is true of `var x = 10; x = \"ten\";`?"
+    options:
+      - "It compiles: `var` variables can hold any type"
+      - "It compiles, and `x` becomes a String on the second line"
+      - "It does not compile: `x` was inferred as `int` and stays an `int`"
+      - "It does not compile: `var` cannot be used with numbers"
+    answer: 2
+    explain: "`var` infers the type once, from the initialiser. `10` is an `int`, so `x` is an `int` and assigning a String is a type error, just as it would be after `int x = 10;`."
+  - type: mcq
+    prompt: "A variable is declared inside a block `{ ... }` in `main`. Where can it be used?"
+    options:
+      - "Anywhere in `main`"
+      - "Anywhere in the class"
+      - "From its declaration to the closing brace of that block, including blocks nested inside it"
+      - "Only on the line where it is declared"
+    answer: 2
+    explain: "A local variable's scope starts at its declaration and ends with the block that contains it. Nested blocks are inside that region; code after the closing brace is not."
+
+related: [primitive-data-types, reference-types, expressions-and-statements, assignment-operators]
+references:
+  - { label: "Creating variables and naming them — dev.java", url: "https://dev.java/learn/language-basics/variables/" }
+  - { label: "Using the var type identifier — dev.java", url: "https://dev.java/learn/language-basics/using-var/" }
+  - { label: "JLS §4.12 Variables", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html" }
+  - { label: "JLS Chapter 16 — Definite Assignment", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-16.html" }
+  - { label: "JEP 286 — Local-Variable Type Inference", url: "https://openjdk.org/jeps/286" }

@@ -1,0 +1,357 @@
+id: interface-vs-abstract-class
+title: "Interface or abstract class"
+summary: "Choose between an interface, an abstract class and a concrete class by asking how much of the implementation you already know, and see how the two abstract kinds are combined in practice."
+classification: core
+difficulty: intermediate
+minutes: 15
+status: guide
+objectives:
+  - "Choose between an interface, an abstract class and a concrete class for a given design."
+  - "List the capabilities an abstract class has that an interface lacks, and the reverse."
+  - "Explain why an abstract class has a constructor and an interface does not."
+  - "Combine an interface with a skeletal abstract class."
+prerequisites: [interface-default-methods, abstract-classes]
+covers:
+  - n05.interface-vs-abstract-vs-concrete-class
+  - n05.interface-vs-abstract-class
+  - n05.modifier-and-interface-faqs
+
+why: |
+  Interfaces and abstract classes overlap. Both define a type that cannot be instantiated, both can declare methods for others to implement, and since Java 8 both can supply method bodies. Faced with a new design you have to pick one, and the wrong choice is awkward to undo: an abstract class takes the single superclass of everything that extends it, and an interface cannot hold the shared fields you may later wish for.
+
+  The choice becomes straightforward once you see that the two answer different questions. An interface says what a class **can do**. An abstract class says what a class **is**, and brings shared state and code along with that.
+
+analogy: |
+  A job description lists the duties a role involves. People with entirely different backgrounds can meet it, and one person can meet several.
+
+  A partly built house from one builder is a different thing: the foundations, walls and wiring are already there, and you finish the kitchen and the paint. You get a great deal for free, but you get one such house, and its structure is decided.
+
+  The job description is an interface. The partly built house is an abstract class.
+
+explain:
+  beginner: |
+    Ask how much of the implementation you know at the moment you write the type.
+
+    - **Nothing, only what must be possible.** You know every payment can `pay`, and not how any of them does it. Write an **interface**.
+    - **Part of it.** You know every report has a title and prints a header and a footer in the same way, while the body differs. Write an **abstract class**: it holds the title and the shared code, and leaves the body abstract.
+    - **All of it.** There is nothing left to fill in. Write an ordinary **concrete class**.
+
+    A second question separates the first two cases: do the implementers share **data**? Fields that every object needs, set up by a constructor, can live only in a class. If there is nothing to share but method names, an interface is enough and leaves implementers free to extend whatever they like.
+  intermediate: |
+    The differences that drive the decision:
+
+    - **State.** An abstract class has instance fields. An interface has only `public static final` constants.
+    - **Constructors and initializer blocks.** An abstract class has them, because its fields need initialising whenever a subclass object is created. An interface has neither: there is no instance state to set up, and it is never part of the constructor chain.
+    - **Methods.** An abstract class can declare methods with any access level, and can make them `final`, `static`, `synchronized` or abstract. An interface's abstract and default methods are always public; it can add `static` and `private` methods with bodies, but nothing `protected` and nothing `final`.
+    - **Inheritance.** A class extends one class. It implements as many interfaces as it wants.
+    - **Overriding `Object`'s methods.** An abstract class can supply `toString`, `equals` and `hashCode` for its family. A default method cannot.
+    - **Growing the type later.** Adding an abstract method to either breaks every implementer. Adding a method with a body is safe in both, as a default in an interface or as an ordinary method in an abstract class.
+
+    **Use both together.** The most flexible design publishes the type as an interface and offers an abstract class that implements the tedious parts. Implementers who are happy with the shared code extend the abstract class; those that already have a superclass, or want to do it differently, implement the interface directly. The collections library is built this way: `List` is the interface and `AbstractList` the skeleton behind most list classes. Callers always use the interface type.
+  advanced: |
+    Default methods moved the boundary but did not remove it. An interface with defaults still cannot keep per-object state, cannot run code at construction, cannot hide a helper at `protected` level for implementers only, and cannot stop a method from being overridden. A design that needs any of those needs a class. Conversely an abstract class can never be mixed into a class that already extends something else, and it can never be implemented by an enum or a record, both of which have a fixed superclass but may implement interfaces.
+
+    Inheritance from an abstract class is the tighter coupling of the two. A subclass depends on the parent's fields, its constructor signature and the order in which the parent calls overridable methods, so a change in the parent can break subclasses that compile perfectly well (the fragile base class problem). An interface exposes only signatures, which is why interfaces are the default choice at the boundaries between modules and teams, with abstract classes kept as an implementation aid behind them.
+
+    For evolution of a published type the rules are these. A new abstract method is a source-incompatible change in both cases, and existing compiled implementers fail with `AbstractMethodError` when the method is called. A new default or concrete method is binary compatible, with one hazard: an implementer may already have a method of the same signature with a different meaning, which silently becomes the override.
+
+    When you want to restrict who may implement a type at all, Java 17 sealed interfaces and sealed classes let the type name its permitted subtypes. That feature is taught in a later phase.
+
+examples:
+  - title: "An interface for callers, a skeleton for implementers"
+    runnable: true
+    code: |
+      interface Shape {
+          String name();
+
+          int area();
+
+          default String describe() {
+              return name() + " with area " + area();
+          }
+      }
+
+      abstract class AbstractShape implements Shape {
+          private final String name;
+
+          protected AbstractShape(String name) {
+              this.name = name;
+          }
+
+          @Override
+          public String name() {
+              return name;
+          }
+      }
+
+      class Square extends AbstractShape {
+          private final int side;
+
+          Square(int side) {
+              super("square");
+              this.side = side;
+          }
+
+          @Override
+          public int area() {
+              return side * side;
+          }
+      }
+
+      class Rectangle extends AbstractShape {
+          private final int width;
+          private final int height;
+
+          Rectangle(int width, int height) {
+              super("rectangle");
+              this.width = width;
+              this.height = height;
+          }
+
+          @Override
+          public int area() {
+              return width * height;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Shape[] shapes = { new Square(3), new Rectangle(2, 5) };
+              for (Shape shape : shapes) {
+                  System.out.println(shape.describe());
+              }
+          }
+      }
+    notes:
+      - { lines: "1-9", text: "The contract. `describe` is a default because it needs no state, only the two abstract methods." }
+      - { lines: "11", text: "An abstract class may implement an interface partially: `area()` is still missing, which is allowed because the class is abstract." }
+      - { lines: "12-16", text: "The reason for the class: a field and the constructor that sets it. An interface could not hold either." }
+      - { lines: "24-36", text: "Each concrete shape supplies only what is specific to it." }
+      - { lines: "56", text: "Callers use the interface type and never mention `AbstractShape`." }
+    output: |
+      square with area 9
+      rectangle with area 10
+  - title: "What each kind may and may not contain"
+    runnable: false
+    code: |
+      interface Sensor {
+          int LIMIT = 100;
+
+          int read();
+
+          default boolean overLimit() {
+              return read() > LIMIT;
+          }
+
+          protected void reset();
+          int lastValue;
+          Sensor() { }
+      }
+
+      abstract class BaseSensor {
+          private int lastValue;
+
+          protected BaseSensor(int start) {
+              lastValue = start;
+          }
+
+          protected void remember(int value) {
+              lastValue = value;
+          }
+
+          public final int lastValue() {
+              return lastValue;
+          }
+
+          abstract int read();
+      }
+    notes:
+      - { lines: "2", text: "Legal: a constant, implicitly `public static final`." }
+      - { lines: "10", text: "Illegal: interface methods cannot be `protected`." }
+      - { lines: "11", text: "Illegal: an interface field is a constant and must be initialised; there are no instance fields." }
+      - { lines: "12", text: "Illegal: interfaces have no constructors." }
+      - { lines: "16-20", text: "An abstract class may have private instance state and a constructor to initialise it." }
+      - { lines: "22-28", text: "It may also offer a `protected` helper to subclasses only, and a `final` method that none of them can change." }
+
+useCases:
+  - "Defining the boundary between two modules: an interface, so neither side inherits the other's code."
+  - "A family of entities that all carry an id and timestamps: an abstract base class holding those fields."
+  - "A library type with many implementers: an interface plus an `Abstract...` skeleton to make implementing it cheap."
+  - "A capability shared by otherwise unrelated classes, enums and records: an interface, since those cannot share a superclass."
+
+mistakes:
+  - title: "Using an abstract class only to share a method signature"
+    detail: "An abstract class with no fields and only abstract methods does nothing an interface could not, and it takes away every implementer's single superclass."
+    fix: "Make it an interface."
+  - title: "Using an interface where implementers share state"
+    detail: "Each implementing class ends up repeating the same fields, constructor code and getters, because the interface cannot hold them."
+    fix: "Keep the interface for callers and add an abstract class that implements it and owns the shared fields."
+  - title: "Saying the difference is that interfaces cannot have method bodies"
+    detail: "That stopped being true in Java 8. Interfaces have default and static methods, and since Java 9 private ones."
+    fix: "Describe the difference in terms of state, constructors, access levels and single versus multiple inheritance."
+  - title: "Exposing the abstract class as the public type"
+    detail: "Parameters and variables typed as `AbstractShape` exclude any implementation that does not extend it, which defeats the purpose of having the interface."
+    fix: "Use the interface in every signature. Treat the abstract class as a private convenience for implementers."
+
+bestPractices:
+  - "Start with an interface. Add an abstract class when two implementations turn out to share fields or substantial code."
+  - "Name skeletal classes after the interface they serve, as the JDK does with `AbstractList` and `AbstractMap`."
+  - "Give abstract-class constructors `protected` access; only subclasses can sensibly call them."
+  - "Put behaviour that needs no state in default methods, and behaviour that needs state in the abstract class."
+  - "Keep inheritance hierarchies shallow; one abstract layer between the interface and the concrete classes is usually enough."
+
+comparison:
+  title: "Interface and abstract class"
+  columns: ["Aspect", "Interface", "Abstract class"]
+  rows:
+    - ["Instance fields", "None", "Any"]
+    - ["Other fields", "Only `public static final` constants, initialised at declaration", "Static or instance, any access level, final or not"]
+    - ["Constructors", "None", "Yes, called by subclasses through `super(...)`"]
+    - ["Initializer blocks", "None", "Static and instance blocks allowed"]
+    - ["Methods without a body", "Implicitly `public abstract`", "Must be marked `abstract`; any access level except private"]
+    - ["Methods with a body", "`default`, `static` and `private` methods", "Any method, including `final` and `protected` ones"]
+    - ["Access level of members", "Public, apart from private helper methods", "Private, package, protected or public"]
+    - ["How many a class can inherit", "Any number (`implements`)", "One (`extends`)"]
+    - ["Can override toString, equals, hashCode", "No", "Yes"]
+    - ["Adding a method later", "Safe as a default; an abstract one breaks all implementers", "Safe with a body; an abstract one breaks all subclasses"]
+
+interview:
+  - q: "When would you choose an abstract class over an interface?"
+    a: "When the implementations are closely related and share instance state or constructor logic, when you need non-public members such as protected helpers, or when some methods must be final. If there is only a set of operations to promise, an interface is the better choice because it does not use up the superclass."
+  - q: "Since interfaces can have default methods, are abstract classes still needed?"
+    a: "Yes. Default methods have no fields to work with. Only a class can hold per-object state, run constructors and initializer blocks, declare protected or final methods and override `Object`'s methods."
+  - q: "Why does an abstract class have a constructor when it cannot be instantiated, and why does an interface have none?"
+    a: "A subclass object contains the abstract class's fields, and they are initialised by the abstract class's constructor, which every subclass constructor calls through `super(...)`. An interface has no instance fields, so there is nothing for a constructor to initialise."
+  - q: "Can an abstract class implement an interface without implementing its methods?"
+    a: "Yes. Being abstract, it may leave any of them unimplemented; the first concrete subclass must supply the rest."
+  - q: "Which modifiers are allowed on an interface method?"
+    a: "An abstract interface method can be marked only `public` and `abstract`, both of which are implied. Methods with a body are `default`, `static` or `private` (or `private static`). `protected`, `final`, `synchronized` and `native` are never allowed in an interface."
+  - q: "Can a class extend an abstract class and implement interfaces at the same time?"
+    a: "Yes: `class Square extends AbstractShape implements Printable, Resizable`. `extends` comes first and names exactly one class; `implements` follows with any number of interfaces."
+
+exercise:
+  title: "Extract the skeleton"
+  prompt: |
+    `Dog` and `Cat` both implement `Animal`, and both repeat the same `name` field, constructor and `name()` method.
+
+    1. Write an abstract class `AbstractAnimal` that implements `Animal`, owns the `name` field, sets it in a protected constructor and implements `name()`.
+    2. Change `Dog` and `Cat` to extend `AbstractAnimal`, so that each contains only its constructor and `sound()`.
+
+    The output must stay the same.
+  starter: |
+    interface Animal {
+        String name();
+
+        String sound();
+
+        default String introduce() {
+            return name() + " says " + sound();
+        }
+    }
+
+    class Dog implements Animal {
+        private final String name;
+
+        Dog(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String name() {
+            return name;
+        }
+
+        @Override
+        public String sound() {
+            return "woof";
+        }
+    }
+
+    class Cat implements Animal {
+        private final String name;
+
+        Cat(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public String name() {
+            return name;
+        }
+
+        @Override
+        public String sound() {
+            return "meow";
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Animal[] animals = { new Dog("Bruno"), new Cat("Mili") };
+            for (Animal animal : animals) {
+                System.out.println(animal.introduce());
+            }
+        }
+    }
+  expectedOutput: |
+    Bruno says woof
+    Mili says meow
+  hints:
+    - "`abstract class AbstractAnimal implements Animal` may leave `sound()` unimplemented."
+    - "The subclass constructors become one line: `super(name);`."
+    - "`main` does not change, because it uses only the `Animal` type."
+
+checkpoint:
+  - type: mcq
+    prompt: "Five classes need a common `id` field that is assigned in the constructor and must never change. Where does that belong?"
+    options:
+      - "In an interface, as `int id;`"
+      - "In an interface, as a default method"
+      - "In an abstract class, as a private final field set by its constructor"
+      - "It cannot be shared; each class must declare it"
+    answer: 2
+    explain: "Per-object state and the constructor that initialises it can live only in a class. A field declared in an interface is a single shared constant, not one value per object."
+  - type: mcq
+    prompt: "`Tablet extends Device` and `Car extends Vehicle` must both be accepted by a method `charge(Chargeable item)`. What kind of type must `Chargeable` be?"
+    options:
+      - "An abstract class"
+      - "An interface"
+      - "A final class"
+      - "Either an abstract class or an interface"
+    answer: 1
+    explain: "Both classes already have a superclass and a class can extend only one, so `Chargeable` cannot be a class of any kind. A capability shared by unrelated hierarchies has to be an interface."
+  - type: predict
+    prompt: "What happens when this program is compiled and run?"
+    code: |
+      interface Counter {
+          int count = 0;
+
+          default void increment() {
+              count++;
+          }
+      }
+
+      class Clicks implements Counter {
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Clicks clicks = new Clicks();
+              clicks.increment();
+              System.out.println(clicks.count);
+          }
+      }
+    options:
+      - "It prints 1"
+      - "It prints 0"
+      - "It does not compile: `count` is final and cannot be incremented"
+      - "It does not compile: interfaces cannot declare fields"
+    answer: 2
+    explain: "`count` in an interface is implicitly `public static final`, so `count++` is an assignment to a constant. A counter needs a real instance field, which only a class can have."
+
+related: [interfaces, abstract-classes, interface-default-methods, abstraction, is-a-and-has-a]
+references:
+  - { label: "JLS Chapter 9 — Interfaces", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-9.html" }
+  - { label: "JLS §8.1.1.1 — abstract classes", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.1.1.1" }
+  - { label: "AbstractList — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/AbstractList.html" }
+  - { label: "Abstract methods and classes — dev.java", url: "https://dev.java/learn/inheritance/abstract-classes/" }

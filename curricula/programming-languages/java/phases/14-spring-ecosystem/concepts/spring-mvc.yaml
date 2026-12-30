@@ -1,0 +1,16 @@
+id: "spring-mvc"
+title: "Spring MVC and the DispatcherServlet"
+summary: "Every request enters one servlet. Follow it through the `DispatcherServlet`: a handler mapping picks the controller method, argument resolvers build its parameters, the method runs, and a message converter writes the return value as JSON."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Trace a request from the servlet container through the `DispatcherServlet` to a controller and back."
+  - "Explain the roles of handler mapping, handler adapter, argument resolver and message converter."
+  - "Place servlet filters and handler interceptors correctly in the flow."
+  - "Explain the thread-per-request model and what virtual threads change about it."
+prerequisites:
+  - "spring-boot-fundamentals"
+covers:
+  - "r14.spring-mvc"

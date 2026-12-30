@@ -1,0 +1,18 @@
+id: "predicate"
+title: "Predicate"
+summary: "Express a yes-or-no test as a value with `Predicate<T>` and its `test` method, then build larger conditions from small ones with `and`, `or`, `negate` and `Predicate.not`."
+classification: "modern"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Write predicates for conditions on numbers, strings and collections and call `test` on them."
+  - "Combine predicates with `and`, `or` and `negate`, and explain their short-circuit behaviour."
+  - "Use `Predicate.not` (Java 11) and `Predicate.isEqual`."
+  - "Choose `BiPredicate` or a primitive form such as `IntPredicate` when it fits."
+prerequisites:
+  - "functional-interfaces"
+covers:
+  - "r11.predicate"
+  - "n03.predicate"
+  - "n03.predicate-joining"

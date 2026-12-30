@@ -1,0 +1,15 @@
+id: "dependency-inversion"
+title: "Dependency Inversion Principle"
+summary: "High-level policy should not depend on low-level detail; both should depend on an abstraction owned by the high-level side. Follow the arrows in a design before and after the dependency is inverted."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Draw the dependency direction between a business class and the database or HTTP client it uses."
+  - "Introduce an interface so that the detail depends on the policy, not the reverse."
+  - "Distinguish the principle (dependency inversion) from the technique (dependency injection)."
+prerequisites:
+  - "interface-segregation"
+covers:
+  - "r12.solid-principles"

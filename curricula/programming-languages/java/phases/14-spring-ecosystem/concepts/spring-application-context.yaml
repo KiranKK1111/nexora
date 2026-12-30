@@ -1,0 +1,16 @@
+id: "spring-application-context"
+title: "ApplicationContext"
+summary: "The `ApplicationContext` is the container. Watch it start: read configuration, register bean definitions, instantiate singletons in dependency order, publish a ready event. It also provides the environment, resource loading and events."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Describe the main steps of a context refresh."
+  - "Relate `BeanFactory` to `ApplicationContext` and say what the latter adds."
+  - "Publish and listen for application events."
+  - "Read a `NoSuchBeanDefinitionException` or `UnsatisfiedDependencyException` and find its cause."
+prerequisites:
+  - "inversion-of-control"
+covers:
+  - "r14.applicationcontext"

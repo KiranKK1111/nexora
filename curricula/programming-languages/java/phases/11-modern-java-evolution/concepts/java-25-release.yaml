@@ -1,0 +1,17 @@
+id: "java-25-release"
+title: "Java 25 LTS: scoped values, compact source files and more"
+summary: "Survey the September 2025 long-term-support release. Final: scoped values, module import declarations, compact source files with instance `main` methods, and flexible constructor bodies; in the JVM, compact object headers and generational Shenandoah became product features. Structured concurrency and primitive types in patterns remained previews."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Write a compact source file with an instance `main` method and say what it is meant for."
+  - "Import a whole module with `import module`."
+  - "Run statements before `super(...)` in a constructor and state what they may not touch."
+  - "Explain what a scoped value offers over a thread-local."
+  - "List what was still preview or incubating in Java 25: structured concurrency, primitive types in patterns, stable values and the Vector API."
+prerequisites:
+  - "java-22-24-releases"
+covers:
+  - "r11.later-supported-java-lts-and-non-lts-releases"

@@ -1,0 +1,464 @@
+id: autoboxing-and-unboxing
+title: "Autoboxing and unboxing"
+summary: "The compiler silently converts between primitives and wrapper objects. See the `valueOf` and `intValue` calls it writes for you, why `count++` on an Integer makes a new object, and how a `null` turns an innocent assignment into a NullPointerException."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Rewrite a line that boxes or unboxes as the method calls the compiler generates."
+  - "Explain why arithmetic on a wrapper variable creates new objects."
+  - "Predict when unboxing throws `NullPointerException` and guard against it."
+  - "Apply the overload resolution order: widening, then boxing, then var-args."
+prerequisites: [wrapper-classes]
+covers:
+  - r04.autoboxing
+  - r04.unboxing
+  - n11.autoboxing-autounboxing
+  - n11.overloading-widening-boxing-varargs
+
+why: |
+  Before Java 5, putting a number into a collection meant wrapping it by hand and unwrapping it on the way out: `list.add(Integer.valueOf(7))` and `int n = ((Integer) list.get(0)).intValue()`. Code that mixed primitives and collections was drowned in conversion calls.
+
+  **Autoboxing** lets you write `list.add(7)` and `int n = list.get(0)`; the compiler inserts the conversions. The code reads as if `int` and `Integer` were the same thing. They are not — one is a value, the other a reference to an object that may be `null`, may be shared and costs an allocation — and every surprising behaviour in this lesson comes from forgetting that the conversion is still there.
+
+analogy: |
+  A shop assistant who gift-wraps automatically. Hand over a loose item where a parcel is expected and it is wrapped without a word (**boxing**). Hand over a parcel where a loose item is expected and it is unwrapped (**unboxing**). It is so smooth you stop noticing — until you hand over an empty hand where a parcel should be, and the assistant tries to unwrap nothing.
+
+explain:
+  beginner: |
+    **Boxing** turns a primitive into its wrapper object. **Unboxing** turns the wrapper back into a primitive. Since Java 5 the compiler does both automatically wherever the types require it.
+
+    - `Integer count = 5;` — boxing: an `int` is stored in an `Integer` variable.
+    - `int n = count;` — unboxing: an `Integer` is stored in an `int` variable.
+    - `list.add(7);` — boxing, because a list holds objects.
+    - `int first = list.get(0);` — unboxing.
+
+    One thing to remember from the start: a wrapper variable can be `null`, a primitive cannot. Unboxing `null` fails with a `NullPointerException`.
+  intermediate: |
+    The compiler performs boxing by calling `valueOf` and unboxing by calling `xxxValue`. These two lines are exactly equivalent:
+
+    `Integer count = 5;` and `Integer count = Integer.valueOf(5);`
+
+    `int n = count;` and `int n = count.intValue();`
+
+    Seeing those calls explains everything else.
+
+    - **Arithmetic creates objects.** Wrappers are immutable, so `count++` cannot change the object. It means `count = Integer.valueOf(count.intValue() + 1)`: unbox, add, box a new object, reassign.
+    - **Unboxing `null` throws.** `int n = count;` is `count.intValue()`. If `count` is `null`, that is a method call on `null`.
+    - **`==` changes meaning.** Between two wrappers it compares references. If either side is a primitive, the wrapper is unboxed and the values are compared.
+    - **Boxing goes only to the matching wrapper.** An `int` boxes to `Integer`, never to `Long`. `Long total = 5;` does not compile; write `5L`.
+
+    Boxing also takes part in choosing between overloaded methods. The compiler tries three phases in order and stops at the first that finds a match:
+
+    - phase 1: exact match or **widening** (`int` to `long`, `Integer` to `Object`) — no boxing;
+    - phase 2: **boxing or unboxing**, optionally followed by widening of the result;
+    - phase 3: **var-args**.
+
+    So for a call `show(5)`, `show(long)` beats `show(Integer)`, and both beat `show(int...)`. The compiler will box and then widen (`int` → `Integer` → `Object`) but never widen and then box (`int` → `long` → `Long`).
+  advanced: |
+    The three-phase rule (JLS §15.12.2) exists for compatibility: code written before Java 5 had to keep selecting the same overload after boxing and var-args were introduced, so the new conversions are consulted only when the old rules find nothing.
+
+    The conditional operator hides an unboxing. In `Integer r = flag ? 1 : maybeNull;` the two branches have types `int` and `Integer`, so the type of the whole expression is `int`; `maybeNull` is unboxed, and a `null` there throws even though the result is assigned to an `Integer`. Making both branches the same type (`Integer.valueOf(1)`) avoids it.
+
+    `equals` on wrappers checks the type before the value: `Long.valueOf(5).equals(5)` is `false`, because the argument boxes to an `Integer`. Mixed-type comparisons belong in primitives, where numeric promotion applies.
+
+    Boxing in a loop is a real cost. `Long sum = 0L; for (...) sum += i;` allocates a `Long` on nearly every iteration; with a primitive `long` it allocates nothing. The JIT's escape analysis removes some of these allocations, but not reliably. Collections of wrappers cannot avoid boxing at all, which is why the primitive stream types (`IntStream`, `LongStream`, `DoubleStream`) and the primitive functional interfaces exist.
+
+    Overloads that differ only by `int` versus `Integer` or `Object` are traps. `List<Integer>` has `remove(int index)` and `remove(Object element)`; `list.remove(1)` removes by index because phase 1 matches `int` exactly.
+
+walkthrough:
+  title: "The calls the compiler writes for you"
+  intro: "The value 200 is used so that every boxing creates a visible new object."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            Integer count = 200;
+            int plain = count;
+            count++;
+            System.out.println(plain + " " + count);
+            Integer missing = null;
+            int broken = missing;
+            System.out.println(broken);
+        }
+    }
+  steps:
+    - title: "Boxing is a call to valueOf"
+      body: "An `int` cannot be stored in an `Integer` variable, so the compiler compiles this line as `Integer count = Integer.valueOf(200);`. An `Integer` object appears on the heap and `count` refers to it."
+      lines: [3]
+      callout: { kind: insight, text: "You typed an assignment. The class file contains a method call." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: count, type: Integer, ref: i200, state: new }
+        heap:
+          - { id: i200, type: Integer, value: "200", state: new, note: "Integer.valueOf(200)" }
+    - title: "Unboxing is a call to intValue"
+      body: "Assigning an `Integer` to an `int` compiles as `int plain = count.intValue();`. The number is copied out of the object onto the stack. `plain` is a plain value with no link to the object."
+      lines: [4]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: count, type: Integer, ref: i200 }
+              - { name: plain, type: int, value: "200", state: new }
+        heap:
+          - { id: i200, type: Integer, value: "200", state: active, note: "count.intValue()" }
+    - title: "count++ cannot change the object"
+      body: "An `Integer` is immutable. So `count++` first unboxes (200), adds one (201), and then boxes the result with `Integer.valueOf(201)` — a **second** object."
+      lines: [5]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: count, type: Integer, ref: i200 }
+              - { name: plain, type: int, value: "200" }
+        heap:
+          - { id: i200, type: Integer, value: "200" }
+          - { id: i201, type: Integer, value: "201", state: new, note: "Integer.valueOf(200 + 1)" }
+    - title: "The variable moves to the new object"
+      body: "`count` is reassigned to the new `Integer`. Nothing refers to the old one any more, so it is garbage. One `++` cost an unboxing, an addition, an allocation and an assignment."
+      lines: [5]
+      callout: { kind: warn, text: "In a loop this happens on every pass. Use a primitive for counters and running totals." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: count, type: Integer, ref: i201, state: changed }
+              - { name: plain, type: int, value: "200" }
+        heap:
+          - { id: i200, type: Integer, value: "200", state: garbage }
+          - { id: i201, type: Integer, value: "201" }
+    - title: "plain kept its own copy"
+      body: "`plain` was copied before the increment and is still 200. `count` now refers to 201."
+      lines: [6]
+      output: "200 201"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: count, type: Integer, ref: i201, state: active }
+              - { name: plain, type: int, value: "200", state: active }
+        heap:
+          - { id: i201, type: Integer, value: "201", state: active }
+    - title: "A wrapper variable can hold null"
+      body: "`missing` is a reference, and a reference may point at nothing. This is legal, and sometimes useful: it can mean \"no value\". An `int` could never express that."
+      lines: [7]
+      output: "200 201"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: count, type: Integer, ref: i201 }
+              - { name: plain, type: int, value: "200" }
+              - { name: missing, type: Integer, value: "null", state: new }
+        heap:
+          - { id: i201, type: Integer, value: "201" }
+    - title: "Unboxing null: NullPointerException"
+      body: "This line compiles as `int broken = missing.intValue();`. There is no object to call `intValue()` on, so the JVM throws `NullPointerException`. The source shows no method call and no dot — which is why this crash is so often a surprise."
+      lines: [8]
+      output: "200 201"
+      callout: { kind: warn, text: "Any `Integer` that can be null — a map lookup, a database column, a JSON field — must be checked before it is used as an `int`." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: count, type: Integer, ref: i201, state: dim }
+              - { name: plain, type: int, value: "200", state: dim }
+              - { name: missing, type: Integer, value: "null", state: active }
+              - { name: broken, type: int, value: "NullPointerException", state: changed }
+        heap:
+          - { id: i201, type: Integer, value: "201", state: dim }
+
+examples:
+  - title: "Source code and what it compiles to"
+    runnable: false
+    code: |
+      Integer a = 5;                 // Integer a = Integer.valueOf(5);
+      int b = a;                     // int b = a.intValue();
+      a++;                           // a = Integer.valueOf(a.intValue() + 1);
+      double d = a + 1.5;            // double d = a.intValue() + 1.5;
+
+      List<Integer> list = new ArrayList<>();
+      list.add(7);                   // list.add(Integer.valueOf(7));
+      int first = list.get(0);       // int first = list.get(0).intValue();
+
+      Long big = 5L;                 // Long big = Long.valueOf(5L);
+      // Long wrong = 5;             // does not compile: int cannot become Long
+    notes:
+      - { lines: "1-4", text: "Every place a primitive meets a wrapper, a `valueOf` or `xxxValue` call is inserted." }
+      - { lines: "7-8", text: "Collections store references, so values are boxed on the way in and unboxed on the way out." }
+      - { lines: "11", text: "Boxing an `int` yields an `Integer`, and an `Integer` is not a `Long`. The compiler does not widen first and box second." }
+  - title: "Unboxing a missing map entry"
+    runnable: true
+    code: |
+      import java.util.HashMap;
+      import java.util.Map;
+
+      public class Main {
+          public static void main(String[] args) {
+              Map<String, Integer> stock = new HashMap<>();
+              stock.put("apples", 12);
+
+              int apples = stock.get("apples");
+              System.out.println(apples);
+
+              Integer pears = stock.get("pears");
+              System.out.println(pears);
+
+              int safe = stock.getOrDefault("pears", 0);
+              System.out.println(safe);
+
+              try {
+                  int crash = stock.get("pears");
+                  System.out.println(crash);
+              } catch (NullPointerException e) {
+                  System.out.println("NullPointerException while unboxing");
+              }
+          }
+      }
+    notes:
+      - { lines: "9", text: "The map returns an `Integer`; assigning it to an `int` unboxes it. Fine, because the key exists." }
+      - { lines: "12", text: "For a missing key `get` returns `null`. Keeping it in an `Integer` variable is harmless." }
+      - { lines: "15", text: "`getOrDefault` supplies a value when the key is absent, so there is nothing null to unbox." }
+      - { lines: "19", text: "The same lookup assigned straight to an `int`: the hidden `intValue()` call is made on `null`." }
+    output: |
+      12
+      null
+      0
+      NullPointerException while unboxing
+  - title: "Overload resolution: widening, then boxing, then var-args"
+    runnable: true
+    code: |
+      public class Main {
+          static void show(long value) {
+              System.out.println("long");
+          }
+
+          static void show(Integer value) {
+              System.out.println("Integer");
+          }
+
+          static void show(Object value) {
+              System.out.println("Object");
+          }
+
+          static void show(int... values) {
+              System.out.println("int...");
+          }
+
+          public static void main(String[] args) {
+              int n = 5;
+              Integer boxed = 5;
+
+              show(n);
+              show(boxed);
+              show('x');
+              show(5.0);
+              show();
+              show(1, 2);
+          }
+      }
+    notes:
+      - { lines: "22", text: "An `int` argument. Phase 1 finds `show(long)` by widening and stops; boxing to `Integer` is never considered." }
+      - { lines: "23", text: "An `Integer` argument matches `show(Integer)` exactly. `show(Object)` also applies, but `Integer` is more specific." }
+      - { lines: "24", text: "A `char` widens to `long`." }
+      - { lines: "25", text: "A `double` cannot widen to `long`. Phase 2 boxes it to `Double`, which then widens to `Object`." }
+      - { lines: "26-27", text: "Only the var-args method can take zero or two arguments, and it is found last, in phase 3." }
+    output: |
+      long
+      Integer
+      long
+      Object
+      int...
+      int...
+  - title: "Equality across boxed types"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Object value = 5;
+              System.out.println(value.getClass().getSimpleName());
+
+              Long five = 5L;
+              System.out.println(five.equals(5));
+              System.out.println(five.equals(5L));
+
+              Integer boxed = 1000;
+              int primitive = 1000;
+              System.out.println(boxed == primitive);
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "Assigning an `int` to `Object` boxes it to `Integer` and then widens the reference." }
+      - { lines: "7", text: "The argument `5` is boxed to an `Integer`. A `Long` is never equal to an `Integer`, whatever the numbers." }
+      - { lines: "12", text: "One side is a primitive, so the wrapper is unboxed and the two values are compared numerically." }
+    output: |
+      Integer
+      false
+      true
+      true
+
+useCases:
+  - "Storing numbers, characters and booleans in collections and reading them back."
+  - "Calling generic APIs — `Optional<Integer>`, `Map<String, Long>`, `Comparator<Double>` — with primitive values."
+  - "Representing nullable numeric fields from a database or JSON document."
+  - "Diagnosing a `NullPointerException` on a line that contains no dot."
+
+mistakes:
+  - title: "Unboxing a value that may be null"
+    detail: "`int qty = map.get(key);`, `int age = person.getAge();` (returning `Integer`) and `boolean on = settings.getFlag();` all throw `NullPointerException` when the wrapper is null."
+    fix: "Use `getOrDefault`, check for null, or keep the value in a wrapper variable until you know it is present."
+  - title: "Using wrapper types for counters and sums"
+    detail: "`Integer total = 0; for (...) total += x;` unboxes, adds and boxes on every iteration, creating objects for nothing."
+    fix: "Declare the accumulator as a primitive: `int total = 0;`."
+  - title: "Comparing two wrappers with =="
+    detail: "`Integer a = 1000, b = 1000; a == b` is `false`: both sides are references to different objects."
+    fix: "Use `a.equals(b)`, or unbox: `a.intValue() == b.intValue()`."
+  - title: "Mixing wrapper types in equals"
+    detail: "`Long.valueOf(1).equals(1)` is `false` because `1` boxes to `Integer`. The same trap hides in `map.get(1)` on a `Map<Long, String>`, which finds nothing."
+    fix: "Make the literal the right type (`1L`), or compare primitives."
+  - title: "A hidden unboxing in a conditional expression"
+    detail: "`Integer r = ok ? 0 : nullableInteger;` has type `int`, so the wrapper branch is unboxed and a null throws."
+    fix: "Give both branches the same type, or use an `if` statement."
+
+bestPractices:
+  - "Prefer primitives for fields, locals, parameters and return types; use wrappers only where an object or `null` is required."
+  - "Treat every wrapper that comes from outside your method as possibly null."
+  - "Compare wrappers with `equals` or unbox them first."
+  - "Avoid overloads that differ only by `int` versus `Integer`, `long` or `Object`."
+  - "Use `IntStream`, `LongStream` and primitive arrays for numeric work on many values."
+
+performance: |
+  Boxing a value outside the wrapper cache allocates an object of about 16 bytes; unboxing is a field read through a reference. One conversion is negligible. A loop that boxes on each iteration allocates millions of short-lived objects, pressures the garbage collector and can run several times slower than the primitive version. The JIT eliminates some boxing through escape analysis, but you cannot rely on it.
+
+comparison:
+  title: "Overload resolution phases"
+  columns: ["Phase", "Conversions allowed", "Example: call `show(5)`"]
+  rows:
+    - ["1 — strict", "Identity and widening only", "Matches `show(int)` or `show(long)`"]
+    - ["2 — loose", "Boxing or unboxing, then widening of the result", "Matches `show(Integer)`, `show(Number)` or `show(Object)`"]
+    - ["3 — variable arity", "All of the above, with var-args", "Matches `show(int...)` or `show(Integer...)`"]
+    - ["Never", "Widening and then boxing", "Does not match `show(Long)`"]
+
+interview:
+  - q: "What are autoboxing and unboxing?"
+    a: "Automatic conversions, inserted by the compiler since Java 5, between a primitive and its wrapper class. Boxing is compiled as a call to the wrapper's `valueOf` method and unboxing as a call to `xxxValue`, for example `Integer.valueOf(5)` and `i.intValue()`."
+  - q: "When does unboxing throw a NullPointerException?"
+    a: "Whenever the wrapper reference is null, because unboxing is a method call on that reference. Typical sources are `Map.get` for a missing key, nullable database fields, and a conditional expression that mixes a primitive branch with a null wrapper branch."
+  - q: "Given show(long) and show(Integer), which does show(5) call?"
+    a: "`show(long)`. Overload resolution first looks for methods applicable without boxing; widening `int` to `long` qualifies, so the search ends in phase 1. Boxing is considered only if phase 1 finds nothing, and var-args only after that."
+  - q: "Why does `Long x = 5;` not compile?"
+    a: "The literal `5` is an `int`, and boxing converts an `int` only to `Integer`. Getting to `Long` would need widening followed by boxing, which the language does not permit. `Long x = 5L;` works."
+  - q: "What happens when you write i++ on an Integer?"
+    a: "The value is unboxed, incremented, and boxed into a different `Integer`, and the variable is reassigned to it. The original object is unchanged because wrappers are immutable. Other variables that referred to the original still see the old value."
+
+exercise:
+  title: "The vote counter that crashes"
+  prompt: |
+    The program counts votes in a map. It throws `NullPointerException` on the very first ballot, because a name that has not been seen yet has no entry.
+
+    Fix the loop so the program prints the three totals. Keep `current` as an `int`.
+  starter: |
+    import java.util.HashMap;
+    import java.util.Map;
+
+    public class Main {
+        public static void main(String[] args) {
+            Map<String, Integer> votes = new HashMap<>();
+            String[] ballots = {"tea", "coffee", "tea", "juice", "tea"};
+
+            for (String ballot : ballots) {
+                int current = votes.get(ballot);
+                votes.put(ballot, current + 1);
+            }
+
+            System.out.println(votes.get("tea") + " " + votes.get("coffee") + " " + votes.get("juice"));
+        }
+    }
+  expectedOutput: |
+    3 1 1
+  hints:
+    - "`votes.get(ballot)` returns null the first time a name appears, and null cannot be unboxed."
+    - "`votes.getOrDefault(ballot, 0)` returns 0 for a missing key."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Integer a = 10;
+              Integer b = a;
+              a++;
+              System.out.println(a + " " + b);
+          }
+      }
+    options:
+      - "11 11"
+      - "11 10"
+      - "10 10"
+      - "10 11"
+    answer: 1
+    explain: "`a++` cannot modify the shared `Integer`; it creates a new one holding 11 and reassigns `a`. `b` still refers to the original object, 10. `11 11` would be right only if `Integer` were mutable."
+  - type: mcq
+    prompt: "`Map<String, Integer> ages` has no entry for `\"zoe\"`. Which line throws `NullPointerException`?"
+    options:
+      - "`Integer age = ages.get(\"zoe\");`"
+      - "`int age = ages.get(\"zoe\");`"
+      - "`Object age = ages.get(\"zoe\");`"
+      - "`int age = ages.getOrDefault(\"zoe\", 0);`"
+    answer: 1
+    explain: "`get` returns null. Storing null in an `Integer` or `Object` variable is fine; assigning it to an `int` requires unboxing, which calls `intValue()` on null."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static void f(Object o) {
+              System.out.println("Object");
+          }
+
+          static void f(long l) {
+              System.out.println("long");
+          }
+
+          static void f(Integer... i) {
+              System.out.println("Integer...");
+          }
+
+          public static void main(String[] args) {
+              byte b = 1;
+              f(b);
+          }
+      }
+    options:
+      - "Object"
+      - "long"
+      - "Integer..."
+      - "It does not compile: the call is ambiguous"
+    answer: 1
+    explain: "Phase 1 allows widening: `byte` widens to `long`, so `f(long)` is chosen before boxing (which would lead to `Object`) or var-args is even considered."
+  - type: mcq
+    prompt: "Which declaration does not compile?"
+    options:
+      - "`Integer i = 7;`"
+      - "`Object o = 7;`"
+      - "`Long l = 7;`"
+      - "`double d = Integer.valueOf(7);`"
+    answer: 2
+    explain: "An `int` boxes only to `Integer`. `Object o = 7` works because `Integer` is an `Object` (box, then widen). `double d = Integer.valueOf(7)` unboxes to `int` and then widens to `double`. `Long l = 7` would need widen-then-box, which is not allowed."
+
+related: [wrapper-classes, integer-cache, optional]
+references:
+  - { label: "The Java Language Specification, §5.1.7: Boxing Conversion", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-5.html#jls-5.1.7" }
+  - { label: "The Java Language Specification, §15.12.2: Determine Method Signature", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.12.2" }
+  - { label: "Autoboxing and Unboxing — dev.java", url: "https://dev.java/learn/numbers-strings/autoboxing/" }

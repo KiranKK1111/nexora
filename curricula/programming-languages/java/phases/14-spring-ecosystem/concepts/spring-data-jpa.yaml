@@ -1,0 +1,16 @@
+id: "spring-data-jpa"
+title: "Spring Data JPA repositories"
+summary: "Declare an interface that extends `JpaRepository` and Spring generates the implementation at startup. See what the proxy does with `save`, `findById` and `delete`, and how it relates to the `EntityManager` underneath."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Define a repository interface for an entity and use its inherited operations."
+  - "Explain when `save` issues an insert, an update or nothing at all."
+  - "Describe how the repository proxy is created and what transaction settings it applies."
+  - "Add entity auditing fields such as creation and modification time."
+prerequisites:
+  - "spring-boot-auto-configuration"
+covers:
+  - "r14.spring-data-jpa"

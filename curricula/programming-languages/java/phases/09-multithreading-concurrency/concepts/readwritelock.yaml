@@ -1,0 +1,17 @@
+id: "readwritelock"
+title: "ReadWriteLock and StampedLock"
+summary: "Readers do not disturb each other; only a writer needs to be alone. A `ReentrantReadWriteLock` lets many readers in together and gives a writer exclusive access. `StampedLock` (Java 8) adds optimistic reads that take no lock unless a write got in the way."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Guard a read-mostly structure with a read lock and a write lock."
+  - "State which combinations of readers and writers may hold the lock together."
+  - "Downgrade from the write lock to the read lock, and explain why upgrading deadlocks."
+  - "Write an optimistic read with `tryOptimisticRead` and `validate`."
+  - "Judge when a read-write lock beats a plain lock and when its bookkeeping costs more than it saves."
+prerequisites:
+  - "reentrantlock"
+covers:
+  - "r09.readwritelock"

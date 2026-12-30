@@ -1,0 +1,18 @@
+id: "reentrantlock"
+title: "ReentrantLock"
+summary: "The standard `Lock` implementation. Like a monitor, the thread that owns it may take it again, and a hold count tracks how many unlocks are owed. Unlike a monitor it can be made fair — the longest-waiting thread goes first — and it can report who holds it and who is queueing."
+classification: "core"
+difficulty: "advanced"
+minutes: 25
+status: "outline"
+objectives:
+  - "Trace the hold count as a thread locks twice and unlocks twice."
+  - "Compare a fair lock with the default non-fair lock, including the cost in throughput."
+  - "Use `getHoldCount`, `isHeldByCurrentThread`, `isLocked`, `hasQueuedThreads` and `getQueueLength` for assertions and monitoring."
+  - "Explain why a thread waiting for a ReentrantLock shows as WAITING, not BLOCKED, in a thread dump."
+prerequisites:
+  - "lock-interface"
+covers:
+  - "r09.reentrantlock"
+  - "n09.reentrant-lock"
+  - "n09.reentrant-lock-methods"

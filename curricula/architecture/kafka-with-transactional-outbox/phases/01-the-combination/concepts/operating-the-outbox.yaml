@@ -1,0 +1,14 @@
+id: operating-the-outbox
+title: Running it in production
+summary: 'What to measure, what to alert on and what to clean: outbox age, relay and connector lag, table growth, poison events and replays.'
+classification: advanced
+difficulty: advanced
+minutes: 30
+status: outline
+objectives:
+- Name the two measurements that show the pipeline is healthy.
+- Keep the outbox table small.
+- Recover from a stopped relay or connector without losing or reordering events.
+prerequisites:
+- outbox-and-kafka-together
+covers: []

@@ -1,0 +1,18 @@
+id: "enumset-and-enummap"
+title: "EnumSet and EnumMap"
+summary: "When the elements or keys are constants of one enum, the JDK has collections built for exactly that: an EnumSet is a bit vector with one bit per constant, an EnumMap a plain array indexed by ordinal. Both are faster and smaller than their hash-based counterparts."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Create enum sets with `of`, `noneOf`, `allOf`, `range` and `complementOf`."
+  - "Explain how one `long` represents a set of up to 64 constants and what is used beyond that."
+  - "Use an EnumMap to hold a value per enum constant, iterated in declaration order."
+  - "Replace `int` bit flags and `HashMap<SomeEnum, V>` with EnumSet and EnumMap."
+prerequisites:
+  - "hashset"
+  - "hashmap"
+covers:
+  - "n15.enumset"
+  - "n15.enummap"

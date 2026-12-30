@@ -1,0 +1,16 @@
+id: "spring-boot-auto-configuration"
+title: "Auto-configuration"
+summary: "Add a database driver and a `DataSource` bean appears. Auto-configuration is ordinary `@Configuration` guarded by conditions on the classpath, on existing beans and on properties. Read the condition report to see what was configured and why, and override any of it."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Explain `@ConditionalOnClass`, `@ConditionalOnMissingBean` and `@ConditionalOnProperty`."
+  - "Use the condition evaluation report to find out why a bean was or was not created."
+  - "Replace an auto-configured bean with your own and exclude an auto-configuration entirely."
+  - "Outline how a library ships its own auto-configuration and starter."
+prerequisites:
+  - "spring-boot-fundamentals"
+covers:
+  - "r14.auto-configuration"

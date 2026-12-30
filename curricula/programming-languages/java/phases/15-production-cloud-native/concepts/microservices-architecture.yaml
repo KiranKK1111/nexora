@@ -1,0 +1,16 @@
+id: "microservices-architecture"
+title: "Microservices"
+summary: "Small services, each owned by one team, deployed independently and owning its own database. The gain is independent change and scaling; the price is a distributed system, with network failures, partial outages and no shared transaction."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "State the defining properties of a microservice: independent deployment and private data."
+  - "Weigh organisational benefits against the operational cost of distribution."
+  - "Identify a distributed monolith, where services must be released together."
+  - "Decide from team size, domain and scale whether microservices are justified."
+prerequisites:
+  - "modular-monolith"
+covers:
+  - "r15.microservices"

@@ -1,0 +1,21 @@
+id: "thread-creation"
+title: "Creating and starting a thread"
+summary: "Extend `Thread`, override `run` and call `start` — and watch two paths of execution run side by side, in an order nobody controls. Learn why `start()` creates a thread while `run()` is only a method call, and what the Thread constructors accept."
+classification: "core"
+difficulty: "beginner"
+minutes: 25
+status: "outline"
+objectives:
+  - "Define a thread by extending `Thread` and start it."
+  - "Explain what `start()` does that calling `run()` directly does not."
+  - "Predict what happens when `run` is overloaded, when it is not overridden, and when `start` is overridden without calling `super.start()`."
+  - "Explain why the interleaving of output from two threads differs between runs."
+  - "Choose among the Thread constructors that take a task, a name and a thread group."
+prerequisites:
+  - "process-vs-thread"
+covers:
+  - "r09.thread-creation"
+  - "n08.thread-by-extending-thread"
+  - "n08.start-vs-run"
+  - "n08.run-overloading-and-start-overriding"
+  - "n08.thread-constructors"

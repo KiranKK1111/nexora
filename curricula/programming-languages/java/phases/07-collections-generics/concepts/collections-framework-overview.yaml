@@ -1,0 +1,465 @@
+id: collections-framework-overview
+title: "The collections framework"
+summary: "See what arrays cannot do — grow, shrink, search, reject duplicates — and how the framework answers with a small family of interfaces (Collection, List, Set, Queue, Map and their sorted variants) and interchangeable implementations behind them."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "List the limitations of arrays that collections remove, and the things arrays still do better."
+  - "Draw the interface hierarchy from Iterable down to List, Set and Queue, and explain why Map stands beside it."
+  - "Tell an interface (what you can do) from an implementation (how it is stored) for each family."
+  - "Explain why collections hold objects only and what that means for `int` and other primitives."
+prerequisites: []
+covers:
+  - r07.collection-framework-architecture
+  - n15.arrays-limitations
+  - n15.arrays-vs-collections
+  - n15.nine-key-interfaces
+
+why: |
+  An array is the only container built into the Java language, and it is a rigid one. Its length is fixed when it is created. It has no methods for inserting in the middle, removing an element, finding one, sorting or rejecting duplicates: every program has to write those loops again. And it offers exactly one way to organise data, a row of numbered slots, when many problems need something else — "no duplicates", "always sorted", "first in, first out", "look up by name".
+
+  The **collections framework** (in `java.util` since Java 1.2) is the standard answer. It gives you ready-made containers that grow and shrink, each built on a well-known data structure, and it describes them with a small set of interfaces so that code written for "any list" or "any map" works with every implementation.
+
+analogy: |
+  Think of a kitchen. An egg carton is an array: exactly twelve places, made for one kind of thing, and useless when the thirteenth egg arrives. The rest of the kitchen has containers chosen for a purpose: a stack of plates (take the top one), a spice rack in alphabetical order, labelled jars (find by label), a queue of orders on a rail.
+
+  The *purpose* — "a stack", "sorted", "find by label" — is the **interface**. The physical container you bought to serve that purpose is the **implementation**, and you can swap it for a better one without changing how the kitchen works.
+
+explain:
+  beginner: |
+    A **collection** is one object that holds a group of other objects. Unlike an array, it has no fixed length: it grows when you add and shrinks when you remove.
+
+    The framework has four families, and you choose by the question you need answered:
+
+    - **List** — a sequence with positions. Keeps the order you added things in and allows duplicates. Typical class: `ArrayList`.
+    - **Set** — a group with no duplicates. Typical class: `HashSet`.
+    - **Queue** — things waiting to be processed, usually first in, first out. Typical class: `ArrayDeque`.
+    - **Map** — values stored under unique keys, like a dictionary. Typical class: `HashMap`.
+
+    Collections hold **objects only**. There is no `ArrayList<int>`; you write `ArrayList<Integer>` and Java converts between `int` and `Integer` for you.
+  intermediate: |
+    The framework separates **interfaces** from **implementations**. An interface says what you can do; a class decides how the data is stored and therefore what each operation costs.
+
+    The interfaces form a small hierarchy:
+
+    - `Iterable` — anything a for-each loop can walk. Its only job is to hand out an iterator.
+    - `Collection` extends `Iterable` — the root for groups of elements: `add`, `remove`, `contains`, `size`, `isEmpty`, `iterator`.
+    - `List`, `Set` and `Queue` extend `Collection`, each adding its own promise.
+    - `SortedSet` extends `Set` (elements kept in order) and `NavigableSet` extends `SortedSet` (nearest-element queries). `Deque` extends `Queue` (both ends).
+    - `Map` is **not** a `Collection`. Its elements are key–value pairs, so `add(element)` makes no sense for it; it has `put(key, value)` instead. `SortedMap` and `NavigableMap` are its sorted variants.
+
+    Nine interfaces carry most of the design, and you will meet them listed as the **key interfaces** of the framework: `Collection`, `List`, `Set`, `SortedSet`, `NavigableSet`, `Queue`, `Map`, `SortedMap`, `NavigableMap`.
+
+    Behind them: `ArrayList` and `LinkedList` are lists; `HashSet`, `LinkedHashSet` and `TreeSet` are sets; `PriorityQueue` and `ArrayDeque` are queues; `HashMap`, `LinkedHashMap` and `TreeMap` are maps. Declare variables with the interface and name the class only where you create the object: `List<String> names = new ArrayList<>();`.
+  advanced: |
+    **History matters when you read old code.** Java 1.0 had only `Vector`, `Stack`, `Hashtable`, `Dictionary`, `Properties` and the `Enumeration` cursor, all synchronised on every call. The framework arrived in 1.2 and those classes were retrofitted to implement `List` and `Map`; they are now *legacy*. Generics and `Queue` came in Java 5 (together with `java.util.concurrent`), `Deque`, `NavigableSet` and `NavigableMap` in Java 6, default methods such as `forEach`, `removeIf` and `stream` in Java 8, the immutable factories `List.of`, `Set.of` and `Map.of` in Java 9, and `SequencedCollection`, `SequencedSet` and `SequencedMap` — a common home for `getFirst`, `getLast` and `reversed` — in Java 21.
+
+    **Optional operations.** The interfaces do not distinguish modifiable from unmodifiable collections. `List.of(1, 2)` is a `List`, yet its `add` throws `UnsupportedOperationException`. The designers chose one small hierarchy over a combinatorial one; the price is that some errors appear at run time.
+
+    **What arrays still do better.** An `int[]` stores the numbers themselves in one block of memory; a `List<Integer>` stores references to `Integer` objects, several times larger and slower to scan. Arrays also know their element type at run time, support several dimensions directly, and are the only choice when a method signature demands one. Use an array for fixed-size, performance-critical primitive data and a collection for nearly everything else.
+
+    **Algorithms** complete the framework: the static methods of `Collections` and `Arrays` (sort, binary search, shuffle, reverse, min, max) work on any implementation of the interface they are written against.
+
+walkthrough:
+  title: "The map of the framework"
+  intro: "The interfaces are added one at a time. An arrow means “is a more specific kind of”."
+  steps:
+    - title: "Collection: a group of elements"
+      body: "`Collection` is the root. It promises the operations every group of objects supports — `add`, `remove`, `contains`, `size`, `isEmpty` — and says nothing about order, duplicates or how the elements are stored."
+      scene:
+        kind: flow
+        nodes:
+          - { id: collection, label: "Collection", sub: "add, remove, contains", col: 2, row: 1, tone: blue, state: active }
+    - title: "Iterable: can be walked by for-each"
+      body: "`Collection` extends `Iterable`, whose single duty is to hand out an iterator. That is why a for-each loop works on every list, set and queue."
+      scene:
+        kind: flow
+        nodes:
+          - { id: iterable, label: "Iterable", sub: "iterator()", col: 2, row: 0, tone: neutral, state: active }
+          - { id: collection, label: "Collection", sub: "add, remove, contains", col: 2, row: 1, tone: blue }
+        edges:
+          - { from: collection, to: iterable, state: active }
+    - title: "List: positions, order, duplicates"
+      body: "A `List` adds an index to every element. It keeps insertion order, allows duplicates and supports `get(i)`, `set(i, x)` and `add(i, x)`."
+      scene:
+        kind: flow
+        nodes:
+          - { id: iterable, label: "Iterable", sub: "iterator()", col: 2, row: 0, tone: neutral }
+          - { id: collection, label: "Collection", sub: "add, remove, contains", col: 2, row: 1, tone: blue }
+          - { id: list, label: "List", sub: "indexed, duplicates", col: 0, row: 2, tone: green, state: active }
+        edges:
+          - { from: collection, to: iterable }
+          - { from: list, to: collection, state: active }
+    - title: "Set: no duplicates"
+      body: "A `Set` adds no new methods. It changes a rule: `add` refuses an element that is already present. `SortedSet` also keeps the elements in order, and `NavigableSet` adds questions such as “the nearest element below this one”."
+      scene:
+        kind: flow
+        nodes:
+          - { id: iterable, label: "Iterable", sub: "iterator()", col: 2, row: 0, tone: neutral }
+          - { id: collection, label: "Collection", sub: "add, remove, contains", col: 2, row: 1, tone: blue }
+          - { id: list, label: "List", sub: "indexed, duplicates", col: 0, row: 2, tone: green }
+          - { id: set, label: "Set", sub: "no duplicates", col: 2, row: 2, tone: violet, state: active }
+          - { id: sortedset, label: "SortedSet", sub: "kept in order", col: 1, row: 3, tone: violet, state: active }
+          - { id: navset, label: "NavigableSet", sub: "nearest element", col: 2, row: 3, tone: violet, state: active }
+        edges:
+          - { from: collection, to: iterable }
+          - { from: list, to: collection }
+          - { from: set, to: collection, state: active }
+          - { from: sortedset, to: set, state: active }
+          - { from: navset, to: sortedset, state: active }
+    - title: "Queue: waiting to be processed"
+      body: "A `Queue` holds elements until something takes them, normally oldest first. A `Deque` (“deck”) is a queue open at both ends, so it also works as a stack."
+      scene:
+        kind: flow
+        nodes:
+          - { id: iterable, label: "Iterable", sub: "iterator()", col: 2, row: 0, tone: neutral }
+          - { id: collection, label: "Collection", sub: "add, remove, contains", col: 2, row: 1, tone: blue }
+          - { id: list, label: "List", sub: "indexed, duplicates", col: 0, row: 2, tone: green }
+          - { id: set, label: "Set", sub: "no duplicates", col: 2, row: 2, tone: violet }
+          - { id: sortedset, label: "SortedSet", sub: "kept in order", col: 1, row: 3, tone: violet }
+          - { id: navset, label: "NavigableSet", sub: "nearest element", col: 2, row: 3, tone: violet }
+          - { id: queue, label: "Queue", sub: "offer, poll, peek", col: 4, row: 2, tone: amber, state: active }
+          - { id: deque, label: "Deque", sub: "both ends", col: 4, row: 3, tone: amber, state: active }
+        edges:
+          - { from: collection, to: iterable }
+          - { from: list, to: collection }
+          - { from: set, to: collection }
+          - { from: sortedset, to: set }
+          - { from: navset, to: sortedset }
+          - { from: queue, to: collection, state: active }
+          - { from: deque, to: queue, state: active }
+    - title: "Map stands beside the tree"
+      body: "A `Map` stores key–value pairs, so `add(element)` has no meaning for it and it does not extend `Collection`. It is still part of the framework, with its own sorted variants, `SortedMap` and `NavigableMap`."
+      callout: { kind: insight, text: "A map is not a collection, but it can show itself as three: `keySet()`, `values()` and `entrySet()`." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: iterable, label: "Iterable", sub: "iterator()", col: 2, row: 0, tone: neutral }
+          - { id: collection, label: "Collection", sub: "add, remove, contains", col: 2, row: 1, tone: blue }
+          - { id: list, label: "List", sub: "indexed, duplicates", col: 0, row: 2, tone: green }
+          - { id: set, label: "Set", sub: "no duplicates", col: 2, row: 2, tone: violet }
+          - { id: sortedset, label: "SortedSet", sub: "kept in order", col: 1, row: 3, tone: violet }
+          - { id: navset, label: "NavigableSet", sub: "nearest element", col: 2, row: 3, tone: violet }
+          - { id: queue, label: "Queue", sub: "offer, poll, peek", col: 4, row: 2, tone: amber }
+          - { id: deque, label: "Deque", sub: "both ends", col: 4, row: 3, tone: amber }
+          - { id: map, label: "Map", sub: "key → value", col: 5.5, row: 1, tone: cyan, state: active }
+          - { id: sortedmap, label: "SortedMap", sub: "keys in order", col: 5.5, row: 2, tone: cyan, state: active }
+          - { id: navmap, label: "NavigableMap", sub: "nearest key", col: 5.5, row: 3, tone: cyan, state: active }
+        edges:
+          - { from: collection, to: iterable }
+          - { from: list, to: collection }
+          - { from: set, to: collection }
+          - { from: sortedset, to: set }
+          - { from: navset, to: sortedset }
+          - { from: queue, to: collection }
+          - { from: deque, to: queue }
+          - { from: sortedmap, to: map, state: active }
+          - { from: navmap, to: sortedmap, state: active }
+        groups:
+          - { label: "not a Collection", nodes: [map, sortedmap, navmap], tone: cyan }
+    - title: "Classes fill in the storage"
+      body: "Interfaces only make promises. A class keeps them with a particular data structure: `ArrayList` with a growing array, `HashSet` and `HashMap` with a hash table, `TreeSet` and `TreeMap` with a balanced tree, `ArrayDeque` with a circular array. The structure decides what each operation costs."
+      scene:
+        kind: flow
+        nodes:
+          - { id: iterable, label: "Iterable", sub: "iterator()", col: 2, row: 0, tone: neutral, state: dim }
+          - { id: collection, label: "Collection", sub: "add, remove, contains", col: 2, row: 1, tone: blue, state: dim }
+          - { id: list, label: "List", sub: "ArrayList, LinkedList", col: 0, row: 2, tone: green, state: active }
+          - { id: set, label: "Set", sub: "HashSet, LinkedHashSet", col: 2, row: 2, tone: violet, state: active }
+          - { id: sortedset, label: "SortedSet", sub: "kept in order", col: 1, row: 3, tone: violet, state: dim }
+          - { id: navset, label: "NavigableSet", sub: "TreeSet", col: 2, row: 3, tone: violet, state: active }
+          - { id: queue, label: "Queue", sub: "PriorityQueue", col: 4, row: 2, tone: amber, state: active }
+          - { id: deque, label: "Deque", sub: "ArrayDeque, LinkedList", col: 4, row: 3, tone: amber, state: active }
+          - { id: map, label: "Map", sub: "HashMap, LinkedHashMap", col: 5.5, row: 1, tone: cyan, state: active }
+          - { id: sortedmap, label: "SortedMap", sub: "keys in order", col: 5.5, row: 2, tone: cyan, state: dim }
+          - { id: navmap, label: "NavigableMap", sub: "TreeMap", col: 5.5, row: 3, tone: cyan, state: active }
+        edges:
+          - { from: collection, to: iterable }
+          - { from: list, to: collection }
+          - { from: set, to: collection }
+          - { from: sortedset, to: set }
+          - { from: navset, to: sortedset }
+          - { from: queue, to: collection }
+          - { from: deque, to: queue }
+          - { from: sortedmap, to: map }
+          - { from: navmap, to: sortedmap }
+    - title: "Write code against the interface"
+      body: "A method that takes a `Collection<String>` accepts an `ArrayList`, a `TreeSet` and an `ArrayDeque` alike. A variable declared as `List<String>` can switch from `ArrayList` to `LinkedList` by changing one word. The higher in this picture a type is, the more implementations your code works with."
+      callout: { kind: tip, text: "Ask for the least specific interface that has the methods you need, and create the most suitable class." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: iterable, label: "Iterable", sub: "iterator()", col: 2, row: 0, tone: neutral }
+          - { id: collection, label: "Collection", sub: "add, remove, contains", col: 2, row: 1, tone: blue, state: active }
+          - { id: list, label: "List", sub: "ArrayList, LinkedList", col: 0, row: 2, tone: green, state: done }
+          - { id: set, label: "Set", sub: "HashSet, LinkedHashSet", col: 2, row: 2, tone: violet, state: done }
+          - { id: sortedset, label: "SortedSet", sub: "kept in order", col: 1, row: 3, tone: violet, state: done }
+          - { id: navset, label: "NavigableSet", sub: "TreeSet", col: 2, row: 3, tone: violet, state: done }
+          - { id: queue, label: "Queue", sub: "PriorityQueue", col: 4, row: 2, tone: amber, state: done }
+          - { id: deque, label: "Deque", sub: "ArrayDeque, LinkedList", col: 4, row: 3, tone: amber, state: done }
+          - { id: map, label: "Map", sub: "HashMap, LinkedHashMap", col: 5.5, row: 1, tone: cyan, state: dim }
+          - { id: sortedmap, label: "SortedMap", sub: "keys in order", col: 5.5, row: 2, tone: cyan, state: dim }
+          - { id: navmap, label: "NavigableMap", sub: "TreeMap", col: 5.5, row: 3, tone: cyan, state: dim }
+        edges:
+          - { from: collection, to: iterable }
+          - { from: list, to: collection, state: flow }
+          - { from: set, to: collection, state: flow }
+          - { from: sortedset, to: set }
+          - { from: navset, to: sortedset }
+          - { from: queue, to: collection, state: flow }
+          - { from: deque, to: queue }
+          - { from: sortedmap, to: map }
+          - { from: navmap, to: sortedmap }
+
+examples:
+  - title: "An array is full; a list makes room"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              String[] fixed = new String[2];
+              fixed[0] = "tea";
+              fixed[1] = "milk";
+              System.out.println(fixed.length);
+
+              List<String> growing = new ArrayList<>();
+              growing.add("tea");
+              growing.add("milk");
+              growing.add("rice");
+              growing.remove("tea");
+              System.out.println(growing.size());
+              System.out.println(growing.contains("rice"));
+              System.out.println(growing);
+          }
+      }
+    notes:
+      - { lines: "6-9", text: "The array has two slots for ever. `fixed[2] = \"rice\"` would throw `ArrayIndexOutOfBoundsException`; to hold a third value you would have to create a new array and copy." }
+      - { lines: "11-15", text: "The list grows on `add` and closes the gap on `remove`. Searching is one method call instead of a loop." }
+      - { lines: "18", text: "Collections print their elements. Printing an array shows a type name and a number instead." }
+    output: |
+      2
+      2
+      true
+      [milk, rice]
+  - title: "One set of data, three families"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+      import java.util.Map;
+      import java.util.Set;
+      import java.util.TreeMap;
+      import java.util.TreeSet;
+
+      public class Main {
+          public static void main(String[] args) {
+              String[] visits = {"mia", "raj", "mia", "zoe", "raj", "mia"};
+
+              List<String> inOrder = new ArrayList<>();
+              Set<String> unique = new TreeSet<>();
+              Map<String, Integer> count = new TreeMap<>();
+              for (String name : visits) {
+                  inOrder.add(name);
+                  unique.add(name);
+                  count.put(name, count.getOrDefault(name, 0) + 1);
+              }
+
+              System.out.println(inOrder);
+              System.out.println(unique);
+              System.out.println(count);
+          }
+      }
+    notes:
+      - { lines: "12", text: "A list answers “what happened, in order?” and keeps every repeat." }
+      - { lines: "13", text: "A set answers “who was here at all?”. `add` ignores a name it already holds; a `TreeSet` also keeps the names sorted." }
+      - { lines: "14", text: "A map answers “how many times each?” by storing a number under each name." }
+    output: |
+      [mia, raj, mia, zoe, raj, mia]
+      [mia, raj, zoe]
+      {mia=3, raj=2, zoe=1}
+  - title: "One method, any collection"
+    runnable: true
+    code: |
+      import java.util.ArrayDeque;
+      import java.util.Collection;
+      import java.util.List;
+      import java.util.TreeSet;
+
+      public class Main {
+          static int totalLength(Collection<String> words) {
+              int total = 0;
+              for (String word : words) {
+                  total += word.length();
+              }
+              return total;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(totalLength(List.of("ab", "cde")));
+              System.out.println(totalLength(new TreeSet<>(List.of("x", "yz", "x"))));
+              System.out.println(totalLength(new ArrayDeque<>(List.of("four"))));
+          }
+      }
+    notes:
+      - { lines: "7", text: "The parameter type is the interface. The method needs only to walk the elements, so it asks for nothing more specific than `Collection`." }
+      - { lines: "17", text: "The set drops the second `\"x\"`, so the total is 1 + 2 = 3." }
+    output: |
+      5
+      3
+      4
+
+useCases:
+  - "Holding data whose size is not known in advance: query results, lines of a file, items in a cart."
+  - "Removing duplicates, counting occurrences, and looking records up by an id or a name."
+  - "Work queues, undo stacks and breadth-first or depth-first traversals."
+  - "Passing groups of objects between methods and layers through interface types such as `List<Order>`."
+
+mistakes:
+  - title: "Trying to put primitives in a collection"
+    detail: "`List<int>` does not compile: a type argument must be a class or interface. `List<Integer>` works because Java boxes each `int` into an `Integer` object, which costs memory and a little time."
+    fix: "Use the wrapper type (`Integer`, `Double`, `Character`). For large amounts of numeric data where speed matters, stay with a primitive array."
+  - title: "Declaring variables with the implementation class"
+    detail: "`ArrayList<String> names = new ArrayList<>();` ties every method that receives `names` to one class. Switching to another list later means editing every signature."
+    fix: "Write `List<String> names = new ArrayList<>();` and use `Collection` or `Iterable` in parameters when that is all the method needs."
+  - title: "Expecting Map to behave as a Collection"
+    detail: "A `Map` cannot be passed where a `Collection` is expected and cannot be used directly in a for-each loop."
+    fix: "Loop over one of its views: `map.keySet()`, `map.values()` or `map.entrySet()`."
+  - title: "Picking a collection by habit"
+    detail: "Using a list and calling `contains` on it for every lookup works, but each call scans the whole list. With thousands of elements the program slows down for no visible reason."
+    fix: "Start from the question you ask most often — by position, by membership, by key, in sorted order — and choose the family that answers it directly."
+
+bestPractices:
+  - "Choose the interface from the behaviour you need (order, uniqueness, lookup by key), then the implementation from the costs."
+  - "Declare variables, parameters and return types with interface types."
+  - "Always give a collection an element type: `List<String>`, never the raw `List`."
+  - "Use `ArrayList`, `HashSet`, `HashMap` and `ArrayDeque` as defaults; switch only for a reason you can name."
+  - "Treat `Vector`, `Stack` and `Hashtable` as legacy: read them in old code, do not write them in new code."
+
+comparison:
+  title: "Arrays and collections"
+  columns: ["Aspect", "Array", "Collection"]
+  rows:
+    - ["Size", "Fixed at creation", "Grows and shrinks"]
+    - ["Element types", "Primitives or objects", "Objects only (primitives are boxed)"]
+    - ["Built-in operations", "Only `length` and index access", "Add, remove, search, bulk operations, iteration"]
+    - ["Data structure", "One: contiguous slots", "Arrays, linked nodes, hash tables, trees, heaps"]
+    - ["Memory for numbers", "Compact: the values themselves", "A reference plus an object per value"]
+    - ["Type known at run time", "Yes", "No: the element type is erased after compilation"]
+
+interview:
+  - q: "What is the collections framework?"
+    a: "A set of interfaces (`Collection`, `List`, `Set`, `Queue`, `Deque`, `Map` and the sorted variants), implementations of them built on standard data structures (`ArrayList`, `HashMap`, `TreeSet`, …) and algorithms in `Collections` and `Arrays`. Because code is written against the interfaces, implementations are interchangeable."
+  - q: "Why does Map not extend Collection?"
+    a: "A `Collection` is a group of single elements with `add(E)`; a `Map` holds key–value pairs and adds with `put(K, V)`. Forcing `Map` under `Collection` would require an arbitrary answer to “what is the element?”. Instead a map exposes collection views: `keySet()`, `values()` and `entrySet()`."
+  - q: "What are the differences between an array and an ArrayList?"
+    a: "An array has a fixed length, can hold primitives, knows its element type at run time and has no methods beyond `length`. An `ArrayList` resizes automatically, holds objects only, checks its element type at compile time through generics, and provides insertion, removal, search and iteration."
+  - q: "What is the difference between Collection and Collections?"
+    a: "`Collection` is the root interface for lists, sets and queues. `Collections` is a utility class of static methods that operate on collections: `sort`, `binarySearch`, `reverse`, `unmodifiableList`, `synchronizedList` and so on."
+  - q: "Which classes are legacy and what replaced them?"
+    a: "`Vector` → `ArrayList`, `Stack` → `ArrayDeque`, `Hashtable` → `HashMap` (or `ConcurrentHashMap` when shared between threads), `Enumeration` → `Iterator`. The legacy classes synchronise every method, which costs time and still does not make compound operations safe."
+
+exercise:
+  title: "Three views of the same tags"
+  prompt: |
+    The array holds the tags of several articles, with repeats. Fill the three collections so that the program prints:
+
+    - how many tags there are in total,
+    - the different tags in alphabetical order,
+    - how often each tag occurs, in alphabetical order of the tags.
+  starter: |
+    import java.util.ArrayList;
+    import java.util.List;
+    import java.util.Map;
+    import java.util.Set;
+    import java.util.TreeMap;
+    import java.util.TreeSet;
+
+    public class Main {
+        public static void main(String[] args) {
+            String[] tags = {"java", "sql", "java", "git", "sql", "java", "http"};
+
+            List<String> all = new ArrayList<>();
+            Set<String> unique = new TreeSet<>();
+            Map<String, Integer> frequency = new TreeMap<>();
+
+            // Fill the three collections from the array.
+
+            System.out.println(all.size());
+            System.out.println(unique);
+            System.out.println(frequency);
+        }
+    }
+  expectedOutput: |
+    7
+    [git, http, java, sql]
+    {git=1, http=1, java=3, sql=2}
+  hints:
+    - "One for-each loop over `tags` can feed all three collections."
+    - "`unique.add(tag)` already ignores a tag the set holds."
+    - "`frequency.getOrDefault(tag, 0)` gives the count so far, or 0 for a new tag."
+
+checkpoint:
+  - type: mcq
+    prompt: "You need to store the ids of users who are online and ask “is user 4711 online?” thousands of times a second. Which family fits?"
+    options:
+      - "List, because it keeps the ids in order"
+      - "Set, because the question is about membership and ids are unique"
+      - "Queue, because users arrive one after another"
+      - "An `int[]`, because ids are numbers"
+    answer: 1
+    explain: "The question asked is “is it in there?”, which is what a set is built to answer quickly. A list would answer it by scanning every element; a queue is for processing in arrival order; an array cannot grow and has no search."
+  - type: mcq
+    prompt: "Which statement about the interface hierarchy is true?"
+    options:
+      - "`Map` extends `Collection`"
+      - "`List` extends `Set`"
+      - "`Deque` extends `Queue`, and `Queue` extends `Collection`"
+      - "`Collection` extends `List`"
+    answer: 2
+    explain: "`List`, `Set` and `Queue` each extend `Collection`, and `Deque` refines `Queue`. `Map` is a separate root because its elements are key–value pairs."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+      import java.util.Set;
+      import java.util.TreeSet;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> list = new ArrayList<>();
+              Set<String> set = new TreeSet<>();
+              for (String s : new String[] {"b", "a", "b"}) {
+                  list.add(s);
+                  set.add(s);
+              }
+              System.out.println(list.size() + " " + set.size() + " " + set);
+          }
+      }
+    options:
+      - "3 3 [b, a, b]"
+      - "3 2 [a, b]"
+      - "2 2 [a, b]"
+      - "3 2 [b, a]"
+    answer: 1
+    explain: "The list keeps all three elements including the repeat. The set refuses the second `\"b\"`, and a `TreeSet` iterates in sorted order, so it prints `[a, b]`."
+  - type: mcq
+    prompt: "Why can you not write `List<int>`?"
+    options:
+      - "Because lists can only hold strings"
+      - "Because a type argument must be a reference type; use `List<Integer>` and let Java box the values"
+      - "Because `int` values are too small to store in a list"
+      - "You can; it is only slower"
+    answer: 1
+    explain: "Generic type arguments must be classes or interfaces. `List<Integer>` holds `Integer` objects, and autoboxing converts between `int` and `Integer` when you add and read."
+
+related: [generics-basics, collection-interface, arraylist, map-interface, choosing-a-collection, sequenced-collections]
+references:
+  - { label: "Collections Framework Overview — Java SE documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/doc-files/coll-overview.html" }
+  - { label: "The Collections Framework — dev.java", url: "https://dev.java/learn/api/collections-framework/" }
+  - { label: "Collection — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Collection.html" }

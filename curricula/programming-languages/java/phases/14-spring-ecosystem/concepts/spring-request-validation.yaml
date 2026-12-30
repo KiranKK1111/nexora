@@ -1,0 +1,16 @@
+id: "spring-request-validation"
+title: "Request validation"
+summary: "Reject bad input before it reaches the service. Put constraint annotations on the request record, mark the parameter `@Valid`, and Spring answers with a 400 when a rule fails. Also validates path and query parameters and whole service methods."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Validate a JSON request body and report every failing field."
+  - "Apply constraints directly to path variables and request parameters."
+  - "Use validation groups to apply different rules on create and update."
+  - "Name the exceptions raised by failed validation so that they can be handled uniformly."
+prerequisites:
+  - "spring-rest-controllers"
+covers:
+  - "r14.request-validation"

@@ -1,0 +1,16 @@
+id: "serialization-and-inheritance"
+title: "Serialization and inheritance"
+summary: "Serializability is inherited downwards but not upwards. When a Serializable class has a parent that is not, the parent's fields are not written; on the way back they are set by running the parent's no-argument constructor."
+classification: "core"
+difficulty: "advanced"
+minutes: 20
+status: "outline"
+objectives:
+  - "Explain why a subclass of a Serializable class is Serializable without declaring it."
+  - "Predict the values of inherited fields after deserialization when the parent is not Serializable."
+  - "State which constructors run during deserialization and which do not."
+  - "Explain the `InvalidClassException` thrown when the non-serializable parent has no accessible no-argument constructor."
+prerequisites:
+  - "serialization"
+covers:
+  - "n13.serialization-and-inheritance"

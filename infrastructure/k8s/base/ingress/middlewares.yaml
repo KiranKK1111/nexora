@@ -1,0 +1,147 @@
+# Traefik building blocks referenced by ingress.yaml and the gateway Service.
+#
+# These are Traefik custom resources (API group traefik.io), available on any
+# cluster where Traefik is the ingress controller - which is the k3s default.
+# From an Ingress annotation they are referenced as
+#     <namespace>-<name>@kubernetescrd      e.g. nexora-api-rate-limit@kubernetescrd
+# For the ingress-nginx equivalents see docs/deployment.md.
+---
+# http:// -> https://, permanently.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: redirect-https
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora
+    app.kubernetes.io/component: ingress
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+# HSTS: tells browsers to use HTTPS for this host without asking first.
+# Set here because TLS ends at the ingress. (The page-level headers - CSP and
+# friends - are set by nginx: infrastructure/docker/nginx/security-headers.conf.)
+#
+# 30 days to start with. HSTS cannot be taken back until it expires in each
+# visitor's browser, so raise it to 31536000 (one year) only once TLS and
+# renewals have been running smoothly for a while.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: security-headers
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora
+    app.kubernetes.io/component: ingress
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  headers:
+    stsSeconds: 2592000
+    stsIncludeSubdomains: false
+    stsPreload: false
+---
+# Response headers for the sandbox API: never cache, never sniff, never frame.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: api-headers
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-sandbox-gateway
+    app.kubernetes.io/component: ingress
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  headers:
+    contentTypeNosniff: true
+    frameDeny: true
+    referrerPolicy: no-referrer
+    customResponseHeaders:
+      Cache-Control: no-store
+      X-Robots-Tag: noindex
+---
+# Outer rate limit for /api/sandbox, per client IP: a sustained 120 requests
+# per minute with bursts of up to 60. Over the limit -> 429 Too Many Requests,
+# answered by Traefik without touching the gateway.
+#
+# This is the coarse fence. The precise limit on code executions is the
+# gateway's own (RATE_LIMIT_PER_MIN / RATE_LIMIT_BURST); this one is looser so
+# status and health calls are not caught by it.
+#
+# Know its limits:
+#   - "per client IP" is only true if Traefik sees real client IPs. On k3s that
+#     needs cluster-addons/traefik/helmchartconfig.yaml (externalTrafficPolicy:
+#     Local); behind Cloudflare it also needs components/cloudflare. Without
+#     them every visitor looks like one IP and shares one bucket.
+#   - Counters live in each Traefik pod's memory; with N Traefik replicas the
+#     effective limit is up to N times higher.
+#   - Many learners behind one address (a campus, a mobile carrier's NAT) share
+#     a bucket. Do not tighten this without looking at real traffic.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: api-rate-limit
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-sandbox-gateway
+    app.kubernetes.io/component: ingress
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  rateLimit:
+    average: 120
+    period: 1m
+    burst: 60
+---
+# Request-size limit for /api/sandbox: bodies over 256 KiB are refused with
+# 413 before they reach the gateway. Code snippets are a few KiB.
+#
+# Side effect to be aware of: this middleware buffers the whole request AND
+# the whole response in Traefik. That is fine for request/response JSON. If
+# the gateway ever streams output (Server-Sent Events, chunked progress),
+# remove this middleware from the Ingress and rely on the gateway's own body
+# limit - otherwise the stream arrives in one piece at the end.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: api-body-limit
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-sandbox-gateway
+    app.kubernetes.io/component: ingress
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  buffering:
+    maxRequestBodyBytes: 262144
+    memRequestBodyBytes: 262144
+---
+# Upstream timeouts for the gateway. Traefik has no per-route timeout
+# middleware; timeouts towards a backend are set on a ServersTransport, which
+# the gateway Service selects by annotation (../sandbox-gateway/service.yaml).
+#
+#   dialTimeout            connecting to a gateway pod
+#   responseHeaderTimeout  waiting for the gateway to START answering. Must be
+#                          longer than the slowest legitimate run:
+#                          queue wait (15 s) + pod start + execution deadline.
+#                          After this Traefik answers 504.
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: sandbox-gateway
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-sandbox-gateway
+    app.kubernetes.io/component: ingress
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  forwardingTimeouts:
+    dialTimeout: 5s
+    responseHeaderTimeout: 90s
+    idleConnTimeout: 90s

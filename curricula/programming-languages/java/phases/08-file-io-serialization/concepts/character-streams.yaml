@@ -1,0 +1,19 @@
+id: "character-streams"
+title: "Character streams: Reader and Writer"
+summary: "Text is not bytes: one character may be stored as one, two or four of them. Readers and writers work in characters and do the conversion for you. Learn the base contracts and the rule for choosing a family — readers and writers for text, byte streams for everything else."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Read characters with `Reader.read` and write text with `Writer.write` and `append`."
+  - "Decide between a byte stream and a character stream for a given file type."
+  - "Explain what goes wrong when an image is copied through a Reader and a Writer."
+  - "Use `StringReader` and `StringWriter` to work with text in memory."
+prerequisites:
+  - "byte-streams"
+covers:
+  - "r08.character-streams"
+  - "r08.reader"
+  - "r08.writer"
+  - "n12.readers-writers-vs-streams"

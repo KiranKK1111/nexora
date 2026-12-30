@@ -1,0 +1,17 @@
+id: "capstone-architecture-and-planning"
+title: "Capstone 1: requirements, architecture and plan"
+summary: "Start an order-management system from a written brief. Turn it into bounded contexts, a module or service map, API contracts and a list of recorded architecture decisions, and set up the repository, build and pipeline skeleton before any feature exists."
+classification: "core"
+difficulty: "advanced"
+minutes: 90
+status: "outline"
+objectives:
+  - "Derive functional requirements and measurable quality goals from a brief."
+  - "Choose an architecture style and justify it in a short decision record."
+  - "Define the contexts, their APIs and the events they exchange."
+  - "Create a repository whose first commit already builds, tests and produces an image."
+prerequisites:
+  - "clean-architecture"
+  - "cicd-pipelines"
+covers:
+  - "r15.enterprise-project-development"

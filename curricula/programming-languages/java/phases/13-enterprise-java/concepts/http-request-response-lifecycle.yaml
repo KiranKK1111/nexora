@@ -1,0 +1,15 @@
+id: "http-request-response-lifecycle"
+title: "HTTP request and response lifecycle"
+summary: "Follow one request from the browser: connection, request line, headers and body, through the server to a handler, and back as a status code, headers and body. Covers methods, status code families, content negotiation, and why HTTP being stateless shapes everything built on it."
+classification: "core"
+difficulty: "beginner"
+minutes: 35
+status: "outline"
+objectives:
+  - "Read a raw HTTP request and response and name every part."
+  - "Choose the correct method and status code for an operation and its outcome."
+  - "Explain safe and idempotent methods and why the distinction matters for retries."
+  - "Describe how headers carry content type, caching and credentials."
+prerequisites: []
+covers:
+  - "r13.http-request-and-response-lifecycle"

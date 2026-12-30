@@ -1,0 +1,394 @@
+id: arraylist
+title: "ArrayList"
+summary: "A list that grows by itself. See the plain array hidden inside it, watch it resize when it fills up, and learn what each operation really costs."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Describe the backing array inside an ArrayList and the difference between size and capacity."
+  - "Trace what happens when an element is added to a full list."
+  - "Explain why removing from the middle is slower than removing from the end."
+  - "Choose between ArrayList and LinkedList for a given job."
+prerequisites: []
+covers:
+  - r07.arraylist
+  - n15.arraylist
+
+why: |
+  An array has a fixed length. You decide the size when you create it, and if the eleventh value arrives for a ten-slot array you must create a bigger array yourself and copy everything across. Almost every program needs a list whose length is not known in advance — the lines of a file, the rows of a query, the items in a cart.
+
+  `ArrayList` does that bookkeeping for you. It keeps the speed of an array, where any position is reachable in one step, and adds automatic growth. It is the collection you will reach for most often in Java, so it is worth knowing exactly what it does on your behalf.
+
+analogy: |
+  Picture a row of numbered seats in a cinema with your group sitting together from seat 0. A new friend arrives: they take the next empty seat. When the row is full, the whole group stands up and moves to a longer row, in the same order, and then the newcomer sits down. If someone in the middle leaves, everyone to their right shifts one seat left so there is no gap.
+
+  The row is the backing array. The number of people is the **size**. The number of seats is the **capacity**.
+
+explain:
+  beginner: |
+    An `ArrayList` is a resizable list. You add things with `add`, read them by position with `get`, and ask how many there are with `size`.
+
+    - Positions start at 0, exactly like an array.
+    - The list keeps the order in which you added things.
+    - It can hold duplicates and it can hold `null`.
+    - It holds objects, so for numbers you write `ArrayList<Integer>`, not `ArrayList<int>`.
+
+    You never say how big it should be. When it runs out of room it quietly makes more.
+  intermediate: |
+    Inside every `ArrayList` is an ordinary array, `Object[] elementData`, and an `int size`. **Capacity** is the length of that array; **size** is how many of its slots are in use. Slots from `size` onwards are unused and hold `null`.
+
+    - `get(i)` and `set(i, x)` go straight to `elementData[i]`.
+    - `add(x)` writes into `elementData[size]` and increases `size`. If the array is already full, it first allocates a new array about **1.5 times** as long and copies the elements across.
+    - `add(i, x)` and `remove(i)` must shift every element after position `i` by one slot, so they get slower the nearer `i` is to the front.
+    - `contains` and `indexOf` walk the array from the start, calling `equals` on each element.
+
+    `new ArrayList<>()` starts with an empty array and allocates room for 10 on the first `add`. If you already know roughly how many elements are coming, `new ArrayList<>(expected)` avoids the repeated growing.
+  advanced: |
+    Growth is `newCapacity = oldCapacity + (oldCapacity >> 1)`, done with `Arrays.copyOf`. Because the capacity grows geometrically, the total copying over *n* appends is proportional to *n*, which makes `add` **amortised O(1)** even though a single unlucky call is O(n).
+
+    The list never shrinks by itself: after removing a million elements the backing array is still a million slots long. `trimToSize()` releases the slack; `ensureCapacity(n)` reserves room ahead of a bulk load.
+
+    Every structural change increments `modCount`. Iterators remember the value they started with and throw `ConcurrentModificationException` when it changes underneath them — this *fail-fast* check is a bug detector, not a thread-safety mechanism. `ArrayList` is not synchronised: for concurrent use choose `CopyOnWriteArrayList` (many reads, few writes) or guard it with a lock.
+
+    Because the elements are references held in one contiguous array, iteration is cache friendly, which is why `ArrayList` usually beats `LinkedList` even for workloads that look like LinkedList's strength on paper. Removing by index versus by value is a classic trap with `List<Integer>`: `remove(1)` removes the element at index 1, `remove(Integer.valueOf(1))` removes the value 1.
+
+walkthrough:
+  title: "Inside the backing array"
+  intro: "This list is created with room for only 4 elements so that you can see it grow. A default `new ArrayList<>()` starts with room for 10."
+  code: |
+    import java.util.ArrayList;
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<String> names = new ArrayList<>(4);
+            names.add("Asha");
+            names.add("Ben");
+            names.add("Chen");
+            names.add("Dev");
+            names.add("Esi");
+            names.remove(1);
+            System.out.println(names + " size=" + names.size());
+        }
+    }
+  steps:
+    - title: "An empty list with room for four"
+      body: "`new ArrayList<>(4)` allocates a backing array of four slots. None is in use yet, so the **size** is 0 while the **capacity** is 4."
+      lines: [6]
+      metrics:
+        - { label: "size", value: "0" }
+        - { label: "capacity", value: "4" }
+      scene:
+        kind: cells
+        rows:
+          - label: "elementData"
+            cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+            pointers: [{ at: 0, label: "size" }]
+    - title: "add puts the element at index size"
+      body: "`add(\"Asha\")` writes into slot 0 — the slot `size` points at — and then moves `size` up to 1. No searching, no shifting: one write."
+      lines: [7]
+      metrics:
+        - { label: "size", value: "1", tone: green }
+        - { label: "capacity", value: "4" }
+      scene:
+        kind: cells
+        rows:
+          - label: "elementData"
+            cells: [{ v: "Asha", state: new }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+            pointers: [{ at: 1, label: "size" }]
+    - title: "Three more, and the array is full"
+      body: "Each `add` does the same thing: write at `size`, then increase it. After four adds every slot is taken. Size and capacity are both 4."
+      lines: [8, 9, 10]
+      metrics:
+        - { label: "size", value: "4", tone: amber }
+        - { label: "capacity", value: "4", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "elementData"
+            cells: [{ v: "Asha", state: filled }, { v: "Ben", state: new }, { v: "Chen", state: new }, { v: "Dev", state: new }]
+            pointers: [{ at: 4, label: "size" }]
+    - title: "No room: allocate a bigger array"
+      body: "`add(\"Esi\")` finds the array full. Arrays cannot grow, so the list allocates a **new** array. The new capacity is the old one plus half of it: 4 + 2 = 6."
+      lines: [11]
+      callout: { kind: insight, text: "Growing by a proportion, not by a fixed amount, is the trick. The bigger the list gets, the rarer the resizes become." }
+      metrics:
+        - { label: "size", value: "4" }
+        - { label: "capacity", value: "4 → 6", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "old array"
+            cells: [{ v: "Asha", state: filled }, { v: "Ben", state: filled }, { v: "Chen", state: filled }, { v: "Dev", state: filled }]
+          - label: "new array"
+            cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "Copy every element across"
+      body: "The four existing references are copied into the new array in the same order. This is the expensive part of a resize: its cost grows with the number of elements."
+      lines: [11]
+      metrics:
+        - { label: "elements copied", value: "4", tone: amber }
+        - { label: "capacity", value: "6" }
+      scene:
+        kind: cells
+        rows:
+          - label: "old array"
+            dim: true
+            cells: [{ v: "Asha", state: dim }, { v: "Ben", state: dim }, { v: "Chen", state: dim }, { v: "Dev", state: dim }]
+            caption: "no longer referenced — the garbage collector will reclaim it"
+          - label: "new array"
+            cells: [{ v: "Asha", state: moved }, { v: "Ben", state: moved }, { v: "Chen", state: moved }, { v: "Dev", state: moved }, { v: "", state: empty }, { v: "", state: empty }]
+            pointers: [{ at: 4, label: "size" }]
+    - title: "Now the add can finish"
+      body: "With room available, `\"Esi\"` goes into slot 4 and `size` becomes 5. From the outside, `add` simply worked; the resize was invisible."
+      lines: [11]
+      metrics:
+        - { label: "size", value: "5", tone: green }
+        - { label: "capacity", value: "6" }
+      scene:
+        kind: cells
+        rows:
+          - label: "elementData"
+            cells: [{ v: "Asha", state: filled }, { v: "Ben", state: filled }, { v: "Chen", state: filled }, { v: "Dev", state: filled }, { v: "Esi", state: new }, { v: "", state: empty }]
+            pointers: [{ at: 5, label: "size" }]
+    - title: "remove(1) leaves a hole"
+      body: "`remove(1)` takes out the element at index 1, `\"Ben\"`. A list may not have gaps, so the hole has to be closed."
+      lines: [12]
+      scene:
+        kind: cells
+        rows:
+          - label: "elementData"
+            cells: [{ v: "Asha", state: filled }, { v: "Ben", state: removed }, { v: "Chen", state: filled }, { v: "Dev", state: filled }, { v: "Esi", state: filled }, { v: "", state: empty }]
+            pointers: [{ at: 5, label: "size" }]
+    - title: "Everything after it shifts left"
+      body: "Each element to the right of the hole moves one slot left. The last used slot is set to `null` so the list does not keep a stale reference alive, and `size` drops to 4. Capacity stays 6: the list never shrinks on its own."
+      lines: [12]
+      callout: { kind: warn, text: "Removing from the front of a large list shifts every remaining element. Doing that in a loop turns an O(n) job into O(n²)." }
+      metrics:
+        - { label: "elements shifted", value: "3", tone: amber }
+        - { label: "size", value: "4" }
+        - { label: "capacity", value: "6" }
+      scene:
+        kind: cells
+        rows:
+          - label: "elementData"
+            cells: [{ v: "Asha", state: filled }, { v: "Chen", state: moved }, { v: "Dev", state: moved }, { v: "Esi", state: moved }, { v: "", state: empty }, { v: "", state: empty }]
+            pointers: [{ at: 4, label: "size" }]
+    - title: "Print the result"
+      body: "Printing a list calls its `toString`, which walks slots 0 to `size - 1`. The unused slots are never visible from outside."
+      lines: [13]
+      output: "[Asha, Chen, Dev, Esi] size=4"
+      metrics:
+        - { label: "size", value: "4" }
+        - { label: "capacity", value: "6" }
+      scene:
+        kind: cells
+        rows:
+          - label: "elementData"
+            cells: [{ v: "Asha", state: active }, { v: "Chen", state: active }, { v: "Dev", state: active }, { v: "Esi", state: active }, { v: "", state: empty }, { v: "", state: empty }]
+            pointers: [{ at: 4, label: "size" }]
+
+playground:
+  simulator: dynamic-array
+  title: "Try it: grow and shrink a list"
+  intro: "Add and remove elements and watch the backing array. Add past the capacity to trigger a resize; remove near the front to see how many elements have to shift."
+  config:
+    initialCapacity: 4
+    growth: "1.5x"
+    label: "elementData"
+
+examples:
+  - title: "The everyday operations"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> tasks = new ArrayList<>();
+              tasks.add("write tests");
+              tasks.add("fix bug");
+              tasks.add(0, "read ticket");
+              tasks.set(2, "fix the bug properly");
+
+              System.out.println(tasks.get(0));
+              System.out.println(tasks.contains("write tests"));
+              System.out.println(tasks.indexOf("missing"));
+              for (String task : tasks) {
+                  System.out.println("- " + task);
+              }
+          }
+      }
+    notes:
+      - { lines: "6", text: "Declare the variable as `List`, the interface, and create an `ArrayList`. Code that only needs a list should not care which kind it is." }
+      - { lines: "9", text: "`add(index, element)` inserts at a position; everything from that position onwards shifts right." }
+      - { lines: "10", text: "`set` replaces the element at an index. Nothing shifts." }
+      - { lines: "14", text: "`indexOf` returns -1 when the element is not present." }
+    output: |
+      read ticket
+      true
+      -1
+      - read ticket
+      - write tests
+      - fix the bug properly
+  - title: "remove(int) versus remove(Object)"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<Integer> numbers = new ArrayList<>(List.of(10, 20, 30, 1));
+              numbers.remove(1);
+              System.out.println(numbers);
+              numbers.remove(Integer.valueOf(1));
+              System.out.println(numbers);
+          }
+      }
+    notes:
+      - { lines: "7", text: "An `int` argument means an **index**: this removes the element at position 1, which is 20." }
+      - { lines: "9", text: "An `Integer` object means a **value**: this removes the element equal to 1." }
+    output: |
+      [10, 30, 1]
+      [10, 30]
+  - title: "Removing while iterating"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<Integer> scores = new ArrayList<>(List.of(45, 82, 30, 91, 58));
+              scores.removeIf(score -> score < 50);
+              System.out.println(scores);
+          }
+      }
+    notes:
+      - { lines: "7", text: "`removeIf` removes every matching element in a single pass. Calling `scores.remove(...)` inside a for-each loop over `scores` throws `ConcurrentModificationException` instead." }
+    output: |
+      [82, 91, 58]
+
+useCases:
+  - "Collecting results whose count is not known in advance: rows from a query, lines of a file, matches of a search."
+  - "Any list that is read by position or iterated far more often than it is changed in the middle."
+  - "The default choice when you need a `List` and have no specific reason to pick something else."
+
+mistakes:
+  - title: "Removing inside a for-each loop"
+    detail: "`for (String s : list) { if (...) list.remove(s); }` changes the list while an iterator is walking it, and the iterator throws `ConcurrentModificationException`."
+    fix: "Use `list.removeIf(...)`, or an explicit `Iterator` and its `remove()` method."
+  - title: "Confusing size with capacity"
+    detail: "`new ArrayList<>(100)` creates an **empty** list with room for 100. `list.get(0)` or `list.set(5, x)` on it throws `IndexOutOfBoundsException` because the size is still 0."
+    fix: "Capacity is an internal optimisation. Only positions below `size()` exist."
+  - title: "Calling remove(int) when you meant a value"
+    detail: "On a `List<Integer>`, `remove(5)` removes the element at index 5, not the number 5."
+    fix: "Write `remove(Integer.valueOf(5))` to remove by value."
+  - title: "Sharing one list between threads"
+    detail: "Two threads adding at the same time can lose elements or corrupt the size, because `ArrayList` does no locking."
+    fix: "Confine the list to one thread, guard it with a lock, or use a concurrent collection."
+
+bestPractices:
+  - "Declare variables, parameters and return types as `List<T>`; mention `ArrayList` only where you create it."
+  - "Pass an initial capacity when you know roughly how many elements are coming."
+  - "Use `List.of(...)` for small fixed lists that should never change."
+  - "Prefer `removeIf`, `replaceAll` and streams to hand-written index loops that modify the list."
+  - "Give the list a precise element type. Never use the raw type `ArrayList`."
+
+performance: |
+  Reading or replacing by index is O(1). Appending is amortised O(1): most calls are a single write, and the occasional resize is paid for by the many cheap calls around it. Inserting or removing at index *i* shifts `size - i` elements, so it is O(n) at the front and O(1) at the end. `contains` and `indexOf` are O(n).
+
+  Memory overhead is small: one array of references plus up to 50% unused slots just after a resize. A list of a million `Integer`s costs far more in `Integer` objects than in the list itself.
+
+comparison:
+  title: "ArrayList and LinkedList"
+  columns: ["Operation", "ArrayList", "LinkedList"]
+  rows:
+    - ["get(i)", "O(1) — index straight into the array", "O(n) — walk node by node"]
+    - ["add at the end", "Amortised O(1)", "O(1)"]
+    - ["add or remove at the front", "O(n) — shift everything", "O(1)"]
+    - ["add or remove in the middle", "O(n) — shift the tail", "O(n) — walk there first, then O(1)"]
+    - ["Memory per element", "One reference", "One node object: element plus two links"]
+    - ["Iteration speed", "Fast: contiguous memory", "Slower: nodes scattered over the heap"]
+
+interview:
+  - q: "How does an ArrayList grow?"
+    a: "When an add finds the backing array full, the list allocates a new array about 1.5 times as long (old capacity plus half of it), copies the existing elements with `Arrays.copyOf`, and then adds the new element. A default-constructed list starts empty and allocates capacity 10 on the first add."
+  - q: "Why is add amortised O(1) if a resize copies every element?"
+    a: "Because capacity grows geometrically, resizes become rarer as the list gets bigger. Over n appends the total number of element copies is proportional to n, so the average cost per add is constant even though an individual add can cost O(n)."
+  - q: "What is the difference between ArrayList and Vector?"
+    a: "Both are backed by a growing array. `Vector` is a legacy class whose methods are synchronised and which doubles its capacity; `ArrayList` is unsynchronised and grows by half. New code uses `ArrayList`, adding explicit synchronisation or a concurrent collection only where it is needed."
+  - q: "What does fail-fast mean for an ArrayList iterator?"
+    a: "The iterator records the list's modification count when it is created. If the list is structurally changed by anything other than the iterator's own `remove`, the next iterator call throws `ConcurrentModificationException`. It is a best-effort bug detector, not a guarantee and not a form of thread safety."
+
+exercise:
+  title: "Remove the short words"
+  prompt: |
+    The list holds six words. Remove every word that has fewer than 4 letters, then print the list and its size on one line, in the format shown in the expected output.
+
+    Do it without causing a `ConcurrentModificationException`.
+  starter: |
+    import java.util.ArrayList;
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<String> words = new ArrayList<>(List.of("tree", "on", "river", "sky", "stone", "an"));
+
+            // Remove every word shorter than 4 letters.
+
+            System.out.println(words + " size=" + words.size());
+        }
+    }
+  expectedOutput: |
+    [tree, river, stone] size=3
+  hints:
+    - "`removeIf` takes a condition and removes every element that matches it."
+    - "The length of a string is `word.length()`."
+
+checkpoint:
+  - type: mcq
+    prompt: "A list is created with `new ArrayList<>(8)` and five elements are added. What are its size and capacity?"
+    options:
+      - "size 8, capacity 8"
+      - "size 5, capacity 8"
+      - "size 5, capacity 5"
+      - "size 8, capacity 12"
+    answer: 1
+    explain: "Size counts the elements actually stored; capacity is the length of the backing array. Five adds fit in eight slots, so no resize happened."
+  - type: mcq
+    prompt: "Which operation on a large ArrayList is the most expensive?"
+    options:
+      - "`get(size() - 1)`"
+      - "`add(element)` when there is spare capacity"
+      - "`remove(0)`"
+      - "`set(0, element)`"
+    answer: 2
+    explain: "Removing index 0 shifts every other element one slot left, so its cost grows with the size of the list. The others touch a single slot."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<Integer> list = new ArrayList<>(List.of(5, 6, 7, 2));
+              list.remove(2);
+              System.out.println(list);
+          }
+      }
+    options:
+      - "[5, 6, 7]"
+      - "[5, 6, 2]"
+      - "[5, 7, 2]"
+      - "It throws an exception"
+    answer: 1
+    explain: "The argument is an `int`, so Java chooses `remove(int index)`. Index 2 holds 7, which is removed, leaving [5, 6, 2]. To remove the value 2 you would write `remove(Integer.valueOf(2))`."
+
+related: []
+references:
+  - { label: "ArrayList — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/ArrayList.html" }
+  - { label: "The Collections Framework — dev.java", url: "https://dev.java/learn/api/collections-framework/" }

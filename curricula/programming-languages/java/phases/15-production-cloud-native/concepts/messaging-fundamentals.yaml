@@ -1,0 +1,16 @@
+id: "messaging-fundamentals"
+title: "Messaging fundamentals"
+summary: "With a broker in between, the sender does not wait for the receiver or need it to be running. Learn queues versus publish-subscribe topics, acknowledgements, at-most-once and at-least-once delivery, ordering, dead-letter queues, and how brokers such as RabbitMQ differ from a log such as Kafka."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Contrast synchronous calls with asynchronous messaging for coupling and failure behaviour."
+  - "Distinguish a queue with competing consumers from a publish-subscribe topic."
+  - "Explain delivery guarantees and why exactly-once delivery is not available in general."
+  - "Describe what a dead-letter queue is for and what must be monitored on a broker."
+prerequisites:
+  - "rest-vs-grpc"
+covers:
+  - "r15.messaging"

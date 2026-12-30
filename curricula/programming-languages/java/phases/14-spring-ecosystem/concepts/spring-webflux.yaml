@@ -1,0 +1,16 @@
+id: "spring-webflux"
+title: "Spring WebFlux"
+summary: "WebFlux serves many connections with a few event-loop threads instead of one thread per request. Write a reactive controller, compare it with the MVC version, and decide when the model pays for its complexity now that virtual threads make blocking code cheap."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Contrast the event-loop model with thread-per-request under slow downstream calls."
+  - "Write an endpoint that returns `Mono` or `Flux`, including a streaming response."
+  - "Explain why every layer, including the database driver, must be non-blocking."
+  - "Choose between MVC with virtual threads and WebFlux for a given service."
+prerequisites:
+  - "project-reactor"
+covers:
+  - "r14.reactive-programming"

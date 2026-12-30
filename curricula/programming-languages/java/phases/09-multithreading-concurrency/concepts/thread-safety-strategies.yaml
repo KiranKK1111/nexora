@@ -1,0 +1,16 @@
+id: "thread-safety-strategies"
+title: "Thread safety: confinement, immutability, synchronisation"
+summary: "A race needs data that is shared, mutable and unguarded; take one of the three away and it cannot happen. Compare the strategies — keep data inside one thread, make it immutable, or guard it with a lock — and learn to document which one each class uses."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Define what it means for a class to be thread-safe."
+  - "Recognise data that is confined to one thread: local variables, parameters, objects that never escape."
+  - "Explain why an immutable object with final fields can be shared without any lock."
+  - "Publish an object safely, and explain what letting `this` escape from a constructor risks."
+  - "State a class's locking policy: which lock guards which fields."
+prerequisites:
+  - "synchronized-blocks"
+covers: []

@@ -1,0 +1,321 @@
+id: constructors
+title: "Constructors"
+summary: "A constructor runs once, when an object is created, and puts it into a valid starting state. Learn the rules for writing one, and what the compiler writes for you when you do not."
+classification: core
+difficulty: beginner
+minutes: 25
+status: guide
+objectives:
+  - "Write a constructor that gives every new object its starting values."
+  - "State the rules a constructor must follow and tell a constructor from a method that happens to carry the class's name."
+  - "Explain when the compiler supplies a default constructor, what it contains and when it disappears."
+  - "Provide more than one constructor for a class."
+prerequisites: [classes-and-objects, fields-and-methods, this-keyword]
+covers:
+  - r03.constructors
+  - n06.constructors
+  - n06.constructor-rules
+  - n06.default-constructor
+
+why: |
+  So far every object started out blank, and `main` filled in its fields one line at a time. That leaves a gap between the moment the object exists and the moment it makes sense: a `Book` with a `null` title and 0 pages is a real object that the rest of the program can already use. Forget one assignment and the half-filled object travels on until something breaks far away.
+
+  A **constructor** closes that gap. It is code that runs as part of `new`, before anyone else can get hold of the object, and it can insist on the values a valid object needs. If a book cannot exist without a title, the constructor takes a title, and writing `new Book()` simply does not compile.
+
+analogy: |
+  A new phone goes through a setup routine before you can use it: language, account, screen lock. You cannot skip to the home screen with those unset, and the routine runs exactly once in the phone's life.
+
+  The factory building the phone is `new`. The setup routine is the constructor. The answers you type in are its arguments.
+
+explain:
+  beginner: |
+    A constructor is a special block of code in a class that runs automatically each time an object is created with `new`.
+
+    It looks like a method with two differences: its name is exactly the class's name, and it has **no return type**, not even `void`.
+
+    `Book(String title, int pages) { this.title = title; this.pages = pages; }`
+
+    Now a book is created together with its values: `new Book("Dune", 612)`. The values in the parentheses are handed to the constructor's parameters.
+
+    The constructor does not create the object. `new` does that. The constructor's job is to **initialize** it: to fill in the fields so that the object is ready to use.
+  intermediate: |
+    **The rules**
+
+    - The name must match the class name exactly, including case.
+    - There is no return type. If you write one, even `void`, you have declared an ordinary **method** whose name happens to be the class name. It compiles, and it never runs during `new`.
+    - The only modifiers allowed are the access modifiers `public`, `protected` and `private` (or none). A constructor cannot be `static`, `final` or `abstract`.
+    - A constructor may contain `return;` with no value, but it cannot return anything.
+    - A class may have several constructors as long as their parameter lists differ. That is constructor **overloading**; `new` picks the one that matches the arguments.
+
+    **The default constructor**
+
+    If a class declares no constructor at all, the compiler adds one. This **default constructor** takes no arguments, has the same access level as the class, and its body does nothing except call the superclass constructor. That is why `new Dog()` worked in earlier lessons.
+
+    The moment you write any constructor yourself, the compiler adds nothing. A class whose only constructor is `Point(int x, int y)` has no no-argument constructor, and `new Point()` is a compile-time error. If you want both, write both.
+
+    A "default constructor" (the one the compiler generates) and a "no-argument constructor" (any constructor with empty parentheses, including one you write) are not the same thing, though people often mix the terms.
+
+    **The first line**
+
+    Every constructor begins, visibly or not, by calling another constructor: either `this(...)`, another constructor of the same class, or `super(...)`, a constructor of the parent class. If you write neither, the compiler inserts `super();`. The lessons on constructor chaining and `super` follow this up.
+  advanced: |
+    In the class file a constructor is a method named `<init>`. `new Book("Dune", 612)` compiles to three instructions: `new` allocates the object with default field values, `dup` duplicates the reference, and `invokespecial Book.<init>` runs the constructor on it. The compiler also copies the class's field initializers and instance initializer blocks into every constructor that does not start with `this(...)`, directly after the `super(...)` call.
+
+    Constructors are not members in the inheritance sense: they are **not inherited** and cannot be overridden. A subclass must declare its own, and each of them must reach a superclass constructor.
+
+    A `private` constructor stops code outside the class from calling `new`. It is the basis of utility classes that should never be instantiated, of singletons and of classes that hand out objects only through static factory methods.
+
+    If a constructor throws an exception, `new` completes abruptly and the caller never receives the reference, so a half-initialized object normally cannot be used. It can still leak if the constructor stored `this` somewhere before failing.
+
+    Until Java 24 the `this(...)` or `super(...)` call had to be the very first statement. Java 25 finalized **flexible constructor bodies** (JEP 513): statements may appear before that call, typically to validate or transform arguments, provided they do not read the fields or call the instance methods of the object under construction. Code that must also compile on Java 21 cannot rely on this.
+
+    Records (later in this phase) generate their canonical constructor from the header, and enums have constructors that only the enum itself may call.
+
+examples:
+  - title: "A constructor that takes the starting values"
+    runnable: true
+    code: |
+      class Book {
+          String title;
+          int pages;
+
+          Book(String title, int pages) {
+              this.title = title;
+              this.pages = pages;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Book book = new Book("Dune", 612);
+              System.out.println(book.title + " has " + book.pages + " pages");
+          }
+      }
+    notes:
+      - { lines: "5", text: "Same name as the class, no return type: this is a constructor." }
+      - { lines: "6-7", text: "The parameters share the fields' names, so `this.` selects the field." }
+      - { lines: "13", text: "The arguments go to the constructor. The object is complete as soon as it exists." }
+    output: |
+      Dune has 612 pages
+  - title: "Two constructors: overloading"
+    runnable: true
+    code: |
+      class Rectangle {
+          int width;
+          int height;
+
+          Rectangle(int side) {
+              width = side;
+              height = side;
+          }
+
+          Rectangle(int width, int height) {
+              this.width = width;
+              this.height = height;
+          }
+
+          int area() {
+              return width * height;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Rectangle square = new Rectangle(4);
+              Rectangle wide = new Rectangle(6, 2);
+              System.out.println(square.area() + " " + wide.area());
+          }
+      }
+    notes:
+      - { lines: "5-8", text: "One argument: a square. No name clash here, so `this.` is not needed." }
+      - { lines: "10-13", text: "Two arguments: a general rectangle." }
+      - { lines: "22-23", text: "The compiler chooses the constructor by the number and types of the arguments." }
+    output: |
+      16 12
+  - title: "A void 'constructor' is only a method"
+    runnable: true
+    code: |
+      class Lamp {
+          boolean on;
+
+          void Lamp() {
+              on = true;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Lamp lamp = new Lamp();
+              System.out.println(lamp.on);
+              lamp.Lamp();
+              System.out.println(lamp.on);
+          }
+      }
+    notes:
+      - { lines: "4", text: "The return type `void` makes this an ordinary method that is merely named `Lamp`." }
+      - { lines: "11", text: "The class declares no constructor, so the compiler's default constructor runs. It does nothing, and `on` stays `false`." }
+      - { lines: "13", text: "The method runs only when it is called like any other method." }
+    output: |
+      false
+      true
+  - title: "Writing a constructor removes the default one"
+    runnable: false
+    code: |
+      class Point {
+          int x;
+          int y;
+
+          Point(int x, int y) {
+              this.x = x;
+              this.y = y;
+          }
+      }
+
+      class Demo {
+          void run() {
+              Point a = new Point(1, 2);
+              Point b = new Point();
+          }
+      }
+    notes:
+      - { lines: "13", text: "Matches the declared constructor." }
+      - { lines: "14", text: "Does not compile: `constructor Point in class Point cannot be applied to given types`. Because the class declares a constructor, the compiler did not add a no-argument one." }
+
+useCases:
+  - "Guaranteeing required data: an `Order` that cannot be created without a customer."
+  - "Computing derived starting state once, such as allocating an internal array of the requested size."
+  - "Offering convenient variants: `new Rectangle(4)` for a square, `new Rectangle(6, 2)` in general."
+  - "Preventing instantiation altogether with a private constructor, as in a class of static helper methods."
+
+mistakes:
+  - title: "Adding a return type"
+    detail: "`void Book(String title) { ... }` is a method. `new Book(\"Dune\")` then fails to compile because no such constructor exists, or, if the 'constructor' has no parameters, the object is silently created without running your code."
+    fix: "Remove the return type. A constructor has only modifiers, the class name and a parameter list."
+  - title: "Expecting new Thing() to still work after adding a constructor"
+    detail: "Adding `Thing(int size)` to a class removes the compiler-generated no-argument constructor, and every existing `new Thing()` stops compiling."
+    fix: "Write a no-argument constructor explicitly if objects without arguments should still be allowed."
+  - title: "Forgetting this. when names clash"
+    detail: "`Book(String title) { title = title; }` assigns the parameter to itself. The field keeps its default `null`."
+    fix: "Write `this.title = title;`."
+  - title: "Leaving some fields unset"
+    detail: "A constructor that sets three of four fields produces objects whose fourth field is silently 0 or `null`."
+    fix: "Initialize every field in every constructor, or give the field an initializer at its declaration."
+
+bestPractices:
+  - "Make the constructor demand everything an object needs to be valid; do not rely on callers to set fields afterwards."
+  - "Keep constructors short and simple: assign fields, check arguments. No heavy work, no input or output."
+  - "Use the same names for constructor parameters and the fields they initialize, with `this.` on the left."
+  - "Do not call methods from a constructor that a subclass could override; they would run on a half-built object."
+  - "When a constructor would need many parameters of the same type, consider static factory methods or a builder."
+
+comparison:
+  title: "Constructor and method"
+  columns: ["Aspect", "Constructor", "Method"]
+  rows:
+    - ["Name", "Must equal the class name", "Any valid name (by convention not the class name)"]
+    - ["Return type", "None, not even void", "Required (void or a type)"]
+    - ["Called", "Automatically by `new`, once per object", "Explicitly, any number of times"]
+    - ["Purpose", "Initialize a new object", "Perform an operation"]
+    - ["Inherited by subclasses", "No", "Yes, unless private"]
+    - ["Supplied by the compiler if absent", "Yes: the default constructor", "No"]
+    - ["Allowed modifiers", "Access modifiers only", "Access modifiers, static, final, abstract and others"]
+
+interview:
+  - q: "What is a constructor and how does it differ from a method?"
+    a: "A constructor initializes a newly created object. It has the class's name and no return type, it is invoked by `new` and cannot be called like a method, it is not inherited, and it may carry only access modifiers. A method has a return type, is called explicitly and can be static, final, abstract and so on."
+  - q: "What is the default constructor?"
+    a: "The no-argument constructor the compiler generates when a class declares no constructor. It has the class's access level and its body is just the call `super();`. If the class declares any constructor, the compiler generates nothing."
+  - q: "Does a constructor create the object?"
+    a: "No. The `new` operator allocates the object and gives the fields default values. The constructor then runs on that already existing object to initialize it."
+  - q: "Can a constructor be private, static or final?"
+    a: "It can be private, which prevents outside code from instantiating the class; that is how singletons and factory-only classes are built. It cannot be static, because it works on an instance, nor final or abstract, because constructors are not inherited or overridden."
+  - q: "What happens if you give a constructor a void return type?"
+    a: "It becomes an ordinary method named like the class. The code compiles, the compiler still generates a default constructor if no real constructor exists, and the method is not executed by `new`."
+
+exercise:
+  title: "No more half-built tickets"
+  prompt: |
+    The starter creates a `Ticket` and forgets to fill it in, so it prints `null seat 0`.
+
+    Add a constructor to `Ticket` that takes the event name and the seat number and stores them in the fields. Then change `main` to create the ticket for `"Concert"`, seat `14`.
+
+    When you are done, notice that `new Ticket()` no longer compiles: a ticket without an event can no longer be created by accident.
+  starter: |
+    class Ticket {
+        String event;
+        int seat;
+
+        // Add a constructor here.
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Ticket ticket = new Ticket();
+            System.out.println(ticket.event + " seat " + ticket.seat);
+        }
+    }
+  expectedOutput: |
+    Concert seat 14
+  hints:
+    - "A constructor's name is the class name and it has no return type."
+    - "With parameters named `event` and `seat`, assign with `this.event = event;`."
+    - "Pass the values in the parentheses after `new Ticket`."
+
+checkpoint:
+  - type: mcq
+    prompt: "A class declares exactly one constructor: `Engine(int power)`. What happens at `new Engine()`?"
+    options:
+      - "The default constructor runs and `power` is 0"
+      - "The declared constructor runs with `power` set to 0"
+      - "The code does not compile"
+      - "It compiles but fails at run time"
+    answer: 2
+    explain: "The compiler adds a default constructor only when the class declares none. Here one is declared, so no no-argument constructor exists and the call is rejected at compile time."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Gate {
+          int width = 2;
+
+          void Gate() {
+              width = 9;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Gate gate = new Gate();
+              System.out.println(gate.width);
+          }
+      }
+    options:
+      - "9"
+      - "2"
+      - "0"
+      - "It does not compile"
+    answer: 1
+    explain: "`void Gate()` has a return type, so it is a method, not a constructor. `new Gate()` uses the compiler's default constructor; the field initializer sets `width` to 2 and nothing sets it to 9."
+  - type: mcq
+    prompt: "Which declaration is a valid constructor for `class Robot`?"
+    options:
+      - "`static Robot() { }`"
+      - "`Robot build() { return this; }`"
+      - "`private Robot(String name) { }`"
+      - "`final Robot() { }`"
+    answer: 2
+    explain: "A constructor may carry an access modifier, including `private`. `static` and `final` are not allowed on constructors, and the second option has a return type, so it is a method."
+  - type: mcq
+    prompt: "What does the compiler-generated default constructor of a class contain?"
+    options:
+      - "Assignments that set every field to zero"
+      - "Only a call to the superclass's no-argument constructor"
+      - "A call to every method of the class"
+      - "Nothing at all, not even a superclass call"
+    answer: 1
+    explain: "Its body is `super();`. Fields already hold their default values from allocation, so the constructor has nothing to zero."
+
+related: [object-creation, constructor-chaining, this-keyword, super-keyword, static-factory-methods]
+references:
+  - { label: "Providing constructors for your classes — dev.java", url: "https://dev.java/learn/classes-objects/creating-classes/" }
+  - { label: "JLS 8.8: Constructor declarations", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.8" }
+  - { label: "JEP 513: Flexible Constructor Bodies", url: "https://openjdk.org/jeps/513" }

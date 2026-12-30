@@ -1,0 +1,16 @@
+id: "raw-types-and-legacy-interop"
+title: "Raw types and pre-generics code"
+summary: "A generic class used without type arguments is a raw type — the way all collections were written before Java 5 and the reason erasure exists. See how passing a typed list to raw code silently lets the wrong element in, and why new code must never use raw types."
+classification: "legacy"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Recognise a raw type and the unchecked warning that comes with it."
+  - "Show how a raw-type method can add an Integer to a `List<String>` and where the failure finally appears."
+  - "Distinguish the raw `List` from `List<Object>` and `List<?>`."
+  - "Migrate raw-type code to generics and confine an unavoidable `@SuppressWarnings(\"unchecked\")` to the smallest scope."
+prerequisites:
+  - "type-erasure"
+covers:
+  - "n16.non-generic-code-interop"

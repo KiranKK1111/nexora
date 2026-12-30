@@ -1,0 +1,16 @@
+id: "infrastructure-as-code"
+title: "Infrastructure as Code"
+summary: "Describe networks, clusters and databases in version-controlled files and let a tool create them. Read a Terraform-style plan before applying it, understand what the state file is for, and see how the same definition produces identical test and production environments."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Contrast declarative infrastructure definitions with manual changes and imperative scripts."
+  - "Explain plan, apply, state and drift."
+  - "Parameterise one definition for several environments."
+  - "Describe GitOps: a controller that keeps a cluster in step with a repository."
+prerequisites:
+  - "kubernetes-fundamentals"
+covers:
+  - "r15.infrastructure-as-code"

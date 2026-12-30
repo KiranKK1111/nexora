@@ -1,0 +1,15 @@
+id: "scheduled-executors"
+title: "Scheduled executors"
+summary: "Run a task after a delay, or again and again. `ScheduledExecutorService` replaces `java.util.Timer` and hand-written sleep loops, with two repeat modes that differ in whether the period counts from the start or from the end of the previous run."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Schedule a one-off task with `schedule`."
+  - "Choose between `scheduleAtFixedRate` and `scheduleWithFixedDelay`."
+  - "Explain why an exception thrown by a periodic task silently stops all its later runs."
+  - "Cancel a scheduled task through its `ScheduledFuture`."
+prerequisites:
+  - "callable-and-future"
+covers: []

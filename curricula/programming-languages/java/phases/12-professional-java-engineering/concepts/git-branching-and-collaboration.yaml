@@ -1,0 +1,16 @@
+id: "git-branching-and-collaboration"
+title: "Git branching and collaboration"
+summary: "A branch is a movable pointer to a commit. Create branches, merge and rebase them, resolve a conflict, synchronise with a remote, and take a change through a pull request under a trunk-based or feature-branch workflow."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Draw the commit graph before and after a fast-forward merge, a merge commit and a rebase."
+  - "Resolve a merge conflict and verify the result builds."
+  - "Use `fetch`, `pull` and `push` and explain what a remote-tracking branch is."
+  - "Compare trunk-based development with long-lived feature branches."
+prerequisites:
+  - "git-fundamentals"
+covers:
+  - "r12.git"

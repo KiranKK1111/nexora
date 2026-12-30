@@ -1,0 +1,346 @@
+id: dateformat
+title: "DateFormat and locale-aware dates"
+summary: "Print a date as `Friday, January 31, 2025` for one reader and `Freitag, 31. Januar 2025` for another. Read the legacy `java.text.DateFormat` you will find in older code, and do the same job today with `DateTimeFormatter` and a `Locale`."
+classification: legacy
+difficulty: intermediate
+minutes: 20
+status: guide
+objectives:
+  - "Explain the four format styles FULL, LONG, MEDIUM and SHORT."
+  - "Read legacy code that uses `DateFormat.getDateInstance`, `getTimeInstance` and `getDateTimeInstance`."
+  - "Format and parse localised dates with `DateTimeFormatter.ofLocalizedDate` and `ofPattern(pattern, locale)`."
+  - "Say why localised date text must never be stored, parsed back or asserted on exactly."
+prerequisites: [locale, date-time-formatting, legacy-date-and-calendar]
+covers:
+  - n19.dateformat
+  - n19.dateformat-exercises
+  - n19.dateformat-date-time-instance
+
+why: |
+  A pattern such as `dd/MM/yyyy` fixes one layout for everybody. That is right for a file format and wrong for a user interface: readers in different countries expect a different order of day and month, different separators, month and weekday names in their own language, even a different calendar.
+
+  Rather than keep a table of patterns per country, you can ask the platform for "the long date format of this locale". Before Java 8 the class for that was `java.text.DateFormat`, working on `java.util.Date`. It has the same weaknesses as the rest of the old date API — mutable, not thread-safe, dependent on the default time zone. It is **legacy**: recognise it, and use `DateTimeFormatter` with a locale in new code.
+
+explain:
+  beginner: |
+    Both the old and the new API offer four ready-made **styles**, from most to least detail:
+
+    - **FULL** — `Friday, January 31, 2025`
+    - **LONG** — `January 31, 2025`
+    - **MEDIUM** — `Jan 31, 2025`
+    - **SHORT** — `1/31/25`
+
+    Those are the United States forms. For Germany the same four styles give `Freitag, 31. Januar 2025`, `31. Januar 2025`, `31.01.2025` and `31.01.25`. You choose a style and a locale; the platform supplies the layout.
+
+    The legacy way, with a `java.util.Date`:
+
+    `DateFormat.getDateInstance(DateFormat.LONG, Locale.US).format(date)`
+
+    The modern way, with a `LocalDate`:
+
+    `date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(Locale.US))`
+  intermediate: |
+    **Legacy `DateFormat`.** It is an abstract class; you obtain instances from static factories, each with a default-locale and an explicit-locale version:
+
+    - `getDateInstance(style, locale)` — date only
+    - `getTimeInstance(style, locale)` — time only
+    - `getDateTimeInstance(dateStyle, timeStyle, locale)` — both
+    - `getInstance()` — SHORT date and time in the default locale
+
+    The style constants are the `int` values `DateFormat.FULL`, `LONG`, `MEDIUM` and `SHORT`; `MEDIUM` is the default when no style is given. `format(Date)` returns a string and `parse(String)` returns a `Date`, throwing the checked `ParseException` on failure. The object returned is in practice a `SimpleDateFormat`, with all its properties: it formats in its own time zone (the JVM default unless you call `setTimeZone`), it parses leniently, and it must not be shared between threads.
+
+    **Modern `DateTimeFormatter`.** The equivalents are `ofLocalizedDate(FormatStyle)`, `ofLocalizedTime(FormatStyle)` and `ofLocalizedDateTime(dateStyle, timeStyle)`, with the type-safe enum `FormatStyle`. They use the default locale unless you add `.withLocale(locale)`. The formatter is immutable and thread-safe, and the same object parses: `LocalDate.parse(text, formatter)`.
+
+    When you need a **specific layout** with localised names — "weekday, day, month name, year" in French — use a pattern with a locale: `DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.FRANCE)`.
+
+    Not every style works with every type. `FULL` and `LONG` **time** styles include a time-zone name, so they need a `ZonedDateTime`; applied to a `LocalDateTime` they throw `DateTimeException`.
+  advanced: |
+    The layouts behind the styles are data, taken from the Unicode CLDR and shipped with the JDK. They change. Across recent JDK releases the word joining date and time in English, the punctuation after it, and the character before `AM` (an ordinary space became a narrow no-break space, `U+202F`) have all been revised. Consequences:
+
+    - never parse text that was produced by a localised style on another machine or JDK;
+    - never store localised text — store the `LocalDate` or `Instant` and format on display;
+    - do not assert exact localised strings in tests, least of all strings that include a time.
+
+    For anything a program must read, use ISO-8601.
+
+    Legacy `DateFormat` parsing has an additional trap in the `SHORT` style: a two-digit year is interpreted relative to the moment the formatter was created (within 80 years before and 20 years after), so the same text can parse to different centuries as time passes.
+
+    `DateTimeFormatter.withLocale` changes the language of names and the choice of pattern, but digits remain ASCII; `localizedBy(locale)` (Java 10) also applies the locale's digits and calendar where the tag asks for them. `DateTimeFormatterBuilder.getLocalizedDateTimePattern` returns the pattern string behind a style, useful for showing users an input hint. `ofLocalizedPattern` (Java 19) builds a formatter from a locale-neutral *skeleton* such as `yMMMd`, letting the locale decide the order and punctuation of exactly the fields you request.
+
+    Calendars differ too: the same instant is year 2568 in the Thai Buddhist calendar. `java.time.chrono` and the `withChronology` method handle this; a formatter with a pattern of your own does not by itself.
+
+examples:
+  - title: "Legacy DateFormat: four styles, several locales"
+    runnable: true
+    code: |
+      import java.text.DateFormat;
+      import java.util.Date;
+      import java.util.Locale;
+      import java.util.TimeZone;
+
+      public class Main {
+          static String format(int style, Locale locale, Date date) {
+              DateFormat format = DateFormat.getDateInstance(style, locale);
+              format.setTimeZone(TimeZone.getTimeZone("UTC"));
+              return format.format(date);
+          }
+
+          public static void main(String[] args) {
+              Date epoch = new Date(0L);
+
+              System.out.println(format(DateFormat.FULL, Locale.US, epoch));
+              System.out.println(format(DateFormat.LONG, Locale.US, epoch));
+              System.out.println(format(DateFormat.MEDIUM, Locale.US, epoch));
+              System.out.println(format(DateFormat.SHORT, Locale.US, epoch));
+              System.out.println(format(DateFormat.FULL, Locale.GERMANY, epoch));
+              System.out.println(format(DateFormat.LONG, Locale.UK, epoch));
+              System.out.println(format(DateFormat.FULL, Locale.ITALY, epoch));
+          }
+      }
+    notes:
+      - { lines: "8", text: "A factory method, a style constant and a locale. There is no public constructor." }
+      - { lines: "9", text: "A `Date` is an instant; which calendar day it falls on depends on the zone. Without this line the formatter would use the machine's default zone." }
+      - { lines: "16-19", text: "The four styles for the United States, from most to least detailed." }
+      - { lines: "20-22", text: "The same instant for Germany, the United Kingdom and Italy: different order, punctuation and language, with no change to the code." }
+    output: |
+      Thursday, January 1, 1970
+      January 1, 1970
+      Jan 1, 1970
+      1/1/70
+      Donnerstag, 1. Januar 1970
+      1 January 1970
+      giovedì 1 gennaio 1970
+  - title: "The modern way: DateTimeFormatter with a locale"
+    runnable: true
+    code: |
+      import java.time.LocalDate;
+      import java.time.format.DateTimeFormatter;
+      import java.time.format.FormatStyle;
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              LocalDate date = LocalDate.of(2025, 1, 31);
+
+              for (FormatStyle style : FormatStyle.values()) {
+                  System.out.println(date.format(DateTimeFormatter.ofLocalizedDate(style).withLocale(Locale.US)));
+              }
+
+              DateTimeFormatter germanFull = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(Locale.GERMANY);
+              DateTimeFormatter germanMedium = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.GERMANY);
+              System.out.println(date.format(germanFull));
+              System.out.println(date.format(germanMedium));
+              System.out.println(date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.UK)));
+              System.out.println(date.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.FRANCE)));
+          }
+      }
+    notes:
+      - { lines: "10-12", text: "`FormatStyle` is an enum; its values are FULL, LONG, MEDIUM and SHORT, in that order." }
+      - { lines: "14-15", text: "Formatters are immutable. `withLocale` returns a new one, and each can be stored in a constant and shared." }
+      - { lines: "19", text: "A layout of your own choosing, with weekday and month names in French." }
+    output: |
+      Friday, January 31, 2025
+      January 31, 2025
+      Jan 31, 2025
+      1/31/25
+      Freitag, 31. Januar 2025
+      31.01.2025
+      31 Jan 2025
+      vendredi 31 janvier 2025
+  - title: "Parsing localised dates, old and new"
+    runnable: true
+    code: |
+      import java.text.DateFormat;
+      import java.text.ParseException;
+      import java.time.LocalDate;
+      import java.time.format.DateTimeFormatter;
+      import java.time.format.FormatStyle;
+      import java.util.Locale;
+      import java.util.TimeZone;
+
+      public class Main {
+          public static void main(String[] args) throws ParseException {
+              DateFormat american = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.US);
+              american.setTimeZone(TimeZone.getTimeZone("UTC"));
+              System.out.println(american.parse("Jan 31, 2025").toInstant());
+
+              DateFormat german = DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.GERMANY);
+              german.setTimeZone(TimeZone.getTimeZone("UTC"));
+              System.out.println(german.parse("31.01.2025").toInstant());
+
+              DateTimeFormatter modern = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.GERMANY);
+              System.out.println(LocalDate.parse("31.01.2025", modern));
+          }
+      }
+    notes:
+      - { lines: "11-13", text: "The legacy parser returns a `Date` — an instant at midnight in the formatter's zone — and declares a checked `ParseException`." }
+      - { lines: "15-17", text: "Text in the German layout needs a German formatter; the American one would reject it." }
+      - { lines: "19-20", text: "The modern parser returns a `LocalDate`: a date, with no invented time or zone." }
+    output: |
+      2025-01-31T00:00:00Z
+      2025-01-31T00:00:00Z
+      2025-01-31
+  - title: "Date and time together"
+    runnable: false
+    code: |
+      // Legacy: a date style, a time style and a locale
+      DateFormat legacy = DateFormat.getDateTimeInstance(DateFormat.LONG, DateFormat.SHORT, Locale.US);
+      legacy.setTimeZone(TimeZone.getTimeZone("UTC"));
+      String oldText = legacy.format(new Date(0L));
+
+      // Modern: the same idea, immutable and thread-safe
+      DateTimeFormatter modern = DateTimeFormatter
+              .ofLocalizedDateTime(FormatStyle.LONG, FormatStyle.SHORT)
+              .withLocale(Locale.US);
+      String newText = LocalDateTime.of(1970, 1, 1, 0, 0).format(modern);
+
+      // FULL and LONG time styles print a zone name, so they need a zoned value
+      DateTimeFormatter withZone = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.FULL).withLocale(Locale.US);
+      String zoned = ZonedDateTime.of(2025, 1, 31, 9, 30, 0, 0, ZoneId.of("Asia/Kolkata")).format(withZone);
+    notes:
+      - { lines: "2-4", text: "The result reads like `January 1, 1970` followed by `12:00 AM`. The exact word or punctuation between them, and the kind of space before `AM`, depend on the JDK's locale data and have changed between releases — which is why no output is shown." }
+      - { lines: "7-10", text: "The date style and the time style are chosen independently." }
+      - { lines: "13-14", text: "Applied to a `LocalDateTime`, this formatter would throw: there is no zone to print." }
+
+useCases:
+  - "Displaying dates to users in the form their region expects."
+  - "Maintaining older applications and libraries that format `java.util.Date` with `DateFormat`."
+  - "Producing letters, invoices and e-mails in several languages from one code base."
+  - "Showing an input hint that matches the user's locale."
+
+mistakes:
+  - title: "Using DateFormat in new code"
+    detail: "It works on mutable `Date` objects, depends on the default time zone and is not thread-safe."
+    fix: "`DateTimeFormatter.ofLocalizedDate(style).withLocale(locale)` with `java.time` types."
+  - title: "Sharing a DateFormat between threads"
+    detail: "Like `SimpleDateFormat`, which it usually is, a shared instance returns corrupted results under concurrent use."
+    fix: "Create it per use in legacy code; migrate to an immutable `DateTimeFormatter`."
+  - title: "Forgetting the time zone"
+    detail: "A legacy formatter renders a `Date` in the JVM's default zone. Near midnight the same instant prints as two different dates on two servers."
+    fix: "Call `setTimeZone` explicitly — or use `LocalDate`, which has no zone to get wrong."
+  - title: "Omitting the locale"
+    detail: "`DateFormat.getDateInstance()` and `DateTimeFormatter.ofLocalizedDate(style)` without `withLocale` use the default locale: the server's, not the user's."
+    fix: "Always pass the reader's locale."
+  - title: "Parsing or asserting localised output"
+    detail: "The text depends on the JDK's CLDR version. Stored strings stop parsing after an upgrade, and tests that compare exact output start failing."
+    fix: "Persist and exchange ISO-8601; format with locale styles only at the moment of display."
+  - title: "Using a time style that needs a zone on a local type"
+    detail: "`ofLocalizedDateTime(FormatStyle.FULL)` applied to a `LocalDateTime` throws `DateTimeException`, because FULL time includes the zone name."
+    fix: "Use MEDIUM or SHORT for the time, or format a `ZonedDateTime`."
+
+bestPractices:
+  - "In new code use `DateTimeFormatter`; keep `DateFormat` for reading legacy code."
+  - "Prefer the locale styles to hand-written patterns for text that people read."
+  - "Pass the user's locale and, for instants, the user's zone, explicitly."
+  - "Store and transmit dates as typed values or ISO-8601 strings, never as localised text."
+  - "Keep `DateTimeFormatter` instances in constants; they are thread-safe."
+  - "Write tests against ISO output or explicit patterns, not against locale styles."
+
+performance: |
+  Creating a localised formatter looks up locale data; reuse the immutable `DateTimeFormatter` instead of rebuilding it for each value. The legacy `DateFormat` cannot be shared, so old code pays the creation cost repeatedly — one more reason to migrate.
+
+comparison:
+  title: "Legacy and modern locale-aware date formatting"
+  columns: ["Aspect", "java.text.DateFormat", "java.time DateTimeFormatter"]
+  rows:
+    - ["Works on", "`java.util.Date`", "`LocalDate`, `LocalDateTime`, `ZonedDateTime`, `Instant` with a zone"]
+    - ["Styles", "`int` constants FULL, LONG, MEDIUM, SHORT", "`FormatStyle` enum"]
+    - ["Obtain", "`DateFormat.getDateInstance(style, locale)`", "`DateTimeFormatter.ofLocalizedDate(style).withLocale(locale)`"]
+    - ["Mutable", "Yes", "No"]
+    - ["Thread-safe", "No", "Yes"]
+    - ["Time zone", "Hidden default unless set", "Part of the value being formatted"]
+    - ["Parse failure", "Checked `ParseException`", "Unchecked `DateTimeParseException`"]
+
+interview:
+  - q: "What are the DateFormat styles?"
+    a: "`FULL`, `LONG`, `MEDIUM` and `SHORT`, from most to least verbose — for the US, `Friday, January 31, 2025` down to `1/31/25`. `MEDIUM` is the default. The actual layout for each style comes from the locale's data."
+  - q: "How do you print a date in a locale-specific format in modern Java?"
+    a: "`date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).withLocale(locale))` for a standard style, or `DateTimeFormatter.ofPattern(pattern, locale)` when you need a specific layout with localised month and weekday names."
+  - q: "Why is DateFormat considered legacy?"
+    a: "It belongs to the pre-Java 8 date API: it formats mutable `java.util.Date` objects, applies an implicit default time zone, parses leniently and is not thread-safe. `java.time.format.DateTimeFormatter` is immutable, thread-safe and works with types that say exactly what they contain."
+  - q: "How do you get a formatter for both date and time?"
+    a: "Legacy: `DateFormat.getDateTimeInstance(dateStyle, timeStyle, locale)`. Modern: `DateTimeFormatter.ofLocalizedDateTime(dateStyle, timeStyle).withLocale(locale)`. FULL and LONG time styles include the zone and therefore need a zoned value."
+  - q: "Why should localised date strings not be stored in a database?"
+    a: "Their format depends on locale and on the JDK's version of the CLDR data, so text written today may not parse tomorrow, cannot be sorted or compared reliably, and is ambiguous between locales. Store a date or timestamp type, or ISO-8601 text."
+
+exercise:
+  title: "One date, two readers"
+  prompt: |
+    Print 31 January 2025 in the FULL style, first for a reader in the United States and then for a reader in Germany. Use `DateTimeFormatter.ofLocalizedDate` and `withLocale`.
+  starter: |
+    import java.time.LocalDate;
+    import java.time.format.DateTimeFormatter;
+    import java.time.format.FormatStyle;
+    import java.util.Locale;
+
+    public class Main {
+        public static void main(String[] args) {
+            LocalDate date = LocalDate.of(2025, 1, 31);
+
+            // Build one FULL-style formatter, derive a US and a German version, print both.
+        }
+    }
+  expectedOutput: |
+    Friday, January 31, 2025
+    Freitag, 31. Januar 2025
+  hints:
+    - "`DateTimeFormatter full = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL);`"
+    - "`full.withLocale(Locale.US)` and `full.withLocale(Locale.GERMANY)` are two new formatters; `full` itself is unchanged."
+    - "`date.format(formatter)` produces the text."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which list orders the format styles from most to least detailed?"
+    options:
+      - "LONG, FULL, MEDIUM, SHORT"
+      - "FULL, LONG, MEDIUM, SHORT"
+      - "FULL, MEDIUM, LONG, SHORT"
+      - "SHORT, MEDIUM, LONG, FULL"
+    answer: 1
+    explain: "`FULL` adds the weekday, `LONG` spells out the month, `MEDIUM` abbreviates it and `SHORT` is numeric. The last option is the reverse order."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.time.LocalDate;
+      import java.time.format.DateTimeFormatter;
+      import java.time.format.FormatStyle;
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              LocalDate date = LocalDate.of(2025, 3, 4);
+              DateTimeFormatter shortStyle = DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT);
+              System.out.println(date.format(shortStyle.withLocale(Locale.US)) + " " + date.format(shortStyle.withLocale(Locale.GERMANY)));
+          }
+      }
+    options:
+      - "3/4/25 04.03.25"
+      - "4/3/25 04.03.25"
+      - "3/4/25 03.04.25"
+      - "03/04/2025 04.03.2025"
+    answer: 0
+    explain: "The United States writes month first, without padding: `3/4/25`. Germany writes day first with full stops and two digits: `04.03.25`. The same numbers in a different order are exactly why the locale matters."
+  - type: mcq
+    prompt: "A legacy class holds `static final DateFormat FORMAT = DateFormat.getDateInstance();` used by all requests. Which statement is true?"
+    options:
+      - "It is safe, because the field is final"
+      - "It is unsafe: the formatter is mutable and not thread-safe, and it uses the default locale and zone"
+      - "It is safe as long as only `format` is called"
+      - "It does not compile, because `DateFormat` is abstract"
+    answer: 1
+    explain: "`final` fixes the reference, not the object. `format` itself mutates internal state, so even format-only use is unsafe. The factory returns a concrete subclass, so it compiles."
+  - type: mcq
+    prompt: "A test asserts that a localised date-time string equals a hard-coded value. It passes for years and fails after a JDK upgrade. What is the most likely reason?"
+    options:
+      - "The system clock changed"
+      - "The JDK ships newer locale data, which changed the format's punctuation or spacing"
+      - "`DateTimeFormatter` became mutable"
+      - "The default rounding mode changed"
+    answer: 1
+    explain: "Localised formats come from CLDR data bundled with the JDK and are revised between releases. Such output is meant for people, not for exact comparison."
+
+related: [locale, date-time-formatting, legacy-date-and-calendar]
+references:
+  - { label: "DateFormat — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/text/DateFormat.html" }
+  - { label: "DateTimeFormatter.ofLocalizedDate — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/format/DateTimeFormatter.html#ofLocalizedDate(java.time.format.FormatStyle)" }
+  - { label: "FormatStyle — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/format/FormatStyle.html" }

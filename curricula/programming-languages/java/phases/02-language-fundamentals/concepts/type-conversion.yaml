@@ -1,0 +1,566 @@
+id: type-conversion
+title: "Type conversion"
+summary: "Follow a value as Java moves it, without being asked, from a smaller type to a larger one — in assignments and in the middle of expressions — and learn exactly when the compiler will do it and when it refuses."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Recite the widening order of the primitive types and place `char` in it."
+  - "Work out the type of any arithmetic expression from the types of its operands."
+  - "Explain why `byte + byte` cannot be stored in a `byte` without a cast."
+  - "Identify the widening conversions that can lose precision."
+prerequisites: [primitive-data-types, integer-types, floating-point-types, char-and-boolean, literals]
+covers:
+  - r02.type-conversion
+  - n01.primitive-promotion-chart
+  - n20.arithmetic-operators
+
+why: |
+  Every value in Java has a type, and every variable accepts only its own type. Taken literally, that would make the simplest code impossible: you could not store an `int` count in a `long` total, or multiply an `int` quantity by a `double` price, without spelling out a conversion each time.
+
+  So Java converts for you wherever it is safe — wherever the destination can hold every value the source could have. It refuses, with a compile error, wherever information could be lost. Knowing where the line runs lets you predict two things at a glance: whether an assignment compiles, and what type an expression produces. The second one matters more than it sounds, because the type decides the arithmetic: `7 / 2` and `7 / 2.0` are different calculations with different answers.
+
+analogy: |
+  Think of a set of measuring jugs in increasing sizes. Pouring a small jug into a bigger one always works and never spills, so nobody needs to supervise it. Pouring a big jug into a smaller one might overflow, so Java makes you say out loud that you accept the risk — that is a cast, the next lesson.
+
+  When two jugs of different sizes have to be combined, the contents of the smaller are first poured into a jug the size of the larger, and the mixing happens there. The result is in the larger size.
+
+explain:
+  beginner: |
+    The numeric types can be lined up from narrowest to widest:
+
+    `byte` → `short` → `int` → `long` → `float` → `double`
+
+    `char` joins the line at `int`: a `char` can become an `int`, a `long`, a `float` or a `double`.
+
+    A value may always move **to the right** along this line without any special syntax. This is called a **widening conversion**, and Java does it automatically:
+
+    - `int count = 10; long total = count;` — fine, a `long` can hold any `int`
+    - `double price = count;` — fine, `price` becomes 10.0
+
+    Moving **to the left** is not automatic. `int n = 3.7;` does not compile, because an `int` has no place for the .7.
+
+    `boolean` is not on the line at all. It converts to nothing and nothing converts to it.
+  intermediate: |
+    Conversion happens in two situations, and each has its own rule.
+
+    **Assignment.** When a value is stored in a variable (or used to initialise one), it is widened to the variable's type if needed. Narrowing is a compile error — with one exception that makes everyday code convenient: an `int` **compile-time constant** may be assigned to a `byte`, `short` or `char` if its value fits. That is why `byte b = 10;` compiles although `10` is an `int` literal, while `byte b = 200;` does not.
+
+    **Arithmetic.** Before a binary operator such as `+`, `-`, `*`, `/` or `%` is applied, its two operands are brought to a common type. This is **binary numeric promotion**, and it is decided by the first rule that matches:
+
+    - if either operand is a `double`, the other becomes `double`
+    - otherwise, if either is a `float`, the other becomes `float`
+    - otherwise, if either is a `long`, the other becomes `long`
+    - otherwise **both become `int`**
+
+    The result has that common type. The last line is the surprising one: there is no arithmetic on `byte`, `short` or `char`. Two bytes added together are first turned into two ints, and the sum is an `int`:
+
+    - `byte a = 10, b = 20;` then `byte c = a + b;` — compile error, `a + b` is an `int`
+    - `int c = a + b;` — fine
+
+    Promotion is applied **per operator**, not once for the whole expression. In `double d = 7 / 2;` the division sees two ints, performs integer division and produces 3; only then is 3 widened to 3.0 for the assignment. To get 3.5, one of the operands must already be a `double`: `7 / 2.0`.
+
+    A `char` in arithmetic becomes its code: `'A' + 1` is the `int` 66. And when one operand of `+` is a `String`, the other is converted to text instead — the arithmetic lesson covers that.
+  advanced: |
+    The specification lists 19 widening primitive conversions. Those between integer types are always exact: the value is sign-extended (or zero-extended, from `char`) and nothing changes. Three of them are *not* exact: `int` → `float`, `long` → `float` and `long` → `double`. A `float` has only 24 bits of precision and a `double` 53, so a large integer may be rounded to the nearest representable value. The conversion is still called widening and still happens silently, because the *magnitude* is preserved even when low-order digits are not. `16_777_217` stored in a `float` becomes 16777216.
+
+    `byte` → `char` is neither widening nor narrowing; the specification treats it as a widening to `int` followed by a narrowing to `char`, and it needs a cast. `short` ↔ `char` needs a cast in both directions because neither range contains the other.
+
+    The constant exception depends on the definition of a **constant expression**: literals, operators applied to constants, and `final` variables initialised with constants. So `final byte a = 10; final byte b = 20; byte c = a + b;` compiles — the compiler computes 30 and sees that it fits — while the same code without `final` does not. The exception applies to assignment only, not to passing arguments to methods, and never to `long` constants: `int i = 5L;` is an error.
+
+    Some operators promote each operand on its own instead (**unary numeric promotion**): unary minus and plus, the bitwise complement `~`, both operands of the shift operators independently, and array index expressions. So `-b` for a `byte b` is an `int`, and `1 << 3L` is an `int` because the left operand's type alone decides.
+
+    Since Java 17 all floating-point arithmetic is strict IEEE 754 again (JEP 306), so conversions and arithmetic give bit-identical results on every platform; the old `strictfp` modifier has no remaining effect.
+
+walkthrough:
+  title: "Climbing the widening ladder"
+  intro: "The arrows show every conversion Java performs on its own. A value may follow any number of arrows, never go against one."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            byte small = 10;
+            int wider = small;
+            double widest = wider;
+            byte a = 10;
+            byte b = 20;
+            int sum = a + b;
+            int count = 3;
+            double price = 2.5;
+            double total = count * price;
+            char letter = 'A';
+            int code = letter + 1;
+            System.out.println(widest + " " + sum + " " + total + " " + code);
+        }
+    }
+  steps:
+    - title: "The widening order"
+      body: "Each type can hold every whole-number value of the types that lead into it. `char` is unsigned and joins at `int`, the first type wide enough for all of its 65536 values. `boolean` does not appear: it converts to nothing."
+      scene:
+        kind: flow
+        nodes:
+          - { id: byte, label: "byte", sub: "8 bits", col: 0, row: 1, tone: blue }
+          - { id: short, label: "short", sub: "16 bits", col: 1, row: 1, tone: blue }
+          - { id: char, label: "char", sub: "16 bits, unsigned", col: 1, row: 2, tone: cyan }
+          - { id: int, label: "int", sub: "32 bits", col: 2, row: 1, tone: blue }
+          - { id: long, label: "long", sub: "64 bits", col: 3, row: 1, tone: blue }
+          - { id: float, label: "float", sub: "32 bits, fractional", col: 4, row: 1, tone: violet }
+          - { id: double, label: "double", sub: "64 bits, fractional", col: 5, row: 1, tone: violet }
+        edges:
+          - { from: byte, to: short }
+          - { from: short, to: int }
+          - { from: char, to: int }
+          - { from: int, to: long }
+          - { from: long, to: float }
+          - { from: float, to: double }
+    - title: "A byte fits in an int"
+      body: "`small` is a `byte`, `wider` is an `int`. Following the arrows from `byte` reaches `int`, so the assignment needs nothing extra. The value is still 10; only the box it sits in got bigger."
+      lines: [3, 4]
+      metrics:
+        - { label: "small", value: "10 (byte)" }
+        - { label: "wider", value: "10 (int)", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: byte, label: "byte", sub: "8 bits", col: 0, row: 1, tone: blue, state: active }
+          - { id: short, label: "short", sub: "16 bits", col: 1, row: 1, tone: blue }
+          - { id: char, label: "char", sub: "16 bits, unsigned", col: 1, row: 2, tone: cyan }
+          - { id: int, label: "int", sub: "32 bits", col: 2, row: 1, tone: green, state: active }
+          - { id: long, label: "long", sub: "64 bits", col: 3, row: 1, tone: blue }
+          - { id: float, label: "float", sub: "32 bits, fractional", col: 4, row: 1, tone: violet }
+          - { id: double, label: "double", sub: "64 bits, fractional", col: 5, row: 1, tone: violet }
+        edges:
+          - { from: byte, to: short, state: flow }
+          - { from: short, to: int, state: flow }
+          - { from: char, to: int }
+          - { from: int, to: long }
+          - { from: long, to: float }
+          - { from: float, to: double }
+    - title: "An int becomes a double"
+      body: "The same rule carries the value further right. An `int` stored in a `double` variable gains a fractional part of zero: 10 becomes 10.0. From now on it prints with a decimal point."
+      lines: [5]
+      metrics:
+        - { label: "wider", value: "10 (int)" }
+        - { label: "widest", value: "10.0 (double)", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: byte, label: "byte", sub: "8 bits", col: 0, row: 1, tone: blue, state: done }
+          - { id: short, label: "short", sub: "16 bits", col: 1, row: 1, tone: blue }
+          - { id: char, label: "char", sub: "16 bits, unsigned", col: 1, row: 2, tone: cyan }
+          - { id: int, label: "int", sub: "32 bits", col: 2, row: 1, tone: blue, state: active }
+          - { id: long, label: "long", sub: "64 bits", col: 3, row: 1, tone: blue }
+          - { id: float, label: "float", sub: "32 bits, fractional", col: 4, row: 1, tone: violet }
+          - { id: double, label: "double", sub: "64 bits, fractional", col: 5, row: 1, tone: green, state: active }
+        edges:
+          - { from: byte, to: short, state: done }
+          - { from: short, to: int, state: done }
+          - { from: char, to: int }
+          - { from: int, to: long, state: flow }
+          - { from: long, to: float, state: flow }
+          - { from: float, to: double, state: flow }
+    - title: "a + b: both bytes become ints"
+      body: "Now an expression instead of an assignment. Java has no addition for bytes. Before `+` runs, each operand that is narrower than `int` is promoted to `int`. Both `a` and `b` travel the same two arrows."
+      lines: [6, 7, 8]
+      metrics:
+        - { label: "a", value: "10 (byte) → 10 (int)", tone: amber }
+        - { label: "b", value: "20 (byte) → 20 (int)", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: byte, label: "byte", sub: "8 bits", col: 0, row: 1, tone: amber, state: active }
+          - { id: short, label: "short", sub: "16 bits", col: 1, row: 1, tone: blue }
+          - { id: char, label: "char", sub: "16 bits, unsigned", col: 1, row: 2, tone: cyan }
+          - { id: int, label: "int", sub: "32 bits", col: 2, row: 1, tone: amber, state: active }
+          - { id: long, label: "long", sub: "64 bits", col: 3, row: 1, tone: blue, state: dim }
+          - { id: float, label: "float", sub: "32 bits, fractional", col: 4, row: 1, tone: violet, state: dim }
+          - { id: double, label: "double", sub: "64 bits, fractional", col: 5, row: 1, tone: violet, state: dim }
+        edges:
+          - { from: byte, to: short, state: flow }
+          - { from: short, to: int, state: flow }
+          - { from: char, to: int }
+          - { from: int, to: long }
+          - { from: long, to: float }
+          - { from: float, to: double }
+    - title: "So the sum is an int"
+      body: "The addition is done on two ints and its result is an `int`: 30. Storing it in `int sum` needs no conversion. Storing it in a `byte` would mean going against the arrows."
+      lines: [8]
+      callout: { kind: warn, text: "`byte c = a + b;` does not compile, even though 30 would fit. The compiler looks at the type of `a + b`, which is `int`, not at the value." }
+      metrics:
+        - { label: "a + b", value: "30 (int)", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: byte, label: "byte", sub: "8 bits", col: 0, row: 1, tone: blue, state: done }
+          - { id: short, label: "short", sub: "16 bits", col: 1, row: 1, tone: blue }
+          - { id: char, label: "char", sub: "16 bits, unsigned", col: 1, row: 2, tone: cyan }
+          - { id: int, label: "int", sub: "32 bits", col: 2, row: 1, tone: green, state: active }
+          - { id: long, label: "long", sub: "64 bits", col: 3, row: 1, tone: blue, state: dim }
+          - { id: float, label: "float", sub: "32 bits, fractional", col: 4, row: 1, tone: violet, state: dim }
+          - { id: double, label: "double", sub: "64 bits, fractional", col: 5, row: 1, tone: violet, state: dim }
+        edges:
+          - { from: byte, to: short, state: done }
+          - { from: short, to: int, state: done }
+          - { from: char, to: int }
+          - { from: int, to: long }
+          - { from: long, to: float }
+          - { from: float, to: double }
+    - title: "count * price: an int meets a double"
+      body: "The operands have different types. The rule: the narrower one is widened to the type of the wider one. `count` climbs from `int` to `double` and becomes 3.0. `price` is already there and does not move."
+      lines: [9, 10, 11]
+      metrics:
+        - { label: "count", value: "3 (int) → 3.0 (double)", tone: amber }
+        - { label: "price", value: "2.5 (double)" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: byte, label: "byte", sub: "8 bits", col: 0, row: 1, tone: blue, state: dim }
+          - { id: short, label: "short", sub: "16 bits", col: 1, row: 1, tone: blue, state: dim }
+          - { id: char, label: "char", sub: "16 bits, unsigned", col: 1, row: 2, tone: cyan, state: dim }
+          - { id: int, label: "int", sub: "32 bits", col: 2, row: 1, tone: amber, state: active }
+          - { id: long, label: "long", sub: "64 bits", col: 3, row: 1, tone: blue }
+          - { id: float, label: "float", sub: "32 bits, fractional", col: 4, row: 1, tone: violet }
+          - { id: double, label: "double", sub: "64 bits, fractional", col: 5, row: 1, tone: amber, state: active }
+        edges:
+          - { from: byte, to: short }
+          - { from: short, to: int }
+          - { from: char, to: int }
+          - { from: int, to: long, state: flow }
+          - { from: long, to: float, state: flow }
+          - { from: float, to: double, state: flow }
+    - title: "The result takes the wider type"
+      body: "The multiplication is done on two doubles, 3.0 × 2.5, and gives the `double` 7.5. An expression that mixes types always produces the widest type involved — never narrower than `int`."
+      lines: [11]
+      callout: { kind: insight, text: "To know the type of an expression, find its widest operand. If that is narrower than `int`, the answer is `int`." }
+      metrics:
+        - { label: "count * price", value: "7.5 (double)", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: byte, label: "byte", sub: "8 bits", col: 0, row: 1, tone: blue, state: dim }
+          - { id: short, label: "short", sub: "16 bits", col: 1, row: 1, tone: blue, state: dim }
+          - { id: char, label: "char", sub: "16 bits, unsigned", col: 1, row: 2, tone: cyan, state: dim }
+          - { id: int, label: "int", sub: "32 bits", col: 2, row: 1, tone: blue, state: done }
+          - { id: long, label: "long", sub: "64 bits", col: 3, row: 1, tone: blue }
+          - { id: float, label: "float", sub: "32 bits, fractional", col: 4, row: 1, tone: violet }
+          - { id: double, label: "double", sub: "64 bits, fractional", col: 5, row: 1, tone: green, state: active }
+        edges:
+          - { from: byte, to: short }
+          - { from: short, to: int }
+          - { from: char, to: int }
+          - { from: int, to: long, state: done }
+          - { from: long, to: float, state: done }
+          - { from: float, to: double, state: done }
+    - title: "A char joins at int"
+      body: "`letter + 1` is arithmetic, so the `char` is promoted like a `byte` or `short` would be. `'A'` becomes its code, 65, and the sum is the `int` 66 — a number, no longer a letter."
+      lines: [12, 13]
+      metrics:
+        - { label: "letter", value: "'A' (char) → 65 (int)", tone: amber }
+        - { label: "letter + 1", value: "66 (int)", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: byte, label: "byte", sub: "8 bits", col: 0, row: 1, tone: blue, state: dim }
+          - { id: short, label: "short", sub: "16 bits", col: 1, row: 1, tone: blue, state: dim }
+          - { id: char, label: "char", sub: "16 bits, unsigned", col: 1, row: 2, tone: amber, state: active }
+          - { id: int, label: "int", sub: "32 bits", col: 2, row: 1, tone: green, state: active }
+          - { id: long, label: "long", sub: "64 bits", col: 3, row: 1, tone: blue, state: dim }
+          - { id: float, label: "float", sub: "32 bits, fractional", col: 4, row: 1, tone: violet, state: dim }
+          - { id: double, label: "double", sub: "64 bits, fractional", col: 5, row: 1, tone: violet, state: dim }
+        edges:
+          - { from: byte, to: short }
+          - { from: short, to: int }
+          - { from: char, to: int, state: flow }
+          - { from: int, to: long }
+          - { from: long, to: float }
+          - { from: float, to: double }
+    - title: "The types show in the output"
+      body: "Each value prints according to its type. The two doubles carry a decimal point, the two ints do not. `widest` holds the same quantity as `small`, yet prints as `10.0`."
+      lines: [14]
+      output: "10.0 30 7.5 66"
+      scene:
+        kind: flow
+        nodes:
+          - { id: byte, label: "byte", sub: "8 bits", col: 0, row: 1, tone: blue }
+          - { id: short, label: "short", sub: "16 bits", col: 1, row: 1, tone: blue }
+          - { id: char, label: "char", sub: "16 bits, unsigned", col: 1, row: 2, tone: cyan }
+          - { id: int, label: "int", sub: "32 bits", col: 2, row: 1, tone: green, state: done }
+          - { id: long, label: "long", sub: "64 bits", col: 3, row: 1, tone: blue }
+          - { id: float, label: "float", sub: "32 bits, fractional", col: 4, row: 1, tone: violet }
+          - { id: double, label: "double", sub: "64 bits, fractional", col: 5, row: 1, tone: green, state: done }
+        edges:
+          - { from: byte, to: short }
+          - { from: short, to: int }
+          - { from: char, to: int }
+          - { from: int, to: long }
+          - { from: long, to: float }
+          - { from: float, to: double }
+    - title: "Wider is not always more exact"
+      body: "One arrow deserves suspicion. A `float` is 32 bits like an `int`, but spends some of them on the exponent, leaving 24 bits for digits. The `int` 16777217 needs 25. Stored in a `float` it is silently rounded to 16777216 — a widening conversion that changed the value."
+      output: "10.0 30 7.5 66"
+      callout: { kind: warn, text: "`int` → `float`, `long` → `float` and `long` → `double` compile without a cast and can still drop low-order digits." }
+      metrics:
+        - { label: "int", value: "16777217" }
+        - { label: "as float", value: "16777216", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: byte, label: "byte", sub: "8 bits", col: 0, row: 1, tone: blue, state: dim }
+          - { id: short, label: "short", sub: "16 bits", col: 1, row: 1, tone: blue, state: dim }
+          - { id: char, label: "char", sub: "16 bits, unsigned", col: 1, row: 2, tone: cyan, state: dim }
+          - { id: int, label: "int", sub: "32 bits", col: 2, row: 1, tone: blue, state: active }
+          - { id: long, label: "long", sub: "64 bits", col: 3, row: 1, tone: blue }
+          - { id: float, label: "float", sub: "32 bits, fractional", col: 4, row: 1, tone: amber, state: active }
+          - { id: double, label: "double", sub: "64 bits, fractional", col: 5, row: 1, tone: violet, state: dim }
+        edges:
+          - { from: byte, to: short }
+          - { from: short, to: int }
+          - { from: char, to: int }
+          - { from: int, to: long, state: active }
+          - { from: long, to: float, state: active }
+          - { from: float, to: double }
+
+examples:
+  - title: "Widening in assignments"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              byte b = 42;
+              short s = b;
+              int i = s;
+              long l = i;
+              float f = l;
+              double d = f;
+              System.out.println(l);
+              System.out.println(f);
+              System.out.println(d);
+
+              char c = 'A';
+              int code = c;
+              System.out.println(code);
+          }
+      }
+    notes:
+      - { lines: "3", text: "`42` is an `int` literal. Because it is a constant that fits, it may initialise a `byte`." }
+      - { lines: "4-8", text: "One step to the right each time. None of these lines needs a cast." }
+      - { lines: "10-11", text: "The value is still forty-two, but floating-point types print with a decimal point." }
+      - { lines: "14", text: "A `char` widens to its numeric code." }
+    output: |
+      42
+      42.0
+      42.0
+      65
+  - title: "Promotion inside expressions"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              byte a = 10;
+              byte b = 20;
+              int sum = a + b;
+              System.out.println(sum);
+
+              int half = 7 / 2;
+              double realHalf = 7 / 2.0;
+              double trap = 7 / 2;
+              System.out.println(half);
+              System.out.println(realHalf);
+              System.out.println(trap);
+
+              long big = 1_000_000 * 3_000L;
+              System.out.println(big);
+          }
+      }
+    notes:
+      - { lines: "5", text: "Both bytes are promoted to `int` before the addition, so the result must go into an `int` (or wider)." }
+      - { lines: "8", text: "Two ints: integer division, which drops the fraction." }
+      - { lines: "9", text: "One operand is a `double`, so the 7 is widened to 7.0 and the division is done in floating point." }
+      - { lines: "10", text: "The division still sees two ints and produces 3. Only that finished result is widened to 3.0." }
+      - { lines: "15", text: "The `L` makes one operand a `long`, so the other is widened and the multiplication is done in 64 bits. Without it the product would overflow as an `int` first." }
+    output: |
+      30
+      3
+      3.5
+      3.0
+      3000000000
+  - title: "Widening that loses digits"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int exact = 16_777_217;
+              float approx = exact;
+              System.out.println(exact);
+              System.out.println(approx);
+
+              long big = 9_007_199_254_740_993L;
+              double rounded = big;
+              System.out.println(big);
+              System.out.println(rounded);
+          }
+      }
+    notes:
+      - { lines: "4", text: "No cast, no warning. 16777217 is 2²⁴ + 1; a `float` has 24 bits of precision and cannot represent it, so it stores 2²⁴." }
+      - { lines: "6", text: "Large floating-point values print in scientific notation: 1.6777216 × 10⁷. The final 7 of the original has become a 6." }
+      - { lines: "9", text: "The same effect one size up: 2⁵³ + 1 does not fit in the 53 bits of a `double`." }
+    output: |
+      16777217
+      1.6777216E7
+      9007199254740993
+      9.007199254740992E15
+  - title: "Conversions the compiler will not do"
+    runnable: false
+    code: |
+      byte a = 10;
+      byte b = 20;
+      byte c = a + b;
+      byte ok = 10 + 20;
+      byte tooBig = 200;
+      int n = 3.0;
+      float f = 2.5;
+      int i = 5L;
+      boolean flag = 1;
+      long wrong = 1_000_000 * 3_000;
+    notes:
+      - { lines: "3", text: "Error: `a + b` has type `int`, and `int` to `byte` is narrowing. The compiler does not track that the variables happen to hold small values." }
+      - { lines: "4", text: "Compiles. `10 + 20` is a constant expression; the compiler computes 30 and sees that it fits in a `byte`." }
+      - { lines: "5", text: "Error: the constant is outside −128…127." }
+      - { lines: "6-7", text: "Errors: `double` to `int` and `double` to `float` both go against the arrows, even when the value looks harmless." }
+      - { lines: "8", text: "Error: the constant exception covers `int` constants only. A `long` never narrows implicitly." }
+      - { lines: "9", text: "Error: `boolean` takes part in no conversion." }
+      - { lines: "10", text: "Compiles, and is wrong: both operands are ints, so the product overflows in 32 bits and −1294967296 is what gets widened and stored." }
+
+useCases:
+  - "Money and measurements: multiplying an `int` quantity by a `double` rate and knowing the result is a `double`."
+  - "Totals: accumulating `int` values into a `long` so the sum cannot overflow."
+  - "Reading a compile error: `possible lossy conversion from int to byte` means an expression was promoted and the result is wider than the variable."
+
+mistakes:
+  - title: "Dividing two ints and expecting a fraction"
+    detail: "`double average = total / count;` with two `int` variables does integer division first. For 17 and 4 it stores 4.0, not 4.25. The `double` on the left does not reach back into the expression."
+    fix: "Make one operand a `double` before the division: declare `total` as `double`, or write `total * 1.0 / count`, or use a cast (next lesson)."
+  - title: "Storing byte or short arithmetic back in the same type"
+    detail: "`short s = 1; s = s + 1;` is a compile error, because `s + 1` is an `int`. The same applies to `byte` and `char`."
+    fix: "Use `int` for arithmetic. Where the small type is required, use `s += 1` or `s++`, or cast the result."
+  - title: "Widening too late"
+    detail: "`long millisPerYear = 365 * 24 * 60 * 60 * 1000;` multiplies ints. The product, 31 536 000 000, does not fit in an `int`, so it overflows before the assignment widens it."
+    fix: "Start the chain with a `long`: `365L * 24 * 60 * 60 * 1000`. Promotion then carries `long` through every multiplication."
+  - title: "Assuming widening never changes a value"
+    detail: "A `long` identifier or timestamp passed through a `float` or `double` can come back different, because integers above 2²⁴ (float) or 2⁵³ (double) are not all representable."
+    fix: "Keep identifiers, counts and money in integer types. Convert to floating point only for values that are genuinely approximate."
+  - title: "Expecting the constant rule to work for variables"
+    detail: "`int x = 10; byte b = x;` fails although `byte b = 10;` compiles. The automatic narrowing applies only when the compiler knows the value, which it does for a constant and not for a variable."
+    fix: "Declare the source `final` with a constant initialiser if it really is a constant, or cast."
+
+bestPractices:
+  - "Use `int` for whole numbers and `double` for fractional ones unless you have a reason. Arithmetic produces those types anyway."
+  - "Before reading an expression's value, read its type: find the widest operand."
+  - "When a calculation may exceed the `int` range, make the *first* operand a `long`."
+  - "Do not rely on `float` to hold integers above about 16 million, or `double` above about 9 quadrillion, exactly."
+  - "Treat a `possible lossy conversion` error as information, not an obstacle: decide whether the variable should be wider before reaching for a cast."
+
+comparison:
+  title: "Widening and narrowing"
+  columns: ["Aspect", "Widening (this lesson)", "Narrowing (next lesson)"]
+  rows:
+    - ["Direction", "Towards double: byte → short → int → long → float → double", "The opposite way"]
+    - ["Syntax", "None. The compiler inserts it", "An explicit cast: (int) value"]
+    - ["Can the value change?", "Not between integer types; int → float, long → float and long → double may round", "Yes: bits are dropped or the fraction is cut off"]
+    - ["Where it happens", "Assignment, method arguments, operands of arithmetic", "Only where you write the cast (and inside compound assignment)"]
+    - ["boolean", "Never", "Never"]
+
+interview:
+  - q: "What is the type of byte + byte, and why?"
+    a: "`int`. Binary numeric promotion converts both operands of an arithmetic operator to at least `int` before the operation; there are no `byte` arithmetic instructions. So `byte c = a + b;` needs a cast, while `c += a;` compiles because compound assignment includes one."
+  - q: "What is the order of implicit primitive conversions?"
+    a: "`byte` → `short` → `int` → `long` → `float` → `double`, with `char` → `int` joining at `int`. A value converts implicitly along the arrows only. `boolean` is not convertible to or from anything."
+  - q: "Can a widening conversion lose information?"
+    a: "Yes, three of them: `int` to `float`, `long` to `float` and `long` to `double`. The floating-point types have 24 and 53 bits of precision, so large integers are rounded to the nearest representable value. The magnitude is kept; exactness is not."
+  - q: "Why does byte b = 10; compile but int x = 10; byte b = x; does not?"
+    a: "The first assigns a compile-time constant of type `int` whose value fits in a `byte`, which the language allows as an implicit narrowing. In the second, `x` is a variable; the compiler does not know its value, so `int` to `byte` is an ordinary narrowing conversion that needs a cast."
+  - q: "What does double d = 5 / 2; store?"
+    a: "2.0. The right-hand side is evaluated first, on its own: two `int` operands, integer division, result 2. That `int` is then widened to `double` for the assignment."
+
+exercise:
+  title: "An average that keeps its fraction"
+  prompt: |
+    The program should print the average of 17 points over 4 games, which is 4.25. It prints `4.0`.
+
+    Fix it **without** changing the two `int` declarations and without a cast — use only what this lesson covered: make sure the division is done in `double`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int total = 17;
+            int count = 4;
+
+            double average = total / count;
+
+            System.out.println(average);
+        }
+    }
+  expectedOutput: |
+    4.25
+  hints:
+    - "The division is finished before the result is assigned. Both operands are ints at that point."
+    - "Assigning an `int` to a `double` variable widens it. What if you did that to `total` before dividing?"
+    - "`double sum = total;` followed by `sum / count` divides a `double` by an `int`."
+
+checkpoint:
+  - type: mcq
+    prompt: "A `byte` is added to a `short`. What is the type of the result?"
+    options:
+      - "byte"
+      - "short"
+      - "int"
+      - "long"
+    answer: 2
+    explain: "Operands narrower than `int` are both promoted to `int`, and the result is an `int`. The tempting answer is `short`, the wider of the two — but that rule only applies from `int` upwards."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              double d = 5 / 2;
+              System.out.println(d);
+          }
+      }
+    options:
+      - "2.5"
+      - "2"
+      - "2.0"
+      - "It does not compile"
+    answer: 2
+    explain: "`5 / 2` is evaluated with two ints and gives 2. Assigning that `int` to a `double` widens it to 2.0, and a `double` prints with a decimal point. The fraction was lost before the `double` came into play."
+  - type: mcq
+    prompt: "Which of these declarations does NOT compile?"
+    options:
+      - "`long a = 5;`"
+      - "`float b = 5L;`"
+      - "`int c = 5L;`"
+      - "`double d = 'x';`"
+    answer: 2
+    explain: "`long` to `int` goes against the widening order, and the constant exception does not apply to `long` constants. The others all move to the right: `int` → `long`, `long` → `float`, and `char` → `int` → `double`."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              short s = 5;
+              char c = 'a';
+              System.out.println(s + c);
+          }
+      }
+    options:
+      - "5a"
+      - "102"
+      - "f"
+      - "It does not compile"
+    answer: 1
+    explain: "Both operands are promoted to `int`: 5 + 97 = 102, and an `int` prints as a number. `5a` would need a `String` operand, and `f` would need the result converted back to `char`."
+
+related: [type-casting, arithmetic-operators, integer-types, floating-point-types, assignment-operators]
+references:
+  - { label: "JLS Chapter 5 — Conversions and contexts", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-5.html" }
+  - { label: "JEP 306 — Restore Always-Strict Floating-Point Semantics", url: "https://openjdk.org/jeps/306" }
+  - { label: "Primitive types — dev.java", url: "https://dev.java/learn/language-basics/primitive-types/" }

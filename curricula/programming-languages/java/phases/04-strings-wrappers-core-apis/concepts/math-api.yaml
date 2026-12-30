@@ -1,0 +1,315 @@
+id: math-api
+title: "The Math API"
+summary: "The static toolbox in `java.lang.Math`: powers, roots and rounding, division that behaves for negative numbers, and the `xxxExact` methods that throw instead of silently overflowing."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Use `abs`, `max`, `min`, `pow`, `sqrt` and `clamp` and state their result types."
+  - "Choose between `round`, `floor`, `ceil`, `rint` and a cast for a rounding need."
+  - "Explain how `floorDiv` and `floorMod` differ from `/` and `%` for negative operands."
+  - "Detect integer overflow with the `xxxExact` methods."
+  - "Say what `StrictMath` guarantees that `Math` does not."
+prerequisites: [wrapper-classes]
+covers:
+  - r04.math-api
+
+why: |
+  The arithmetic operators cover addition to remainder and stop there. Square roots, powers, rounding in a chosen direction, the larger of two values — none of them has an operator.
+
+  Java's own operators also have two behaviours that cause real bugs. Integer arithmetic **overflows silently**: `Integer.MAX_VALUE + 1` is a large negative number, with no error. And `%` takes the sign of the left operand, so `-1 % 24` is `-1`, not the `23` you wanted for "one hour before midnight".
+
+  `java.lang.Math` supplies the missing functions and safe alternatives for both traps. Every method is `static`, so there is nothing to create: you write `Math.sqrt(x)`.
+
+explain:
+  beginner: |
+    `Math` is a class of ready-made calculations. You call them with the class name.
+
+    - `Math.max(a, b)`, `Math.min(a, b)` — the larger or smaller of two numbers.
+    - `Math.abs(x)` — the value without its sign.
+    - `Math.pow(base, exponent)` — a power. `Math.sqrt(x)` — the square root. Both return a `double`.
+    - `Math.round(x)` — the nearest whole number.
+    - `Math.floor(x)` — round down. `Math.ceil(x)` — round up.
+    - `Math.PI` and `Math.E` — the two famous constants.
+
+    Watch the result types: `Math.pow(2, 10)` is `1024.0`, a `double`, even though both arguments look like whole numbers.
+  intermediate: |
+    **Rounding** has five flavours, and they differ on negative numbers and on halves.
+
+    - A cast `(int) x` drops the fraction: toward zero.
+    - `floor` goes toward negative infinity, `ceil` toward positive infinity; both return a `double`.
+    - `round` returns the nearest `long` (or `int` for a `float`), and a half goes **up**: `round(2.5)` is 3, `round(-2.5)` is −2.
+    - `rint` returns the nearest whole `double`, and a half goes to the **even** neighbour: `rint(2.5)` is 2.0, `rint(3.5)` is 4.0.
+
+    **Division.** `/` on integers truncates toward zero and `%` gives a remainder with the sign of the dividend: `-7 / 3` is −2 and `-7 % 3` is −1. `Math.floorDiv` rounds toward negative infinity and `Math.floorMod` returns a result with the sign of the divisor: −3 and 2. For wrapping around a clock, a calendar or an array index, `floorMod` is the one you want. `Math.ceilDiv` (Java 18) rounds up — pages needed for *n* items.
+
+    **Overflow.** `int` and `long` arithmetic wraps around without warning. `Math.addExact`, `subtractExact`, `multiplyExact`, `negateExact`, `incrementExact` and `toIntExact` perform the same operation but throw `ArithmeticException` when the result does not fit. `Math.abs(Integer.MIN_VALUE)` is still negative, because the positive value does not exist in an `int`; `Math.absExact` (Java 15) throws instead.
+
+    Floating-point methods never throw. An impossible result is `NaN` (`Math.sqrt(-1)`), and division by zero in `double` arithmetic is `Infinity`.
+
+    `Math.clamp(value, min, max)` (Java 21) forces a value into a range. Trigonometric methods work in **radians**; convert with `Math.toRadians` and `Math.toDegrees`.
+  advanced: |
+    Many `Math` methods are *intrinsics*: the JIT replaces the call with a single machine instruction (`sqrt`, `abs`, `min`, `max`, `fma`, the `xxxExact` overflow checks) so they cost no more than an operator.
+
+    The specification gives each method an accuracy bound. `sqrt`, `floor`, `ceil`, `rint`, `abs`, `max`, `min` and `round` are exactly defined. The transcendental functions — `sin`, `cos`, `exp`, `log`, `pow` and friends — must be within one or two units in the last place of the true result, which leaves room for different platforms to use different, faster algorithms. Their last bit may therefore differ between machines.
+
+    **`StrictMath`** has the same methods with a stronger promise: results are bit-for-bit identical everywhere, because the algorithms are fixed (those of the *fdlibm* library). Use it when reproducibility matters more than speed — replaying a simulation, comparing results across machines. This is separate from the `strictfp` modifier, which governed intermediate precision of the operators and has been redundant since Java 17 (JEP 306), when all floating-point arithmetic became strict.
+
+    `Math.fma(a, b, c)` (Java 9) computes `a × b + c` with a single rounding. `Math.multiplyHigh` returns the upper 64 bits of a 128-bit product. `Math.random()` returns a `double` in `[0.0, 1.0)` from a shared generator; it is fine for a quick demo, but `ThreadLocalRandom` and the `RandomGenerator` API are better for application code and `SecureRandom` is required for anything security-related.
+
+    For exact decimal arithmetic or integers beyond 64 bits, `Math` is the wrong tool: see `BigDecimal` and `BigInteger`.
+
+examples:
+  - title: "Everyday functions and their result types"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Math.max(3, 7) + " " + Math.min(3, 7));
+              System.out.println(Math.abs(-4.5));
+              System.out.println(Math.pow(2, 10));
+              System.out.println(Math.sqrt(144));
+              System.out.println(Math.clamp(150, 0, 100));
+              System.out.println(Math.sqrt(-1));
+              System.out.println(5 / 0.0);
+          }
+      }
+    notes:
+      - { lines: "3", text: "Two `int` arguments give an `int` result." }
+      - { lines: "5-6", text: "`pow` and `sqrt` always return `double`, hence the `.0`." }
+      - { lines: "7", text: "150 is above the allowed maximum, so `clamp` returns 100 (Java 21)." }
+      - { lines: "8-9", text: "No exception: an undefined result is `NaN`, and floating-point division by zero is `Infinity`." }
+    output: |
+      7 3
+      4.5
+      1024.0
+      12.0
+      100
+      NaN
+      Infinity
+  - title: "Five ways to round"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Math.round(2.4) + " " + Math.round(2.5) + " " + Math.round(-2.5));
+              System.out.println(Math.floor(2.5) + " " + Math.floor(-2.5));
+              System.out.println(Math.ceil(2.5) + " " + Math.ceil(-2.5));
+              System.out.println(Math.rint(2.5) + " " + Math.rint(3.5));
+              System.out.println((int) 2.9 + " " + (int) -2.9);
+          }
+      }
+    notes:
+      - { lines: "3", text: "`round` returns a `long`. Exactly half rounds toward positive infinity, so −2.5 becomes −2." }
+      - { lines: "4-5", text: "`floor` always goes down the number line and `ceil` always goes up, for negative numbers too." }
+      - { lines: "6", text: "`rint` sends a half to the nearest **even** number." }
+      - { lines: "7", text: "A cast just drops the fraction, moving toward zero." }
+    output: |
+      2 3 -2
+      2.0 -3.0
+      3.0 -2.0
+      2.0 4.0
+      2 -2
+  - title: "Division for negative numbers, and overflow that is caught"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(-7 / 3 + " " + -7 % 3);
+              System.out.println(Math.floorDiv(-7, 3) + " " + Math.floorMod(-7, 3));
+
+              System.out.println(Integer.MAX_VALUE + 1);
+              System.out.println(Math.abs(Integer.MIN_VALUE));
+              try {
+                  System.out.println(Math.addExact(Integer.MAX_VALUE, 1));
+              } catch (ArithmeticException e) {
+                  System.out.println(e.getMessage());
+              }
+              try {
+                  System.out.println(Math.toIntExact(3_000_000_000L));
+              } catch (ArithmeticException e) {
+                  System.out.println(e.getMessage());
+              }
+          }
+      }
+    notes:
+      - { lines: "3", text: "The operators truncate toward zero; the remainder takes the sign of the left operand." }
+      - { lines: "4", text: "The floor versions round down; the result of `floorMod` takes the sign of the divisor, so it is never negative for a positive divisor." }
+      - { lines: "6", text: "Silent overflow: the largest `int` plus one wraps to the smallest." }
+      - { lines: "7", text: "The positive counterpart of `Integer.MIN_VALUE` does not fit in an `int`, so `abs` returns the same negative number." }
+      - { lines: "9", text: "`addExact` does the same addition and throws when the result is out of range." }
+      - { lines: "14", text: "`toIntExact` is a checked narrowing from `long` to `int`." }
+    output: |
+      -2 -1
+      -3 2
+      -2147483648
+      -2147483648
+      integer overflow
+      integer overflow
+  - title: "Random numbers: Math.random and its replacements"
+    runnable: false
+    code: |
+      // Works, but the arithmetic is easy to get wrong
+      int dice = (int) (Math.random() * 6) + 1;
+
+      // Clearer, and no shared generator between threads
+      int better = ThreadLocalRandom.current().nextInt(1, 7);
+
+      // Tokens, passwords, keys: always a cryptographic generator
+      byte[] token = new byte[16];
+      new SecureRandom().nextBytes(token);
+    notes:
+      - { lines: "2", text: "`Math.random()` is in `[0.0, 1.0)`. Multiply, cast, then shift — forgetting the parentheses makes the result always 1." }
+      - { lines: "5", text: "The upper bound is exclusive: 1 to 6." }
+      - { lines: "8-9", text: "`Math.random` and `Random` are predictable from their output. Never use them for anything an attacker should not guess." }
+
+useCases:
+  - "Geometry, physics and graphics: distances, angles, interpolation."
+  - "Pagination and batching: how many pages or batches for *n* items."
+  - "Circular indexing: wrapping hours, weekdays, ring buffers and hash buckets with `floorMod`."
+  - "Financial and inventory counters where an overflow must fail loudly."
+  - "Keeping a value inside limits with `clamp`: volume, opacity, retry delays."
+
+mistakes:
+  - title: "Using % for wrap-around with a possibly negative value"
+    detail: "`(hour - 5) % 24` is −3 when `hour` is 2. Used as an array index it throws; used as a time it is nonsense."
+    fix: "`Math.floorMod(hour - 5, 24)` gives 21."
+  - title: "Integer division before Math.ceil"
+    detail: "`Math.ceil(47 / 10)` is 4.0: the division is done in `int` and has already thrown the remainder away."
+    fix: "`Math.ceilDiv(47, 10)`, or make one operand a `double`: `Math.ceil(47 / 10.0)`."
+  - title: "Trusting int arithmetic near the limits"
+    detail: "Multiplying two large `int` values, or summing many, wraps around and yields a plausible-looking wrong number."
+    fix: "Use `long`, and where correctness matters use `Math.multiplyExact` and `Math.addExact` so that overflow is an exception."
+  - title: "Assuming Math.abs never returns a negative number"
+    detail: "`Math.abs(Integer.MIN_VALUE)` is negative. `Math.abs(hash) % size` therefore produces a negative index for one hash value in four billion."
+    fix: "`Math.floorMod(hash, size)`, or `Math.absExact` when overflow should be an error."
+  - title: "Passing degrees to trigonometric methods"
+    detail: "`Math.sin(90)` is the sine of 90 radians, about 0.894, not 1."
+    fix: "`Math.sin(Math.toRadians(90))`."
+  - title: "Using Math.pow for integer powers"
+    detail: "`(int) Math.pow(10, 2)` goes through `double`; for large values the result loses precision before the cast."
+    fix: "Multiply directly for small fixed powers, or use `BigInteger.pow` for large ones."
+
+bestPractices:
+  - "Use `floorMod` for anything circular and `ceilDiv` for anything that fills containers."
+  - "Use the `xxxExact` methods wherever a wrapped result would be a silent data error."
+  - "Prefer `x * x` to `Math.pow(x, 2)`."
+  - "Compare `double` results with a tolerance, not with `==`."
+  - "Reach for `StrictMath` only when results must be reproducible bit for bit across machines."
+  - "Use `SecureRandom` for security, `ThreadLocalRandom` or `RandomGenerator` for everything else; keep `Math.random` for throwaway code."
+
+performance: |
+  Most `Math` methods compile to one or a few machine instructions and are as cheap as operators. The `xxxExact` methods add only an overflow-flag check. The transcendental functions are much slower — tens of nanoseconds — and `StrictMath` versions can be slower still because they cannot use platform shortcuts. `Math.pow` is general-purpose and far costlier than a multiplication.
+
+security: |
+  Unchecked integer overflow is a classic source of vulnerabilities: a size computed as `count * elementSize` wraps to a small number, a check passes, and too little memory or quota is reserved. Use `Math.multiplyExact` and `Math.addExact` for sizes, lengths, offsets and balances that derive from external input.
+
+  `Math.random()` is not cryptographically secure. Session ids, reset tokens, passwords and keys must come from `java.security.SecureRandom`.
+
+comparison:
+  title: "Rounding 2.5 and −2.5"
+  columns: ["Operation", "Direction", "2.5", "−2.5", "Returns"]
+  rows:
+    - ["`(int) x`", "Toward zero", "2", "-2", "int"]
+    - ["`Math.floor(x)`", "Down", "2.0", "-3.0", "double"]
+    - ["`Math.ceil(x)`", "Up", "3.0", "-2.0", "double"]
+    - ["`Math.round(x)`", "Nearest, half up", "3", "-2", "long"]
+    - ["`Math.rint(x)`", "Nearest, half to even", "2.0", "-2.0", "double"]
+
+interview:
+  - q: "What is the difference between Math.round, Math.floor and Math.ceil?"
+    a: "`floor` returns the largest whole `double` not greater than the argument, `ceil` the smallest not less than it. `round` returns the nearest `long`, with ties going toward positive infinity, so `round(-2.5)` is −2. `rint` is the nearest whole `double` with ties going to the even neighbour."
+  - q: "What is the difference between % and Math.floorMod?"
+    a: "`%` yields a remainder with the sign of the dividend, because integer division truncates toward zero: `-7 % 3` is −1. `floorMod` pairs with division that rounds toward negative infinity and yields a result with the sign of the divisor: `floorMod(-7, 3)` is 2. For positive operands they agree."
+  - q: "What happens on integer overflow in Java, and how can you detect it?"
+    a: "Nothing visible: `int` and `long` arithmetic wraps around in two's complement. The `Math.xxxExact` methods (`addExact`, `multiplyExact`, `toIntExact` and others, since Java 8) perform the operation and throw `ArithmeticException` if the result is out of range."
+  - q: "Can Math.abs return a negative number?"
+    a: "Yes, for `Integer.MIN_VALUE` and `Long.MIN_VALUE`. Their positive counterparts are not representable, so negation wraps back to the same value. `Math.absExact` throws in that case."
+  - q: "What is StrictMath?"
+    a: "A class with the same methods as `Math` whose results are guaranteed identical on every platform, because they follow fixed reference algorithms. `Math` may use faster platform-specific implementations within a stated error bound, so a transcendental function can differ in its last bit between machines."
+
+exercise:
+  title: "Pages and clocks"
+  prompt: |
+    The program should print two numbers: how many pages are needed to show 47 items at 10 per page, and what hour it was 5 hours before 02:00 on a 24-hour clock.
+
+    Both calculations currently use plain operators and print the wrong answers, 4 and -3. Fix them with methods from `Math`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int items = 47;
+            int pageSize = 10;
+            int pages = items / pageSize;
+
+            int hour = 2;
+            int earlier = (hour - 5) % 24;
+
+            System.out.println(pages);
+            System.out.println(earlier);
+        }
+    }
+  expectedOutput: |
+    5
+    21
+  hints:
+    - "Integer division rounds toward zero; you need to round up."
+    - "`Math.ceilDiv(items, pageSize)` divides and rounds up in one step."
+    - "`Math.floorMod(hour - 5, 24)` never returns a negative number for a positive divisor."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Math.round(2.5) + " " + Math.round(-2.5) + " " + Math.rint(2.5));
+          }
+      }
+    options:
+      - "3 -3 3.0"
+      - "3 -2 2.0"
+      - "2 -2 2.0"
+      - "3 -2 3.0"
+    answer: 1
+    explain: "`round` sends a half toward positive infinity: 3 and −2. `rint` sends a half to the even neighbour: 2.0. `-3` would be rounding half away from zero, which `Math.round` does not do."
+  - type: mcq
+    prompt: "What are `-1 % 5` and `Math.floorMod(-1, 5)`?"
+    options:
+      - "4 and 4"
+      - "-1 and 4"
+      - "-1 and -1"
+      - "1 and 4"
+    answer: 1
+    explain: "`%` keeps the sign of the left operand, giving −1. `floorMod` returns a value with the sign of the divisor, giving 4 — the right answer for circular indexing."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int big = Integer.MAX_VALUE;
+              System.out.println((big + 1 < big) + " " + (Math.abs(Integer.MIN_VALUE) < 0));
+          }
+      }
+    options:
+      - "false false"
+      - "true false"
+      - "true true"
+      - "It throws ArithmeticException"
+    answer: 2
+    explain: "`big + 1` wraps to `Integer.MIN_VALUE`, which is less than `big`. `Math.abs(Integer.MIN_VALUE)` cannot be represented and stays negative. Plain operators and `Math.abs` never throw; `addExact` and `absExact` would."
+  - type: mcq
+    prompt: "What is the value and type of `Math.pow(3, 2)`?"
+    options:
+      - "9, an `int`"
+      - "9.0, a `double`"
+      - "6.0, a `double`"
+      - "9, a `long`"
+    answer: 1
+    explain: "`pow` takes and returns `double`. The `int` arguments are widened, and the result is `9.0`."
+
+related: [biginteger, bigdecimal, wrapper-classes]
+references:
+  - { label: "Math — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Math.html" }
+  - { label: "StrictMath — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/StrictMath.html" }
+  - { label: "JEP 306: Restore Always-Strict Floating-Point Semantics", url: "https://openjdk.org/jeps/306" }

@@ -1,0 +1,16 @@
+id: "hotspot-jvm"
+title: "HotSpot and other JVM implementations"
+summary: "Know which JVM you are running. HotSpot is the reference implementation in OpenJDK, named for its strategy of optimising the hot spots of a program; meet the alternatives — OpenJ9, GraalVM — and the difference between a JVM, a JDK build and a vendor distribution."
+classification: "core"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Explain what HotSpot is and where its name comes from."
+  - "Distinguish the JVM specification, a JVM implementation and a JDK distribution such as Temurin, Corretto or Oracle JDK."
+  - "Name other JVM implementations and one way each differs from HotSpot."
+  - "Read the output of `java -version` and `java -XX:+PrintFlagsFinal`."
+prerequisites:
+  - "jvm-architecture"
+covers:
+  - "r10.hotspot"

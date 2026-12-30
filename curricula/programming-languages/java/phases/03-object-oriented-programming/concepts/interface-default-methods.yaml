@@ -1,0 +1,361 @@
+id: interface-default-methods
+title: "Default, static and private interface methods"
+summary: "Give an interface methods with bodies: defaults that implementers inherit, static helpers called on the interface itself and private methods that share code between them, plus the rules that settle conflicts."
+classification: modern
+difficulty: intermediate
+minutes: 20
+status: guide
+objectives:
+  - "Explain the problem default methods were introduced to solve."
+  - "Write default, static and private methods in an interface and say who can call each."
+  - "Apply the three resolution rules when a method body is inherited from more than one place."
+  - "Resolve a conflict between two defaults with `InterfaceName.super.method()`."
+prerequisites: [interfaces, method-overriding]
+covers:
+  - r03.default-and-private-interface-methods
+
+why: |
+  Until Java 8 an interface could contain only abstract methods. That made a published interface impossible to grow: adding one method broke every class, in every codebase, that implemented it, because none of them had a body for the new method.
+
+  Java 8 needed to add methods such as `forEach` to `Iterable` and `stream` to `Collection`, interfaces implemented by an enormous number of classes outside the JDK. **Default methods** made that possible: the interface supplies a body, existing implementers inherit it without changing a line, and any class that can do better overrides it. Static methods (Java 8) and private methods (Java 9) followed, so that helper code related to an interface can live inside it.
+
+analogy: |
+  A tenancy agreement lists what every tenant must do. When the landlord adds a recycling clause, existing tenants are not asked to sign a new contract: the clause comes with a standard procedure that applies automatically, and a tenant with a better arrangement may follow their own.
+
+  The standard procedure is a default method. Tenants who do nothing get it; tenants who want something else override it.
+
+explain:
+  beginner: |
+    An interface method can have a body if you mark it `default`:
+
+    `default String greet() { return "Hello, " + name(); }`
+
+    A class that implements the interface gets `greet()` for free. It still has to implement the abstract methods (here `name()`), and it may override `greet()` if the ready-made version does not suit it.
+
+    Two other kinds of method with a body are allowed in an interface.
+
+    - A **static** method belongs to the interface itself. You call it with the interface name: `Greeter.defaultName()`.
+    - A **private** method can be called only from other methods inside the same interface. It exists to avoid repeating code in several defaults.
+
+    Abstract methods say what implementers must provide. Default methods build on those to offer extra behaviour that works for any implementer.
+  intermediate: |
+    **Default methods (Java 8).** Implicitly `public`. Inherited by implementing classes and by sub-interfaces, and overridable like any instance method. A default can call the interface's abstract methods, which will be dispatched to the implementing object. It has no fields to work with, because an interface has no instance state.
+
+    **Static methods (Java 8).** Implicitly `public` unless declared `private`. They are **not inherited**: with `class Guide implements Greeter`, the calls `Guide.defaultName()` and `guide.defaultName()` do not compile. Only `Greeter.defaultName()` does. This differs from static methods of a superclass, which a subclass does inherit.
+
+    **Private methods (Java 9).** `private` instance methods can be called from default methods; `private static` methods can be called from static and default methods. Neither is visible to implementing classes.
+
+    **When a body is inherited from more than one place**, three rules apply in order.
+
+    - **Class wins.** A method declared in the class or inherited from a superclass always takes priority over any default. Defaults are a fallback and never change the behaviour of an existing class hierarchy.
+    - **The more specific interface wins.** If `B extends A` and both supply a default for the same method, a class implementing them gets `B`'s.
+    - **Otherwise the class must decide.** If two unrelated interfaces both supply a default for the same signature, the class does not compile until it overrides the method. Inside the override it may call either inherited version with `InterfaceName.super.method()`.
+
+    A default method may not have the signature of a public method of `Object`: you cannot write `default boolean equals(Object other)`, `default int hashCode()` or `default String toString()`. Since every class already inherits those from `Object`, "class wins" would make such a default unreachable, so the language forbids it.
+  advanced: |
+    The form `A.super.m()` works only for a **direct** superinterface, named in the class's own `implements` clause, and it is the only way to reach a specific interface's default from an overriding class. It compiles to `invokespecial` on the interface method.
+
+    The conflict rule also fires when just one side has a body. If `A` declares `m()` as a default and unrelated `B` declares `m()` as abstract, a class implementing both must still override `m()`; the compiler does not silently pick `A`'s body to satisfy `B`. An interface can also **re-abstract** an inherited default by redeclaring it without a body, which forces implementers below it to supply one.
+
+    Adding a default method to a published interface is binary compatible, but not risk-free. If a class already has a method with the same name and parameters, that method silently becomes the implementation (class wins) whether or not it means the same thing; if its return type is incompatible, the class stops compiling. And when two interfaces from different libraries later gain the same default, classes implementing both fail with `IncompatibleClassChangeError` at run time until they are recompiled with an override.
+
+    Default methods give Java multiple inheritance of **behaviour**, never of **state**. Because no fields are involved, the diamond problem reduces to choosing a method body, which the three rules always settle at compile time. Defaults are best used for convenience methods expressed through the abstract ones (as `List.sort` or `Map.getOrDefault` are) and for evolving an interface, not as a way to turn interfaces into base classes.
+
+examples:
+  - title: "Default, private and static methods together"
+    runnable: true
+    code: |
+      interface Greeter {
+          String name();
+
+          default String greet() {
+              return decorate("Hello, " + name());
+          }
+
+          default String farewell() {
+              return decorate("Goodbye, " + name());
+          }
+
+          private String decorate(String text) {
+              return "[" + text + "]";
+          }
+
+          static String defaultName() {
+              return "guest";
+          }
+      }
+
+      class Guide implements Greeter {
+          @Override
+          public String name() {
+              return "Asha";
+          }
+      }
+
+      class Robot implements Greeter {
+          @Override
+          public String name() {
+              return "R2";
+          }
+
+          @Override
+          public String greet() {
+              return "BEEP " + name();
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Greeter guide = new Guide();
+              Greeter robot = new Robot();
+
+              System.out.println(guide.greet());
+              System.out.println(robot.greet());
+              System.out.println(robot.farewell());
+              System.out.println(Greeter.defaultName());
+          }
+      }
+    notes:
+      - { lines: "2", text: "The one abstract method. It is the only thing an implementer is forced to write." }
+      - { lines: "4-6", text: "A default method built on `name()`. Which `name()` runs depends on the object." }
+      - { lines: "12-14", text: "Private: shared by the two defaults and invisible to `Guide` and `Robot`." }
+      - { lines: "16-18", text: "Static: belongs to `Greeter`, not to its implementers." }
+      - { lines: "21-26", text: "`Guide` writes one method and inherits `greet` and `farewell`." }
+      - { lines: "34-37", text: "`Robot` overrides one default and keeps the other." }
+      - { lines: "48", text: "`Greeter.defaultName()` is the only legal way to call it; `robot.defaultName()` does not compile." }
+    output: |
+      [Hello, Asha]
+      BEEP R2
+      [Goodbye, R2]
+      guest
+  - title: "Two defaults collide: the class must choose"
+    runnable: true
+    code: |
+      interface Walker {
+          default String move() {
+              return "walk";
+          }
+      }
+
+      interface Swimmer {
+          default String move() {
+              return "swim";
+          }
+      }
+
+      class Duck implements Walker, Swimmer {
+          @Override
+          public String move() {
+              return Walker.super.move() + " and " + Swimmer.super.move();
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(new Duck().move());
+          }
+      }
+    notes:
+      - { lines: "13", text: "Both interfaces offer a body for `move()` and neither extends the other. Without the override below, this line is a compile-time error." }
+      - { lines: "16", text: "`Walker.super.move()` calls the default inherited from `Walker`. Plain `super.move()` would look in the superclass, `Object`, which has no such method." }
+    output: |
+      walk and swim
+  - title: "Class wins over a default"
+    runnable: true
+    code: |
+      interface Logger {
+          default String level() {
+              return "from the interface";
+          }
+      }
+
+      class Base {
+          public String level() {
+              return "from the class";
+          }
+      }
+
+      class Service extends Base implements Logger {
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Logger logger = new Service();
+              System.out.println(logger.level());
+          }
+      }
+    notes:
+      - { lines: "13-14", text: "`Service` inherits `level()` twice: a body from `Base` and a default from `Logger`. The superclass method wins without any override being needed." }
+      - { lines: "18-19", text: "Even through a `Logger` reference the class's method runs; dispatch is by the object's class." }
+    output: |
+      from the class
+
+useCases:
+  - "Adding a method to an interface that already has implementers you do not control."
+  - "Convenience methods defined in terms of the abstract ones, so each implementer writes the minimum."
+  - "Static factory or helper methods that belong with the interface, such as `List.of` and `Comparator.naturalOrder` in the standard library."
+  - "Optional operations: a default that does nothing, or reports that the operation is unsupported, which interested implementers override."
+
+mistakes:
+  - title: "Calling a static interface method through an implementing class or an object"
+    detail: "Static interface methods are not inherited. `Guide.defaultName()` and `guide.defaultName()` are compile-time errors."
+    fix: "Call it on the interface: `Greeter.defaultName()`."
+  - title: "Expecting the compiler to pick one of two conflicting defaults"
+    detail: "The order of the interfaces in the `implements` clause means nothing. Two unrelated defaults with the same signature are an error until the class overrides the method."
+    fix: "Override it and, if you want an inherited behaviour, call `Walker.super.move()` explicitly."
+  - title: "Writing `super.move()` to reach an interface default"
+    detail: "Unqualified `super` refers to the superclass. Interface defaults are reached only with the interface name in front."
+    fix: "Write `InterfaceName.super.method()`, and only for an interface the class implements directly."
+  - title: "Trying to keep state in an interface"
+    detail: "Any field in an interface is a `public static final` constant shared by everything. A default method cannot remember per-object data."
+    fix: "Declare an abstract accessor in the interface and let implementing classes hold the field, or use an abstract class."
+  - title: "Defining toString, equals or hashCode as defaults"
+    detail: "The compiler rejects a default method that overrides a member of `java.lang.Object`."
+    fix: "Implement those three in the classes, or in a shared abstract base class."
+
+bestPractices:
+  - "Keep the abstract methods minimal and express conveniences as defaults on top of them."
+  - "Document what a default does in terms of the abstract methods, so overriders know what they are replacing."
+  - "Use private interface methods to remove duplication between defaults instead of exposing a helper."
+  - "Do not use defaults to smuggle a full base class into an interface; when you need fields or constructors, write an abstract class."
+  - "When you add a default to a public interface, choose a name unlikely to clash with methods existing implementers already have."
+
+interview:
+  - q: "Why were default methods added to Java?"
+    a: "To let interfaces evolve. Before Java 8, adding a method to an interface broke every implementing class. A default method carries a body that existing implementers inherit, which is how `Iterable.forEach` and `Collection.stream` could be added without breaking existing collections."
+  - q: "A class inherits the same method from a superclass and as a default from an interface. Which runs?"
+    a: "The superclass method. A method from the class hierarchy always takes precedence over an interface default."
+  - q: "How does Java handle the diamond problem with default methods?"
+    a: "If one of the interfaces extends the other, the more specific one wins. If the interfaces are unrelated, the class must override the method, and can delegate with `A.super.m()` or `B.super.m()`. Because interfaces have no state, choosing the body is the only issue to settle."
+  - q: "Are static interface methods inherited by implementing classes?"
+    a: "No. They can be called only through the interface name. Static methods of a superclass, by contrast, are inherited by subclasses."
+  - q: "What are private interface methods for?"
+    a: "Since Java 9 they let default and static methods of the same interface share helper code without that helper becoming part of the public contract or being visible to implementers."
+  - q: "Can an interface now replace an abstract class entirely?"
+    a: "No. An interface still has no instance fields, no constructors, no initializer blocks and no non-public instance methods other than private helpers, and it cannot declare final methods or override `Object`'s methods."
+
+exercise:
+  title: "Shapes that describe themselves"
+  prompt: |
+    Extend the `Shape` interface without touching `Square` or `Circle`.
+
+    1. Add a default method `describe()` that returns the shape's name, a space, and its area wrapped by a private helper: for a square of area 16 the result is `square (16)`.
+    2. Write the private helper `inBrackets(int value)` that returns the value between round brackets.
+    3. Add a static method `unit()` that returns the string `cm2`.
+
+    `main` is complete and must print the expected output.
+  starter: |
+    interface Shape {
+        String name();
+
+        int area();
+
+        // Add describe(), inBrackets(int) and unit() here.
+    }
+
+    class Square implements Shape {
+        @Override
+        public String name() {
+            return "square";
+        }
+
+        @Override
+        public int area() {
+            return 16;
+        }
+    }
+
+    class Circle implements Shape {
+        @Override
+        public String name() {
+            return "circle";
+        }
+
+        @Override
+        public int area() {
+            return 28;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Shape[] shapes = { new Square(), new Circle() };
+            for (Shape shape : shapes) {
+                System.out.println(shape.describe() + " " + Shape.unit());
+            }
+        }
+    }
+  expectedOutput: |
+    square (16) cm2
+    circle (28) cm2
+  hints:
+    - "A default method starts with the keyword `default` and may call `name()` and `area()`."
+    - "The helper is `private String inBrackets(int value)`; no `default` keyword on private methods."
+    - "`static String unit()` is called as `Shape.unit()`."
+
+checkpoint:
+  - type: mcq
+    prompt: "`interface A { default void run() { } }` and `interface B { default void run() { } }` are unrelated. What is true of `class C implements A, B { }`?"
+    options:
+      - "It compiles and uses `A.run()` because `A` is listed first"
+      - "It compiles and uses `B.run()` because `B` is listed last"
+      - "It does not compile until `C` overrides `run()`"
+      - "It compiles, but calling `run()` throws an exception"
+    answer: 2
+    explain: "Two unrelated interfaces supply bodies for the same signature and no rule prefers either, so the class must override the method. The order in the `implements` clause is irrelevant."
+  - type: mcq
+    prompt: "Given `interface Tool { static String kind() { return \"tool\"; } }` and `class Hammer implements Tool { }`, which call compiles?"
+    options:
+      - "`Hammer.kind()`"
+      - "`new Hammer().kind()`"
+      - "`Tool.kind()`"
+      - "All three"
+    answer: 2
+    explain: "Static interface methods are not inherited by implementing classes, so they can be called only on the interface itself."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      interface Vehicle {
+          default String sound() {
+              return "hum";
+          }
+      }
+
+      interface Electric extends Vehicle {
+          @Override
+          default String sound() {
+              return "whirr";
+          }
+      }
+
+      class Tram implements Vehicle, Electric {
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Vehicle vehicle = new Tram();
+              System.out.println(vehicle.sound());
+          }
+      }
+    options:
+      - "hum"
+      - "whirr"
+      - "It does not compile: `sound()` is inherited from two interfaces"
+      - "humwhirr"
+    answer: 1
+    explain: "`Electric` extends `Vehicle`, so its default is the more specific one and wins without any override in `Tram`. The conflict error arises only when neither interface is a subtype of the other."
+  - type: mcq
+    prompt: "Which method can an interface NOT declare?"
+    options:
+      - "`private static int helper() { return 1; }`"
+      - "`default String toString() { return \"x\"; }`"
+      - "`static int count() { return 0; }`"
+      - "`default int size() { return 0; }`"
+    answer: 1
+    explain: "A default method may not override a public method of `Object`. Any class's inherited `toString` would always win anyway, so the language rejects the declaration."
+
+related: [interfaces, interface-vs-abstract-class, method-overriding, abstract-classes, static-methods]
+references:
+  - { label: "JLS §9.4 — Interface method declarations", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-9.html#jls-9.4" }
+  - { label: "JLS §8.4.8.4 — Inheriting methods with override-equivalent signatures", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.8.4" }
+  - { label: "Implementing an interface — dev.java", url: "https://dev.java/learn/interfaces/" }

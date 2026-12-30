@@ -1,0 +1,16 @@
+id: "custom-class-loaders"
+title: "Custom class loaders"
+summary: "Write a loader that defines classes from somewhere other than the classpath by overriding `findClass`, and see how plugin systems, application servers and hot reload use separate loaders to isolate and replace code."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Implement a class loader by extending `ClassLoader` and overriding `findClass` rather than `loadClass`."
+  - "Explain when overriding `loadClass` to break parent-first delegation is justified, and what it risks."
+  - "Describe how a new loader instance makes it possible to load a changed version of a class."
+  - "Recognise the ClassCastException caused by one class name defined by two loaders."
+prerequisites:
+  - "class-loaders"
+covers:
+  - "n22.custom-classloader"

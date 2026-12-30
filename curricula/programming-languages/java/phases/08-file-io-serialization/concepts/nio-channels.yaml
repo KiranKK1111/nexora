@@ -1,0 +1,18 @@
+id: "nio-channels"
+title: "Channels, FileChannel and memory-mapped files"
+summary: "A channel is a two-way connection that moves data to and from buffers. With `FileChannel` you can read and write at any position, copy between files inside the operating system with `transferTo`, lock a region, and map a file into memory so that it reads like an array."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Read a file through a FileChannel into a ByteBuffer and write it back out."
+  - "Copy a file with `transferTo` and explain why that can avoid copying the data through the Java heap."
+  - "Map a file with `FileChannel.map` and read it through a `MappedByteBuffer`."
+  - "Explain what a memory-mapped file costs and when its changes reach the disk."
+  - "Lock a file or a region of it with `FileLock`, and say what such a lock does and does not guarantee."
+prerequisites:
+  - "nio-buffers"
+  - "randomaccessfile"
+covers:
+  - "r08.channels"

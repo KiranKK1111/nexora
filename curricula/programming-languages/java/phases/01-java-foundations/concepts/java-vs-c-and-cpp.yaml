@@ -1,0 +1,260 @@
+id: java-vs-c-and-cpp
+title: "Java compared with C and C++"
+summary: "Java borrowed its punctuation from C and C++ and then removed the features that caused the most damage. See what was kept, what was dropped and what each choice costs."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "List the main things Java removed from C and C++ and the reason for each."
+  - "Explain the difference between a Java reference and a C pointer."
+  - "Compare how the three languages manage memory and what can go wrong in each."
+  - "Say when C or C++ is still the better tool."
+prerequisites: [what-is-java, java-features]
+covers:
+  - r01.java-compared-with-c-and-cpp
+
+why: |
+  C (1972) and C++ (1985) were the dominant languages when Java was designed, and they still run operating systems, browsers, games and databases. They give the programmer direct access to memory. That power makes them fast and makes certain bugs possible: reading past the end of an array, using memory after releasing it, releasing it twice. Those bugs do not always crash; often the program carries on with corrupted data, and they are behind a large share of security vulnerabilities.
+
+  Java's designers kept the look of C++ so that existing programmers would feel at home, and removed or replaced the features behind those bugs. Comparing the three shows exactly what Java protects you from and what it asks in return, and it is a standard interview topic for anyone who has studied C.
+
+analogy: |
+  C is a workshop full of power tools with no guards: you can build anything, and you can lose a finger. C++ adds more sophisticated machines to the same workshop. Java is a workshop where every blade has a guard and the floor is swept automatically. A few cuts are impossible to make, most jobs get done just as well, and far fewer people get hurt.
+
+explain:
+  beginner: |
+    If you have never seen C or C++, here is the short version. All three languages look alike on the page: curly braces, semicolons, `if`, `for` and `while` are almost identical. The differences are in what you are allowed to do and who is responsible for mistakes.
+
+    - **Memory.** In C and C++ you ask for memory and must give it back yourself, at exactly the right moment. In Java you only ask; the garbage collector gives it back for you.
+    - **Safety checks.** In C, using slot 10 of a 5-slot array reads or overwrites some unrelated piece of memory. In Java it stops the program with a clear error.
+    - **Where it runs.** A C or C++ program is built separately for each kind of computer. A Java program is built once and runs on any computer with a JVM.
+    - **Organisation.** C has functions and no classes. C++ lets you mix both. In Java, all code lives in classes.
+
+    Java is usually a little slower to start and uses more memory. In exchange, a whole family of serious bugs cannot happen.
+  intermediate: |
+    The concrete differences, feature by feature.
+
+    - **Pointers and references.** C and C++ pointers hold memory addresses you can do arithmetic on. A Java **reference** also leads to an object, but you cannot see the address, add to it, or make it point at arbitrary memory. It refers to a valid object or it is `null`.
+    - **Memory management.** `malloc`/`free` in C, `new`/`delete` and destructors in C++. Java has `new` and no `delete`; unreachable objects are reclaimed by the garbage collector.
+    - **Compilation.** C and C++ compile to machine code for one platform. Java compiles to bytecode that the JVM interprets and JIT-compiles.
+    - **Type sizes.** In C the size of `int` and `long` depends on the compiler and platform. In Java `int` is always 32 bits and `long` always 64.
+    - **Multiple inheritance.** C++ lets a class inherit from several classes. Java allows one superclass and any number of interfaces.
+    - **Operator overloading.** C++ lets you redefine `+`, `==`, `[]` for your own types. Java does not; the only built-in special case is `+` for joining strings.
+    - **Preprocessor and headers.** C and C++ use `#include`, `#define` and separate header files. Java has none: a class is declared once, and `import` only shortens names.
+    - **Global scope.** C and C++ have global variables and free functions. In Java everything is a member of a class.
+    - **Other removals.** No `goto` (it is a reserved word that does nothing), no `struct` or `union`, no unsigned integer types apart from `char`, no default argument values.
+    - **Built in instead of added on.** Strings, threads, array bounds checking and a very large standard library are part of Java itself.
+  advanced: |
+    The deeper difference is **undefined behaviour**. The C and C++ standards declare many operations — out-of-bounds access, signed overflow, use after free, data races — to have no defined meaning, which lets compilers optimise aggressively and lets a bug do anything at all. Java defines nearly everything: integer overflow wraps, evaluation order is left to right, uninitialised fields have default values, and an invalid access throws a specific exception. Even a data race in Java has bounded consequences under the Java Memory Model; it cannot corrupt the heap.
+
+    Resource management differs in kind. C++ uses **RAII**: a destructor runs deterministically when an object goes out of scope, releasing memory, files and locks alike. Java's collector reclaims memory at a time of its choosing and knows nothing about files or sockets, so non-memory resources are released with **try-with-resources** and `AutoCloseable`. `finalize()` was never a substitute and is deprecated for removal.
+
+    Generic code works differently too. C++ **templates** generate a separate copy of the code for each type at compile time, and can compute at compile time. Java **generics** are checked by the compiler and then erased: one compiled class serves every type argument, and primitives cannot be type arguments.
+
+    Java objects are always heap-allocated and reached by reference; C++ can place objects on the stack or inline inside other objects. The JIT narrows the gap with escape analysis, and it can also do what an ahead-of-time compiler cannot: optimise for the types and branches actually seen at run time. When Java must call C code, it uses JNI or, since Java 22, the Foreign Function & Memory API.
+
+    C and C++ remain the right choice where you need predictable latency without a collector, direct hardware access, or a minimal footprint: kernels, drivers, embedded firmware, game engines — and the JVM itself, which is written in C++.
+
+examples:
+  - title: "Type sizes are fixed by the language"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("int bits: " + Integer.SIZE);
+              System.out.println("long bits: " + Long.SIZE);
+              System.out.println("char bits: " + Character.SIZE);
+              System.out.println("largest int: " + Integer.MAX_VALUE);
+          }
+      }
+    notes:
+      - { lines: "3-5", text: "These numbers are the same on every machine and every JVM. In C the answer to how big a `long` is depends on the compiler and the operating system." }
+      - { lines: "5", text: "A Java `char` is 16 bits because Java text is Unicode. A C `char` is one byte." }
+    output: |
+      int bits: 32
+      long bits: 64
+      char bits: 16
+      largest int: 2147483647
+  - title: "References: like pointers, without the danger"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] first = {1, 2, 3};
+              int[] second = first;
+              second[0] = 99;
+              System.out.println(first[0]);
+
+              first = null;
+              System.out.println(second.length);
+          }
+      }
+    notes:
+      - { lines: "4", text: "`second` now refers to the same array as `first`. No copy is made — the same as copying a pointer in C." }
+      - { lines: "5-6", text: "A change made through one reference is visible through the other." }
+      - { lines: "8-9", text: "Setting `first` to `null` does not destroy the array, because `second` still refers to it. There is no `free` to call, and so no way to free it too early." }
+    output: |
+      99
+      3
+  - title: "The same mistakes in C, for contrast (this is C, not Java)"
+    runnable: false
+    code: |
+      int *numbers = malloc(3 * sizeof(int));
+      numbers[5] = 42;    /* past the end: overwrites unrelated memory */
+      free(numbers);
+      numbers[0] = 1;     /* use after free: undefined behaviour */
+      free(numbers);      /* double free: undefined behaviour */
+    notes:
+      - { lines: "2", text: "C does not check the index. The program may crash, or carry on with damaged data." }
+      - { lines: "3-5", text: "Releasing memory by hand creates two new kinds of bug. Neither can be written in Java, because Java has no `free`." }
+  - title: "What Java does with the out-of-bounds write"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] numbers = new int[3];
+              System.out.println("before: " + numbers[0]);
+              try {
+                  numbers[5] = 42;
+              } catch (ArrayIndexOutOfBoundsException e) {
+                  System.out.println("refused: " + e.getMessage());
+              }
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "A new array is filled with zeros. In C, freshly allocated memory holds whatever was there before." }
+      - { lines: "6", text: "Every array access is checked while the program runs. The write is refused and nothing is overwritten." }
+    output: |
+      before: 0
+      refused: Index 5 out of bounds for length 3
+
+useCases:
+  - "Choosing a language: business systems, web services and data processing favour Java; operating systems, drivers and firmware favour C or C++."
+  - "Moving from C or C++ to Java: knowing which habits to drop, such as manual memory management and header files."
+  - "Reading security advisories: most memory-corruption bug classes do not apply to pure Java code."
+  - "Working at the boundary: Java programs that call native libraries need to understand both worlds."
+
+mistakes:
+  - title: "Saying Java has no pointers at all"
+    detail: "Every object variable in Java is a reference, which is implemented as a pointer. What Java removes is pointer arithmetic and the ability to point at arbitrary memory."
+    fix: "Say that Java has references but no pointer arithmetic and no explicit address-of or dereference operators."
+  - title: "Expecting a destructor"
+    detail: "C++ programmers look for a method that runs when an object is destroyed. Java has none; the collector reclaims memory at an unpredictable time and does not close files or connections."
+    fix: "Release non-memory resources explicitly with try-with-resources."
+  - title: "Using == to compare objects"
+    detail: "In C++ you can overload `==` to compare contents. In Java `==` on objects always compares references — whether they are the very same object."
+    fix: "Use `equals()` to compare the contents of objects such as strings."
+  - title: "Assuming Java must be slow because it is safer"
+    detail: "Bounds checks and garbage collection have a cost, but the JIT compiler removes many checks it can prove unnecessary and optimises using run-time information. For long-running server code the difference is often small."
+    fix: "Measure before deciding. Where Java does lose, it is usually on start-up time and memory footprint."
+
+bestPractices:
+  - "Coming from C or C++, let go of manual memory habits: create objects freely and let them go out of scope."
+  - "Close files, sockets and database connections with try-with-resources; the garbage collector only handles memory."
+  - "Rely on the fixed sizes of Java's primitive types instead of defensive size checks."
+  - "Reach for native code only when a measured need justifies giving up Java's safety guarantees."
+
+performance: |
+  C and C++ start instantly, use little memory and have no garbage-collection pauses. Java pays for JVM start-up, a warm-up period while code is interpreted and then compiled, and extra memory for the heap and the JVM itself. Once warm, JIT-compiled Java is commonly within a small factor of C++ on server workloads and sometimes ahead, because the JIT optimises for behaviour observed at run time.
+
+security: |
+  Buffer overflows, use-after-free and double-free bugs account for a large proportion of serious vulnerabilities in C and C++ software. Java's bounds checks, lack of pointer arithmetic and garbage collection rule them out for pure Java code. Java programs are still exposed to logic errors, injection attacks and unsafe deserialisation, and any native code they call brings the C risks back.
+
+comparison:
+  title: "C, C++ and Java side by side"
+  columns: ["Aspect", "C", "C++", "Java"]
+  rows:
+    - ["Style", "Procedural", "Procedural, object-oriented and generic", "Object-oriented, with functional and generic features"]
+    - ["Compiles to", "Machine code per platform", "Machine code per platform", "Bytecode for the JVM"]
+    - ["Memory", "`malloc` and `free` by hand", "`new` and `delete`, destructors, smart pointers", "`new` only; garbage collected"]
+    - ["Pointers", "Yes, with arithmetic", "Yes, plus references", "References only; no arithmetic"]
+    - ["Array bounds", "Not checked", "Not checked for raw arrays", "Always checked"]
+    - ["Size of int", "Depends on the platform", "Depends on the platform", "Always 32 bits"]
+    - ["Multiple inheritance", "No classes", "Yes", "One superclass, many interfaces"]
+    - ["Operator overloading", "No", "Yes", "No"]
+    - ["Preprocessor and headers", "Yes", "Yes", "No"]
+    - ["Threads", "Library, platform specific", "Standard library since C++11", "Built into the language and library"]
+
+interview:
+  - q: "What are the main differences between Java and C++?"
+    a: "Java compiles to platform-independent bytecode run by a JVM; C++ compiles to native code. Java manages memory with a garbage collector and has no `delete` or destructors; C++ uses manual and scope-based management. Java has references but no pointer arithmetic, no multiple inheritance of classes, no operator overloading, no preprocessor and no global functions, and it checks array bounds at run time."
+  - q: "Does Java have pointers?"
+    a: "Not in the C sense. Object variables hold references, which are pointers under the hood, but the language gives no way to obtain an address, perform arithmetic on it or point at arbitrary memory. That restriction is what makes Java memory-safe."
+  - q: "Why does Java not support multiple inheritance of classes?"
+    a: "To avoid the ambiguity that arises when two superclasses provide the same member — the diamond problem — and the complexity of object layout that comes with it. Java allows a class to implement many interfaces instead; since Java 8 interfaces can carry default methods, and the compiler forces you to resolve any conflict explicitly."
+  - q: "Why did Java leave out operator overloading?"
+    a: "To keep code readable: in Java an operator always means the same thing, so `a + b` cannot hide an arbitrary method call. The cost is more verbose code for numeric types such as `BigDecimal`, which use methods like `add`."
+  - q: "When would you still choose C or C++ over Java?"
+    a: "When you need direct control over memory and hardware, guaranteed absence of garbage-collection pauses, instant start-up or a very small footprint: operating systems, device drivers, embedded systems, game engines and language runtimes."
+
+exercise:
+  title: "Prove that two variables share one array"
+  prompt: |
+    `backup` is supposed to refer to the same array as `readings`, the way two pointers can point at the same memory in C.
+
+    Complete the two marked lines so that the program prints the expected output: make `backup` refer to the same array, then change slot 1 to 50 **through `backup`**.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int[] readings = {10, 20, 30};
+
+            int[] backup = new int[3];   // change this line: refer to the same array
+            // add a line here: set slot 1 to 50 using backup
+
+            System.out.println(readings[1]);
+            System.out.println(readings == backup);
+        }
+    }
+  expectedOutput: |
+    50
+    true
+  hints:
+    - "Assigning one array variable to another copies the reference, not the elements: `int[] backup = readings;`."
+    - "`backup[1] = 50;` writes into the one array that both variables refer to."
+    - "`==` on two array variables is true only when they refer to the very same array."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which of these can you do in C but not in Java?"
+    options:
+      - "Create an array"
+      - "Write a loop"
+      - "Add a number to a pointer to reach a different memory address"
+      - "Call a function from a library"
+    answer: 2
+    explain: "Java references cannot be used in arithmetic or pointed at arbitrary memory. Arrays, loops and library calls exist in both languages."
+  - type: mcq
+    prompt: "A Java object is no longer referred to by any variable. What happens to its memory?"
+    options:
+      - "It leaks until the program exits"
+      - "The programmer must call `delete`"
+      - "The garbage collector reclaims it at some later point"
+      - "The compiler inserts a call to free it at the end of the method"
+    answer: 2
+    explain: "Unreachable objects are reclaimed automatically, at a time the JVM chooses. Java has no `delete`, and the compiler does not insert frees — the decision is made at run time based on reachability."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] a = {5, 6};
+              int[] b = a;
+              b[1] = 7;
+              a = new int[] {0, 0};
+              System.out.println(a[1] + " " + b[1]);
+          }
+      }
+    options:
+      - "7 7"
+      - "0 7"
+      - "6 7"
+      - "0 0"
+    answer: 1
+    explain: "`b` refers to the original array, whose slot 1 becomes 7. Then `a` is pointed at a brand-new array of zeros; that does not affect `b`. So `a[1]` is 0 and `b[1]` is 7."
+
+related: [java-features, java-paradigms, platform-independence]
+references:
+  - { label: "The Java Language Environment (design goals white paper)", url: "https://www.oracle.com/java/technologies/language-environment.html" }
+  - { label: "The Java Language Specification, Java SE 25", url: "https://docs.oracle.com/javase/specs/jls/se25/html/index.html" }
+  - { label: "JEP 454: Foreign Function & Memory API", url: "https://openjdk.org/jeps/454" }

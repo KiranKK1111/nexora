@@ -1,0 +1,21 @@
+id: "wait-notify"
+title: "wait, notify and notifyAll"
+summary: "A thread sometimes has to stop until another makes a condition true. `wait()` releases the monitor and parks the thread; `notify()` or `notifyAll()` from another thread wakes it. Step through the hand-over, and learn the rules: only inside `synchronized`, and always in a loop."
+classification: "core"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Explain why `wait` and `notify` are methods of `Object` and must be called while holding that object's monitor."
+  - "Trace the monitor being released by `wait()` and re-acquired before it returns."
+  - "Write the standard pattern: wait in a `while` loop that re-tests the condition."
+  - "Choose between `notify` (wakes one waiter, chosen arbitrarily) and `notifyAll` (wakes every waiter)."
+  - "Explain lost notifications and spurious wake-ups, and how the loop handles both."
+prerequisites:
+  - "synchronized-blocks"
+  - "thread-interruption"
+covers:
+  - "r09.wait-notify-and-notifyall"
+  - "r09.inter-thread-communication"
+  - "n08.inter-thread-communication"
+  - "n08.notify-vs-notifyall"

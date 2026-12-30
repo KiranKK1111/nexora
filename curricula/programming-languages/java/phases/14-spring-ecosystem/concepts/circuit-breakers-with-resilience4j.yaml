@@ -1,0 +1,16 @@
+id: "circuit-breakers-with-resilience4j"
+title: "Circuit breakers with Resilience4j"
+summary: "When a downstream service hangs, callers pile up behind it and fail too. A circuit breaker counts failures, opens to reject calls immediately, then lets a few test calls through. Watch the closed, open and half-open states change, using Resilience4j, the library that replaced Hystrix."
+classification: "modern"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Explain how a slow dependency causes a cascading failure."
+  - "Describe the three breaker states and the thresholds that move between them."
+  - "Wrap a remote call with a circuit breaker, a time limiter and a fallback."
+  - "Combine a breaker with retries without multiplying load on a struggling service."
+prerequisites:
+  - "service-discovery"
+covers:
+  - "r14.circuit-breakers"

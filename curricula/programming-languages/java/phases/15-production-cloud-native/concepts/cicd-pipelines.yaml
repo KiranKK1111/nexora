@@ -1,0 +1,16 @@
+id: "cicd-pipelines"
+title: "CI/CD pipelines to production"
+summary: "Extend a build pipeline into a delivery pipeline: build the image once, scan it, deploy it to a test environment, run checks, then promote the same artifact to production. Deployment and release become separate decisions."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Design pipeline stages from commit to production with gates between them."
+  - "Explain why the artifact is built once and promoted, never rebuilt per environment."
+  - "Keep environment-specific configuration and secrets out of the artifact."
+  - "Separate deploying code from releasing a feature by using feature flags."
+prerequisites:
+  - "infrastructure-as-code"
+covers:
+  - "r15.ci-cd"

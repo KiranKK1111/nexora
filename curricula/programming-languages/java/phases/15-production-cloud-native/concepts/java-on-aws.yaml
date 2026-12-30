@@ -1,0 +1,16 @@
+id: "java-on-aws"
+title: "Java on AWS"
+summary: "Where a Java service can run on AWS (virtual machines, managed containers, managed Kubernetes or functions) and the managed services it typically uses for databases, object storage, messaging and identity. Includes the AWS SDK for Java and how credentials reach the code without being stored in it."
+classification: "specialized"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Compare the compute options for a Java workload by control, cost model and operational effort."
+  - "Map a service's needs to managed offerings for relational data, object storage, queues and secrets."
+  - "Authenticate through an IAM role instead of long-lived access keys."
+  - "Explain the cold-start problem for Java functions and the mitigations available."
+prerequisites:
+  - "kubernetes-for-java-services"
+covers:
+  - "r15.aws"

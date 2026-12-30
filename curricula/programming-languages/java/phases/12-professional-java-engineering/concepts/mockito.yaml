@@ -1,0 +1,16 @@
+id: "mockito"
+title: "Test doubles with Mockito"
+summary: "Replace a slow or unpredictable collaborator with a stand-in. Learn the difference between a stub, a mock, a spy and a fake, then create them with Mockito: program return values, verify interactions and capture arguments."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Distinguish stubs, mocks, spies and fakes and choose one for a given collaborator."
+  - "Stub behaviour with `when(...).thenReturn(...)` and `thenThrow`, and verify calls with `verify`."
+  - "Wire mocks into the class under test with `@Mock`, `@InjectMocks` and `MockitoExtension`."
+  - "Recognise over-mocking: tests that restate the implementation instead of checking behaviour."
+prerequisites:
+  - "junit-jupiter"
+covers:
+  - "r12.mockito"

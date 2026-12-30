@@ -1,0 +1,16 @@
+id: "kubernetes-for-java-services"
+title: "Running Java services on Kubernetes"
+summary: "The settings that decide whether a JVM service behaves on a cluster: memory requests and limits against heap and native memory, startup, liveness and readiness probes, graceful shutdown on SIGTERM, and autoscaling on a meaningful signal."
+classification: "modern"
+difficulty: "advanced"
+minutes: 45
+status: "outline"
+objectives:
+  - "Set resource requests and limits and explain an `OOMKilled` container that never threw `OutOfMemoryError`."
+  - "Configure the three probe types so that a slow-starting JVM is not restarted in a loop."
+  - "Shut down gracefully: stop receiving traffic, finish in-flight requests, then exit."
+  - "Scale horizontally and explain why CPU alone is often a poor trigger for a JVM service."
+prerequisites:
+  - "kubernetes-fundamentals"
+covers:
+  - "r15.kubernetes"

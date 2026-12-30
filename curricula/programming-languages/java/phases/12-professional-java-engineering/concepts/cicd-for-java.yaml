@@ -1,0 +1,18 @@
+id: "cicd-for-java"
+title: "CI/CD for a Java project"
+summary: "On every push a pipeline checks out the code, installs a JDK, restores the dependency cache, builds, tests, analyses and publishes an artifact. Read a workflow file line by line and understand what makes a pipeline fast and trustworthy."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Distinguish continuous integration, continuous delivery and continuous deployment."
+  - "Write a pipeline that builds and tests with the project's wrapper on a pinned JDK."
+  - "Cache dependencies and publish test reports and the built artifact."
+  - "Keep credentials out of the repository by using the CI system's secret store."
+prerequisites:
+  - "git-branching-and-collaboration"
+  - "maven-lifecycle-and-plugins"
+  - "static-analysis"
+covers:
+  - "r12.ci-cd"

@@ -1,0 +1,16 @@
+id: "class-file-structure"
+title: "Class file structure"
+summary: "Read a `.class` file section by section with `javap -v`: the magic number, the version, the constant pool, access flags, the class and its supertypes, then fields, methods and attributes."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "List the sections of a class file in order and say what each contains."
+  - "Map a class file major version to a Java release (52 is Java 8, 65 is Java 21, 69 is Java 25) and explain UnsupportedClassVersionError."
+  - "Describe the constant pool and how bytecode instructions refer to its entries."
+  - "Inspect a compiled class with `javap -v` and find a method's Code attribute."
+prerequisites:
+  - "jvm-architecture"
+covers:
+  - "n22.class-file-structure"

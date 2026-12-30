@@ -1,0 +1,15 @@
+id: "facade-pattern"
+title: "Facade pattern"
+summary: "Put one simple entry point in front of a subsystem with many moving parts, so that callers ask for an outcome and do not need to know the order of the steps behind it."
+classification: "core"
+difficulty: "beginner"
+minutes: 15
+status: "outline"
+objectives:
+  - "Design a facade method that hides a multi-step interaction with several classes."
+  - "Explain what a facade does not do: it adds no new capability and does not forbid direct access."
+  - "Tell a facade apart from an adapter and from a mediator."
+prerequisites:
+  - "adapter-pattern"
+covers:
+  - "r12.facade"

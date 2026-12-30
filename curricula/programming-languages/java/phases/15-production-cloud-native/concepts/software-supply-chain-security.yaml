@@ -1,0 +1,18 @@
+id: "software-supply-chain-security"
+title: "Software supply chain security"
+summary: "Most of the code you ship was written by someone else. Know exactly which dependencies and base images are in a release, scan them for known vulnerabilities in the pipeline, keep them updated automatically, and verify that what runs is what you built."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Generate a software bill of materials for a build."
+  - "Scan dependencies and container images for known vulnerabilities and triage the findings."
+  - "Automate dependency updates and pin versions and base-image digests."
+  - "Explain what signing an artifact proves."
+prerequisites:
+  - "owasp-top-ten"
+  - "cicd-pipelines"
+covers:
+  - "r15.owasp"
+  - "r15.ci-cd"

@@ -1,0 +1,638 @@
+id: bigdecimal
+title: "BigDecimal"
+summary: "Add 0.1 ten times: a `double` ends at 0.9999999999999999, a `BigDecimal` at exactly 1.0. Learn how decimal numbers are stored exactly, how scale and rounding modes work, and the three mistakes everyone makes with money."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Explain why `double` cannot represent most decimal fractions exactly."
+  - "Create BigDecimal values correctly and say why the `double` constructor is a trap."
+  - "Predict the scale of a sum, a product and a quotient, and control it with `setScale` and a `RoundingMode`."
+  - "Choose between `equals` and `compareTo` for comparing BigDecimal values."
+prerequisites: [biginteger, wrapper-classes]
+covers:
+  - r04.bigdecimal
+
+why: |
+  `double` stores numbers in binary. In binary, one tenth is a repeating fraction — like one third in decimal — so `0.1` is stored as the nearest value that fits in 64 bits, which is very slightly more than 0.1. Each calculation rounds again, and the errors accumulate: `0.1 + 0.2` is `0.30000000000000004`.
+
+  For physics and graphics an error in the sixteenth digit is irrelevant. For money it is not: totals that are off by a cent, invoices that do not add up, comparisons with `==` that fail for amounts that should be equal. Laws and accounting rules also demand specific rounding at specific steps.
+
+  `java.math.BigDecimal` stores decimal numbers **exactly**, in decimal, and makes every rounding an explicit decision of yours.
+
+analogy: |
+  Write an amount of money as a whole number of the smallest unit and remember where the decimal point goes: 19.99 is "1999, with the point two places from the right". Adding and multiplying whole numbers is exact, and you only have to keep track of the point.
+
+  That is precisely what a `BigDecimal` is: a whole number, the **unscaled value**, and a count of decimal places, the **scale**.
+
+explain:
+  beginner: |
+    `BigDecimal` is a class in `java.math` for exact decimal numbers. Use it for money and for anything else where every digit must be right.
+
+    - Create one from a **string**: `new BigDecimal("19.99")`.
+    - Do arithmetic with methods, not operators: `add`, `subtract`, `multiply`, `divide`.
+    - Like `String` and `BigInteger`, it is immutable. Each method returns a new value: `total = total.add(price);`.
+    - Round to a number of decimal places with `setScale(2, RoundingMode.HALF_UP)`.
+
+    Never write `new BigDecimal(0.1)`. The `double` `0.1` is already inexact before `BigDecimal` sees it, and the constructor faithfully preserves the error.
+  intermediate: |
+    A `BigDecimal` is a pair: an integer **unscaled value** and an `int` **scale**. Its value is `unscaledValue × 10^(-scale)`. `19.99` is 1999 with scale 2; `2.0` is 20 with scale 1; `2.00` is 200 with scale 2.
+
+    **Creating.** From a string — exact, and the scale is the number of digits you wrote after the point. From a `long` with `BigDecimal.valueOf(long)`. From a `double` only through `BigDecimal.valueOf(double)`, which uses the short decimal text of the double (`0.1`) and not its exact binary value.
+
+    **Scale of results.** Addition and subtraction use the larger of the two scales. Multiplication adds the scales. Division is the special one: `a.divide(b)` must return an exact result, and if none exists — one divided by three — it throws `ArithmeticException`. Give it a scale and a rounding mode: `a.divide(b, 4, RoundingMode.HALF_UP)`.
+
+    **Rounding modes** decide what happens to the digits you cut off. `HALF_UP` is the school rule. `HALF_EVEN`, banker's rounding, sends a tie to the even neighbour so that errors do not drift upward over many operations. `DOWN` truncates toward zero and `UP` goes away from zero; `FLOOR` and `CEILING` go toward negative and positive infinity. `UNNECESSARY` asserts that no rounding is needed and throws if it is.
+
+    **Comparing.** `equals` is `true` only when value **and scale** match, so `2.0` and `2.00` are not `equals`. `compareTo` compares the numeric value and returns 0 for them. Use `compareTo` for every numeric comparison; `signum()` tells you the sign.
+  advanced: |
+    Because `equals` and `hashCode` include the scale while `compareTo` does not, `BigDecimal` is the standard example of a class whose natural ordering is *inconsistent with equals*. A `HashSet` holds `2.0` and `2.00` as two elements; a `TreeSet` holds one. Normalise with `stripTrailingZeros()` or a fixed `setScale` before using a `BigDecimal` as a hash key.
+
+    A `MathContext` limits **precision** (total significant digits) rather than scale, and carries a rounding mode: `MathContext.DECIMAL64` is 16 digits and `DECIMAL128` is 34, both with `HALF_EVEN`. Most methods accept one, which is the practical way to run long chains of multiplications and divisions without the scale growing without bound.
+
+    `toString()` switches to scientific notation when the scale is negative or the number is very small — `new BigDecimal("100").stripTrailingZeros()` prints `1E+2` — so use `toPlainString()` for output that people or other systems read.
+
+    Internally, values with up to 18 digits are held in a `long` (`intCompact`) and only larger ones in a `BigInteger`, so ordinary monetary arithmetic allocates one small object per operation and no arrays. It is still tens of times slower than `double`. A common alternative for a single currency is a `long` count of minor units (cents), with `Math.xxxExact` arithmetic.
+
+    The integer rounding constants `BigDecimal.ROUND_HALF_UP` and the methods that take them have been deprecated since Java 9; use the `RoundingMode` enum. In JDBC, SQL `NUMERIC` and `DECIMAL` columns map to `BigDecimal`.
+
+walkthrough:
+  title: "Ten times 0.1, two ways"
+  intro: "The same addition is performed with a `double` and with a `BigDecimal`. Watch the `double` drift while the decimal stays exact."
+  code: |
+    import java.math.BigDecimal;
+
+    public class Main {
+        public static void main(String[] args) {
+            double d = 0.0;
+            BigDecimal b = BigDecimal.ZERO;
+            BigDecimal step = new BigDecimal("0.1");
+            for (int i = 0; i < 10; i++) {
+                d += 0.1;
+                b = b.add(step);
+            }
+            System.out.println(d);
+            System.out.println(b);
+            System.out.println(d == 1.0);
+            System.out.println(b.compareTo(BigDecimal.ONE) == 0);
+        }
+    }
+  steps:
+    - title: "Two zeros and one exact tenth"
+      body: "`d` is a 64-bit binary number on the stack. `b` and `step` refer to `BigDecimal` objects. `step` holds the whole number 1 with a scale of 1 — one digit after the point — which is exactly 0.1."
+      lines: [5, 6, 7]
+      callout: { kind: insight, text: "The literal `0.1` used on line 9 is not one tenth. It is the nearest double, 0.1000000000000000055…" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: d, type: double, value: "0.0" }
+              - { name: b, type: BigDecimal, ref: zero }
+              - { name: step, type: BigDecimal, ref: step, state: new }
+        heap:
+          - id: zero
+            type: BigDecimal
+            region: static
+            note: "BigDecimal.ZERO"
+            fields:
+              - { name: unscaledValue, value: "0" }
+              - { name: scale, value: "0" }
+          - id: step
+            type: BigDecimal
+            state: new
+            note: "exactly 0.1"
+            fields:
+              - { name: unscaledValue, value: "1" }
+              - { name: scale, value: "1" }
+    - title: "First pass: both show 0.1"
+      body: "`d` becomes the double nearest to 0.1, which prints as `0.1`. `b.add(step)` adds the whole numbers 0 and 1 and returns a **new** object, 1 with scale 1."
+      lines: [9, 10]
+      metrics:
+        - { label: "pass", value: "1" }
+        - { label: "double", value: "0.1" }
+        - { label: "BigDecimal", value: "0.1", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: d, type: double, value: "0.1", state: changed }
+              - { name: b, type: BigDecimal, ref: b1, state: changed }
+              - { name: step, type: BigDecimal, ref: step }
+        heap:
+          - id: step
+            type: BigDecimal
+            note: "exactly 0.1"
+            fields:
+              - { name: unscaledValue, value: "1" }
+              - { name: scale, value: "1" }
+          - id: b1
+            type: BigDecimal
+            state: new
+            fields:
+              - { name: unscaledValue, value: "1" }
+              - { name: scale, value: "1" }
+    - title: "Third pass: the error surfaces"
+      body: "Three slightly-too-large tenths, each sum rounded to 53 binary digits, no longer land on the double nearest to 0.3. The `BigDecimal` simply added 1 + 1 + 1 = 3 and kept the scale."
+      lines: [9, 10]
+      callout: { kind: warn, text: "This is not a Java bug. Every language that uses IEEE 754 doubles prints the same digits." }
+      metrics:
+        - { label: "pass", value: "3" }
+        - { label: "double", value: "0.30000000000000004", tone: rose }
+        - { label: "BigDecimal", value: "0.3", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: d, type: double, value: "0.30000000000000004", state: changed }
+              - { name: b, type: BigDecimal, ref: b3, state: changed }
+              - { name: step, type: BigDecimal, ref: step }
+        heap:
+          - id: step
+            type: BigDecimal
+            note: "exactly 0.1"
+            fields:
+              - { name: unscaledValue, value: "1" }
+              - { name: scale, value: "1" }
+          - id: b3
+            type: BigDecimal
+            state: new
+            fields:
+              - { name: unscaledValue, value: "3", state: changed }
+              - { name: scale, value: "1" }
+    - title: "Passes 4 to 7: the error hides again"
+      body: "The double prints as 0.4, 0.5, 0.6 and 0.7. The stored values are still approximations; they merely happen to be the nearest doubles to those decimals, so the short printed form looks clean."
+      lines: [9, 10]
+      metrics:
+        - { label: "pass", value: "7" }
+        - { label: "double", value: "0.7" }
+        - { label: "BigDecimal", value: "0.7", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: d, type: double, value: "0.7", state: changed }
+              - { name: b, type: BigDecimal, ref: b7, state: changed }
+              - { name: step, type: BigDecimal, ref: step }
+        heap:
+          - id: step
+            type: BigDecimal
+            note: "exactly 0.1"
+            fields:
+              - { name: unscaledValue, value: "1" }
+              - { name: scale, value: "1" }
+          - id: b7
+            type: BigDecimal
+            state: new
+            fields:
+              - { name: unscaledValue, value: "7", state: changed }
+              - { name: scale, value: "1" }
+    - title: "Pass 8: drifting below"
+      body: "Now the accumulated rounding has pushed the double under the true value: 0.7999999999999999. The decimal holds 8 with scale 1 — exactly 0.8."
+      lines: [9, 10]
+      metrics:
+        - { label: "pass", value: "8" }
+        - { label: "double", value: "0.7999999999999999", tone: rose }
+        - { label: "BigDecimal", value: "0.8", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: d, type: double, value: "0.7999999999999999", state: changed }
+              - { name: b, type: BigDecimal, ref: b8, state: changed }
+              - { name: step, type: BigDecimal, ref: step }
+        heap:
+          - id: step
+            type: BigDecimal
+            note: "exactly 0.1"
+            fields:
+              - { name: unscaledValue, value: "1" }
+              - { name: scale, value: "1" }
+          - id: b8
+            type: BigDecimal
+            state: new
+            fields:
+              - { name: unscaledValue, value: "8", state: changed }
+              - { name: scale, value: "1" }
+    - title: "After ten passes"
+      body: "The double finishes one step short of 1. The decimal holds the whole number 10 with scale 1: exactly one, written with one decimal place."
+      lines: [8, 9, 10, 11]
+      metrics:
+        - { label: "pass", value: "10" }
+        - { label: "double", value: "0.9999999999999999", tone: rose }
+        - { label: "BigDecimal", value: "1.0", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: d, type: double, value: "0.9999999999999999", state: changed }
+              - { name: b, type: BigDecimal, ref: b10, state: changed }
+              - { name: step, type: BigDecimal, ref: step }
+        heap:
+          - id: step
+            type: BigDecimal
+            note: "exactly 0.1"
+            fields:
+              - { name: unscaledValue, value: "1" }
+              - { name: scale, value: "1" }
+          - id: b10
+            type: BigDecimal
+            state: new
+            fields:
+              - { name: unscaledValue, value: "10", state: changed }
+              - { name: scale, value: "1" }
+    - title: "Print both"
+      body: "The two results are printed as they are. Ten dimes do not make a dollar in `double` arithmetic."
+      lines: [12, 13]
+      output: "0.9999999999999999\n1.0"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: d, type: double, value: "0.9999999999999999", state: active }
+              - { name: b, type: BigDecimal, ref: b10, state: active }
+              - { name: step, type: BigDecimal, ref: step }
+        heap:
+          - id: step
+            type: BigDecimal
+            note: "exactly 0.1"
+            fields:
+              - { name: unscaledValue, value: "1" }
+              - { name: scale, value: "1" }
+          - id: b10
+            type: BigDecimal
+            state: active
+            fields:
+              - { name: unscaledValue, value: "10" }
+              - { name: scale, value: "1" }
+    - title: "The double is not equal to 1.0"
+      body: "`==` compares the bits, and they differ in the last place. A check such as \"is the invoice fully paid?\" written this way fails for an amount that every human would call equal."
+      lines: [14]
+      output: "0.9999999999999999\n1.0\nfalse"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: d, type: double, value: "0.9999999999999999", state: active }
+              - { name: b, type: BigDecimal, ref: b10 }
+              - { name: step, type: BigDecimal, ref: step }
+        heap:
+          - id: step
+            type: BigDecimal
+            note: "exactly 0.1"
+            fields:
+              - { name: unscaledValue, value: "1" }
+              - { name: scale, value: "1" }
+          - id: b10
+            type: BigDecimal
+            fields:
+              - { name: unscaledValue, value: "10" }
+              - { name: scale, value: "1" }
+    - title: "compareTo says the decimals are equal"
+      body: "`BigDecimal.ONE` is 1 with scale 0; `b` is 10 with scale 1. `compareTo` compares the numbers and returns 0. `equals` would say `false` here, because the scales differ — which is why numeric comparison always uses `compareTo`."
+      lines: [15]
+      output: "0.9999999999999999\n1.0\nfalse\ntrue"
+      callout: { kind: tip, text: "`equals` asks “same number written the same way?”. `compareTo` asks “same number?”." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: d, type: double, value: "0.9999999999999999" }
+              - { name: b, type: BigDecimal, ref: b10, state: active }
+              - { name: step, type: BigDecimal, ref: step }
+        heap:
+          - id: one
+            type: BigDecimal
+            region: static
+            state: active
+            note: "BigDecimal.ONE"
+            fields:
+              - { name: unscaledValue, value: "1" }
+              - { name: scale, value: "0", state: active }
+          - id: step
+            type: BigDecimal
+            state: dim
+            note: "exactly 0.1"
+            fields:
+              - { name: unscaledValue, value: "1" }
+              - { name: scale, value: "1" }
+          - id: b10
+            type: BigDecimal
+            state: active
+            fields:
+              - { name: unscaledValue, value: "10" }
+              - { name: scale, value: "1", state: active }
+
+examples:
+  - title: "Create from a String, never from a double"
+    runnable: true
+    code: |
+      import java.math.BigDecimal;
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(0.1 + 0.2);
+              System.out.println(new BigDecimal("0.1").add(new BigDecimal("0.2")));
+
+              System.out.println(new BigDecimal(0.1));
+              System.out.println(BigDecimal.valueOf(0.1));
+              System.out.println(BigDecimal.valueOf(25, 2));
+          }
+      }
+    notes:
+      - { lines: "5", text: "Binary floating point: the sum is off in the seventeenth digit." }
+      - { lines: "6", text: "Decimal strings in, exact decimal out." }
+      - { lines: "8", text: "The `double` constructor shows what the double `0.1` really contains — all 55 digits of it." }
+      - { lines: "9", text: "`valueOf(double)` goes through the double's short text form, so it yields 0.1. It is the only acceptable way in from a `double`." }
+      - { lines: "10", text: "`valueOf(unscaled, scale)`: 25 with two decimal places." }
+    output: |
+      0.30000000000000004
+      0.3
+      0.1000000000000000055511151231257827021181583404541015625
+      0.1
+      0.25
+  - title: "An invoice: scale grows, then you round"
+    runnable: true
+    code: |
+      import java.math.BigDecimal;
+      import java.math.RoundingMode;
+
+      public class Main {
+          public static void main(String[] args) {
+              BigDecimal price = new BigDecimal("19.99");
+              BigDecimal quantity = new BigDecimal("3");
+              BigDecimal taxRate = new BigDecimal("0.0825");
+
+              BigDecimal subtotal = price.multiply(quantity);
+              BigDecimal tax = subtotal.multiply(taxRate);
+              BigDecimal roundedTax = tax.setScale(2, RoundingMode.HALF_UP);
+              BigDecimal total = subtotal.add(roundedTax);
+
+              System.out.println(subtotal + " scale " + subtotal.scale());
+              System.out.println(tax + " scale " + tax.scale());
+              System.out.println(roundedTax);
+              System.out.println(total);
+          }
+      }
+    notes:
+      - { lines: "10", text: "Multiplying adds the scales: 2 + 0 = 2." }
+      - { lines: "11", text: "2 + 4 = 6 decimal places. Nothing is rounded unless you ask." }
+      - { lines: "12", text: "The rounding step is explicit, and so is its rule. Where and how to round is a business decision, not something to leave to a number type." }
+      - { lines: "13", text: "Adding uses the larger scale of the two operands: 2." }
+    output: |
+      59.97 scale 2
+      4.947525 scale 6
+      4.95
+      64.92
+  - title: "Division and the rounding modes"
+    runnable: true
+    code: |
+      import java.math.BigDecimal;
+      import java.math.RoundingMode;
+
+      public class Main {
+          public static void main(String[] args) {
+              BigDecimal one = BigDecimal.ONE;
+              BigDecimal three = new BigDecimal("3");
+              try {
+                  System.out.println(one.divide(three));
+              } catch (ArithmeticException e) {
+                  System.out.println("no exact decimal result");
+              }
+              System.out.println(one.divide(three, 4, RoundingMode.HALF_UP));
+              System.out.println(new BigDecimal("10").divide(new BigDecimal("4")));
+
+              BigDecimal v = new BigDecimal("2.345");
+              System.out.println(v.setScale(2, RoundingMode.HALF_UP) + " "
+                      + v.setScale(2, RoundingMode.HALF_EVEN) + " "
+                      + v.setScale(2, RoundingMode.DOWN) + " "
+                      + v.setScale(2, RoundingMode.UP));
+
+              BigDecimal n = new BigDecimal("-2.345");
+              System.out.println(n.setScale(2, RoundingMode.HALF_UP) + " "
+                      + n.setScale(2, RoundingMode.CEILING) + " "
+                      + n.setScale(2, RoundingMode.FLOOR));
+          }
+      }
+    notes:
+      - { lines: "9", text: "One third has no finite decimal form, and `divide` without a rounding rule refuses to invent one." }
+      - { lines: "13", text: "With a scale and a mode, division always succeeds." }
+      - { lines: "14", text: "10 ÷ 4 is exactly 2.5, so no rounding rule is needed." }
+      - { lines: "17-20", text: "The digit after the second decimal is exactly 5. `HALF_UP` goes to 2.35; `HALF_EVEN` goes to the even digit, 2.34; `DOWN` truncates; `UP` moves away from zero." }
+      - { lines: "23-25", text: "For negative numbers `HALF_UP` still rounds the tie away from zero, `CEILING` moves toward positive infinity and `FLOOR` toward negative infinity." }
+    output: |
+      no exact decimal result
+      0.3333
+      2.5
+      2.35 2.34 2.34 2.35
+      -2.35 -2.34 -2.35
+  - title: "equals looks at the scale, compareTo does not"
+    runnable: true
+    code: |
+      import java.math.BigDecimal;
+      import java.util.HashSet;
+      import java.util.List;
+      import java.util.TreeSet;
+
+      public class Main {
+          public static void main(String[] args) {
+              BigDecimal a = new BigDecimal("2.0");
+              BigDecimal b = new BigDecimal("2.00");
+
+              System.out.println(a.equals(b));
+              System.out.println(a.compareTo(b) == 0);
+              System.out.println(a.stripTrailingZeros().equals(b.stripTrailingZeros()));
+
+              System.out.println(new HashSet<>(List.of(a, b)).size());
+              System.out.println(new TreeSet<>(List.of(a, b)).size());
+
+              BigDecimal hundred = new BigDecimal("100").stripTrailingZeros();
+              System.out.println(hundred + " " + hundred.toPlainString());
+          }
+      }
+    notes:
+      - { lines: "11", text: "`false`: 20 with scale 1 and 200 with scale 2 are different representations." }
+      - { lines: "12", text: "`true`: numerically they are the same." }
+      - { lines: "15-16", text: "A hash-based set uses `equals` and keeps both; a sorted set uses `compareTo` and keeps one." }
+      - { lines: "19", text: "Stripping the zeros of 100 leaves 1 with scale −2, which `toString` writes as `1E+2`. `toPlainString` never uses an exponent." }
+    output: |
+      false
+      true
+      true
+      2
+      1
+      1E+2 100
+
+useCases:
+  - "Money: prices, taxes, interest, exchange rates, ledgers."
+  - "Quantities with legally or contractually defined precision and rounding: tariffs, dosages, measurements."
+  - "Reading and writing SQL `NUMERIC` and `DECIMAL` columns."
+  - "Any calculation whose result must match one done by hand or by another system digit for digit."
+
+mistakes:
+  - title: "Constructing from a double literal"
+    detail: "`new BigDecimal(0.1)` captures the binary approximation, 0.1000000000000000055511151231257827…, and carries the error into every later calculation."
+    fix: "`new BigDecimal(\"0.1\")`. If all you have is a `double`, use `BigDecimal.valueOf(d)`."
+  - title: "Comparing with equals"
+    detail: "`total.equals(BigDecimal.ZERO)` is `false` for `0.00`, because the scales differ. Checks for zero, for equality of amounts and lookups in hash maps all go wrong."
+    fix: "`total.compareTo(BigDecimal.ZERO) == 0`, or `total.signum() == 0`."
+  - title: "Dividing without a rounding mode"
+    detail: "`a.divide(b)` throws `ArithmeticException` whenever the exact quotient has infinitely many digits, which depends on the data and so appears only in production."
+    fix: "Always pass a scale and a `RoundingMode`, or a `MathContext`."
+  - title: "Forgetting to assign the result"
+    detail: "`total.add(price);` and `amount.setScale(2, RoundingMode.HALF_UP);` return new objects. The variable keeps its old value."
+    fix: "`total = total.add(price);`"
+  - title: "Converting back to double in the middle"
+    detail: "`amount.doubleValue() * 1.2` discards the exactness you paid for and reintroduces binary rounding."
+    fix: "Stay in `BigDecimal` until the value is displayed or stored."
+  - title: "Printing with toString"
+    detail: "Very small values and values with a negative scale print in scientific notation, such as `1E+2`, which breaks reports and file formats."
+    fix: "Use `toPlainString()`, or `setScale` to the number of decimals you want first."
+
+bestPractices:
+  - "Create values from strings or integers; never from `double` literals."
+  - "Compare with `compareTo`; use `equals` only when the scale is meant to matter."
+  - "Decide where rounding happens, and with which `RoundingMode`, as part of the design — then round only there."
+  - "Give every division a scale and rounding mode."
+  - "Keep one scale per currency when storing amounts, and normalise before using values as map keys."
+  - "Use the constants `BigDecimal.ZERO`, `ONE`, `TWO` and `TEN`, and `RoundingMode` rather than the deprecated integer constants."
+  - "Pair an amount with its currency in your own type; a bare `BigDecimal` does not know whether it is euros or yen."
+
+performance: |
+  `BigDecimal` arithmetic is exact, not fast: each operation is a method call that allocates a result, typically ten to a hundred times slower than `double`. For business applications this is negligible next to a database call. For numerical simulation it is prohibitive — that is what `double` is for.
+
+  Scale grows with every multiplication, and with it the size of the numbers. In long calculations, round at defined points or use a `MathContext` so that precision stays bounded.
+
+security: |
+  Financial code must be exact and its rounding must be deliberate. Rounding per line instead of per invoice, or truncating where the contract says round, produces systematic differences that are small individually and can be exploited or accumulate into real money.
+
+  When parsing amounts from untrusted input, bound the length and the exponent: a string such as `1E1000000000` is a legal `BigDecimal` whose arithmetic can exhaust memory or CPU.
+
+comparison:
+  title: "double and BigDecimal"
+  columns: ["Aspect", "double", "BigDecimal"]
+  rows:
+    - ["Number base", "Binary", "Decimal"]
+    - ["0.1 + 0.2", "0.30000000000000004", "0.3"]
+    - ["Precision", "About 15–17 significant digits", "Unlimited, or as set by a `MathContext`"]
+    - ["Rounding", "Implicit, after every operation", "Explicit: you choose when and how"]
+    - ["Arithmetic", "Operators", "Methods; results are new objects"]
+    - ["Equality", "`==` (unreliable after arithmetic)", "`compareTo(...) == 0`"]
+    - ["Use for", "Science, graphics, statistics", "Money and exact decimal quantities"]
+
+interview:
+  - q: "Why should you not use double for money?"
+    a: "`double` is binary floating point and cannot represent most decimal fractions, such as 0.1, exactly. Each operation rounds, the errors accumulate, and results differ from decimal arithmetic by tiny amounts that break equality checks and totals. `BigDecimal` stores decimal values exactly and makes rounding explicit."
+  - q: "What is the difference between new BigDecimal(0.1) and new BigDecimal(\"0.1\")?"
+    a: "The string constructor produces exactly 0.1. The `double` constructor produces the exact value of the binary double nearest to 0.1, which is 0.1000000000000000055511151231257827…. `BigDecimal.valueOf(0.1)` converts via the double's shortest decimal string and gives 0.1."
+  - q: "Why is new BigDecimal(\"2.0\").equals(new BigDecimal(\"2.00\")) false?"
+    a: "`equals` compares both the unscaled value and the scale, and these have scales 1 and 2. `compareTo` compares numeric value only and returns 0. Numeric comparisons should use `compareTo`."
+  - q: "What happens when you divide 1 by 3 with BigDecimal?"
+    a: "`BigDecimal.ONE.divide(new BigDecimal(\"3\"))` throws `ArithmeticException`, because the quotient has a non-terminating decimal expansion and no rounding was specified. Supplying a scale and `RoundingMode`, or a `MathContext`, yields a rounded result."
+  - q: "What is the difference between HALF_UP and HALF_EVEN?"
+    a: "Both round to the nearest neighbour and differ only on exact ties. `HALF_UP` rounds a tie away from zero (2.345 → 2.35). `HALF_EVEN` rounds a tie to the neighbour whose last digit is even (2.345 → 2.34, 2.355 → 2.36), which avoids a systematic upward bias across many roundings."
+  - q: "What are scale and precision?"
+    a: "Scale is the number of digits to the right of the decimal point; precision is the total number of significant digits in the unscaled value. 123.45 has scale 2 and precision 5."
+
+exercise:
+  title: "Split a bill without losing a cent"
+  prompt: |
+    A bill of 100.00 is split between 3 people. Each pays the same share, rounded **down** to whole cents; whatever is left over is paid by the organiser.
+
+    Print the share on the first line and the leftover on the second. The starter does it with `double` and prints nonsense — rewrite it with `BigDecimal`.
+  starter: |
+    import java.math.BigDecimal;
+    import java.math.RoundingMode;
+
+    public class Main {
+        public static void main(String[] args) {
+            double total = 100.00;
+            int people = 3;
+
+            double share = total / people;
+            double leftover = total - share * people;
+
+            System.out.println(share);
+            System.out.println(leftover);
+        }
+    }
+  expectedOutput: |
+    33.33
+    0.01
+  hints:
+    - "Start from strings: `new BigDecimal(\"100.00\")` and `new BigDecimal(\"3\")`."
+    - "`total.divide(people, 2, RoundingMode.DOWN)` gives the share in whole cents."
+    - "The leftover is `total.subtract(share.multiply(people))`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.math.BigDecimal;
+
+      public class Main {
+          public static void main(String[] args) {
+              BigDecimal a = new BigDecimal("1.10");
+              BigDecimal b = new BigDecimal("2.205");
+              System.out.println(a.add(b) + " " + new BigDecimal("1.5").multiply(new BigDecimal("2")));
+          }
+      }
+    options:
+      - "3.305 3.0"
+      - "3.31 3"
+      - "3.305 3"
+      - "3.3050 3.0"
+    answer: 0
+    explain: "A sum takes the larger scale of its operands (3): 3.305. A product adds the scales (1 + 0 = 1): 15 × 2 = 30 with one decimal place, printed as 3.0. Nothing is rounded or trimmed automatically."
+  - type: mcq
+    prompt: "`balance` is a `BigDecimal` that may be `0`, `0.0` or `0.00`. Which test reliably detects zero?"
+    options:
+      - "`balance.equals(BigDecimal.ZERO)`"
+      - "`balance == BigDecimal.ZERO`"
+      - "`balance.compareTo(BigDecimal.ZERO) == 0`"
+      - "`balance.toString().equals(\"0\")`"
+    answer: 2
+    explain: "`compareTo` ignores scale. `equals` is true only for scale 0, `==` compares references, and the string test fails for `0.00`."
+  - type: mcq
+    prompt: "What does `new BigDecimal(\"2.5\").setScale(0, RoundingMode.HALF_EVEN)` return?"
+    options:
+      - "3"
+      - "2"
+      - "2.5"
+      - "It throws ArithmeticException"
+    answer: 1
+    explain: "2.5 is exactly halfway between 2 and 3. `HALF_EVEN` picks the even neighbour, 2. `HALF_UP` would give 3."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.math.BigDecimal;
+
+      public class Main {
+          public static void main(String[] args) {
+              BigDecimal total = new BigDecimal("10.00");
+              total.subtract(new BigDecimal("2.50"));
+              System.out.println(total);
+          }
+      }
+    options:
+      - "7.50"
+      - "7.5"
+      - "10.00"
+      - "10"
+    answer: 2
+    explain: "`subtract` returns a new `BigDecimal`, which is discarded here. `total` is immutable and still 10.00, printed with its scale of 2."
+
+related: [biginteger, numberformat, string-formatting]
+references:
+  - { label: "BigDecimal — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/math/BigDecimal.html" }
+  - { label: "RoundingMode — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/math/RoundingMode.html" }
+  - { label: "MathContext — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/math/MathContext.html" }

@@ -1,0 +1,350 @@
+id: marker-interfaces-and-adapter-classes
+title: "Marker interfaces and adapter classes"
+summary: "Two long-standing interface idioms: an empty interface that labels a class as having a capability, and a do-nothing base class that spares implementers from writing methods they do not need."
+classification: core
+difficulty: intermediate
+minutes: 15
+status: guide
+objectives:
+  - "Explain what a marker interface is and where its behaviour actually comes from."
+  - "Write and check a marker interface of your own."
+  - "Compare a marker interface with an annotation."
+  - "Explain what an adapter class is for and why default methods have largely replaced it."
+prerequisites: [interfaces, object-type-casting]
+covers:
+  - n05.marker-interfaces
+  - n05.adapter-classes
+
+why: |
+  Most interfaces exist for their methods. Two situations in older Java code turn that around, and you will meet both when reading the standard library.
+
+  In the first, the interesting fact about a class is not what it can do but that it is **allowed** to be treated in a certain way: it may be copied field by field, or written to a file. There is no method to call; other code just needs to ask "does this object carry the permission?". An empty interface answers that question through the type system.
+
+  In the second, an interface has many methods and a typical implementer cares about one. Writing six empty bodies to reach the one that matters is noise. A ready-made class with all the bodies already empty removes it.
+
+analogy: |
+  A marker interface is a wristband at a festival. The band does nothing by itself. Staff at the gate look for it and let you through; without it they turn you away. All the behaviour belongs to the staff, and the band only tells them which rule to apply.
+
+  An adapter class is a form that arrives with every box pre-filled with "not applicable". You overwrite the two boxes that concern you and hand it in.
+
+explain:
+  beginner: |
+    A **marker interface** (also called a tag interface) is an interface with nothing inside it:
+
+    `interface Discountable { }`
+
+    A class that implements it gains no methods. What it gains is a label that other code can test with `instanceof`: "if this item is `Discountable`, reduce the price". The label is part of the object's type, so the check is a single expression.
+
+    An **adapter class** solves a different problem. Suppose an interface lists four methods and you want to react to only one of them. The adapter class implements all four with empty bodies. You extend the adapter and override just the one you need, instead of implementing the interface and writing three bodies that do nothing.
+  intermediate: |
+    **Markers in the JDK.**
+
+    - `java.io.Serializable` — objects of the class may be converted to bytes by Java's serialization mechanism (a later phase covers it).
+    - `java.lang.Cloneable` — `Object.clone()` is permitted to copy objects of the class.
+    - `java.util.RandomAccess` — a list reaches any index in constant time, so algorithms may prefer index-based loops over it.
+
+    None of these gives the class any code. The behaviour lives in whatever **checks** the marker: the object-writing code refuses an object whose class is not `Serializable`, `Object.clone()` throws `CloneNotSupportedException` unless the class is `Cloneable`, and library algorithms test `list instanceof RandomAccess` to choose a strategy. It is ordinary Java, not special treatment by the JVM, and your own markers work in exactly the same way.
+
+    A marker is inherited like any interface: if a class implements it, every subclass carries it too, and there is no way for a subclass to take it off.
+
+    **Adapter classes.** The pattern has three parts: a wide interface (`DownloadListener` with four methods), an adapter class (`DownloadAdapter implements DownloadListener`, every method empty), and your class, which `extends DownloadAdapter` and overrides what it needs. The JDK's `java.awt.event.WindowAdapter` does this for a window-event interface with seven methods, and the servlet API's `GenericServlet` implements most of the `Servlet` interface so that a subclass writes only `service`.
+
+    The cost of an adapter is that it uses up your one `extends`. Since Java 8 the interface itself can declare its optional methods as `default` methods with empty bodies, which gives the same convenience without a superclass. New interfaces are designed that way; adapter classes remain in older APIs.
+  advanced: |
+    **Marker or annotation?** Since Java 5 a class can also be labelled with an annotation such as `@Deprecated`. An annotation can carry values, can be attached to methods and fields as well as classes, and adds no type to the hierarchy. A marker interface defines a **type**, and that is its one real advantage: a method can declare a parameter of the marker type, so passing an unmarked object is a compile-time error instead of a run-time one. The usual guidance is to use a marker interface when the label applies only to classes and you want to write methods that accept only labelled objects, and an annotation otherwise. (Serialization itself does not exploit this: `ObjectOutputStream.writeObject` takes `Object`, so the check happens at run time.)
+
+    `Cloneable` is widely regarded as a flawed design: it changes the behaviour of a protected method in `Object` and declares no `clone` method of its own, so holding a `Cloneable` reference does not let you clone anything. The cloning lesson returns to this.
+
+    One marker has disappeared altogether: the servlet API's `SingleThreadModel`, which asked the container not to run a servlet on two threads at once, was deprecated because it could not deliver real thread safety and has since been removed from the specification. It is worth knowing only as a name in old code.
+
+    Do not confuse the adapter classes of this lesson with the **Adapter design pattern**. The pattern wraps an object that has one interface inside a class that exposes a different interface, so that existing code can use it. A convenience adapter class adapts nothing; it is only a base class full of empty methods.
+
+examples:
+  - title: "A marker interface of your own"
+    runnable: true
+    code: |
+      interface Discountable {
+      }
+
+      class Item {
+          final String name;
+          final int price;
+
+          Item(String name, int price) {
+              this.name = name;
+              this.price = price;
+          }
+      }
+
+      class Book extends Item implements Discountable {
+          Book(int price) {
+              super("Book", price);
+          }
+      }
+
+      class GiftCard extends Item {
+          GiftCard(int price) {
+              super("Gift card", price);
+          }
+      }
+
+      public class Main {
+          static int finalPrice(Item item) {
+              if (item instanceof Discountable) {
+                  return item.price - item.price / 10;
+              }
+              return item.price;
+          }
+
+          public static void main(String[] args) {
+              Item[] cart = { new Book(500), new GiftCard(1000) };
+              for (Item item : cart) {
+                  System.out.println(item.name + ": " + finalPrice(item));
+              }
+          }
+      }
+    notes:
+      - { lines: "1-2", text: "The whole interface. It has no members; implementing it costs a class nothing." }
+      - { lines: "14", text: "`Book` opts in. `GiftCard` on line 20 does not." }
+      - { lines: "28-30", text: "The behaviour is here, in the code that checks the marker. Remove this `if` and the interface means nothing." }
+    output: |
+      Book: 450
+      Gift card: 1000
+  - title: "An adapter class for a four-method listener"
+    runnable: true
+    code: |
+      interface DownloadListener {
+          void onStart();
+
+          void onProgress(int percent);
+
+          void onFinish();
+
+          void onError(String reason);
+      }
+
+      class DownloadAdapter implements DownloadListener {
+          @Override
+          public void onStart() {
+          }
+
+          @Override
+          public void onProgress(int percent) {
+          }
+
+          @Override
+          public void onFinish() {
+          }
+
+          @Override
+          public void onError(String reason) {
+          }
+      }
+
+      class FinishLogger extends DownloadAdapter {
+          @Override
+          public void onFinish() {
+              System.out.println("Download finished");
+          }
+      }
+
+      class Downloader {
+          void run(DownloadListener listener) {
+              listener.onStart();
+              listener.onProgress(50);
+              listener.onProgress(100);
+              listener.onFinish();
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              new Downloader().run(new FinishLogger());
+          }
+      }
+    notes:
+      - { lines: "11-27", text: "The adapter: every method of the interface, each with an empty body. Written once, reused by every listener." }
+      - { lines: "29-34", text: "The listener that matters to us overrides one method. The other three are inherited and do nothing." }
+      - { lines: "38-41", text: "`Downloader` calls all the callbacks. Only `onFinish` produces output." }
+    output: |
+      Download finished
+  - title: "The same convenience with default methods"
+    runnable: false
+    code: |
+      interface DownloadListener {
+          default void onStart() {
+          }
+
+          default void onProgress(int percent) {
+          }
+
+          default void onFinish() {
+          }
+
+          default void onError(String reason) {
+          }
+      }
+
+      class FinishLogger implements DownloadListener {
+          @Override
+          public void onFinish() {
+              System.out.println("Download finished");
+          }
+      }
+    notes:
+      - { lines: "1-13", text: "The interface supplies the empty bodies itself. No separate adapter class is needed." }
+      - { lines: "15", text: "`FinishLogger` implements the interface directly and is still free to extend some other class." }
+
+useCases:
+  - "Reading JDK code and documentation that refer to `Serializable`, `Cloneable` or `RandomAccess`."
+  - "Labelling your own classes for a rule applied elsewhere: auditable entities, cacheable results, items exempt from a check."
+  - "Listener interfaces with many callbacks, where each listener reacts to one or two events."
+  - "Maintaining older GUI or servlet code built on `WindowAdapter`, `MouseAdapter` or `GenericServlet`."
+
+mistakes:
+  - title: "Believing the marker itself does something"
+    detail: "Implementing `Serializable` or `Cloneable` adds no methods and runs no code. If nothing ever checks for the marker, it has no effect."
+    fix: "Look for the code that performs the `instanceof` test (or its library equivalent); that is where the behaviour is defined."
+  - title: "Forgetting that subclasses inherit the marker"
+    detail: "Once a class is `Discountable`, all its subclasses are too. A subclass that should be excluded cannot remove the label."
+    fix: "Put the marker on the specific classes that qualify instead of on a shared parent."
+  - title: "Misspelling a method when extending an adapter"
+    detail: "Writing `onFinished()` instead of `onFinish()` in a subclass of the adapter compiles, because the adapter already satisfies the interface. Your method is a new, unrelated one that is never called."
+    fix: "Put `@Override` on every method you mean to override; the compiler then rejects the misspelt name."
+  - title: "Writing an adapter class for a new interface"
+    detail: "The adapter takes the implementer's single superclass slot for the sake of a few empty methods."
+    fix: "Give the optional methods of the interface `default` empty bodies."
+
+bestPractices:
+  - "Use a marker interface when you want methods that accept only marked objects; use an annotation when the label needs data or applies to members."
+  - "Document, on the marker itself, who checks it and what the label permits."
+  - "Always use `@Override` when extending an adapter class."
+  - "In interfaces you design today, prefer default methods to a companion adapter class."
+
+interview:
+  - q: "What is a marker interface? Give examples."
+    a: "An interface with no methods, used to label a class as having some property that other code checks at run time, typically with `instanceof`. `Serializable`, `Cloneable` and `RandomAccess` are the standard examples."
+  - q: "If a marker interface has no methods, how does it give a class any ability?"
+    a: "It does not. The ability is implemented by the code that looks for the marker: serialization refuses unmarked objects, `Object.clone()` throws `CloneNotSupportedException` for classes that are not `Cloneable`. The marker is only the signal that such code reads."
+  - q: "Marker interface or annotation: how do you choose?"
+    a: "A marker interface creates a type, so a method parameter of that type gives compile-time checking, and it applies only to classes. An annotation can carry values and can be placed on methods and fields, but checking it happens at run time or in a tool. Use the interface when you need the type, the annotation otherwise."
+  - q: "What is an adapter class?"
+    a: "A class that implements an interface with empty method bodies so that subclasses override only the methods they care about. `WindowAdapter` and `GenericServlet` are examples. It is unrelated to the Adapter design pattern, which converts one interface into another."
+  - q: "Why are adapter classes rare in modern APIs?"
+    a: "Since Java 8 an interface can give its optional methods default bodies, which provides the same convenience without consuming the implementing class's only superclass."
+
+exercise:
+  title: "Mark what may be exported"
+  prompt: |
+    A report tool must print only the records that are safe to export.
+
+    1. Declare an empty marker interface `Exportable`.
+    2. Make `Invoice` implement it. Leave `Password` unmarked.
+    3. Complete `export` so that it prints `Exported: ` plus the record's label when the record is `Exportable`, and `Skipped: ` plus the label otherwise.
+  starter: |
+    class Record {
+        final String label;
+
+        Record(String label) {
+            this.label = label;
+        }
+    }
+
+    class Invoice extends Record {
+        Invoice(String label) {
+            super(label);
+        }
+    }
+
+    class Password extends Record {
+        Password(String label) {
+            super(label);
+        }
+    }
+
+    public class Main {
+        static void export(Record record) {
+            // Check for the marker here.
+        }
+
+        public static void main(String[] args) {
+            export(new Invoice("invoice 17"));
+            export(new Password("admin login"));
+            export(new Invoice("invoice 18"));
+        }
+    }
+  expectedOutput: |
+    Exported: invoice 17
+    Skipped: admin login
+    Exported: invoice 18
+  hints:
+    - "A marker is declared as `interface Exportable { }`."
+    - "A class can both extend and implement: `class Invoice extends Record implements Exportable`."
+    - "Test with `record instanceof Exportable`."
+
+checkpoint:
+  - type: mcq
+    prompt: "A class implements `Cloneable`. What has the class gained?"
+    options:
+      - "A public `clone()` method inherited from `Cloneable`"
+      - "Nothing but a label; `Object.clone()` checks for it before copying"
+      - "Automatic deep copying of all its fields"
+      - "The ability to be written to a file"
+    answer: 1
+    explain: "`Cloneable` declares no methods. Its only effect is that `Object.clone()`, which performs the copy, no longer throws `CloneNotSupportedException` for objects of this class."
+  - type: mcq
+    prompt: "What does a marker interface offer that an annotation does not?"
+    options:
+      - "It can carry values such as a name or a number"
+      - "It can be placed on individual methods"
+      - "It defines a type, so a method parameter can require marked objects at compile time"
+      - "It is removed from the class file after compilation"
+    answer: 2
+    explain: "Carrying values and marking methods are things annotations can do and markers cannot. The marker's advantage is that it is a type the compiler can check."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      interface Alarm {
+          void onSmoke();
+
+          void onHeat();
+      }
+
+      class AlarmAdapter implements Alarm {
+          @Override
+          public void onSmoke() {
+          }
+
+          @Override
+          public void onHeat() {
+          }
+      }
+
+      class Sprinkler extends AlarmAdapter {
+          public void onHeats() {
+              System.out.println("Water on");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Alarm alarm = new Sprinkler();
+              alarm.onSmoke();
+              alarm.onHeat();
+              System.out.println("done");
+          }
+      }
+    options:
+      - "Water on, then done"
+      - "done"
+      - "It does not compile: `Sprinkler` does not implement `onHeat()`"
+      - "It does not compile: `onHeats()` is not in the interface"
+    answer: 1
+    explain: "`onHeats()` is a misspelling, so it is a new method, not an override. The adapter's empty `onHeat()` runs and prints nothing. With `@Override` on the method the compiler would have reported the mistake."
+
+related: [interfaces, interface-default-methods, object-cloning, object-type-casting, interface-vs-abstract-class]
+references:
+  - { label: "Serializable — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/io/Serializable.html" }
+  - { label: "Cloneable — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Cloneable.html" }
+  - { label: "RandomAccess — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/RandomAccess.html" }
+  - { label: "WindowAdapter — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/event/WindowAdapter.html" }

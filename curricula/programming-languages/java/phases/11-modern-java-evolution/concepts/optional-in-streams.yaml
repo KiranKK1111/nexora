@@ -1,0 +1,15 @@
+id: "optional-in-streams"
+title: "Optional in stream pipelines"
+summary: "Handle the results that may be absent — `findFirst`, `min`, `max`, `reduce` — without `null` checks: transform with `map`, supply a default with `orElse` or `orElseGet`, and flatten a stream of optionals with `Optional.stream`."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Name the stream operations that return an `Optional` and explain why they do."
+  - "Chain `map`, `filter` and `orElse` on a pipeline's result instead of calling `get`."
+  - "Explain the difference between `orElse` and `orElseGet` when the default is expensive."
+  - "Use `flatMap(Optional::stream)` (Java 9) to drop empty results."
+prerequisites:
+  - "stream-terminal-operations"
+covers: []

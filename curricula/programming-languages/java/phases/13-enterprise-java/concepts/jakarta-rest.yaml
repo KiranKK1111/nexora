@@ -1,0 +1,17 @@
+id: "jakarta-rest"
+title: "Building REST endpoints with Jakarta REST"
+summary: "Jakarta REST (formerly JAX-RS) maps annotated methods to HTTP: `@Path`, `@GET`, `@POST`, `@PathParam` and `@Produces`. Build a small resource class that converts between JSON and Java objects and returns proper responses, and see how it relates to a servlet underneath."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Write a resource class with path, query and body parameters."
+  - "Return a `Response` with an explicit status, headers and entity."
+  - "Explain how JSON is bound to and from Java objects."
+  - "Map exceptions to HTTP responses with an `ExceptionMapper`."
+prerequisites:
+  - "rest-api-design"
+  - "servlet-fundamentals"
+covers:
+  - "r13.restful-api-development"

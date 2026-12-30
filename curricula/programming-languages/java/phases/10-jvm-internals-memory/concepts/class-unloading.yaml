@@ -1,0 +1,18 @@
+id: "class-unloading"
+title: "Class unloading"
+summary: "Classes are garbage too. A class can be unloaded only when its defining class loader becomes unreachable — which explains both how application servers redeploy code and why one stray reference leaks an entire application's classes."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 20
+status: "outline"
+objectives:
+  - "State the condition under which a class and its metadata can be unloaded."
+  - "Explain why classes defined by the built-in loaders are never unloaded."
+  - "Describe a class loader leak and how it ends in `OutOfMemoryError: Metaspace`."
+  - "Observe class unloading with `-Xlog:class+unload`."
+prerequisites:
+  - "class-loaders"
+  - "method-area-and-metaspace"
+  - "garbage-collection-basics"
+covers:
+  - "r10.class-unloading"

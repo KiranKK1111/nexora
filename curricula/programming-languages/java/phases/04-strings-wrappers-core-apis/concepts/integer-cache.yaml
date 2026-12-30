@@ -1,0 +1,434 @@
+id: integer-cache
+title: "The Integer cache and the == trap"
+summary: "`Integer a = 127, b = 127` are the same object; `Integer c = 128, d = 128` are not. See the cache of small values that explains it, and why `==` on wrappers is a bug even when it appears to work."
+classification: core
+difficulty: intermediate
+minutes: 15
+status: interactive
+objectives:
+  - "State which boxed values are cached and shared."
+  - "Predict the result of `==` between two wrappers, and between a wrapper and a primitive."
+  - "Explain why a test with small numbers can pass while production with large numbers fails."
+  - "Compare wrapper objects correctly."
+prerequisites: [autoboxing-and-unboxing, string-pool]
+covers:
+  - n11.wrapper-cache
+
+why: |
+  Boxing calls `Integer.valueOf`, and allocating a fresh object for every `0`, `1` and `-1` in a program would be wasteful — small numbers are by far the most common. So `valueOf` keeps a ready-made object for each value from −128 to 127 and hands out the same one every time.
+
+  This optimisation is invisible until someone compares two `Integer` variables with `==`. Then it produces one of Java's most notorious bugs: the comparison is `true` for small values and `false` for large ones. Unit tests, which tend to use ids like 1, 2 and 42, pass. Production, where ids are in the thousands, fails.
+
+analogy: |
+  A cloakroom keeps one permanent, numbered tag for each of its first 256 hooks. Ask twice for tag 12 and you are handed the very same piece of plastic. On a busy night the overflow hooks get tags written on fresh slips of paper: ask twice for 300 and you get two different slips that both say 300.
+
+  "Do these say the same number?" is `equals`. "Is this physically the same tag?" is `==`. The second question has an answer that depends on how the cloakroom is organised, which is none of your business.
+
+explain:
+  beginner: |
+    When Java turns an `int` into an `Integer`, it reuses an existing object if the value is between **−128 and 127**. Outside that range it creates a new object each time.
+
+    `==` between two `Integer` variables checks whether they are the **same object**, not whether they hold the same number. So:
+
+    - two `Integer` variables both set to 127 → `==` is `true` (one shared object);
+    - two `Integer` variables both set to 128 → `==` is `false` (two objects).
+
+    The rule that keeps you safe is simple: compare wrapper objects with `equals`, never with `==`.
+  intermediate: |
+    The cache belongs to `Integer.valueOf(int)`, and therefore to autoboxing, which calls it. A table of 256 `Integer` objects is created when the class is first used; `valueOf` returns an entry of that table for values in range and allocates otherwise.
+
+    The other wrappers behave similarly:
+
+    - `Byte`, `Short`, `Long` — −128 to 127 are shared (for `Byte` that is every value).
+    - `Character` — code points 0 to 127 are shared.
+    - `Boolean` — only two objects exist, `Boolean.TRUE` and `Boolean.FALSE`.
+    - `Float`, `Double` — no cache; every boxing creates an object.
+
+    What `==` does depends on the operand types:
+
+    - wrapper `==` wrapper — a **reference** comparison;
+    - wrapper `==` primitive — the wrapper is **unboxed** and the values are compared.
+
+    That is why `c == 128` is `true` while `c == d` is `false` for two `Integer` variables holding 128. The relational operators `<`, `>`, `<=` and `>=` always unbox, so they are always numeric; only `==` and `!=` have the trap.
+  advanced: |
+    The language guarantees the sharing for small values: boxing `true`, `false`, a `char` from `\u0000` to `\u007f`, or an integer from −128 to 127 always yields identical references (JLS §5.1.7). It deliberately says nothing about other values, so an implementation may cache more.
+
+    HotSpot's cache lives in the private nested class `Integer.IntegerCache`. Its upper bound can be raised with `-XX:AutoBoxCacheMax=<n>` (the lower bound is fixed at −128), which means the answer to "is `Integer.valueOf(1000) == Integer.valueOf(1000)`?" depends on how the JVM was started. Code whose correctness varies with a tuning flag is broken code.
+
+    This is the flyweight pattern, the same idea as the string pool: immutable values can be shared freely, so common ones are created once. Wrapper constructors bypassed the cache — one reason they are deprecated for removal — and `valueOf` is the form the compiler uses for autoboxing.
+
+    The wrappers are value-based classes: the platform reserves the right to treat two boxes with the same value as indistinguishable. Since Java 16, `javac` warns about synchronising on them, and static analysers flag `==` between wrappers. Treat object identity of a wrapper as undefined, and compare with `equals`, `Objects.equals` (null-safe) or by unboxing.
+
+walkthrough:
+  title: "127 is shared, 128 is not"
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            Integer a = 127;
+            Integer b = 127;
+            Integer c = 128;
+            Integer d = 128;
+            System.out.println(a == b);
+            System.out.println(c == d);
+            System.out.println(c.equals(d));
+            System.out.println(c == 128);
+        }
+    }
+  steps:
+    - title: "Boxing 127 takes an object from the cache"
+      body: "The line compiles to `Integer.valueOf(127)`. The `Integer` class already holds one object for every value from −128 to 127, so no object is created: `a` refers to the cached 127."
+      lines: [3]
+      metrics:
+        - { label: "objects created", value: "0", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Integer, ref: c127, state: new }
+        heap:
+          - { id: c127, type: Integer, value: "127", region: static, state: active, note: "IntegerCache: -128 … 127" }
+    - title: "Boxing 127 again returns the same object"
+      body: "`Integer.valueOf(127)` gives out the same cached object a second time. `a` and `b` hold identical references."
+      lines: [4]
+      metrics:
+        - { label: "objects created", value: "0", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Integer, ref: c127 }
+              - { name: b, type: Integer, ref: c127, state: new }
+        heap:
+          - { id: c127, type: Integer, value: "127", region: static, state: active, note: "IntegerCache: -128 … 127" }
+    - title: "128 is outside the cache"
+      body: "One more than the limit. `Integer.valueOf(128)` finds nothing in the cache and allocates a new `Integer` on the heap."
+      lines: [5]
+      metrics:
+        - { label: "objects created", value: "1", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Integer, ref: c127 }
+              - { name: b, type: Integer, ref: c127 }
+              - { name: c, type: Integer, ref: h1, state: new }
+        heap:
+          - { id: c127, type: Integer, value: "127", region: static, note: "IntegerCache: -128 … 127" }
+          - { id: h1, type: Integer, value: "128", state: new }
+    - title: "A second 128 is a second object"
+      body: "The same call with the same value allocates again. `c` and `d` hold equal numbers in two different objects."
+      lines: [6]
+      metrics:
+        - { label: "objects created", value: "2", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Integer, ref: c127 }
+              - { name: b, type: Integer, ref: c127 }
+              - { name: c, type: Integer, ref: h1 }
+              - { name: d, type: Integer, ref: h2, state: new }
+        heap:
+          - { id: c127, type: Integer, value: "127", region: static, note: "IntegerCache: -128 … 127" }
+          - { id: h1, type: Integer, value: "128" }
+          - { id: h2, type: Integer, value: "128", state: new }
+    - title: "a == b: same object, true"
+      body: "`==` on two references asks whether they point at one object. They do — the cached 127 — so it prints `true`. It looks as if `==` compares numbers. It does not."
+      lines: [7]
+      output: "true"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Integer, ref: c127, state: active }
+              - { name: b, type: Integer, ref: c127, state: active }
+              - { name: c, type: Integer, ref: h1, state: dim }
+              - { name: d, type: Integer, ref: h2, state: dim }
+        heap:
+          - { id: c127, type: Integer, value: "127", region: static, state: active, note: "IntegerCache: -128 … 127" }
+          - { id: h1, type: Integer, value: "128", state: dim }
+          - { id: h2, type: Integer, value: "128", state: dim }
+    - title: "c == d: different objects, false"
+      body: "The same operator on the same kind of variables with equal numbers — and the answer flips, because these are two separate objects."
+      lines: [8]
+      output: "true\nfalse"
+      callout: { kind: warn, text: "A test that uses small numbers passes. Real data with larger numbers fails. Nothing in the source changed." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Integer, ref: c127, state: dim }
+              - { name: b, type: Integer, ref: c127, state: dim }
+              - { name: c, type: Integer, ref: h1, state: active }
+              - { name: d, type: Integer, ref: h2, state: active }
+        heap:
+          - { id: c127, type: Integer, value: "127", region: static, state: dim, note: "IntegerCache: -128 … 127" }
+          - { id: h1, type: Integer, value: "128", state: active }
+          - { id: h2, type: Integer, value: "128", state: active }
+    - title: "equals compares the numbers"
+      body: "`equals` looks inside both objects and compares the `int` values: 128 and 128. It is `true` whatever the values and wherever the objects came from."
+      lines: [9]
+      output: "true\nfalse\ntrue"
+      callout: { kind: insight, text: "Wrapper objects: `equals`. Always." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Integer, ref: c127, state: dim }
+              - { name: b, type: Integer, ref: c127, state: dim }
+              - { name: c, type: Integer, ref: h1, state: active }
+              - { name: d, type: Integer, ref: h2, state: active }
+        heap:
+          - { id: c127, type: Integer, value: "127", region: static, state: dim, note: "IntegerCache: -128 … 127" }
+          - { id: h1, type: Integer, value: "128", state: active }
+          - { id: h2, type: Integer, value: "128", state: active }
+    - title: "A primitive on one side forces unboxing"
+      body: "`128` here is an `int`. Comparing an `Integer` with an `int` unboxes the wrapper — `c.intValue() == 128` — so the comparison is numeric and `true`."
+      lines: [10]
+      output: "true\nfalse\ntrue\ntrue"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Integer, ref: c127, state: dim }
+              - { name: b, type: Integer, ref: c127, state: dim }
+              - { name: c, type: Integer, ref: h1, state: active }
+              - { name: d, type: Integer, ref: h2, state: dim }
+        heap:
+          - { id: c127, type: Integer, value: "127", region: static, state: dim, note: "IntegerCache: -128 … 127" }
+          - { id: h1, type: Integer, value: "128", state: active, note: "c.intValue() == 128" }
+          - { id: h2, type: Integer, value: "128", state: dim }
+
+examples:
+  - title: "The cache boundaries of each wrapper"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Integer low1 = -128;
+              Integer low2 = -128;
+              Integer under1 = -129;
+              Integer under2 = -129;
+              System.out.println((low1 == low2) + " " + (under1 == under2));
+
+              Long long1 = 127L;
+              Long long2 = 127L;
+              Long long3 = 128L;
+              Long long4 = 128L;
+              System.out.println((long1 == long2) + " " + (long3 == long4));
+
+              Character char1 = 'a';
+              Character char2 = 'a';
+              Boolean yes1 = true;
+              Boolean yes2 = true;
+              System.out.println((char1 == char2) + " " + (yes1 == yes2));
+
+              Double double1 = 1.0;
+              Double double2 = 1.0;
+              System.out.println(double1 == double2);
+              System.out.println(double1.equals(double2));
+          }
+      }
+    notes:
+      - { lines: "3-7", text: "−128 is the lowest cached value; −129 is outside." }
+      - { lines: "9-13", text: "`Long` shares the same range." }
+      - { lines: "15-19", text: "`'a'` is code point 97, inside `Character`'s 0–127 cache. `Boolean` has only two objects in total." }
+      - { lines: "21-23", text: "`Double` has no cache at all: even 1.0 is boxed into a new object each time." }
+    output: |
+      true false
+      true false
+      true true
+      false
+      true
+  - title: "How the bug looks in real code"
+    runnable: true
+    code: |
+      import java.util.List;
+      import java.util.Objects;
+
+      public class Main {
+          static boolean sameId(Integer first, Integer second) {
+              return first == second;
+          }
+
+          static boolean sameIdFixed(Integer first, Integer second) {
+              return Objects.equals(first, second);
+          }
+
+          public static void main(String[] args) {
+              System.out.println(sameId(100, 100));
+              System.out.println(sameId(5000, 5000));
+              System.out.println(sameIdFixed(5000, 5000));
+
+              List<Integer> ids = List.of(5000, 5000);
+              System.out.println(ids.get(0) == ids.get(1));
+              System.out.println(ids.get(0).equals(ids.get(1)));
+              System.out.println(ids.get(0) >= ids.get(1));
+          }
+      }
+    notes:
+      - { lines: "6", text: "The parameters are `Integer`, so `==` compares references." }
+      - { lines: "14-15", text: "The method is right for 100 and wrong for 5000 — the classic sign of this bug." }
+      - { lines: "10", text: "`Objects.equals` compares values and also copes with null on either side." }
+      - { lines: "19", text: "Elements of a collection are always wrappers, so `==` between them is a reference comparison." }
+      - { lines: "21", text: "`>=` has no meaning for references, so both sides are unboxed. Only `==` and `!=` are affected." }
+    output: |
+      true
+      false
+      true
+      false
+      true
+      true
+
+useCases:
+  - "Reviewing code that compares ids, counts or status codes held in `Integer` or `Long` fields."
+  - "Debugging a comparison that works in tests and fails with production-sized values."
+  - "Comparing elements taken from collections and maps, which are always boxed."
+  - "Answering one of the most frequently asked Java interview questions."
+
+mistakes:
+  - title: "Comparing two wrappers with =="
+    detail: "`if (order.getCustomerId() == customer.getId())` with `Long` getters is `true` for ids up to 127 and `false` beyond, because it compares object references."
+    fix: "`Objects.equals(a, b)`, `a.equals(b)`, or make the getters return primitives."
+  - title: "Concluding that == is fine because a test passed"
+    detail: "Test data uses small numbers that happen to be cached, so the reference comparison succeeds by accident."
+    fix: "Include values above 127 in tests, and enable the IDE or static-analysis inspection that flags `==` on boxed types."
+  - title: "Relying on the cache size"
+    detail: "The upper bound of the `Integer` cache can be changed with a JVM flag, and nothing guarantees that values outside −128…127 are *not* cached."
+    fix: "Write code whose result does not depend on object identity."
+  - title: "Using != to detect a change between two wrappers"
+    detail: "`if (oldValue != newValue)` on `Integer` fields reports a change for two equal values above 127."
+    fix: "`if (!Objects.equals(oldValue, newValue))`."
+
+bestPractices:
+  - "Compare wrapper objects with `equals` or `Objects.equals`; reserve `==` for primitives."
+  - "Prefer primitive fields and return types where null is not a meaningful value — then `==` is correct."
+  - "Use `Integer.compare(a, b)` or `a.compareTo(b)` for ordering."
+  - "Turn on compiler and IDE warnings for reference comparison of boxed types."
+  - "Never synchronise on a wrapper object: cached instances are shared across the whole JVM."
+
+performance: |
+  The cache removes allocation for the values programs use most. Boxing a small number is an array lookup; boxing a large one is an allocation. Enlarging the cache with `-XX:AutoBoxCacheMax` helps only in rare, measured cases of heavy boxing in a known range; replacing the boxing with primitives is almost always the better fix.
+
+comparison:
+  title: "What == means for each pair of operands"
+  columns: ["Left", "Right", "What is compared", "`128 == 128`"]
+  rows:
+    - ["`int`", "`int`", "Values", "true"]
+    - ["`Integer`", "`int`", "Values — the wrapper is unboxed", "true"]
+    - ["`Integer`", "`Integer`", "References", "false with default JVM settings"]
+    - ["`Integer.equals(Integer)`", "—", "Values", "true"]
+    - ["`Long.equals(Integer)`", "—", "Type first, then value", "false — different classes"]
+
+interview:
+  - q: "Why is `Integer a = 127, b = 127; a == b` true but false for 128?"
+    a: "Autoboxing calls `Integer.valueOf`, which returns a shared cached object for values from −128 to 127 and a new object otherwise. `==` on two `Integer` references compares identity, so two cached 127s are the same object and two 128s are different objects. `equals` compares the values and is true in both cases."
+  - q: "Which wrapper classes cache values?"
+    a: "`Byte` (all values), `Short`, `Integer` and `Long` (−128 to 127), `Character` (0 to 127) and `Boolean` (both values). `Float` and `Double` do not cache. The upper bound for `Integer` can be raised with `-XX:AutoBoxCacheMax`."
+  - q: "How should two Integer objects be compared?"
+    a: "With `equals`, or `Objects.equals` when either may be null, or by unboxing to `int`. `==` compares references and only appears to work for cached values."
+  - q: "What does `Integer i = 128; i == 128` print, and why?"
+    a: "`true`. When one operand of `==` is a primitive, the wrapper is unboxed and the comparison is numeric. The identity problem arises only when both operands are wrapper references."
+  - q: "Why does Java cache small integers at all?"
+    a: "Small values are overwhelmingly the most frequently boxed, and wrapper objects are immutable, so one shared instance per value saves allocation and memory at no risk. It is the flyweight pattern, like the string pool."
+
+exercise:
+  title: "The comparison that counts only half"
+  prompt: |
+    `countMatches` should count the positions where both arrays hold the same number. All four positions match, yet the program prints 2.
+
+    Fix the comparison so that it prints 4.
+  starter: |
+    public class Main {
+        static int countMatches(Integer[] expected, Integer[] actual) {
+            int matches = 0;
+            for (int i = 0; i < expected.length; i++) {
+                if (expected[i] == actual[i]) {
+                    matches++;
+                }
+            }
+            return matches;
+        }
+
+        public static void main(String[] args) {
+            Integer[] expected = {7, 120, 300, 4500};
+            Integer[] actual = {7, 120, 300, 4500};
+            System.out.println(countMatches(expected, actual));
+        }
+    }
+  expectedOutput: |
+    4
+  hints:
+    - "7 and 120 are inside the cache; 300 and 4500 are separate objects in each array."
+    - "Replace `==` with `expected[i].equals(actual[i])`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print with default JVM settings?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Integer x = 100;
+              Integer y = 100;
+              Integer p = 200;
+              Integer q = 200;
+              System.out.println((x == y) + " " + (p == q) + " " + p.equals(q));
+          }
+      }
+    options:
+      - "true true true"
+      - "true false true"
+      - "false false true"
+      - "true false false"
+    answer: 1
+    explain: "100 is inside the −128…127 cache, so `x` and `y` are one object. 200 is outside, so `p` and `q` are two objects and `==` is `false`. `equals` compares the values and is `true`."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Integer a = 1000;
+              int b = 1000;
+              Integer c = 1000;
+              System.out.println((a == b) + " " + (a == c) + " " + (a <= c));
+          }
+      }
+    options:
+      - "true true true"
+      - "false false true"
+      - "true false true"
+      - "true false false"
+    answer: 2
+    explain: "`a == b` has a primitive operand, so `a` is unboxed and the values match. `a == c` compares two references to different objects. `<=` always unboxes, so it compares 1000 with 1000."
+  - type: mcq
+    prompt: "Which values does `Integer.valueOf` guarantee to return as shared objects?"
+    options:
+      - "0 to 255"
+      - "−128 to 127"
+      - "−127 to 128"
+      - "Every value — `Integer` objects are always shared"
+    answer: 1
+    explain: "The guaranteed range is −128 to 127, the range of a `byte`. The upper limit can be raised by a JVM option, but code must not depend on that."
+  - type: mcq
+    prompt: "Two `Long` fields hold customer ids. Which comparison is correct for every id, including null on either side?"
+    options:
+      - "`id1 == id2`"
+      - "`id1.equals(id2)`"
+      - "`Objects.equals(id1, id2)`"
+      - "`id1.longValue() == id2.longValue()`"
+    answer: 2
+    explain: "`==` compares references. `id1.equals(id2)` and the unboxing version both throw when `id1` is null. `Objects.equals` compares values and treats null safely."
+
+related: [autoboxing-and-unboxing, string-pool, wrapper-classes]
+references:
+  - { label: "Integer.valueOf — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html#valueOf(int)" }
+  - { label: "The Java Language Specification, §5.1.7: Boxing Conversion", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-5.html#jls-5.1.7" }
+  - { label: "JEP 390: Warnings for Value-Based Classes", url: "https://openjdk.org/jeps/390" }

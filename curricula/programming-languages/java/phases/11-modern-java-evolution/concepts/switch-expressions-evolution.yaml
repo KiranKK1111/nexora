@@ -1,0 +1,15 @@
+id: "switch-expressions-evolution"
+title: "Switch expressions: from preview to standard"
+summary: "Follow the first feature delivered through the preview process: switch expressions were a preview in Java 12, revised with `yield` in Java 13 and made final in Java 14, bringing arrow labels, no fall-through and exhaustiveness."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Rewrite a fall-through switch statement as a switch expression with arrow labels."
+  - "Use `yield` to return a value from a block."
+  - "Explain exhaustiveness and when a `default` branch is required."
+  - "Recount the path from preview (Java 12 and 13) to final (Java 14) and what changed on the way."
+prerequisites: []
+covers:
+  - "r11.java-14-records-and-switch-evolution"

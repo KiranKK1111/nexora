@@ -1,0 +1,15 @@
+id: "private-interface-methods"
+title: "Private interface methods"
+summary: "Share code between default methods without publishing it: since Java 9 an interface can declare private methods and private static methods."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 10
+status: "outline"
+objectives:
+  - "Extract logic repeated in two default methods into a private interface method."
+  - "State which combinations of modifiers are legal in an interface as of Java 9."
+  - "Explain why private interface methods are not inherited and cannot be abstract."
+prerequisites:
+  - "interface-default-and-static-methods"
+covers:
+  - "r11.private-interface-methods"

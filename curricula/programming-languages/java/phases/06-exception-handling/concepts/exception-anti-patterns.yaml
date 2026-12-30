@@ -1,0 +1,324 @@
+id: exception-anti-patterns
+title: "Exception anti-patterns"
+summary: "The habits that hide bugs: swallowed exceptions, catch-all handlers, lost causes, `printStackTrace` in production and `return` in `finally` — what each one costs and what to write instead."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: guide
+objectives:
+  - "Recognise the common exception-handling anti-patterns when reading code."
+  - "Explain, for each one, what information or behaviour is lost."
+  - "Rewrite each anti-pattern into a handler that keeps the failure visible."
+prerequisites: [exception-handling-design]
+covers:
+  - r06.exception-anti-patterns
+
+why: |
+  Most damage done with exceptions comes from code that was written to make an error message go away. The compiler complains about an unhandled exception, or a test prints a stack trace, and the quickest way to silence it is a `catch` block that does nothing much. The program now compiles and the trace is gone. So is the only signal that something is wrong.
+
+  These shortcuts are tempting because they work on the day they are written. They fail months later, as a report with a wrong total or a job that "succeeded" without doing anything, and by then the evidence has been thrown away. Learning to spot them is one of the most valuable code-review skills you can have.
+
+explain:
+  beginner: |
+    Five patterns cause most of the trouble.
+
+    - **Swallowing.** `catch (Exception e) { }` — the exception is caught and nothing is done. The program continues as if the failed statement had worked.
+    - **Catching everything.** `catch (Exception e)` or `catch (Throwable t)` around code where you expected one particular failure. The handler also catches every bug you did not expect and treats it the same way.
+    - **Losing the cause.** `throw new OrderException("failed")` inside a handler, without passing the caught exception along. The stack trace of the real problem is gone.
+    - **`printStackTrace()` as handling.** The trace goes to the console and the program carries on. Nobody is watching the console of a server.
+    - **`return` in `finally`.** A `return` inside `finally` replaces whatever the `try` block was doing, including an exception on its way out. The exception vanishes without a trace.
+
+    They share one effect: a failure happened and the program no longer shows it. The rule that guards against all five is simple. **A handler must either deal with the problem or pass it on with everything it knows.**
+  intermediate: |
+    **Swallowing** is worst where it is quietest. In a loop it turns "one record is malformed" into "the total is wrong and nobody knows". If ignoring really is correct — a best-effort cleanup, say — catch the narrowest type, and write a comment that says why.
+
+    **Catch-all handlers** change meaning over time. Written around `parseInt`, `catch (Exception e) { return 0; }` means "not a number". After someone adds an array access to the same `try`, it also means "index out of range" and "the array was null". Catch the type you mean.
+
+    `catch (Exception e)` has another victim: `InterruptedException`. Swallowing it discards a request to stop the thread, and shutdown hangs. `catch (Throwable t)` goes further and catches `OutOfMemoryError` and `StackOverflowError`, after which the program limps on in an unknown state.
+
+    **Losing the cause** has several disguises:
+
+    - `throw new AppException(e.getMessage())` — keeps the text, drops the class and the trace.
+    - `log.error("Failed: " + e)` — logs `toString()` only; pass the exception as its own argument so the logger prints the trace.
+    - `throw e.getCause()` — discards the outer exception's context.
+
+    **Log-and-rethrow** at each level writes one failure to the log several times.
+
+    **Generic throwing.** `throw new Exception("bad input")` or `throw new RuntimeException("error")` gives callers nothing to catch selectively, and `throws Exception` on a method forces every caller into a catch-all. Throw a specific standard exception or one of your own.
+
+    **Exceptions as control flow** — ending a loop with an out-of-bounds exception, returning a value by throwing it — hides intent and is slow.
+
+    **Catching `NullPointerException`** (or any JVM-raised runtime exception) to avoid a check. The `try` block grows, and an unrelated `null` inside it is absorbed as well.
+
+    **Relying on `finally` for results.** Besides `return`, a `break`, `continue` or a new exception thrown from `finally` equally discards the exception in flight.
+  advanced: |
+    Tools catch much of this. `javac -Xlint:finally` warns about a `finally` block that cannot complete normally, and `-Xlint:try` about an unused resource. Static analysers such as Error Prone, SpotBugs and SonarQube ship rules for empty catch blocks, caught-and-ignored `InterruptedException`, dropped causes, and `catch (Throwable)`. Enabling them in the build is cheaper than finding the same things in review.
+
+    `printStackTrace()` is unsuitable for production for concrete reasons, beyond style: it writes to `System.err`, which may not be captured at all; the output has no timestamp, thread name, severity or request identifier; several threads printing at once interleave their lines; and it bypasses whatever routing, sampling and alerting the logging system provides.
+
+    The swallowing variants that survive review are the indirect ones. A task submitted to an executor stores its exception in the `Future`; if `get()` is never called, the failure is never seen. A `CompletableFuture` chain without a terminal `exceptionally`, `handle` or `join` does the same. A stream pipeline whose lambda catches and returns `null` pushes the failure into a later `NullPointerException`. An overridden `close()` that throws from a hand-written `finally` masks the exception from the body — the problem try-with-resources and suppressed exceptions were designed to remove.
+
+    Over-wrapping is the opposite failure. Each layer wraps in its own exception "to be safe", and the log shows six `Caused by` sections that all say the same thing. Wrap when the abstraction changes; otherwise let the exception through untouched. And never make decisions by parsing an exception's message text: messages are for people and change between versions. If callers need to distinguish cases, give them distinct exception classes or a field with a code.
+
+examples:
+  - title: "A swallowed exception produces a confident wrong answer"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String[] amounts = {"120", "8o", "45"};
+              System.out.println("swallowing: " + totalSwallowing(amounts));
+              try {
+                  System.out.println("honest: " + total(amounts));
+              } catch (IllegalArgumentException e) {
+                  System.out.println("honest: " + e.getMessage());
+              }
+          }
+
+          static int totalSwallowing(String[] amounts) {
+              int total = 0;
+              for (String amount : amounts) {
+                  try {
+                      total += Integer.parseInt(amount);
+                  } catch (Exception e) {
+                      // ignored
+                  }
+              }
+              return total;
+          }
+
+          static int total(String[] amounts) {
+              int total = 0;
+              for (int i = 0; i < amounts.length; i++) {
+                  try {
+                      total += Integer.parseInt(amounts[i]);
+                  } catch (NumberFormatException e) {
+                      throw new IllegalArgumentException(
+                              "amount " + (i + 1) + " is not a number: " + amounts[i], e);
+                  }
+              }
+              return total;
+          }
+      }
+    notes:
+      - { lines: "17-19", text: "The anti-pattern. The second amount, `8o` with a letter o, is skipped without a word." }
+      - { lines: "4", text: "Prints 165. It looks like a perfectly good total, and 80 is missing from it." }
+      - { lines: "29-31", text: "The honest version catches only the failure it expects, says which amount is bad and keeps the original exception as the cause." }
+      - { lines: "6", text: "`total` throws before `println` is called, so nothing is printed here; the handler on the next lines reports the problem instead." }
+    output: |
+      swallowing: 165
+      honest: amount 2 is not a number: 8o
+  - title: "One catch-all, three different problems"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String[] discounts = {"10", "n/a", null};
+              for (int i = 0; i <= 3; i++) {
+                  System.out.println(i + " -> " + percent(discounts, i));
+              }
+          }
+
+          static int percent(String[] values, int index) {
+              try {
+                  return Integer.parseInt(values[index].trim());
+              } catch (Exception e) {
+                  return 0;
+              }
+          }
+      }
+    notes:
+      - { lines: "12-13", text: "Written to mean “no discount given”. That is true only for index 1." }
+      - { lines: "11", text: "Index 2 holds `null`, so `trim()` throws a `NullPointerException`; index 3 does not exist, so the array access throws an `ArrayIndexOutOfBoundsException`. Both are bugs, and both are reported as a discount of 0." }
+      - { lines: "4", text: "The loop bound itself is wrong — `<=` runs one index too far — and the catch-all hides that too. With `catch (NumberFormatException e)` the program would have stopped at index 2 and pointed at the problem." }
+    output: |
+      0 -> 10
+      1 -> 0
+      2 -> 0
+      3 -> 0
+  - title: "return in finally overrides everything"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(parse("12"));
+              System.out.println(parse("twelve"));
+          }
+
+          @SuppressWarnings("finally")
+          static int parse(String text) {
+              try {
+                  return Integer.parseInt(text);
+              } finally {
+                  return -1;
+              }
+          }
+      }
+    notes:
+      - { lines: "10", text: "For `12` this prepares to return 12. For `twelve` it throws a `NumberFormatException`." }
+      - { lines: "12", text: "`finally` runs in both cases, and its own `return` replaces whatever was in progress: the value 12 in one call, the exception in the other." }
+      - { lines: "7", text: "The compiler warns about this pattern when `-Xlint:finally` is on. The annotation is here only so that the example compiles without the warning." }
+    output: |
+      -1
+      -1
+
+useCases:
+  - "Code review: checking every `catch` block for what it does with the exception."
+  - "Investigating “it ran without errors but the data is wrong”, which is nearly always a swallowed exception."
+  - "Cleaning up legacy code before adding features to it."
+  - "Configuring static analysis so that the build rejects the worst patterns automatically."
+
+mistakes:
+  - title: "Silencing a checked exception to satisfy the compiler"
+    detail: "The compiler reports an unhandled `IOException`, and the quickest fix is `catch (IOException e) { }`. The file that could not be read is now treated as an empty file."
+    fix: "If the method cannot deal with it, declare it with `throws`, or wrap it in an unchecked exception with the cause. Both keep the failure visible."
+  - title: "Catching Exception around a large try block"
+    detail: "Twenty lines are inside the `try`, and the handler assumes the one failure the author had in mind. Any other exception from any of those lines is handled as if it were that one."
+    fix: "Keep the `try` block to the statements that can throw the expected exception, and name that exception."
+  - title: "Wrapping without the cause"
+    detail: "`throw new ServiceException(\"Lookup failed\")` in a handler replaces a precise trace with a vague one. Whoever reads the log has to reproduce the failure to learn what it was."
+    fix: "Always use the constructor that takes the cause: `new ServiceException(\"Lookup failed\", e)`."
+  - title: "Treating printStackTrace() as error handling"
+    detail: "After the trace is printed the method continues with variables that were never assigned their intended values, and fails again a few lines later in a more confusing way."
+    fix: "Decide what the method should do instead — return an alternative, or rethrow. Reporting belongs in a logger at the place where the exception is finally handled."
+  - title: "Swallowing InterruptedException"
+    detail: "`catch (InterruptedException e) { }` around `Thread.sleep` throws away a request to stop. The thread keeps working and the application will not shut down cleanly."
+    fix: "Rethrow it, or call `Thread.currentThread().interrupt()` in the handler and return."
+  - title: "Using an empty catch as an if statement"
+    detail: "`try { value = map.get(key).trim(); } catch (NullPointerException e) { value = \"\"; }` absorbs a `null` map and a `null` key along with the missing entry it was written for."
+    fix: "Test for the condition you mean: look the entry up, check it for `null`, then use it."
+
+bestPractices:
+  - "Never leave a `catch` block empty. If ignoring is truly correct, catch the narrowest type and explain why in a comment."
+  - "Catch the most specific exception that describes the failure you expect."
+  - "When you throw from a handler, pass the caught exception as the cause."
+  - "Give the logger the exception object itself, never only its message."
+  - "Keep `return`, `break`, `continue` and `throw` out of `finally` blocks."
+  - "Throw specific exception types; do not throw or declare plain `Exception`."
+  - "Turn on `-Xlint` and a static analyser, and treat their exception rules as build errors."
+
+security: |
+  Swallowed exceptions are a security problem as well as a correctness one. A failed signature check, permission lookup or input validation that is caught and ignored lets the request continue as though the check had passed — "fail open". Security checks must fail closed: when the check cannot be completed, the operation is refused. The opposite leak matters too: a catch-all that returns `e.toString()` to the client hands out class names, queries and paths.
+
+comparison:
+  title: "Anti-patterns and their replacements"
+  columns: ["Anti-pattern", "What is lost", "Write this instead"]
+  rows:
+    - ["Empty `catch` block", "The fact that anything failed", "Handle it, or let it propagate"]
+    - ["`catch (Exception e)` for one expected failure", "The difference between that failure and every bug", "Catch the specific type"]
+    - ["`catch (Throwable t)`", "The chance to stop after a fatal error", "Leave errors alone outside top-level handlers"]
+    - ["`throw new X(e.getMessage())`", "The original class and stack trace", "`throw new X(\"context\", e)`"]
+    - ["`e.printStackTrace()` and continue", "Timestamps, context and the decision what to do", "Log through a logger at the final handler"]
+    - ["`return` in `finally`", "The exception or return value in progress", "Use `finally` for cleanup only"]
+    - ["Log and rethrow at each level", "A readable log: one failure, one entry", "Log once where it is handled"]
+    - ["`throw new Exception(...)`", "The caller's ability to catch selectively", "A specific standard or custom exception"]
+    - ["Exception as a loop exit", "Readability and speed", "An explicit condition"]
+
+interview:
+  - q: "What is exception swallowing and why is it harmful?"
+    a: "Catching an exception and doing nothing with it, or nothing that makes the failure visible. The program continues as though the failed operation had succeeded, so it works with missing or wrong data, and the stack trace that would have explained the later symptoms no longer exists. It converts an obvious failure into a silent one."
+  - q: "Why is catching Exception or Throwable usually wrong?"
+    a: "The handler was written with one failure in mind but catches every subclass, including runtime exceptions that indicate bugs and, for `Exception`, `InterruptedException`. `Throwable` additionally catches errors such as `OutOfMemoryError`. All of them receive the same treatment, which is almost never appropriate. The legitimate use is a top-level handler that logs and terminates the unit of work."
+  - q: "What happens when a finally block contains a return statement?"
+    a: "The `finally` block's `return` completes the method, replacing any value the `try` or `catch` block was returning and discarding any exception that was propagating. The caller sees a normal return, and the exception is lost entirely. For that reason `finally` should contain only cleanup."
+  - q: "What is wrong with e.printStackTrace() in production code?"
+    a: "It writes to `System.err`, which may not be collected, without a timestamp, severity, thread or request context, and outside the logging system's routing and alerting. It is also usually a sign that no real handling decision was made: the code prints and then continues in a broken state. Production code logs through a logging framework at the point where the exception is handled."
+  - q: "How do you lose an exception's cause, and how do you avoid it?"
+    a: "By throwing a new exception from a handler without passing the caught one — for example `throw new AppException(e.getMessage())` — or by logging only its message. Avoid it with the constructor that accepts a cause, or `initCause`, and by passing the exception object itself to the logger."
+
+exercise:
+  title: "Stop hiding the bad reading"
+  prompt: |
+    `average` ignores readings it cannot parse. With the data in `main`, one reading contains the letter `l` in place of the digit 1, and the program prints `average 15` — a wrong answer with no warning.
+
+    Fix the handler. It should catch only the failure that `parseInt` reports and throw an `IllegalArgumentException` with the message `bad reading: ` followed by the text, keeping the original exception as the cause. Do not change `main`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String[] readings = {"21", "19", "2l", "20"};
+            try {
+                System.out.println("average " + average(readings));
+            } catch (IllegalArgumentException e) {
+                System.out.println("rejected: " + e.getMessage());
+                System.out.println("cause: " + e.getCause().getClass().getSimpleName());
+            }
+        }
+
+        static int average(String[] readings) {
+            int total = 0;
+            for (String reading : readings) {
+                try {
+                    total += Integer.parseInt(reading);
+                } catch (Exception e) {
+                    // ignore bad readings
+                }
+            }
+            return total / readings.length;
+        }
+    }
+  expectedOutput: |
+    rejected: bad reading: 2l
+    cause: NumberFormatException
+  hints:
+    - "Change the caught type to `NumberFormatException`."
+    - "`throw new IllegalArgumentException(\"bad reading: \" + reading, e);`"
+    - "A `NullPointerException` on the last line of `main` means the cause was not passed."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String[] items = {"1", "x", "3"};
+              int count = 0;
+              for (String item : items) {
+                  try {
+                      count += Integer.parseInt(item);
+                  } catch (NumberFormatException e) {
+                  }
+              }
+              System.out.println(count);
+          }
+      }
+    options:
+      - "4"
+      - "1"
+      - "0"
+      - "Nothing; it stops with a NumberFormatException"
+    answer: 0
+    explain: "The exception for `x` is caught by an empty handler, so the loop simply continues with the next item: 1 + 3 = 4. The output looks valid, which is exactly the danger — nothing tells you an item was dropped. It does not stop at 1, because the handler is inside the loop."
+  - type: mcq
+    prompt: "A handler reads `catch (SQLException e) { throw new DataException(\"Query failed: \" + e.getMessage()); }`. What has been lost?"
+    options:
+      - "Nothing; the message is preserved"
+      - "The original exception's class and stack trace"
+      - "The ability to catch `DataException`"
+      - "The message of the `SQLException`"
+    answer: 1
+    explain: "Only the text survives. The new exception has no cause, so its trace starts at this handler and the line inside the driver or the query code that really failed is gone. Passing `e` as the cause keeps everything."
+  - type: mcq
+    prompt: "Why is `catch (Exception e) { e.printStackTrace(); }` a poor handler in a server application?"
+    options:
+      - "`printStackTrace` is slower than a logger"
+      - "It does not compile unless `Exception` is declared"
+      - "The trace goes to the error stream with no context, and execution continues as if the operation had succeeded"
+      - "It terminates the JVM"
+    answer: 2
+    explain: "The two real problems are where the report goes — outside the logging system — and what happens next: the method carries on with incomplete state. Speed is not the issue, and nothing here stops the JVM."
+  - type: mcq
+    prompt: "Which of these is an acceptable handler?"
+    options:
+      - "`catch (Throwable t) { return false; }`"
+      - "`catch (NumberFormatException e) { return OptionalInt.empty(); }` in a method documented to return empty for text that is not a number"
+      - "`catch (Exception e) { /* cannot happen */ }`"
+      - "`catch (IOException e) { throw new RuntimeException(); }`"
+    answer: 1
+    explain: "The second handler catches one specific, expected failure and turns it into a result the method's contract describes — that is handling. The first hides fatal errors, the third hides whatever does happen after all, and the fourth throws away the cause."
+
+related: [exception-handling-design, rethrowing-and-chaining, finally-block, try-with-resources, suppressed-exceptions]
+references:
+  - { label: "JLS 14.20.2: Execution of try-finally and try-catch-finally", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.20.2" }
+  - { label: "javac -Xlint options (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/javac.html" }
+  - { label: "Throwable — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Throwable.html" }
+  - { label: "Exceptions — dev.java", url: "https://dev.java/learn/exceptions/" }

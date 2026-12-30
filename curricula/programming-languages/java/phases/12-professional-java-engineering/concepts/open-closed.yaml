@@ -1,0 +1,15 @@
+id: "open-closed"
+title: "Open/Closed Principle"
+summary: "Add a new behaviour by writing a new class, not by editing a growing `if`/`switch` in an old one. See how an interface turns a method that must be modified for every case into one that never changes again."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Explain what is open for extension and what is closed for modification."
+  - "Refactor a type-checking conditional into polymorphic implementations."
+  - "Recognise when a sealed hierarchy with an exhaustive `switch` is the better trade-off."
+prerequisites:
+  - "single-responsibility"
+covers:
+  - "r12.solid-principles"

@@ -1,0 +1,391 @@
+id: comparison-operators
+title: "Comparison operators: relational, equality and instanceof"
+summary: "Ask a yes-or-no question about two values: is one smaller, are they equal, is this object of that type? Learn exactly what `==` compares for numbers and for objects."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Use `<`, `<=`, `>`, `>=`, `==` and `!=` and state the type of their result."
+  - "Explain why `10 < x < 20` does not compile and write the correct test."
+  - "Predict the result of `==` on two primitives of different types."
+  - "Explain what `==` compares for two references and when to call `equals()` instead."
+  - "Use `instanceof` to test the type of an object, including the `null` case."
+prerequisites: [primitive-data-types, char-and-boolean, reference-types, type-conversion]
+covers:
+  - n20.relational-operators
+  - n20.equality-operators
+  - n20.double-equals-vs-equals
+  - n20.instanceof-operator
+  - n20.instanceof-vs-isinstance
+
+why: |
+  A program that only calculates always does the same thing. To react to its data — reject a negative amount, stop when a counter reaches a limit, treat text differently from a number — it first has to ask a question whose answer is yes or no. The comparison operators are how Java asks. Every `if` and every loop you write later is driven by one of them.
+
+  They look like the symbols from school mathematics, and for numbers they mostly behave that way. For objects they do not: `==` between two objects asks "is this the very same object?", not "do these look alike?". That single difference is behind one of the most common bugs in Java, so it is worth getting straight before you write your first condition.
+
+analogy: |
+  Two people each hold a house key. Asking "do your keys open the same house?" is different from asking "do your houses look the same?". Two houses can be built from the same plan, painted the same colour and furnished identically, and still be two houses.
+
+  A reference variable is the key, the object is the house. `==` on two references asks whether both keys open the **same** house. `equals()` asks whether the two houses have the same contents. For primitives there is no key at all — the variable holds the value itself, so `==` simply compares the two values.
+
+explain:
+  beginner: |
+    A comparison takes two values and produces a `boolean`: `true` or `false`.
+
+    The four **relational operators** compare size:
+
+    - `a < b` — is `a` less than `b`?
+    - `a <= b` — less than or equal to?
+    - `a > b` — greater than?
+    - `a >= b` — greater than or equal to?
+
+    The two **equality operators** compare sameness:
+
+    - `a == b` — are they equal? (two equals signs; one equals sign means "store")
+    - `a != b` — are they different?
+
+    You can print the answer or keep it in a variable: `boolean adult = age >= 18;`.
+
+    Relational operators work on numbers and on `char` (characters are compared by their Unicode number, so `'a' < 'b'` is true). They do **not** work on `boolean` values or on objects such as `String`: asking whether `true` is greater than `false` is not allowed.
+
+    One more operator asks about the *kind* of thing a variable refers to: `value instanceof String` is `true` when `value` currently refers to a `String` object.
+  intermediate: |
+    **Relational operators (`<`, `<=`, `>`, `>=`).** Both operands must be numeric (`char` counts as numeric). If their types differ, the narrower one is widened first, so `10 > 9.5` compares 10.0 with 9.5. The result is always a `boolean`.
+
+    Because the result is a `boolean`, comparisons **cannot be chained** the way mathematics writes them. `10 < x < 20` is grouped as `(10 < x) < 20`: the first part produces `true` or `false`, and then Java is asked whether a `boolean` is less than 20. That is a compile-time error. A range test needs two comparisons joined by the "and" operator `&&`, which is the subject of the next lesson: `10 < x && x < 20`.
+
+    **Equality operators (`==`, `!=`) on primitives.** Numbers are compared by value after the usual widening, so `10 == 10.0` is `true` and `'a' == 97` is `true` (the character `a` has the number 97). Two `boolean` values can be compared with each other. A number can never be compared with a `boolean`.
+
+    **Equality operators on references.** For two reference variables, `==` is `true` only when both refer to the **same object**. Two separate objects with identical contents are not `==`. To compare contents, objects have a method called `equals`: `a.equals(b)`.
+
+    - `String a = new String("hi"); String b = new String("hi");` creates two objects. `a == b` is `false`; `a.equals(b)` is `true`.
+    - Any reference can be compared with `null`: `name == null` is how you ask "does this variable refer to nothing?".
+    - The two types must be related. Comparing a `String` variable with an `Integer` variable using `==` is a compile-time error, because no object can be both.
+
+    For text, the rule is short: compare strings with `equals`, never with `==`. Why `==` sometimes appears to work on strings is explained in the phase on strings.
+
+    **`instanceof`.** `ref instanceof Type` is `true` when `ref` refers to an object that is a `Type`. Every object is an `Object`, so `x instanceof Object` is true for anything except `null`.
+
+    - `null instanceof Anything` is always `false` — there is no object to examine.
+    - The compiler rejects a test that could never succeed: for `String s`, writing `s instanceof Integer` is a compile-time error.
+    - Since Java 16 you can name a variable in the test: `if (item instanceof String text) { ... }`. When the test succeeds, `text` is the same object, already typed as `String`, so no cast is needed. This is called **pattern matching for instanceof**.
+  advanced: |
+    **Promotion can hide inequality.** When an `int` or `long` is compared with a `float`, the integer is converted to `float` first and may be rounded. `16_777_217 == 16_777_216f` is `true`, because a `float` cannot represent 16,777,217. Comparing integers of very different sizes through floating point is a way to get a wrong `true`.
+
+    **Floating-point equality.** `0.1 + 0.2 == 0.3` is `false`: none of those decimals has an exact binary form, and the tiny errors differ. Compare with a tolerance instead, such as `Math.abs(a - b) < 1e-9`. The special value NaN ("not a number") is unequal to everything including itself: `x == x` is `false` and `x != x` is `true` when `x` is NaN, and every relational comparison with NaN is `false`. Use `Double.isNaN(x)`. Positive and negative zero compare equal with `==`.
+
+    **Relational operators and wrapper objects.** `<` and its relatives require operands that are numeric or convertible to numeric. Wrapper objects such as `Integer` are unboxed, so `<` works on them — but `==` between two `Integer` objects compares references, not numbers. That trap is covered with the wrapper classes in a later phase.
+
+    **`equals` is only as good as its definition.** The `equals` inherited from `Object` does exactly what `==` does. A class has to define what "same contents" means; `String`, the wrapper classes and records do. Arrays do not: `a.equals(b)` on two arrays is a reference comparison, and `java.util.Arrays.equals(a, b)` compares elements.
+
+    **What "related types" means.** For both `==` on references and `instanceof`, the compiler checks whether a cast from one type to the other would be legal. Between two unrelated classes it never is, so the expression is rejected at compile time. When an interface is involved the compiler is more permissive, because some subclass might implement it.
+
+    **`instanceof` and `Class.isInstance`.** The `instanceof` operator needs the type written in the source code. When the type is only known while the program runs — for example a `Class` object looked up by name — use the method instead: `type.isInstance(obj)` answers the same question dynamically. `String.class.isInstance("hi")` is `true`.
+
+    **Patterns narrow scope by flow.** In `obj instanceof String s`, the variable `s` is in scope only where the test is known to have succeeded. Pattern matching was finalized in Java 16 (JEP 394) and extended to `switch` in Java 21.
+
+    Because `==` on booleans is allowed, `a == b == c` compiles when `c` is a `boolean` (it is `(a == b) == c`). It never means "all three are equal".
+
+examples:
+  - title: "Relational and equality operators on primitives"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int age = 17;
+              System.out.println(age < 18);
+              System.out.println(age >= 18);
+              System.out.println(age <= 17);
+              System.out.println(age != 17);
+              System.out.println('a' < 'b');
+              System.out.println(10 > 9.5);
+              System.out.println(5 == 5.0);
+              System.out.println('a' == 97);
+
+              boolean adult = age >= 18;
+              System.out.println(adult == false);
+          }
+      }
+    notes:
+      - { lines: "8", text: "Characters are compared by their Unicode numbers: 97 is less than 98." }
+      - { lines: "9-10", text: "The `int` is widened to `double` before the comparison, so 5 and 5.0 are equal." }
+      - { lines: "11", text: "A `char` is a number underneath. `'a'` is 97." }
+      - { lines: "14", text: "Two booleans can be tested for equality. It works, but `!adult` says the same thing more clearly." }
+    output: |
+      true
+      false
+      true
+      false
+      true
+      true
+      true
+      true
+      true
+  - title: "== compares references, equals compares contents"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String a = new String("hi");
+              String b = new String("hi");
+              String c = a;
+
+              System.out.println(a == b);
+              System.out.println(a == c);
+              System.out.println(a.equals(b));
+              System.out.println(a != null);
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "`new` always creates a fresh object, so these are two different `String` objects that happen to contain the same characters." }
+      - { lines: "5", text: "No new object: `c` receives a copy of the reference in `a`. Both now point at the first object." }
+      - { lines: "7", text: "Different objects, so `==` is false even though the text is identical." }
+      - { lines: "9", text: "`equals` looks inside the two objects and compares the characters." }
+      - { lines: "10", text: "Comparing with `null` asks whether the variable refers to any object at all." }
+    output: |
+      false
+      true
+      true
+      true
+  - title: "Floating-point values and =="
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              double sum = 0.1 + 0.2;
+              System.out.println(sum == 0.3);
+              System.out.println(Math.abs(sum - 0.3) < 1e-9);
+
+              double notANumber = 0.0 / 0.0;
+              System.out.println(notANumber == notANumber);
+              System.out.println(notANumber != notANumber);
+              System.out.println(Double.isNaN(notANumber));
+          }
+      }
+    notes:
+      - { lines: "4", text: "`sum` is 0.30000000000000004, which is not the same `double` as 0.3." }
+      - { lines: "5", text: "Compare with a tolerance: is the difference smaller than one billionth? `Math.abs` removes the sign of the difference." }
+      - { lines: "7-9", text: "0.0 / 0.0 is NaN. NaN is not equal to anything, itself included, so `!=` is the only comparison that is ever true for it." }
+    output: |
+      false
+      true
+      false
+      true
+      true
+  - title: "instanceof"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Object item = "hello";
+              System.out.println(item instanceof String);
+              System.out.println(item instanceof Integer);
+              System.out.println(item instanceof Object);
+
+              Object count = 42;
+              System.out.println(count instanceof Integer);
+
+              Object numbers = new int[] {1, 2, 3};
+              System.out.println(numbers instanceof int[]);
+
+              Object nothing = null;
+              System.out.println(nothing instanceof String);
+
+              if (item instanceof String text) {
+                  System.out.println(text.length());
+              }
+          }
+      }
+    notes:
+      - { lines: "3", text: "A variable of type `Object` can refer to any object. Right now it refers to a `String`." }
+      - { lines: "8-9", text: "Storing the number 42 in an `Object` variable wraps it in an `Integer` object. Wrapper classes are covered in a later phase." }
+      - { lines: "11-12", text: "An array is an object too (arrays have their own lesson later in this phase), so its type can be tested." }
+      - { lines: "14-15", text: "`null` is not an instance of anything. The result is false, not an error." }
+      - { lines: "17-19", text: "An `if` runs its block only when the condition is true. The pattern form tests the type and, on success, gives you `text` as a `String`, so `length()` can be called without a cast." }
+    output: |
+      true
+      false
+      true
+      true
+      true
+      false
+      5
+  - title: "Comparisons the compiler rejects"
+    runnable: false
+    code: |
+      int x = 15;
+      boolean inRange = 10 < x < 20;            // error: bad operand types for '<' (boolean and int)
+      boolean order = true > false;             // error: booleans have no order
+      boolean mixed = x == true;                // error: a number is never equal to a boolean
+
+      String s = "java";
+      Integer n = 5;
+      boolean later = s > "c";                  // error: relational operators do not work on objects
+      boolean same = s == n;                    // error: String and Integer are unrelated types
+      boolean isNumber = s instanceof Integer;  // error: a String can never be an Integer
+    notes:
+      - { lines: "2", text: "`10 < x` is a `boolean`; a `boolean` cannot then be compared with 20. Write two comparisons and join them with `&&`." }
+      - { lines: "8", text: "To order two strings alphabetically you call a method, `s.compareTo(\"c\")`, covered with strings." }
+      - { lines: "9-10", text: "Both are rejected for the same reason: no object can be a `String` and an `Integer` at once, so the answer could never be true." }
+
+useCases:
+  - "Conditions of `if` statements and loops: `balance >= price`, `index < length`, `attempts != 0`."
+  - "Guarding against a missing object before using it: `name != null`."
+  - "Validating input ranges: an age that is at least 0 and at most 150."
+  - "Handling a value of unknown type — an `Object` that may be text or a number — with `instanceof`."
+
+mistakes:
+  - title: "Comparing strings with =="
+    detail: "`==` on two `String` variables asks whether they refer to the same object. Text read from a file, typed by a user or built with `new` or `+` at run time lives in its own object, so `==` is false even when the characters match — and it may seem to work in small tests, which makes the bug hard to spot."
+    fix: "Use `a.equals(b)`. When `a` might be `null`, put the known text first: `\"yes\".equals(answer)`."
+  - title: "Chaining comparisons like in mathematics"
+    detail: "`0 <= index < size` does not compile: the first comparison yields a `boolean`, which cannot be compared with `size`."
+    fix: "Write each comparison separately and combine them: `0 <= index && index < size`."
+  - title: "Writing = instead of =="
+    detail: "`count = 0` stores zero; `count == 0` asks whether it is zero. With numbers the compiler rejects the slip where a condition is expected, but with booleans `done = true` compiles and overwrites the variable."
+    fix: "Two equals signs to compare. For booleans, do not compare with `true` or `false` at all: write `done` or `!done`."
+  - title: "Testing doubles for exact equality"
+    detail: "`0.1 + 0.2 == 0.3` is false because the values are stored in binary and carry tiny rounding errors. A loop that waits for a `double` to become exactly equal to a target may never stop."
+    fix: "Compare with a tolerance, `Math.abs(a - b) < 1e-9`, or use `<` and `>=` so that overshooting still ends the loop."
+  - title: "Expecting instanceof to throw on null"
+    detail: "`value instanceof String` is simply false when `value` is `null`. People add a redundant `value != null &&` in front, or, worse, assume a false result means \"some other type\" and then use the null value."
+    fix: "Rely on `instanceof` for the null check, and remember that the false case includes `null`."
+
+bestPractices:
+  - "Use `==` and `!=` for primitives and for `null` checks; use `equals` for the contents of objects."
+  - "Write range tests in number-line order so they read naturally: `min <= value && value <= max`."
+  - "Never write `flag == true` or `flag == false`. Use `flag` and `!flag`."
+  - "Compare floating-point results with a tolerance, and test for NaN with `Double.isNaN`."
+  - "Prefer the pattern form `obj instanceof Type name` to a test followed by a separate cast."
+  - "Give a comparison a name when it is not obvious: `boolean expired = today > lastValidDay;`."
+
+comparison:
+  title: "== and equals()"
+  columns: ["Question", "`==`", "`equals()`"]
+  rows:
+    - ["What it is", "An operator built into the language", "A method that every object has"]
+    - ["Works on primitives", "Yes — compares the values", "No — primitives have no methods"]
+    - ["On two references it compares", "Identity: do both refer to the same object?", "Contents, as defined by the object's class"]
+    - ["Two `new String(\"hi\")` objects", "false", "true"]
+    - ["Left side is `null`", "Fine: `x == null` is the null check", "`x.equals(...)` throws `NullPointerException`"]
+    - ["Class does not define equality", "Identity", "Also identity — the inherited version just uses `==`"]
+
+interview:
+  - q: "What is the difference between `==` and `equals()`?"
+    a: "`==` is an operator. On primitives it compares values; on references it compares identity — whether both operands refer to the same object. `equals()` is a method that a class can define to compare contents. `String` defines it to compare characters, so two distinct `String` objects with the same text are `equals` but not `==`. If a class does not define it, the inherited `Object.equals` behaves like `==`."
+  - q: "Why does `10 < x < 20` not compile in Java?"
+    a: "Relational operators group left to right and produce a `boolean`. `(10 < x)` is a `boolean`, and `<` is not defined between a `boolean` and an `int`. The range test has to be written as two comparisons joined with `&&`."
+  - q: "What does `null instanceof String` evaluate to?"
+    a: "`false`. `instanceof` is true only when the reference points to an object of the given type, and `null` points to no object. It never throws an exception."
+  - q: "When does the compiler reject an `instanceof` or a reference `==`?"
+    a: "When the two types are unrelated in a way that makes the answer impossible — if a cast from one type to the other would itself be a compile-time error. For example, a `String` variable can never refer to an `Integer`, so both `s instanceof Integer` and `s == someInteger` fail to compile."
+  - q: "What is the difference between `instanceof` and `Class.isInstance()`?"
+    a: "`instanceof` is an operator and needs the type name written in the source code, so the compiler can check it. `isInstance` is a method on a `Class` object and answers the same question for a type chosen at run time, for example one loaded by name."
+  - q: "Is `5 == 5.0` true? What about `0.1 + 0.2 == 0.3`?"
+    a: "`5 == 5.0` is true: the `int` is widened to `double` and both are exactly 5.0. `0.1 + 0.2 == 0.3` is false, because those decimals cannot be represented exactly in binary and the rounding errors do not cancel. Floating-point values should be compared with a tolerance."
+
+exercise:
+  title: "Four yes-or-no questions"
+  prompt: |
+    Replace each `false` with a comparison so that the variable answers the question in its comment. Each answer is a single expression that uses one operator or one method from this lesson.
+
+    Do not change the first four lines of `main`, and do not write `true` or `false` yourself.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int temperature = 31;
+            char grade = 'B';
+            String typed = new String("yes");
+            Object box = 42;
+
+            boolean isHot = false;       // Is the temperature above 30?
+            boolean passed = false;      // Is the grade C or better? (A, B and C pass; D, E and F do not.)
+            boolean confirmed = false;   // Does typed contain the same characters as "yes"?
+            boolean holdsText = false;   // Does box currently refer to a String?
+
+            System.out.println(isHot);
+            System.out.println(passed);
+            System.out.println(confirmed);
+            System.out.println(holdsText);
+        }
+    }
+  expectedOutput: |
+    true
+    true
+    true
+    false
+  hints:
+    - "Letters are ordered by their Unicode numbers, and `'A'` comes before `'C'`. A better grade is a *smaller* character."
+    - "`typed == \"yes\"` compiles, but it compares references. Which method compares contents?"
+    - "`box` holds the number 42, wrapped in an `Integer` object — test its type with `instanceof`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String a = new String("java");
+              String b = new String("java");
+              System.out.println(a == b);
+              System.out.println(a.equals(b));
+          }
+      }
+    options:
+      - "true then true"
+      - "false then true"
+      - "true then false"
+      - "false then false"
+    answer: 1
+    explain: "Each `new` creates a separate object, so the two references are different and `==` is false. `equals` compares the characters inside the two strings, which match. Expecting `==` to look at the text is the classic mistake."
+  - type: mcq
+    prompt: "Which of these expressions does **not** compile?"
+    options:
+      - "`'x' >= 100`"
+      - "`7 != 7.0`"
+      - "`1 < 2 < 3`"
+      - "`true == false`"
+    answer: 2
+    explain: "`1 < 2` produces a `boolean`, and a `boolean` cannot be compared with 3 using `<`. The others are fine: a `char` is numeric, an `int` is widened to compare with a `double`, and two booleans may be tested for equality."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Object value = null;
+              System.out.println(value instanceof String);
+              System.out.println(value == null);
+          }
+      }
+    options:
+      - "true then true"
+      - "false then true"
+      - "It throws a NullPointerException"
+      - "It does not compile"
+    answer: 1
+    explain: "`instanceof` is false for `null` because there is no object whose type could be checked; it does not throw. Comparing a reference with `null` using `==` is always allowed and here it is true."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println('a' == 97);
+              System.out.println(10 == 10.0);
+              System.out.println(0.1 + 0.2 == 0.3);
+          }
+      }
+    options:
+      - "true, true, true"
+      - "false, true, true"
+      - "true, true, false"
+      - "true, false, false"
+    answer: 2
+    explain: "A `char` is compared by its number, and `'a'` is 97. The `int` 10 is widened to 10.0 before comparing. But 0.1 + 0.2 is 0.30000000000000004 in binary floating point, which is not equal to 0.3."
+
+related: [logical-operators, if-else, reference-types, floating-point-types, operator-precedence]
+references:
+  - { label: "Relational, equality and instanceof operators — The Java Language Specification, chapter 15", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html" }
+  - { label: "Using operators in your programs — dev.java", url: "https://dev.java/learn/language-basics/using-operators/" }
+  - { label: "JEP 394: Pattern Matching for instanceof", url: "https://openjdk.org/jeps/394" }
+  - { label: "Class.isInstance — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Class.html" }

@@ -1,0 +1,24 @@
+# RuntimeClass `gvisor`: sandbox pods run under gVisor (runsc), on the
+# dedicated sandbox nodes. Used by components/gvisor.
+#
+# Cluster-scoped -> applied by an admin:
+#   kubectl apply -f infrastructure/k8s/cluster-addons/runtime-classes/gvisor.yaml
+#
+# `handler: runsc` must match the runtime name registered in containerd on
+# every node labelled nexora/pool=sandbox (docs/deployment.md, "gVisor").
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: gvisor
+  labels:
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/component: sandbox-runtime
+handler: runsc
+scheduling:
+  nodeSelector:
+    nexora/pool: sandbox
+  tolerations:
+    - key: nexora/pool
+      operator: Equal
+      value: sandbox
+      effect: NoSchedule

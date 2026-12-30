@@ -1,0 +1,115 @@
+# Production overlay - what the GitHub Actions pipeline applies:
+#
+#   kubectl apply -k infrastructure/k8s/overlays/production
+#
+# ╔════════════════════════════════════════════════════════════════════════╗
+# ║ THREE VALUES TO SET BEFORE THE FIRST DEPLOY (search for "REPLACE")     ║
+# ║   1. the public host name        nexora.example.com   (3 places below) ║
+# ║   2. the API server address      203.0.113.10/32      (1 place below)  ║
+# ║   3. the image registry owner    ghcr.io/OWNER/...    (CI sets this    ║
+# ║      automatically; edit only for manual `kubectl apply -k`)           ║
+# ║ The pipeline refuses to deploy while 1 or 2 are still placeholders.    ║
+# ╚════════════════════════════════════════════════════════════════════════╝
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+components:
+  # Pull images from a PRIVATE GitHub Container Registry using the `ghcr-pull`
+  # Secret an admin created in the `nexora` namespace (docs/deployment.md).
+  # Remove this line if you made both packages public.
+  - ../../components/ghcr-pull-secret
+
+  # Optional - uncomment when the matching prerequisites are in place:
+  #
+  # The site is behind Cloudflare: rate-limit on the visitor's IP as reported
+  # by Cloudflare instead of Cloudflare's own address.
+  # - ../../components/cloudflare
+  #
+  # Run sandbox Jobs on dedicated nodes (standard runtime). Not together with gvisor.
+  # - ../../components/sandbox-node-pool
+  #
+  # Run sandbox Jobs under gVisor on dedicated nodes. Not together with sandbox-node-pool.
+  # - ../../components/gvisor
+
+# Image references. The names on the left are the logical names used in the
+# base Deployments. CI overwrites newName/newTag on every deploy with
+#   kustomize edit set image nexora-web=ghcr.io/<owner>/nexora-web:<commit sha>
+# so what is committed here only matters for a manual apply.
+images:
+  - name: nexora-web
+    newName: ghcr.io/OWNER/nexora-web # REPLACE (manual applies only)
+    newTag: latest
+  - name: nexora-sandbox-gateway
+    newName: ghcr.io/OWNER/nexora-sandbox-gateway # REPLACE (manual applies only)
+    newTag: latest
+
+# Gateway settings that differ from the base. Same generator name +
+# `behavior: merge` = override individual keys, keep the rest.
+configMapGenerator:
+  - name: sandbox-gateway-config
+    namespace: nexora
+    behavior: merge
+    literals:
+      - ALLOWED_ORIGINS=https://nexora.example.com # REPLACE (1 of 3): https:// + your host
+
+patches:
+  # Host name on all three Ingress objects.
+  - target:
+      kind: Ingress
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: nexora.example.com   # REPLACE (2 of 3)
+
+  # Host name in the TLS section of the two HTTPS Ingress objects (the ones
+  # labelled nexora/tls=true; the http->https redirect Ingress has no TLS).
+  - target:
+      kind: Ingress
+      labelSelector: nexora/tls=true
+    patch: |-
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: nexora.example.com   # REPLACE (3 of 3)
+
+  # Address of the Kubernetes API server that the gateway is allowed to reach.
+  # Find it with:   kubectl get endpoints kubernetes -n default
+  # and write it as <ip>/32. With several k3s servers, see the comment in
+  # base/network-policies.yaml.
+  - target:
+      kind: NetworkPolicy
+      name: allow-sandbox-gateway-egress
+      namespace: nexora
+    patch: |-
+      - op: replace
+        path: /spec/egress/0/to/0/ipBlock/cidr
+        value: 203.0.113.10/32   # REPLACE with <API server IP>/32
+
+  # ---- Sizing -----------------------------------------------------------
+  # The base is sized for one 8 vCPU / 32 GB node. To change the sandbox
+  # budget (bigger node, dedicated pool), add a patch like this one and keep
+  # the three numbers consistent (docs/architecture/scaling.md):
+  #
+  #   ResourceQuota pods  >=  gateway HPA maxReplicas x MAX_CONCURRENT
+  #
+  # - target:
+  #     kind: ResourceQuota
+  #     name: sandbox-compute
+  #   patch: |-
+  #     - op: replace
+  #       path: /spec/hard/pods
+  #       value: "24"
+  #     - op: replace
+  #       path: /spec/hard/requests.cpu
+  #       value: "14"
+  #     - op: replace
+  #       path: /spec/hard/limits.cpu
+  #       value: "24"
+  #     - op: replace
+  #       path: /spec/hard/requests.memory
+  #       value: 12Gi
+  #     - op: replace
+  #       path: /spec/hard/limits.memory
+  #       value: 16Gi

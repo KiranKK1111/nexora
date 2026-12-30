@@ -1,0 +1,15 @@
+id: "decorator-pattern"
+title: "Decorator pattern"
+summary: "Add behaviour to one object at run time by wrapping it in another object with the same interface. Stack wrappers the way `BufferedInputStream` wraps a `FileInputStream`, and see each call pass through the layers."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Implement a decorator that forwards to the wrapped object and adds work before or after the call."
+  - "Trace a call through three stacked decorators in order."
+  - "Explain why decoration avoids the subclass explosion that inheritance would cause."
+prerequisites:
+  - "adapter-pattern"
+covers:
+  - "r12.decorator"

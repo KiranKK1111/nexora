@@ -1,0 +1,16 @@
+id: "gradle-kotlin-dsl"
+title: "Gradle build scripts with the Kotlin DSL"
+summary: "Write `settings.gradle.kts` and `build.gradle.kts` for a Java project: apply plugins, configure the Java toolchain, register a custom task and share versions through a version catalog. Read the older Groovy DSL well enough to maintain it."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Apply plugins with the `plugins` block and configure the Java toolchain."
+  - "Register and configure tasks lazily instead of creating them eagerly."
+  - "Centralise dependency versions in `libs.versions.toml`."
+  - "Translate a short Groovy DSL snippet into the Kotlin DSL."
+prerequisites:
+  - "gradle-tasks"
+covers:
+  - "r12.gradle"

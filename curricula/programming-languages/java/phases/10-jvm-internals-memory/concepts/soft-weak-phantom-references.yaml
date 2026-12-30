@@ -1,0 +1,15 @@
+id: "soft-weak-phantom-references"
+title: "Soft, weak and phantom references"
+summary: "Refer to an object without keeping it alive. Compare the four strengths of reference, see when the collector clears each one, and use `WeakHashMap`, reference queues and `Cleaner` where they fit."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Rank strong, soft, weak and phantom references by how strongly they hold their referent."
+  - "State when the collector clears each kind and what `get()` returns afterwards."
+  - "Use a `ReferenceQueue` to learn that an object has been collected."
+  - "Choose the right kind for a memory-sensitive cache, canonicalising map or post-mortem clean-up."
+prerequisites:
+  - "garbage-collection-basics"
+covers: []

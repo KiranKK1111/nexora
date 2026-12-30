@@ -1,0 +1,19 @@
+id: "enumeration"
+title: "Enumeration"
+summary: "Before Iterator there was Enumeration: `hasMoreElements` and `nextElement`, read-only, and offered only by the legacy classes. Learn to read it, convert it, and compare the three cursors — Enumeration, Iterator and ListIterator — side by side."
+classification: "legacy"
+difficulty: "beginner"
+minutes: 10
+status: "outline"
+objectives:
+  - "Walk a Vector or the keys of a Hashtable with an Enumeration."
+  - "Compare Enumeration, Iterator and ListIterator by where they apply, direction and the changes they allow."
+  - "Convert between the two worlds with `Collections.list`, `Collections.enumeration` and `Enumeration.asIterator`."
+prerequisites:
+  - "iterators"
+  - "listiterator"
+  - "vector-and-stack"
+covers:
+  - "r07.enumeration"
+  - "n15.enumeration-cursor"
+  - "n15.cursors-comparison"

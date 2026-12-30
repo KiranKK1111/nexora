@@ -1,0 +1,15 @@
+id: "jakarta-ee-overview"
+title: "Jakarta EE overview"
+summary: "Jakarta EE is a family of specifications (Servlet, Persistence, REST, Validation, CDI and more) with competing implementations. Learn how Java EE became Jakarta EE, why every import moved from `javax.*` to `jakarta.*`, and what the Platform, Web and Core profiles contain."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Explain the relationship between a specification, its API jar and an implementation."
+  - "Recognise the `javax` to `jakarta` namespace change and its effect on library compatibility."
+  - "Name the main specifications and the profile each belongs to."
+  - "Relate Jakarta EE to Spring, which builds on several of its specifications."
+prerequisites: []
+covers:
+  - "r13.jakarta-ee-overview"

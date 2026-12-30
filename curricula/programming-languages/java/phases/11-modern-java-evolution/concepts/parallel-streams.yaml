@@ -1,0 +1,17 @@
+id: "parallel-streams"
+title: "Parallel streams"
+summary: "Switch a pipeline to parallel execution with one call, understand how the source is split and the partial results combined on the common fork/join pool, and learn the conditions under which that is faster — and the many under which it is slower or wrong."
+classification: "modern"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Create a parallel stream and describe how the work is split and merged."
+  - "List what a pipeline needs to benefit: a large, cheaply splittable source, CPU-bound stateless functions and no shared mutable state."
+  - "Explain why `forEach` loses encounter order in parallel and what `forEachOrdered` costs."
+  - "Identify the bugs caused by side effects and non-associative reductions."
+  - "Explain why blocking I/O does not belong in a parallel stream."
+prerequisites:
+  - "stream-collectors"
+covers:
+  - "r11.parallel-streams"

@@ -1,0 +1,24 @@
+# RuntimeClass `nexora-sandbox`: the standard runtime (runc), pinned to the
+# dedicated sandbox nodes. Used by components/sandbox-node-pool.
+#
+# Cluster-scoped -> applied by an admin:
+#   kubectl apply -f infrastructure/k8s/cluster-addons/runtime-classes/sandbox-pool.yaml
+#
+# `handler: runc` is the name of the default runtime in k3s's containerd
+# configuration. `scheduling` is merged into every pod that uses this class.
+apiVersion: node.k8s.io/v1
+kind: RuntimeClass
+metadata:
+  name: nexora-sandbox
+  labels:
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/component: sandbox-runtime
+handler: runc
+scheduling:
+  nodeSelector:
+    nexora/pool: sandbox
+  tolerations:
+    - key: nexora/pool
+      operator: Equal
+      value: sandbox
+      effect: NoSchedule

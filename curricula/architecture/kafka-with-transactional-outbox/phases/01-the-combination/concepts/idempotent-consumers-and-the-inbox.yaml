@@ -1,0 +1,14 @@
+id: idempotent-consumers-and-the-inbox
+title: Idempotent consumers and the inbox
+summary: At-least-once delivery only works if receiving an event twice changes nothing. The inbox table, natural idempotency and what to do about side effects such as emails.
+classification: advanced
+difficulty: intermediate
+minutes: 25
+status: outline
+objectives:
+- Make a consumer idempotent with an inbox table.
+- Recognise operations that are idempotent by nature.
+- Handle side effects that cannot be undone.
+prerequisites:
+- outbox-and-kafka-together
+covers: []

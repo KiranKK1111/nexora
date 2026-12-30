@@ -1,0 +1,19 @@
+id: "requesting-gc"
+title: "System.gc() and the Runtime memory methods"
+summary: "Ask the JVM for a collection with `System.gc()` or `Runtime.getRuntime().gc()`, read `totalMemory`, `freeMemory` and `maxMemory`, and learn what none of them can promise: when the collector runs, in what order it works, or whether it frees everything."
+classification: "core"
+difficulty: "beginner"
+minutes: 15
+status: "outline"
+objectives:
+  - "Call the two forms of a GC request and explain why they are only requests."
+  - "Compute used heap from `totalMemory` and `freeMemory`, and relate `maxMemory` to `-Xmx`."
+  - "List what a program cannot predict about the collector: timing, algorithm, order, completeness."
+  - "Explain why application code should not call `System.gc()` and what `-XX:+DisableExplicitGC` does."
+prerequisites:
+  - "garbage-collection-basics"
+covers:
+  - "n17.requesting-gc"
+  - "n17.runtime-memory-methods"
+  - "n17.gc-unpredictability"
+  - "n22.heap-statistics-runtime"

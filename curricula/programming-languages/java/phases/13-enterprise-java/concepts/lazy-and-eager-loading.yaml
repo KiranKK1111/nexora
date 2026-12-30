@@ -1,0 +1,16 @@
+id: "lazy-and-eager-loading"
+title: "Lazy and eager loading"
+summary: "Loading an order does not have to load its thousand lines. A lazy association is a proxy that queries on first access; an eager one is fetched immediately, every time. Learn the defaults, and why touching a lazy association after the session has closed throws `LazyInitializationException`."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "State the default fetch type of each association annotation."
+  - "Explain how a lazy proxy or collection wrapper triggers its query."
+  - "Reproduce and fix a `LazyInitializationException`."
+  - "Justify mapping associations as lazy and fetching eagerly per query instead."
+prerequisites:
+  - "jpql-queries"
+covers:
+  - "r13.lazy-and-eager-loading"

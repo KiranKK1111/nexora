@@ -1,0 +1,499 @@
+id: finally-block
+title: "The finally block"
+summary: "Code in `finally` runs whether the `try` succeeds, fails or returns. Trace each case, including a `return` inside `try`, a `return` inside `finally` and the call that skips the block altogether."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Trace `try`/`catch`/`finally` for the normal, caught and uncaught cases."
+  - "Predict the result when `try` or `finally` contains a `return`."
+  - "Name the situations in which `finally` does not run."
+  - "List the legal combinations of `try`, `catch` and `finally`."
+prerequisites: [try-catch]
+covers:
+  - r06.finally
+  - n07.finally-block
+  - n07.finally-vs-system-exit
+  - n07.control-flow-try-catch-finally
+  - n07.try-catch-finally-combinations
+
+why: |
+  Some work has to be undone no matter how things turn out: a counter that was raised must be lowered, a lock that was taken must be released, a temporary flag must be switched back. Put the undo step at the end of the `try` block and it is skipped when an exception occurs. Put it in the `catch` block and it is skipped when nothing fails. Put it after the whole statement and it is skipped when the exception is not caught, or when the `try` block returns.
+
+  Writing the same cleanup in three places is how leaks are born. `finally` is the one place that is reached on every path out of the `try` statement.
+
+analogy: |
+  When you leave a hotel room you hand back the key card. It makes no difference whether the stay went well, whether you complained to the manager and got it sorted out, or whether you walked out in the middle of the night because the fire alarm went off: the card goes back on the way out.
+
+  The stay is the `try` block, the complaint desk is the `catch` block and returning the card is `finally`. The last case matters most: the alarm is still ringing after you hand the card back — `finally` does its job and the unhandled problem continues on its way.
+
+explain:
+  beginner: |
+    A `finally` block is written after the `try` block and after any `catch` blocks. Its statements run when the `try` statement is left, **however** it is left.
+
+    - Nothing fails: the `try` block runs, then `finally`, then the program goes on.
+    - An exception is caught: the `try` block stops, the `catch` block runs, then `finally`, then the program goes on.
+    - An exception is not caught: the `try` block stops, `finally` runs, and then the exception continues to the caller. The code after the statement does not run.
+
+    That makes `finally` the place for cleanup: steps that must happen once the `try` block has started, whether or not it finished.
+
+    A `catch` block is optional when there is a `finally`. `try { … } finally { … }` means: do not handle the exception here, but clean up before it leaves.
+  intermediate: |
+    **Legal shapes.** A `try` block must be followed by at least one `catch` or by a `finally`: `try`-`catch`, `try`-`finally` and `try`-`catch`-`finally` are the three forms. The order is fixed — `try`, then every `catch`, then `finally` — and there is at most one `finally`. No statement may stand between the blocks, braces are mandatory, and a `catch` or `finally` without a `try` does not compile. Any of the blocks may contain another complete `try` statement.
+
+    **Leaving through `return`, `break` or `continue`.** These also leave the `try` statement, so `finally` runs first. For `return value;` the order is: the expression is evaluated, the result is set aside, `finally` runs, and then the method returns the saved result. Changing a local variable in `finally` does not change what is returned.
+
+    **When `finally` itself leaves abruptly.** If the `finally` block executes a `return`, or throws, that outcome **replaces** whatever was in progress. A pending return value is thrown away. A pending exception is thrown away too — silently. This is why `return` never belongs in a `finally` block.
+
+    **Exceptions in the other blocks.** If a `catch` block throws, `finally` still runs, and then the new exception propagates. If the `finally` block throws while another exception was propagating, the new one wins and the original is lost.
+
+    **When `finally` does not run.** `System.exit(status)` stops the JVM on the spot; the blocks that were waiting to run are abandoned. The argument is the process exit status, by convention 0 for success and non-zero for failure. The same is true when the process is killed, the machine loses power or the JVM crashes, and a `try` block that never ends — an infinite loop — never reaches its `finally` either.
+  advanced: |
+    There is no "finally" instruction in bytecode. `javac` copies the body of the `finally` block to the end of every path that leaves the `try` statement: after the `try` block, after each `catch` block and in front of each `return`, `break` or `continue` that jumps out. For exceptions it adds a catch-any entry to the exception table whose handler stores the exception, runs another copy of the `finally` code and rethrows. Older compilers used the `jsr` and `ret` instructions for a shared subroutine; those are not allowed in class files of version 51 (Java 7) and later.
+
+    The specification describes the override rule precisely: if the `finally` block completes abruptly for reason S, the whole `try` statement completes abruptly for reason S, and the earlier reason — an exception or a return — is discarded. `javac -Xlint:finally` warns that a `finally` clause cannot complete normally.
+
+    "The return value is saved" means the *value*, and for an object that value is a reference. `finally` cannot change which object is returned, but it can change that object's state, and the caller sees the change.
+
+    `System.exit` begins the JVM shutdown sequence: shutdown hooks run, but frames on the stack are not unwound, so no `finally` block executes. A daemon thread is simply stopped when the last non-daemon thread ends, without running its pending `finally` blocks. Cleanup that must survive process exit belongs in a shutdown hook or outside the process; `finally` guarantees only control flow within a running JVM.
+
+    For closing resources, a hand-written `finally` has two weaknesses: it is easy to get the null checks and ordering wrong with several resources, and a `close()` that throws masks the original failure. Try-with-resources, later in this phase, solves both and is the standard form; `finally` remains right for cleanup that is not a closeable resource, such as releasing a lock or restoring a value.
+
+walkthrough:
+  title: "Every way out passes through finally"
+  intro: "`report` is called three times: with a good number, with text that is not a number, and with zero, which causes an exception that no handler here matches."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            report("5");
+            report("five");
+            report("0");
+        }
+
+        static void report(String text) {
+            System.out.println("open " + text);
+            try {
+                int value = Integer.parseInt(text);
+                System.out.println("result " + 100 / value);
+            } catch (NumberFormatException e) {
+                System.out.println("not a number");
+            } finally {
+                System.out.println("close " + text);
+            }
+            System.out.println("after " + text);
+        }
+    }
+  steps:
+    - title: "Three blocks in one statement"
+      body: "The `try` statement on lines 10–17 has a `try` block, one handler and a `finally` block. Line 9, in front of it, has already printed for the first call."
+      lines: [3, 9, 10, 13, 15]
+      output: "open 5"
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-12", col: 0, row: 1, tone: blue, state: active }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 1.5, row: 2 }
+          - { id: fin, label: "finally block", sub: "line 16", col: 3, row: 1 }
+          - { id: after, label: "After the try", sub: "line 18", col: 4.5, row: 1 }
+          - { id: caller, label: "Back to caller", sub: "exception continues", col: 4.5, row: 0 }
+        edges:
+          - { from: tryb, to: fin }
+          - { from: tryb, to: handler }
+          - { from: handler, to: fin }
+          - { from: fin, to: after }
+          - { from: fin, to: caller }
+    - title: "Normal case: the try block completes"
+      body: "`parseInt(\"5\")` returns 5 and `100 / 5` is 20. No exception, so the handler will be skipped."
+      lines: [11, 12]
+      output: "open 5\nresult 20"
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-12", col: 0, row: 1, tone: green, state: active }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 1.5, row: 2, state: dim }
+          - { id: fin, label: "finally block", sub: "line 16", col: 3, row: 1 }
+          - { id: after, label: "After the try", sub: "line 18", col: 4.5, row: 1 }
+          - { id: caller, label: "Back to caller", sub: "exception continues", col: 4.5, row: 0 }
+        edges:
+          - { from: tryb, to: fin }
+          - { from: tryb, to: handler }
+          - { from: handler, to: fin }
+          - { from: fin, to: after }
+          - { from: fin, to: caller }
+    - title: "finally runs, then the method goes on"
+      body: "Leaving the `try` block leads into `finally`, which prints `close 5`. Nothing is pending, so execution continues with line 18."
+      lines: [16, 18]
+      output: "open 5\nresult 20\nclose 5\nafter 5"
+      callout: { kind: insight, text: "`finally` is not an error handler. It runs on the successful path too." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-12", col: 0, row: 1, tone: green, state: done }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 1.5, row: 2, state: dim }
+          - { id: fin, label: "finally block", sub: "line 16", col: 3, row: 1, tone: violet, state: active }
+          - { id: after, label: "After the try", sub: "line 18", col: 4.5, row: 1, tone: green, state: done }
+          - { id: caller, label: "Back to caller", sub: "exception continues", col: 4.5, row: 0, state: dim }
+        edges:
+          - { from: tryb, to: fin, state: done }
+          - { from: tryb, to: handler }
+          - { from: handler, to: fin }
+          - { from: fin, to: after, state: flow }
+          - { from: fin, to: caller }
+    - title: "Caught case: the handler runs first"
+      body: "`report(\"five\")` fails on line 11 with a `NumberFormatException`. Line 12 is skipped and the matching handler prints its message."
+      lines: [4, 9, 11, 14]
+      output: "open 5\nresult 20\nclose 5\nafter 5\nopen five\nnot a number"
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-12", col: 0, row: 1, tone: rose, state: error }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 1.5, row: 2, tone: amber, state: active }
+          - { id: fin, label: "finally block", sub: "line 16", col: 3, row: 1 }
+          - { id: after, label: "After the try", sub: "line 18", col: 4.5, row: 1 }
+          - { id: caller, label: "Back to caller", sub: "exception continues", col: 4.5, row: 0 }
+        edges:
+          - { from: tryb, to: fin }
+          - { from: tryb, to: handler, label: "caught", state: flow }
+          - { from: handler, to: fin }
+          - { from: fin, to: after }
+          - { from: fin, to: caller }
+    - title: "finally runs after the catch block"
+      body: "When the handler finishes, control does not jump straight past the statement: it goes through `finally` first. The exception has been handled, so afterwards line 18 runs as usual."
+      lines: [16, 18]
+      output: "open 5\nresult 20\nclose 5\nafter 5\nopen five\nnot a number\nclose five\nafter five"
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-12", col: 0, row: 1, tone: rose, state: done }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 1.5, row: 2, tone: amber, state: done }
+          - { id: fin, label: "finally block", sub: "line 16", col: 3, row: 1, tone: violet, state: active }
+          - { id: after, label: "After the try", sub: "line 18", col: 4.5, row: 1, tone: green, state: done }
+          - { id: caller, label: "Back to caller", sub: "exception continues", col: 4.5, row: 0, state: dim }
+        edges:
+          - { from: tryb, to: fin }
+          - { from: tryb, to: handler, label: "caught", state: done }
+          - { from: handler, to: fin, state: done }
+          - { from: fin, to: after, state: flow }
+          - { from: fin, to: caller }
+    - title: "Uncaught case: no handler matches"
+      body: "`report(\"0\")` parses fine, then line 12 divides by zero. The `ArithmeticException` does not match the only handler. Without a `finally`, the method would end right here."
+      lines: [5, 9, 12, 13]
+      output: "open 5\nresult 20\nclose 5\nafter 5\nopen five\nnot a number\nclose five\nafter five\nopen 0"
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-12", col: 0, row: 1, tone: rose, state: error }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 1.5, row: 2, state: dim }
+          - { id: fin, label: "finally block", sub: "line 16", col: 3, row: 1 }
+          - { id: after, label: "After the try", sub: "line 18", col: 4.5, row: 1 }
+          - { id: caller, label: "Back to caller", sub: "exception continues", col: 4.5, row: 0 }
+        edges:
+          - { from: tryb, to: fin }
+          - { from: tryb, to: handler }
+          - { from: handler, to: fin }
+          - { from: fin, to: after }
+          - { from: fin, to: caller }
+    - title: "finally runs with the exception pending"
+      body: "Before the exception may leave `report`, the `finally` block runs and prints `close 0`. The exception is not handled by this; it is held while the cleanup happens."
+      lines: [16]
+      output: "open 5\nresult 20\nclose 5\nafter 5\nopen five\nnot a number\nclose five\nafter five\nopen 0\nclose 0"
+      callout: { kind: insight, text: "This is the case `finally` exists for: cleanup on a path where no other code of the method runs." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-12", col: 0, row: 1, tone: rose, state: done }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 1.5, row: 2, state: dim }
+          - { id: fin, label: "finally block", sub: "line 16", col: 3, row: 1, tone: violet, state: active }
+          - { id: after, label: "After the try", sub: "line 18", col: 4.5, row: 1 }
+          - { id: caller, label: "Back to caller", sub: "exception continues", col: 4.5, row: 0 }
+        edges:
+          - { from: tryb, to: fin, label: "pending", state: flow }
+          - { from: tryb, to: handler }
+          - { from: handler, to: fin }
+          - { from: fin, to: after }
+          - { from: fin, to: caller }
+    - title: "Then the exception continues"
+      body: "With `finally` complete, the `ArithmeticException` resumes its journey. Line 18 is skipped, `report` ends, and `main`, which has no handler, ends too. The stack trace goes to the error stream."
+      lines: [18]
+      output: "open 5\nresult 20\nclose 5\nafter 5\nopen five\nnot a number\nclose five\nafter five\nopen 0\nclose 0"
+      callout: { kind: warn, text: "Code after the `try` statement is not a substitute for `finally`: on this path it never runs." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-12", col: 0, row: 1, tone: rose, state: done }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 1.5, row: 2, state: dim }
+          - { id: fin, label: "finally block", sub: "line 16", col: 3, row: 1, tone: violet, state: done }
+          - { id: after, label: "After the try", sub: "line 18", col: 4.5, row: 1, state: dim }
+          - { id: caller, label: "Back to caller", sub: "exception continues", col: 4.5, row: 0, tone: rose, state: error }
+        edges:
+          - { from: tryb, to: fin, state: done }
+          - { from: tryb, to: handler }
+          - { from: handler, to: fin }
+          - { from: fin, to: after }
+          - { from: fin, to: caller, label: "uncaught", state: error }
+
+examples:
+  - title: "Cleanup without catching: try-finally"
+    runnable: true
+    code: |
+      public class Main {
+          static int openConnections = 0;
+
+          public static void main(String[] args) {
+              String[] queries = {"10", "ten", "0"};
+              for (String query : queries) {
+                  try {
+                      run(query);
+                  } catch (RuntimeException e) {
+                      System.out.println("failed: " + e.getMessage());
+                  }
+                  System.out.println("open connections: " + openConnections);
+              }
+          }
+
+          static void run(String query) {
+              openConnections++;
+              try {
+                  System.out.println("answer " + 100 / Integer.parseInt(query));
+              } finally {
+                  openConnections--;
+              }
+          }
+      }
+    notes:
+      - { lines: "17", text: "The thing to undo is done **before** the `try`. If this step itself failed, there would be nothing to clean up." }
+      - { lines: "18-22", text: "No `catch`: `run` cannot do anything useful about a bad query. It only guarantees that the counter goes back down." }
+      - { lines: "9", text: "The caller decides what a failure means. By the time it gets the exception, `run` has already cleaned up." }
+    output: |
+      answer 10
+      open connections: 0
+      failed: For input string: "ten"
+      open connections: 0
+      failed: / by zero
+      open connections: 0
+  - title: "return meets finally"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("first: " + first());
+              System.out.println("second: " + second());
+              System.out.println("third: " + third());
+          }
+
+          static int first() {
+              int x = 1;
+              try {
+                  return x;
+              } finally {
+                  x = 2;
+                  System.out.println("finally in first, x = " + x);
+              }
+          }
+
+          static int second() {
+              try {
+                  return 1;
+              } finally {
+                  return 2;
+              }
+          }
+
+          static int third() {
+              try {
+                  return 10 / Integer.parseInt("0");
+              } finally {
+                  return -1;
+              }
+          }
+      }
+    notes:
+      - { lines: "11", text: "The value of `x`, 1, is computed and set aside. Then `finally` runs, and only after that does the method return." }
+      - { lines: "13", text: "Changing the variable now is too late: the saved result is still 1." }
+      - { lines: "22", text: "A `return` in `finally` replaces the pending `return 1`. The method returns 2." }
+      - { lines: "28-30", text: "Line 28 throws `ArithmeticException`. The `return` in `finally` discards it: the caller receives -1 and never learns that anything failed." }
+    output: |
+      finally in first, x = 2
+      first: 1
+      second: 2
+      third: -1
+  - title: "The call that skips finally"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  System.out.println("saving");
+                  System.exit(0);
+              } finally {
+                  System.out.println("cleanup");
+              }
+          }
+      }
+    notes:
+      - { lines: "5", text: "`System.exit` shuts the JVM down from inside the call. It never returns, so the `try` block is never left in a way that leads to `finally`." }
+      - { lines: "7", text: "Not printed. The program's only output is `saving`. The 0 is the exit status reported to the operating system: 0 means success, any other value signals a failure." }
+
+useCases:
+  - "Releasing a lock in `finally` after acquiring it before the `try`."
+  - "Restoring a value that was changed temporarily: a counter, a flag, a thread's name, a cursor."
+  - "Recording how long an operation took, whether it succeeded or failed."
+  - "Closing a resource in code written before Java 7, or in the rare case where try-with-resources does not fit."
+
+mistakes:
+  - title: "Returning from finally"
+    detail: "A `return` in a `finally` block overrides the value the `try` block was returning and, worse, discards any exception that was on its way out. The method reports success for an operation that failed, and nothing is logged."
+    fix: "Never write `return`, `break` or `continue` that leaves a `finally` block. Compile with `-Xlint:finally` to have the compiler point them out."
+  - title: "Cleanup code that can throw"
+    detail: "If a statement in `finally` throws while another exception is propagating, the new exception replaces the original. You see the failure of the cleanup and lose the failure that mattered."
+    fix: "Keep `finally` blocks trivial. For anything that closes a resource, use try-with-resources, which keeps both exceptions."
+  - title: "Acquiring inside the try block"
+    detail: "With `try { lock.lock(); … } finally { lock.unlock(); }`, a failure in `lock()` still runs `unlock()` on a lock that was never taken, which throws a second, misleading exception."
+    fix: "Acquire first, then enter the `try`: `lock.lock(); try { … } finally { lock.unlock(); }`."
+  - title: "Expecting finally to change the returned value"
+    detail: "Assigning to a local variable in `finally` after `return variable;` has executed does not affect the result; the value was already saved."
+    fix: "Compute the final value before the `return` statement. Use `finally` for cleanup only, never for results."
+
+bestPractices:
+  - "Use `finally` for cleanup and nothing else: no business logic, no return values."
+  - "Acquire before the `try`, release in the `finally`."
+  - "Keep the block short and unable to fail."
+  - "Use `try`-`finally` without `catch` when the method cannot handle the failure but must clean up."
+  - "Prefer try-with-resources for anything that has a `close()` method."
+  - "Do not call `System.exit` from library or business code; it bypasses every pending `finally`."
+
+comparison:
+  title: "What runs on each path"
+  columns: ["What happens in the try block", "catch block", "finally block", "Code after the statement"]
+  rows:
+    - ["Completes normally", "Skipped", "Runs", "Runs"]
+    - ["Throws, a handler matches", "Runs", "Runs", "Runs"]
+    - ["Throws, no handler matches", "Skipped", "Runs", "Skipped: the exception propagates"]
+    - ["Throws, and the handler throws too", "Stops part-way", "Runs", "Skipped: the new exception propagates"]
+    - ["Executes `return`", "Skipped", "Runs before the method returns", "Skipped"]
+    - ["Calls `System.exit`", "Skipped", "Does not run", "Skipped: the JVM stops"]
+
+interview:
+  - q: "Does a finally block always execute?"
+    a: "It executes whenever control leaves the `try` statement: normal completion, a caught or uncaught exception, `return`, `break` or `continue`. It does not execute if the JVM stops first — `System.exit`, `Runtime.halt`, a crash or the process being killed — or if the `try` block never finishes, as with an infinite loop. A daemon thread's pending `finally` blocks are also abandoned when the JVM exits."
+  - q: "A method has `return 1` in try and `return 2` in finally. What does it return?"
+    a: "2. The `return` in `try` evaluates its expression and saves the result, then `finally` runs. Because the `finally` block completes abruptly with its own `return`, that outcome replaces the pending one. The same mechanism discards a pending exception, which is why returning from `finally` is considered a bug."
+  - q: "What happens if the finally block throws an exception?"
+    a: "The `try` statement completes abruptly with that exception. If another exception was propagating from the `try` or a `catch` block, it is discarded and lost; only the one from `finally` reaches the caller."
+  - q: "Can a try block exist without a catch block?"
+    a: "Yes, when it has a `finally` block: `try { … } finally { … }` cleans up and lets any exception propagate. A try-with-resources statement may have neither. A plain `try` block with neither `catch` nor `finally` does not compile."
+
+exercise:
+  title: "Always give the slot back"
+  prompt: |
+    `work` marks a worker slot as in use, does a calculation and frees the slot. When the calculation throws, the last line is skipped and the slot is never freed: as written, the program ends with `in use at the end: 2`.
+
+    Change `work` so that the slot is freed on every path. Do not catch the exception inside `work` — `main` must still report the failed jobs.
+  starter: |
+    public class Main {
+        static int inUse = 0;
+
+        public static void main(String[] args) {
+            String[] jobs = {"25", "0", "abc", "50"};
+            for (String job : jobs) {
+                try {
+                    work(job);
+                } catch (RuntimeException e) {
+                    System.out.println("job " + job + " failed");
+                }
+            }
+            System.out.println("in use at the end: " + inUse);
+        }
+
+        static void work(String job) {
+            inUse++;
+            int result = 100 / Integer.parseInt(job);
+            System.out.println("job " + job + " -> " + result);
+            inUse--;
+        }
+    }
+  expectedOutput: |
+    job 25 -> 4
+    job 0 failed
+    job abc failed
+    job 50 -> 2
+    in use at the end: 0
+  hints:
+    - "A `try` block can be followed directly by `finally`, with no `catch`."
+    - "Leave `inUse++` in front of the `try`; move `inUse--` into the `finally` block."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  System.out.print("A");
+                  int n = Integer.parseInt("z");
+                  System.out.print("B");
+              } catch (NumberFormatException e) {
+                  System.out.print("C");
+              } finally {
+                  System.out.print("D");
+              }
+              System.out.println("E");
+          }
+      }
+    options:
+      - "ACE"
+      - "ACDE"
+      - "ABCDE"
+      - "ADE"
+    answer: 1
+    explain: "`A` prints, the parse throws and `B` is skipped. The handler prints `C`, `finally` prints `D` on the way out, and because the exception was handled the program continues with `E`."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(value());
+          }
+
+          static int value() {
+              int n = 5;
+              try {
+                  return n;
+              } finally {
+                  n = n + 10;
+                  System.out.print("F ");
+              }
+          }
+      }
+    options:
+      - "F 15"
+      - "5 F"
+      - "F 5"
+      - "15"
+    answer: 2
+    explain: "`return n` evaluates `n` and saves 5. The `finally` block then runs, printing `F ` and changing the local variable to 15, but the saved result is unaffected. `main` prints the returned 5 after `F `. `F 15` would require the method to re-read the variable after `finally`, which it does not."
+  - type: mcq
+    prompt: "In which situation does the `finally` block of a `try` statement that has been entered NOT run?"
+    options:
+      - "The `try` block executes `return`"
+      - "The `try` block throws an exception that no `catch` block matches"
+      - "The `try` block calls `System.exit(0)`"
+      - "The `catch` block throws a new exception"
+    answer: 2
+    explain: "`System.exit` stops the JVM without unwinding the stack, so pending `finally` blocks are abandoned. In the other three cases control leaves the `try` statement inside a running JVM, and `finally` runs on the way out."
+  - type: mcq
+    prompt: "Which of these does not compile?"
+    options:
+      - "`try { work(); } finally { done(); }`"
+      - "`try { work(); } catch (RuntimeException e) { fix(); } finally { done(); }`"
+      - "`try { work(); } finally { done(); } catch (RuntimeException e) { fix(); }`"
+      - "`try { work(); } catch (RuntimeException e) { fix(); }`"
+    answer: 2
+    explain: "The order is fixed: `try`, then the `catch` blocks, then `finally`. A `catch` after `finally` has no `try` to belong to. The other three are the legal forms: `try`-`finally`, `try`-`catch`-`finally` and `try`-`catch`."
+
+related: [try-catch, nested-try-catch-finally, try-with-resources, suppressed-exceptions, final-finally-finalize]
+references:
+  - { label: "JLS §14.20.2 — Execution of try-finally and try-catch-finally", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.20.2" }
+  - { label: "System.exit — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/System.html#exit(int)" }
+  - { label: "Catching and handling exceptions — dev.java", url: "https://dev.java/learn/exceptions/catching-handling/" }

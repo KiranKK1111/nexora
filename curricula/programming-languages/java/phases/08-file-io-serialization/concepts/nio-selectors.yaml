@@ -1,0 +1,17 @@
+id: "nio-selectors"
+title: "Selectors and non-blocking I/O"
+summary: "With blocking I/O, a thousand open connections tie up a thousand threads. A `Selector` lets one thread ask the operating system which of its channels are ready and serve only those. Follow the event loop that servers such as Netty are built around."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Switch a channel to non-blocking mode and register it with a selector for accept, connect, read or write interest."
+  - "Trace the loop: `select`, iterate the selected keys, handle each, remove it."
+  - "Explain why a non-blocking read may return zero bytes and what the handler must do then."
+  - "Explain why a `FileChannel` cannot be registered with a selector."
+  - "Compare a selector loop with thread-per-connection and with virtual threads."
+prerequisites:
+  - "nio-channels"
+covers:
+  - "r08.selectors"

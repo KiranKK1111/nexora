@@ -1,0 +1,126 @@
+# Local run of the production images: static site + sandbox gateway behind one
+# origin, like the cluster.
+#
+#   docker compose -f infrastructure/docker/docker-compose.yml up --build
+#   open http://localhost:8080
+#
+# ┌──────────────────────────────────────────────────────────────────────────┐
+# │ DEVELOPER MACHINES ONLY.                                                 │
+# │ The gateway runs with RUNNER=docker and has the host's Docker socket     │
+# │ mounted. Access to that socket is equivalent to root on the host: anyone │
+# │ who can reach the gateway can ask Docker to start any container with any │
+# │ mount. That is acceptable on your own laptop, bound to 127.0.0.1, and    │
+# │ nowhere else. Production uses RUNNER=kubernetes, where each run is a     │
+# │ locked-down Job in its own namespace (infrastructure/k8s).               │
+# └──────────────────────────────────────────────────────────────────────────┘
+
+name: nexora
+
+services:
+  # The single origin. Stands in for the Kubernetes ingress.
+  edge:
+    image: nginxinc/nginx-unprivileged:stable-alpine
+    ports:
+      - "127.0.0.1:8080:8080" # loopback only: not reachable from your network
+    volumes:
+      - ./nginx/local-edge.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      web:
+        condition: service_healthy
+      sandbox-gateway:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Static site: the same image that is deployed.
+  web:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/web.Dockerfile
+      args:
+        NEXT_PUBLIC_SANDBOX_URL: /api/sandbox
+        NEXT_PUBLIC_SITE_URL: http://localhost:8080
+    image: nexora-web:local
+    expose:
+      - "8080"
+    # Same hardening the Kubernetes Deployment applies.
+    read_only: true
+    tmpfs:
+      - /tmp:uid=101,gid=101,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  # Gateway in Docker-runner mode.
+  sandbox-gateway:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/sandbox-gateway.Dockerfile
+      target: local-docker # adds the Docker CLI; the production target has none
+    image: nexora-sandbox-gateway:local
+    # Root inside the container, because the Docker socket is root-owned on
+    # Docker Desktop. This grants nothing the socket does not already grant.
+    user: "0:0"
+    environment:
+      PORT: "8787"
+      BASE_PATH: /api/sandbox
+      RUNNER: docker
+      MAX_CONCURRENT: "2"
+      MAX_QUEUE: "8"
+      QUEUE_WAIT_MS: "15000"
+      RATE_LIMIT_PER_MIN: "60"
+      RATE_LIMIT_BURST: "20"
+      ALLOWED_ORIGINS: http://localhost:8080
+      TRUST_PROXY: "true" # requests arrive through the edge container
+      LOG_LEVEL: debug
+    expose:
+      - "8787"
+    volumes:
+      # The dangerous line. See the warning at the top of this file.
+      - /var/run/docker.sock:/var/run/docker.sock
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  # Optional: the full VS Code workspace behind the lab's "VS Code" tab.
+  #   npm run workspace:export
+  #   docker compose -f infrastructure/docker/docker-compose.yml --profile workspace up -d --build
+  # DEVELOPER MACHINES ONLY - one shared workspace, a terminal, full network, no
+  # login. See the warning at the top of workspace.Dockerfile.
+  workspace:
+    profiles: ["workspace"]
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/workspace.Dockerfile
+    image: nexora-workspace:local
+    expose:
+      - "3000"
+    volumes:
+      # The learner's own projects persist here. Lesson folders come fresh from the image.
+      - workspace-projects:/home/workspace/projects
+    restart: unless-stopped
+
+  # Not services that run: the two sandbox runtime images this project builds itself.
+  #   docker compose --profile runtimes build runtime-go
+  #   docker compose --profile runtimes build runtime-kotlin
+  # Build them one at a time on a small machine. See the Dockerfiles for why each exists.
+  runtime-go:
+    profiles: ["runtimes"]
+    image: nexora/runtime-go:1.24
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/runtimes/go.Dockerfile
+    entrypoint: ["true"]
+
+  runtime-kotlin:
+    profiles: ["runtimes"]
+    image: nexora/runtime-kotlin:2.5.0
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/runtimes/kotlin.Dockerfile
+    entrypoint: ["true"]
+
+volumes:
+  workspace-projects:
+

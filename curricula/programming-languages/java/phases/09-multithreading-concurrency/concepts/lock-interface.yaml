@@ -1,0 +1,21 @@
+id: "lock-interface"
+title: "The Lock interface"
+summary: "`synchronized` can only wait for a lock, forever, and must release it in the block where it was taken. A `Lock` can try without waiting, give up after a timeout or be interrupted while it waits. The price: you must unlock in a `finally` block yourself."
+classification: "core"
+difficulty: "advanced"
+minutes: 25
+status: "outline"
+objectives:
+  - "List what `synchronized` cannot do: timed, non-blocking or interruptible acquisition, fairness, and inspecting waiters."
+  - "Write the `lock(); try { ... } finally { unlock(); }` idiom and explain what happens without the `finally`."
+  - "Use `tryLock()` to do other work when a lock is busy, and the timed `tryLock` in a retry loop."
+  - "Use `lockInterruptibly` so that a waiting thread can be cancelled."
+  - "Decide when `synchronized` is still the better choice."
+prerequisites:
+  - "synchronized-blocks"
+  - "deadlocks"
+covers:
+  - "r09.locks"
+  - "n09.problems-with-synchronized"
+  - "n09.lock-interface"
+  - "n09.lock-usage-patterns"

@@ -1,0 +1,16 @@
+id: "finalization-and-cleaner"
+title: "Finalization and its replacements"
+summary: "Read old code that overrides `finalize()` and understand why it was unreliable — run at most once, at no predictable time, able to resurrect its object — then use what replaced it: try-with-resources for almost everything and `Cleaner` as a safety net. Finalization has been deprecated for removal since Java 18."
+classification: "legacy"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Describe when the collector called `finalize()`, how often, and what happened to exceptions thrown from it."
+  - "Explain object resurrection and the other reasons finalizers were unsafe and slow."
+  - "State the deprecation history: deprecated in Java 9, deprecated for removal in Java 18."
+  - "Release a resource with try-with-resources, and register a `Cleaner` action for the case where close is forgotten."
+prerequisites:
+  - "garbage-collection-basics"
+covers:
+  - "n17.finalization"

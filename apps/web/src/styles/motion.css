@@ -1,0 +1,60 @@
+/*
+ * Motion shared by every screen. Three rules, taken from studying the
+ * reference: one curve (--nx-ease) for movement, an overshoot (--nx-ease-pop)
+ * for things that appear, and exits faster than entrances. Transform and
+ * opacity only. Everything here is cancelled under prefers-reduced-motion by
+ * the global rule in globals.css.
+ */
+
+/* Step text in a walkthrough arrives from the direction of travel. */
+.wt-slide {
+  animation: nx-slide-in 0.36s var(--nx-ease) both;
+}
+@keyframes nx-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--slide, 0));
+  }
+}
+
+/* A group whose children arrive one after another: set --i on each child. */
+.stagger > * {
+  animation: nx-rise-in 0.5s var(--nx-ease) both;
+  animation-delay: calc(var(--i, 0) * 38ms + var(--stagger-base, 0ms));
+}
+@keyframes nx-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+
+/* Something that pops into place, with a little overshoot. */
+.pop-in {
+  animation: nx-pop-into 0.5s var(--nx-ease-pop) both;
+  animation-delay: var(--delay, 0ms);
+}
+@keyframes nx-pop-into {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+/* "This is available now". It does not pulse: nothing is happening. */
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--hue, var(--nx-green));
+}
+/* Tabs and panels that swap content: the new panel settles in. */
+.swap-in {
+  animation: nx-swap-in 0.38s var(--nx-ease) both;
+}
+@keyframes nx-swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+}

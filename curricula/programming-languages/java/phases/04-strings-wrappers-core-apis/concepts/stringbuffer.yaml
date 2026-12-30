@@ -1,0 +1,234 @@
+id: stringbuffer
+title: "StringBuffer"
+summary: "The original mutable string from Java 1.0: the same methods as StringBuilder, with a lock taken on every call. Learn why it exists, why that lock rarely helps, and how to choose between String, StringBuilder and StringBuffer."
+classification: legacy
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "State the one difference between StringBuffer and StringBuilder."
+  - "Explain why synchronising each method does not make a sequence of calls safe."
+  - "Choose between String, StringBuilder and StringBuffer for a given situation."
+  - "Recognise StringBuffer in old code and APIs and replace it where appropriate."
+prerequisites: [stringbuilder]
+covers:
+  - r04.stringbuffer
+  - n11.stringbuffer
+  - n11.stringbuffer-methods
+  - n11.stringbuilder
+  - n11.string-vs-stringbuffer-vs-stringbuilder
+
+why: |
+  When Java appeared in 1996 its designers made the basic mutable classes safe for use by several threads by default: every method of `StringBuffer`, `Vector` and `Hashtable` takes a lock. Experience showed that this was the wrong default. Nearly every buffer is a local variable touched by one thread, so the lock was pure cost — and in the rare shared case, locking individual calls was not enough anyway.
+
+  Java 5 therefore added `StringBuilder`: the same API with no locking. `StringBuffer` was kept so that existing programs continue to work. You need to know it because old code, old books, interview questions and a few JDK methods still use it.
+
+explain:
+  beginner: |
+    `StringBuffer` is a changeable sequence of characters, exactly like `StringBuilder`. It has the same constructors and the same methods — `append`, `insert`, `delete`, `deleteCharAt`, `replace`, `reverse`, `setCharAt`, `setLength`, `length`, `capacity`, `charAt`, `toString` — and they behave the same way.
+
+    The single difference: every `StringBuffer` method is `synchronized`, which means only one thread at a time can be inside any method of the same buffer. That makes it a little slower and, in ordinary code, gives you nothing.
+
+    In new code, use `StringBuilder`.
+  intermediate: |
+    The three text classes divide the work like this.
+
+    - **`String`** — the text will not change, or changes only a few times. Immutable, safe everywhere.
+    - **`StringBuilder`** — the text is built or edited many times by one thread. Mutable, unsynchronised, fastest.
+    - **`StringBuffer`** — the text is edited by several threads that share one buffer. Mutable, each call synchronised.
+
+    The third case is rare, and `StringBuffer` covers it only partly. A lock per method guarantees that a single `append` is not interleaved with another one. It does not make **two calls in a row** atomic: between `if (sb.length() == 0)` and `sb.append("header")`, another thread can get in. Compound actions still need a lock you take yourself, and once you hold that lock the internal one is redundant.
+
+    Everything else carries over from `StringBuilder`: default capacity 16, growth to twice the capacity plus 2, `length` versus `capacity`, `ensureCapacity` and `trimToSize`, and the fact that `equals` is not overridden, so two buffers with the same text are not equal.
+  advanced: |
+    `StringBuffer` and `StringBuilder` both extend the package-private `AbstractStringBuilder`, which holds the array, the coder and the count and implements the real work. `StringBuffer` overrides each public method as a `synchronized` wrapper; `StringBuilder` overrides them without.
+
+    An uncontended lock is cheap but not free, and the cost has moved over time. HotSpot used *biased locking* to make repeated locking by one thread nearly free; that mechanism was disabled by default in Java 15 (JEP 374) and later removed, so legacy code that hammers a `StringBuffer` from a single thread may have become slightly slower on modern JVMs. For a buffer that never leaves a method, the JIT's escape analysis can usually remove the lock altogether.
+
+    `StringBuffer` still appears in signatures written before Java 5 — `StringWriter.getBuffer()`, and the older overloads of `Matcher.appendReplacement` and `appendTail` (which gained `StringBuilder` versions in Java 9). When an API forces one on you, use it locally and convert with `toString()`.
+
+    When several threads really do produce text together, a shared buffer is seldom the right design. Let each thread build its own piece in a `StringBuilder` and combine the results, or hand complete messages to a queue or a logger, which keeps each message intact.
+
+examples:
+  - title: "The same API as StringBuilder"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              StringBuffer buffer = new StringBuffer("log");
+              buffer.append(':').append(42).insert(0, '[').append(']');
+
+              System.out.println(buffer);
+              System.out.println(buffer.length() + " " + buffer.capacity());
+              System.out.println(buffer.reverse());
+          }
+      }
+    notes:
+      - { lines: "3", text: "Created from a string: capacity is the length plus 16, so 19." }
+      - { lines: "4", text: "Each method changes the buffer and returns it, so the calls chain exactly as with a builder." }
+      - { lines: "8", text: "`reverse` also modifies the buffer in place." }
+    output: |
+      [log:42]
+      8 19
+      ]24:gol[
+  - title: "What the lock does guarantee"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) throws InterruptedException {
+              StringBuffer shared = new StringBuffer();
+              Runnable work = () -> {
+                  for (int i = 0; i < 10_000; i++) {
+                      shared.append('x');
+                  }
+              };
+
+              Thread first = new Thread(work);
+              Thread second = new Thread(work);
+              first.start();
+              second.start();
+              first.join();
+              second.join();
+
+              System.out.println(shared.length());
+          }
+      }
+    notes:
+      - { lines: "4-8", text: "A task that appends 10,000 characters. The `() -> { ... }` form is a lambda: a block of code passed as a value. Threads and lambdas are covered in later phases." }
+      - { lines: "10-15", text: "Two threads run the task at the same time on one buffer, and `join` waits for both." }
+      - { lines: "17", text: "Always 20,000: each `append` runs under the buffer's lock, so no character is lost. With a `StringBuilder` the result could be smaller, or the program could throw." }
+    output: |
+      20000
+  - title: "What the lock does not guarantee"
+    runnable: false
+    code: |
+      // Each call is synchronised, but the pair of calls is not.
+      if (buffer.length() == 0) {
+          buffer.append("header\n");
+      }
+
+      // A correct version takes one lock around the whole decision.
+      synchronized (buffer) {
+          if (buffer.length() == 0) {
+              buffer.append("header\n");
+          }
+      }
+    notes:
+      - { lines: "2-4", text: "Two threads can both see length 0 and both append the header. This is a *check-then-act* race, and method-level locking cannot prevent it." }
+      - { lines: "7-11", text: "Holding the lock across both calls fixes it — and the same explicit lock would have made a plain `StringBuilder` safe too." }
+
+useCases:
+  - "Reading and maintaining code written before Java 5."
+  - "Calling older JDK and library methods whose signatures require a `StringBuffer`."
+  - "The uncommon case of several threads appending whole, independent pieces to one shared buffer."
+
+mistakes:
+  - title: "Choosing StringBuffer to be on the safe side"
+    detail: "A buffer that is a local variable is visible to one thread only. Synchronising it protects against nothing and adds a lock operation to every call."
+    fix: "Use `StringBuilder` unless the same object is truly used by several threads."
+  - title: "Assuming StringBuffer makes multi-step logic thread-safe"
+    detail: "`length()` followed by `append()`, or `indexOf()` followed by `delete()`, can be interleaved with another thread's calls even though each method is synchronised."
+    fix: "Guard the whole sequence with your own `synchronized` block, or give each thread its own builder."
+  - title: "Comparing a String with a StringBuffer using equals"
+    detail: "`\"java\".equals(new StringBuffer(\"java\"))` is `false`: the argument is not a `String`. Two buffers with the same text are not equal to each other either."
+    fix: "Use `text.contentEquals(buffer)` or compare `buffer.toString()`."
+
+bestPractices:
+  - "Default to `StringBuilder`; treat `StringBuffer` in new code as something to question in review."
+  - "When modernising, replace `StringBuffer` with `StringBuilder` only after checking that the object is not shared between threads."
+  - "When an API requires a `StringBuffer`, keep it local and convert to `String` at the boundary."
+  - "Do not use a shared buffer as a concurrency design; combine per-thread results instead."
+
+performance: |
+  Both classes have the same complexity for every operation. `StringBuffer` adds a lock acquire and release per call. On a buffer that never escapes its method the JIT often removes the lock; on a shared or long-lived one it stays. Under real contention the threads queue on the lock, so the buffer becomes a bottleneck.
+
+comparison:
+  title: "String, StringBuilder and StringBuffer"
+  columns: ["Aspect", "String", "StringBuilder", "StringBuffer"]
+  rows:
+    - ["Since", "Java 1.0", "Java 5", "Java 1.0"]
+    - ["Mutable", "No", "Yes", "Yes"]
+    - ["Synchronised methods", "Not needed — immutable", "No", "Yes, every public method"]
+    - ["Safe to share between threads", "Yes", "No", "Single calls only"]
+    - ["`equals` compares", "Characters", "References", "References"]
+    - ["Use it when", "The text is a finished value", "One thread builds or edits text", "Legacy code or APIs require it"]
+
+interview:
+  - q: "What is the difference between StringBuilder and StringBuffer?"
+    a: "They have the same API and the same implementation, inherited from `AbstractStringBuilder`. `StringBuffer` (Java 1.0) declares every public method `synchronized`; `StringBuilder` (Java 5) does not. `StringBuilder` is therefore faster and is the right choice whenever the object is used by a single thread, which is almost always."
+  - q: "Why was StringBuilder added if StringBuffer already existed?"
+    a: "Because per-method synchronisation was paid for on every call but almost never needed: buffers are typically local variables. Removing the locking could not be done in `StringBuffer` without breaking programs that relied on it, so an unsynchronised twin was introduced."
+  - q: "Does StringBuffer make concurrent code correct?"
+    a: "Only for individual calls. Each method is atomic, so characters are not lost or corrupted, but sequences such as check-then-append are not atomic and the order in which threads' appends interleave is unpredictable. Compound operations need an explicit lock."
+  - q: "When would you choose String, StringBuilder or StringBuffer?"
+    a: "`String` for values that do not change. `StringBuilder` for text built or modified repeatedly within one thread. `StringBuffer` only when an existing API demands it or one buffer is appended to by several threads and each append is an independent unit."
+
+exercise:
+  title: "Modernise a legacy method"
+  prompt: |
+    `countdown` was written for an old Java version. It works, but it uses a synchronised buffer for a purely local job and concatenates inside `append`.
+
+    Rewrite it with a `StringBuilder` and chained `append` calls. The output must not change.
+  starter: |
+    public class Main {
+        static String countdown(int from) {
+            StringBuffer buffer = new StringBuffer();
+            for (int i = from; i >= 1; i--) {
+                buffer.append(i + " ");
+            }
+            buffer.append("liftoff");
+            return buffer.toString();
+        }
+
+        public static void main(String[] args) {
+            System.out.println(countdown(5));
+        }
+    }
+  expectedOutput: |
+    5 4 3 2 1 liftoff
+  hints:
+    - "Changing the type to `StringBuilder` is enough to remove the locking; no method name changes."
+    - "Replace `append(i + \" \")` with `append(i).append(' ')`."
+
+checkpoint:
+  - type: mcq
+    prompt: "A method creates a buffer, appends to it in a loop and returns `toString()`. Which class should it use?"
+    options:
+      - "`StringBuffer`, because it is thread-safe"
+      - "`StringBuilder`, because the object never leaves the method"
+      - "`String` with `+=`, because it is immutable"
+      - "Either — there is no difference"
+    answer: 1
+    explain: "A local object is reachable from one thread only, so synchronisation protects nothing. `String` with `+=` in a loop is quadratic."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              StringBuffer a = new StringBuffer("java");
+              StringBuffer b = new StringBuffer("java");
+              System.out.println(a.equals(b) + " " + "java".contentEquals(a) + " " + a.toString().equals(b.toString()));
+          }
+      }
+    options:
+      - "true true true"
+      - "false true true"
+      - "false false true"
+      - "true false true"
+    answer: 1
+    explain: "`StringBuffer` inherits `equals` from `Object`, so two distinct buffers are never equal. `contentEquals` compares characters, and so does `equals` on the two strings produced by `toString()`."
+  - type: mcq
+    prompt: "Two threads share one `StringBuffer`. Each runs `if (sb.length() < 5) sb.append(\"x\");` many times. What can happen?"
+    options:
+      - "The length can never exceed 5, because both methods are synchronised"
+      - "The length can exceed 5, because the check and the append are two separate locked calls"
+      - "The program deadlocks"
+      - "The JVM throws `ConcurrentModificationException`"
+    answer: 1
+    explain: "Both threads can pass the check while the length is 4 and then each append. Each call is atomic; the pair is not. A single lock around the whole `if` statement is required."
+
+related: [stringbuilder, string-concatenation, string-immutability]
+references:
+  - { label: "StringBuffer — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/StringBuffer.html" }
+  - { label: "StringBuilder — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/StringBuilder.html" }
+  - { label: "JEP 374: Deprecate and Disable Biased Locking", url: "https://openjdk.org/jeps/374" }

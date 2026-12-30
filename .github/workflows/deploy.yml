@@ -1,0 +1,407 @@
+# Deploy - build both images, push them to GitHub Container Registry, roll them
+# out to the Kubernetes cluster.
+#
+#   push to main ──► ci (reusable ci.yml) ──► images ──► deploy (environment: production)
+#                    config ─────────────────┘            └─ only if vars.DEPLOY_ENABLED == 'true'
+#
+# Until the cluster exists, leave the repository variable DEPLOY_ENABLED unset:
+# pushes to main then run CI and publish images, and stop there.
+#
+# Required configuration (details in docs/deployment.md, step 6):
+#   secret   KUBE_CONFIG       base64 kubeconfig of the namespace-scoped
+#                              `nexora-deployer` ServiceAccount. Store it on the
+#                              `production` environment, not on the repository.
+#   variable DEPLOY_ENABLED    "true" to enable the deploy job.
+#   variable SITE_HOST         optional; if set it must equal the host in
+#                              overlays/production (a cross-check, not an override).
+#   variable KUBECTL_VERSION   optional; defaults to the value below. Keep it
+#                              within one minor version of the cluster.
+#
+# Third-party actions are pinned to major versions; pinning to commit SHAs is
+# the stricter option (docs/deployment.md, "Hardening the pipeline").
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    # Documentation-only commits change nothing that is built or deployed.
+    paths-ignore:
+      - "docs/**"
+  workflow_dispatch:
+
+# Nothing by default. Each job below asks for exactly what it needs.
+permissions: {}
+
+env:
+  OVERLAY: infrastructure/k8s/overlays/production
+  KUBECTL_VERSION: ${{ vars.KUBECTL_VERSION || 'v1.37.4' }}
+  # Only used if the runner image has no kustomize (GitHub's ubuntu images do).
+  KUSTOMIZE_FALLBACK_VERSION: v5.8.3
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1) The same checks pull requests get. Nothing is built or deployed from a
+  #    commit that fails them.
+  # ---------------------------------------------------------------------------
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  # ---------------------------------------------------------------------------
+  # 2) Read deployment settings out of the repository, so there is one source
+  #    of truth (the production overlay) for the public host name.
+  # ---------------------------------------------------------------------------
+  config:
+    name: Read deployment settings
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      site_host: ${{ steps.site.outputs.host }}
+      placeholders: ${{ steps.site.outputs.placeholders }}
+      image_prefix: ${{ steps.names.outputs.image_prefix }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Image names
+        id: names
+        run: |
+          # Registry paths must be lower-case; GitHub owner names may not be.
+          echo "image_prefix=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Host name from the production overlay
+        id: site
+        env:
+          SITE_HOST_VAR: ${{ vars.SITE_HOST }}
+        run: |
+          set -euo pipefail
+          rendered="$(kubectl kustomize "$OVERLAY")"
+
+          # First `- host: <name>` of the rendered Ingress objects.
+          host="$(printf '%s\n' "$rendered" | awk '$1 == "-" && $2 == "host:" { print $3; exit }')"
+          if [ -z "$host" ]; then
+            echo "::error::Could not find an Ingress host in $OVERLAY."
+            exit 1
+          fi
+          if [ -n "$SITE_HOST_VAR" ] && [ "$SITE_HOST_VAR" != "$host" ]; then
+            echo "::error::Repository variable SITE_HOST ($SITE_HOST_VAR) differs from the host in $OVERLAY ($host). Make them equal, or delete the variable."
+            exit 1
+          fi
+
+          placeholders=false
+          if printf '%s\n' "$rendered" | grep -Eq 'nexora\.example\.com|203\.0\.113\.'; then
+            placeholders=true
+            echo "::warning::$OVERLAY still contains placeholder values (nexora.example.com and/or 203.0.113.x). Images will be built, but the deploy job will refuse to run."
+          fi
+
+          echo "host=$host" >> "$GITHUB_OUTPUT"
+          echo "placeholders=$placeholders" >> "$GITHUB_OUTPUT"
+
+  # ---------------------------------------------------------------------------
+  # 3) Build and push both images, tagged with the commit SHA (what gets
+  #    deployed) and `latest` (a convenience pointer, never deployed by CI).
+  # ---------------------------------------------------------------------------
+  images:
+    name: Build and push ${{ matrix.name }}
+    needs: [ci, config]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # push to ghcr.io with the workflow's own token
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: web
+            dockerfile: infrastructure/docker/web.Dockerfile
+            target: runtime
+          - name: sandbox-gateway
+            dockerfile: infrastructure/docker/sandbox-gateway.Dockerfile
+            target: production
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags and labels
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ needs.config.outputs.image_prefix }}/nexora-${{ matrix.name }}
+          tags: |
+            type=raw,value=${{ github.sha }}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # NEXT_PUBLIC_* are compiled into the site's JavaScript; they are
+          # only passed to the web build.
+          build-args: |
+            VERSION=${{ github.sha }}
+            REVISION=${{ github.sha }}
+            SOURCE_URL=${{ github.server_url }}/${{ github.repository }}
+            ${{ matrix.name == 'web' && 'NEXT_PUBLIC_SANDBOX_URL=/api/sandbox' || '' }}
+            ${{ matrix.name == 'web' && format('NEXT_PUBLIC_SITE_URL=https://{0}', needs.config.outputs.site_host) || '' }}
+          # Layer cache in the GitHub Actions cache, one scope per image.
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  # ---------------------------------------------------------------------------
+  # 4) Roll out. Uses the `production` environment: add required reviewers
+  #    there to make every deploy wait for a click.
+  # ---------------------------------------------------------------------------
+  deploy:
+    name: Deploy to production
+    needs: [config, images]
+    # Opt-in switch, and never from a branch other than main (a manual run can
+    # be started on any branch).
+    if: vars.DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://${{ needs.config.outputs.site_host }}
+    # One deploy at a time. A newer one waits; a running rollout is never
+    # cancelled half-way.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+    env:
+      SITE_HOST: ${{ needs.config.outputs.site_host }}
+      IMAGE_PREFIX: ${{ needs.config.outputs.image_prefix }}
+      IMAGE_TAG: ${{ github.sha }}
+      NAMESPACE: nexora
+    steps:
+      - name: Refuse to deploy placeholder values
+        if: needs.config.outputs.placeholders == 'true'
+        run: |
+          echo "::error::$OVERLAY/kustomization.yaml still contains placeholders (nexora.example.com and/or 203.0.113.10/32). Replace every line marked REPLACE - see docs/deployment.md, 'Placeholders to replace'."
+          exit 1
+
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v5
+        with:
+          version: ${{ env.KUBECTL_VERSION }}
+
+      - name: Make sure kustomize is available
+        run: |
+          set -euo pipefail
+          if ! command -v kustomize >/dev/null 2>&1; then
+            v="$KUSTOMIZE_FALLBACK_VERSION"
+            mkdir -p "$RUNNER_TEMP/bin"
+            curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${v}/kustomize_${v}_linux_amd64.tar.gz" \
+              | tar -xz -C "$RUNNER_TEMP/bin" kustomize
+            echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+            export PATH="$RUNNER_TEMP/bin:$PATH"
+          fi
+          kustomize version
+
+      - name: Write kubeconfig
+        env:
+          KUBE_CONFIG_B64: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KUBE_CONFIG_B64" ]; then
+            echo "::error::Secret KUBE_CONFIG is empty or not visible to this job. Add it to the 'production' environment (docs/deployment.md, step 6)."
+            exit 1
+          fi
+          # Private temp file, created 0600, outside the workspace. The content
+          # is never printed.
+          umask 077
+          kubeconfig="$(mktemp "$RUNNER_TEMP/kubeconfig.XXXXXXXX")"
+          if ! printf '%s' "$KUBE_CONFIG_B64" | base64 --decode > "$kubeconfig" 2>/dev/null; then
+            echo "::error::Secret KUBE_CONFIG is not valid base64."
+            exit 1
+          fi
+          chmod 600 "$kubeconfig"
+          echo "KUBECONFIG=$kubeconfig" >> "$GITHUB_ENV"
+
+      - name: Check cluster access
+        run: |
+          set -euo pipefail
+          # Fails fast, with a readable message, if the API server is
+          # unreachable or the credential is wrong or too weak.
+          kubectl --request-timeout=20s -n "$NAMESPACE" auth can-i patch deployments \
+            || { echo "::error::The deploy credential cannot patch Deployments in namespace $NAMESPACE (or the API server is unreachable). Was infrastructure/k8s/bootstrap applied, and is port 6443 open to GitHub's runners?"; exit 1; }
+          kubectl --request-timeout=20s version -o yaml | grep -E 'gitVersion' || true
+
+      - name: Pin images to this commit and render the manifests
+        run: |
+          set -euo pipefail
+          (
+            cd "$OVERLAY"
+            kustomize edit set image \
+              "nexora-web=${IMAGE_PREFIX}/nexora-web:${IMAGE_TAG}" \
+              "nexora-sandbox-gateway=${IMAGE_PREFIX}/nexora-sandbox-gateway:${IMAGE_TAG}"
+          )
+          # Render once; what is checked below is exactly what gets applied.
+          kustomize build "$OVERLAY" > "$RUNNER_TEMP/rendered.yaml"
+
+          for image in "${IMAGE_PREFIX}/nexora-web:${IMAGE_TAG}" "${IMAGE_PREFIX}/nexora-sandbox-gateway:${IMAGE_TAG}"; do
+            grep -qF "image: ${image}" "$RUNNER_TEMP/rendered.yaml" \
+              || { echo "::error::Rendered manifests do not reference ${image}."; exit 1; }
+          done
+          if grep -Eq 'nexora\.example\.com|203\.0\.113\.|ghcr\.io/OWNER/' "$RUNNER_TEMP/rendered.yaml"; then
+            echo "::error::Rendered manifests still contain placeholder values."
+            exit 1
+          fi
+          echo "Objects to apply:"
+          grep -E '^kind:' "$RUNNER_TEMP/rendered.yaml" | sort | uniq -c
+
+      - name: Remember what is running now
+        id: before
+        run: |
+          set -euo pipefail
+          revision() {
+            kubectl -n "$NAMESPACE" get deployment "$1" --ignore-not-found \
+              -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}'
+          }
+          # Assigned first so that a failed API call stops the job here, before
+          # anything is changed (an empty value means "did not exist yet").
+          web="$(revision web)"
+          gateway="$(revision sandbox-gateway)"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "gateway=$gateway" >> "$GITHUB_OUTPUT"
+          echo "web revision: ${web:-none}, sandbox-gateway revision: ${gateway:-none}"
+
+      - name: Apply
+        id: apply
+        run: kubectl apply -f "$RUNNER_TEMP/rendered.yaml"
+
+      - name: Wait for the web rollout
+        run: kubectl -n "$NAMESPACE" rollout status deployment/web --timeout=300s
+
+      - name: Wait for the sandbox-gateway rollout
+        run: kubectl -n "$NAMESPACE" rollout status deployment/sandbox-gateway --timeout=420s
+
+      - name: Summary
+        run: |
+          {
+            echo "## Deployed to production"
+            echo
+            echo "- Site: https://${SITE_HOST}"
+            echo "- Commit: \`${IMAGE_TAG}\`"
+            echo "- Images: \`${IMAGE_PREFIX}/nexora-web:${IMAGE_TAG}\`, \`${IMAGE_PREFIX}/nexora-sandbox-gateway:${IMAGE_TAG}\`"
+            echo
+            echo '```'
+            kubectl -n "$NAMESPACE" get deployments,hpa -o wide
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Informational: checks the site from outside (DNS, TLS, ingress, CDN).
+      # It does not fail the deploy or trigger a rollback, because a DNS or CDN
+      # problem is not fixed by rolling pods back.
+      - name: Check the public endpoints
+        continue-on-error: true
+        run: |
+          failed=0
+          for path in /healthz /api/sandbox/healthz; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 \
+              --retry 5 --retry-delay 5 --retry-all-errors "https://${SITE_HOST}${path}" || true)"
+            if [ "$code" = "200" ]; then
+              echo "ok   https://${SITE_HOST}${path}"
+            else
+              echo "::warning::https://${SITE_HOST}${path} answered '${code}' (expected 200). The rollout itself succeeded; check DNS, the certificate and the ingress."
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      # ---- Failure handling ---------------------------------------------------
+      - name: Diagnostics
+        if: failure() && env.KUBECONFIG != ''
+        run: |
+          # Best effort: never let a diagnostics command hide the real failure.
+          set +e
+          echo "::group::Deployments, ReplicaSets, pods"
+          kubectl -n "$NAMESPACE" get deployments,replicasets,pods -o wide
+          echo "::endgroup::"
+
+          echo "::group::Describe pods that are not ready"
+          not_ready="$(kubectl -n "$NAMESPACE" get pods --no-headers 2>/dev/null \
+            | awk '{ split($2, r, "/"); if (r[1] != r[2] && $3 != "Completed") print $1 }')"
+          for pod in $not_ready; do
+            kubectl -n "$NAMESPACE" describe pod "$pod" | tail -n 60
+            # Start-up output of pods that never became ready (they have not
+            # served any visitor, so there is no visitor data in these lines).
+            kubectl -n "$NAMESPACE" logs "$pod" --all-containers --tail=30
+            kubectl -n "$NAMESPACE" logs "$pod" --all-containers --tail=30 --previous 2>/dev/null
+          done
+          echo "::endgroup::"
+
+          echo "::group::Recent events (nexora)"
+          kubectl -n "$NAMESPACE" get events --sort-by=.lastTimestamp | tail -n 40
+          echo "::endgroup::"
+
+          echo "::group::Recent events (nexora-sandbox)"
+          kubectl -n nexora-sandbox get events --sort-by=.lastTimestamp | tail -n 20
+          echo "::endgroup::"
+
+      # Only if `kubectl apply` was actually attempted, and only for a
+      # Deployment whose revision changed - a failure BEFORE the apply must not
+      # roll a healthy site back to an older version.
+      #
+      # What this restores: the pods (image and settings) of the previous
+      # revision. What it does not: Ingress, NetworkPolicy, quota or RBAC
+      # changes from the failed commit - revert those in git and redeploy.
+      - name: Roll back
+        if: failure() && (steps.apply.conclusion == 'success' || steps.apply.conclusion == 'failure')
+        env:
+          WEB_BEFORE: ${{ steps.before.outputs.web }}
+          GATEWAY_BEFORE: ${{ steps.before.outputs.gateway }}
+        run: |
+          set +e
+          status=0
+          rollback() { # rollback <deployment> <revision before this deploy>
+            name="$1"; before="$2"
+            now="$(kubectl -n "$NAMESPACE" get deployment "$name" --ignore-not-found \
+              -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}')"
+            if [ -z "$before" ]; then
+              echo "::notice::$name did not exist before this deploy; there is no earlier revision to return to."
+            elif [ "$now" = "$before" ]; then
+              echo "$name was not changed by this deploy (revision $now); leaving it alone."
+            else
+              echo "::warning::Rolling $name back from revision $now to revision $before."
+              kubectl -n "$NAMESPACE" rollout undo "deployment/$name" --to-revision="$before" \
+                && kubectl -n "$NAMESPACE" rollout status "deployment/$name" --timeout=300s \
+                || { echo "::error::Rollback of $name failed - manual attention needed."; status=1; }
+            fi
+          }
+          rollback web "$WEB_BEFORE"
+          rollback sandbox-gateway "$GATEWAY_BEFORE"
+          kubectl -n "$NAMESPACE" get deployments -o wide
+          exit "$status"
+
+      - name: Remove kubeconfig
+        if: always()
+        run: |
+          if [ -n "${KUBECONFIG:-}" ] && [ -f "$KUBECONFIG" ]; then
+            rm -f "$KUBECONFIG"
+          fi

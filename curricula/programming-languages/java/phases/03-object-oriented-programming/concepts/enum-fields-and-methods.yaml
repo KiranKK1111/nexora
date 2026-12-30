@@ -1,0 +1,389 @@
+id: enum-fields-and-methods
+title: "Enums with fields, constructors and behaviour"
+summary: "An enum constant is a full object. Give each constant its own data through a constructor, add methods, and let individual constants override behaviour with a body of their own."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: guide
+objectives:
+  - "Declare an enum whose constants carry data, using fields and a constructor."
+  - "Explain when enum constructors run and why they can never be called with `new`."
+  - "Give individual constants their own implementation of a method with a constant-specific body."
+  - "Choose between a field, a constant-specific body and a `switch` for behaviour that varies by constant."
+prerequisites: [enums, constructors, final-keyword, abstract-classes, method-overriding]
+covers:
+  - n18.enum-speciality
+  - n18.enum-constructors
+  - n18.enum-constant-specific-body
+
+why: |
+  A plain enum answers "which one of these?". Real constants usually have facts attached: a cup size has a volume, a planet has a mass, an HTTP status has a number. Without enum fields those facts end up in a `switch` somewhere else, or in a second table that must be kept in step with the enum by hand. Add a constant, forget the table, and the program misbehaves only for the new value.
+
+  Because every enum constant is an object of the enum's class, the facts can live inside the constant itself. A constant can even carry its own version of a method. The data and behaviour of each constant are then declared in the same place as the constant, and it becomes impossible to add one without supplying them.
+
+analogy: |
+  Think of the fixed set of badges a company prints for its job grades. A bare badge shows only a title. A useful badge also carries the grade's office floor and door permissions, printed on it when the badge is made, never edited afterwards. Nobody can print an extra badge at their desk: the set is produced once, centrally.
+
+  The badges are the constants. What is printed on each is its fields, filled in by the constructor. The single central print run is the enum's class initialization. A grade whose badge opens doors in a special way of its own has a constant-specific body.
+
+explain:
+  beginner: |
+    An enum can have fields, a constructor and methods, like any class. Each constant passes its own values to the constructor in parentheses:
+
+    `SMALL("S", 250), MEDIUM("M", 350), LARGE("L", 450);`
+
+    The constructor stores those values in fields, and methods return them. Now `Size.LARGE.millilitres()` is 450, and the number sits right next to the constant it belongs to.
+
+    Two rules of form:
+
+    - The list of constants comes **first** in the enum.
+    - If anything follows the list (fields, a constructor, methods), the list must end with a **semicolon**.
+
+    You never write `new Size(...)`. Java creates each constant exactly once, by itself, and those are the only `Size` objects that will ever exist.
+  intermediate: |
+    **Constructors.** An enum constructor is implicitly `private`; writing `public` or `protected` on one is a compile-time error. It runs once per constant, in declaration order, when the enum class is initialized, which happens the first time the enum is used. Constructors can be overloaded: a constant written without parentheses uses the no-argument constructor.
+
+    **Fields.** Make them `private final`. The language does not force this, but an enum constant is shared by the whole program, so a mutable field in one is global mutable state.
+
+    **Methods.** Instance methods work on the constant they are called on; static methods and even a `main` method are allowed. An enum can implement interfaces. It cannot extend a class, because it already extends `java.lang.Enum`.
+
+    **Constant-specific bodies.** A constant may be followed by a class body in braces that overrides methods of the enum for that one constant:
+
+    `FAST { String label() { return "quick"; } }, SAFE;`
+
+    `FAST` then behaves differently from the others, which use the enum's own `label()`. If the enum declares the method `abstract`, *every* constant must supply a body for it, and the compiler enforces that, including for constants added later. An enum can therefore contain abstract methods; what it cannot do is leave one unimplemented for some constant.
+
+    **Choosing a technique**
+
+    - The constants differ only in **data**: use fields and a constructor.
+    - They differ in **behaviour**, and the behaviour belongs to the enum: use constant-specific bodies, or pass a lambda to the constructor once you have met lambdas.
+    - The behaviour belongs to the **calling code**, not to the enum (how a screen draws each status, say): use a `switch` there.
+
+    **Collections of enums.** `EnumSet` and `EnumMap` in `java.util` are sets and maps built specifically for enum keys. They are compact and fast; the collections phase covers them.
+  advanced: |
+    A constant with a body is compiled as an **anonymous subclass** of the enum (`Operation$1.class`). Consequently `Operation.ADD.getClass()` is not `Operation.class`; use `getDeclaringClass()` when you need the enum type itself. An enum with no constant bodies is implicitly `final`; one that has them is implicitly sealed to those anonymous classes. Either way no other class can extend it.
+
+    Initialization order has a sharp edge. The constants are the first static fields of the class, so their constructors run **before** any other static initializer of the enum. The compiler therefore forbids an enum constructor or instance initializer from referring to a static field of the enum that is not a compile-time constant. A lookup table from code to constant, for example, must be filled in a `static` block after the constants, or built lazily, and not from inside the constructor.
+
+    Never persist `ordinal()` or use it as a business value: inserting or reordering a constant silently changes every stored number. Give the constant an explicit field (`code`, `id`) and look values up by that.
+
+    `EnumSet` stores its members as bits of a `long` (or a `long[]` for enums with more than 64 constants), and `EnumMap` is an array indexed by ordinal, so both are far smaller and faster than their hash-based counterparts and iterate in declaration order.
+
+    Enum constants are created only through class initialization. Reflection refuses to instantiate an enum, and serialization writes only the constant's name and resolves it back to the existing object, so the fields of a constant are never serialized and a second instance can never appear. This is what makes a single-constant enum a robust singleton.
+
+    Keep constant-specific bodies short. If each constant needs many lines of logic, a small interface implemented by separate classes, with the enum merely naming which to use, is easier to read and test.
+
+examples:
+  - title: "Constants that carry data"
+    runnable: true
+    code: |
+      enum Size {
+          SMALL("S", 250),
+          MEDIUM("M", 350),
+          LARGE("L", 450);
+
+          private final String code;
+          private final int millilitres;
+
+          Size(String code, int millilitres) {
+              this.code = code;
+              this.millilitres = millilitres;
+          }
+
+          String code() {
+              return code;
+          }
+
+          int millilitres() {
+              return millilitres;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              for (Size size : Size.values()) {
+                  System.out.println(size + " " + size.code() + " " + size.millilitres());
+              }
+          }
+      }
+    notes:
+      - { lines: "2-4", text: "Each constant supplies the arguments for its own construction. The semicolon ends the list because more declarations follow." }
+      - { lines: "6-7", text: "`private final`: the data of a constant never changes." }
+      - { lines: "9", text: "No access modifier is written; the constructor is private automatically." }
+      - { lines: "25", text: "`values()` returns the constants in declaration order." }
+    output: |
+      SMALL S 250
+      MEDIUM M 350
+      LARGE L 450
+  - title: "When the constructors run"
+    runnable: true
+    code: |
+      enum Level {
+          LOW, HIGH;
+
+          Level() {
+              System.out.println("constructing " + name());
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("start");
+              Level first = Level.HIGH;
+              Level second = Level.LOW;
+              System.out.println("done " + (first == second));
+          }
+      }
+    notes:
+      - { lines: "11", text: "Printed first: the enum has not been used yet, so no constant exists." }
+      - { lines: "12", text: "The first use of `Level` initializes the class. **Both** constructors run now, in declaration order, although only `HIGH` was asked for." }
+      - { lines: "13", text: "Nothing is constructed here. `LOW` already exists." }
+    output: |
+      start
+      constructing LOW
+      constructing HIGH
+      done false
+  - title: "Constant-specific bodies with an abstract method"
+    runnable: true
+    code: |
+      enum Operation {
+          ADD("+") {
+              @Override
+              int apply(int a, int b) {
+                  return a + b;
+              }
+          },
+          MULTIPLY("*") {
+              @Override
+              int apply(int a, int b) {
+                  return a * b;
+              }
+          };
+
+          private final String symbol;
+
+          Operation(String symbol) {
+              this.symbol = symbol;
+          }
+
+          String symbol() {
+              return symbol;
+          }
+
+          abstract int apply(int a, int b);
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              for (Operation op : Operation.values()) {
+                  System.out.println("6 " + op.symbol() + " 3 = " + op.apply(6, 3));
+              }
+          }
+      }
+    notes:
+      - { lines: "2-7", text: "A constant with constructor arguments and a body. The body overrides `apply` for this constant only." }
+      - { lines: "25", text: "Declaring the method abstract forces every constant, present and future, to provide a body." }
+      - { lines: "31", text: "An ordinary polymorphic call: the constant decides which `apply` runs. No `switch` is needed." }
+    output: |
+      6 + 3 = 9
+      6 * 3 = 18
+  - title: "A default behaviour with one exception"
+    runnable: true
+    code: |
+      enum Day {
+          MONDAY, FRIDAY,
+          SATURDAY {
+              @Override
+              boolean isWorkday() {
+                  return false;
+              }
+          };
+
+          boolean isWorkday() {
+              return true;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Day.FRIDAY.isWorkday() + " " + Day.SATURDAY.isWorkday());
+              System.out.println(Day.SATURDAY.getDeclaringClass() == Day.FRIDAY.getDeclaringClass());
+          }
+      }
+    notes:
+      - { lines: "10-12", text: "The enum's own method is the default for every constant without a body." }
+      - { lines: "3-8", text: "Only `SATURDAY` overrides it." }
+      - { lines: "18", text: "`SATURDAY` is an instance of an anonymous subclass of `Day`, so `getClass()` would differ between the two constants. `getDeclaringClass()` returns `Day` for both." }
+    output: |
+      true false
+      true
+
+useCases:
+  - "Constants with attributes: HTTP statuses with their numeric codes, currencies with their decimal places, units with conversion factors."
+  - "A fixed family of strategies, such as arithmetic operations or pricing rules, selected by name."
+  - "Mapping an external code (a database value, a protocol byte) to a constant through an explicit field instead of `ordinal()`."
+  - "State machines in which each state knows which states may follow it."
+
+mistakes:
+  - title: "Forgetting the semicolon after the constants"
+    detail: "`enum Size { SMALL, LARGE private int ml; }` does not compile. The semicolon is optional only when the constant list is the entire body."
+    fix: "End the list with `;` as soon as the enum contains anything else, and keep the constants first."
+  - title: "Trying to create a constant with new"
+    detail: "`new Size(\"XL\", 600)` is rejected: `enum classes may not be instantiated`. The set of constants is closed by design."
+    fix: "Add a constant to the enum's list. If the set really must grow at run time, an enum is the wrong tool; use a class."
+  - title: "Mutable fields in an enum"
+    detail: "A non-final field with a setter makes each constant a piece of shared, global, mutable state. A change made in one part of the program is seen everywhere."
+    fix: "Declare enum fields `private final` and set them only in the constructor."
+  - title: "Using ordinal() as data"
+    detail: "Storing `status.ordinal()` in a file or database breaks as soon as someone inserts a constant in the middle: all later numbers shift."
+    fix: "Give each constant an explicit `code` field and store that."
+  - title: "Reading a static field from the constructor"
+    detail: "An enum constructor that tries to register the constant in a static map of the enum does not compile, because the constants are built before the map would be."
+    fix: "Fill the map in a `static` block placed after the constants, looping over `values()`."
+
+bestPractices:
+  - "Put a constant's data in `private final` fields set by the constructor."
+  - "Prefer an `abstract` method with constant-specific bodies over a `switch (this)` inside the enum: the compiler then checks every constant."
+  - "Keep constant-specific bodies to a few lines; move anything larger out into its own class."
+  - "Expose data through methods (`code()`), not public fields."
+  - "Use `EnumSet` and `EnumMap` whenever a set's elements or a map's keys are enum constants."
+  - "Compare enum constants with `==`."
+
+comparison:
+  title: "Three ways to vary behaviour by constant"
+  columns: ["Aspect", "Fields and constructor", "Constant-specific body", "switch in the calling code"]
+  rows:
+    - ["Varies", "Data", "Behaviour owned by the enum", "Behaviour owned by the caller"]
+    - ["Forgotten constant detected", "Yes: constructor arguments are required", "Yes, if the method is abstract", "Only by a switch expression without default"]
+    - ["Where the logic lives", "Next to each constant", "Next to each constant", "Away from the enum"]
+    - ["Typical example", "A size's volume", "An operation's `apply`", "How a screen colours each status"]
+
+interview:
+  - q: "Can an enum have a constructor? Can it be public?"
+    a: "Yes, an enum can declare constructors, including overloaded ones. They are implicitly private, and `public` or `protected` is a compile-time error, because only the enum itself creates its constants. They run once per constant when the enum class is initialized."
+  - q: "What is a constant-specific class body?"
+    a: "A block following an enum constant that overrides methods of the enum for that constant alone. The compiler turns it into an anonymous subclass of the enum, and that constant is the subclass's only instance."
+  - q: "Can an enum have abstract methods?"
+    a: "Yes, provided every constant implements them in a constant-specific body. It is a common way to make each constant supply its own behaviour, and the compiler rejects any constant that omits it."
+  - q: "Why should you not rely on ordinal()?"
+    a: "It is the constant's position in the declaration, so adding, removing or reordering constants changes it. Persisted ordinals or arithmetic on them break silently. Use an explicit field for any meaningful number; `EnumSet` and `EnumMap` use ordinals internally so that you do not have to."
+  - q: "When are enum constants created, and how many times?"
+    a: "During initialization of the enum class, triggered by its first active use. Each constant is constructed exactly once, in declaration order, before any other static initializer of the enum runs."
+
+exercise:
+  title: "Put a price on every drink"
+  prompt: |
+    The `Drink` enum has three bare constants, and `main` prints a total of 0.
+
+    Give each constant a price through a constructor and a `private final` field: `TEA` costs 20, `COFFEE` 35 and `JUICE` 50. Add a method `price()` that returns it, and complete the loop in `main` so that it adds up the prices of the order.
+  starter: |
+    enum Drink {
+        TEA, COFFEE, JUICE
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Drink[] order = {Drink.COFFEE, Drink.TEA, Drink.COFFEE};
+            int total = 0;
+
+            for (Drink drink : order) {
+                // Add this drink's price to the total.
+            }
+
+            System.out.println("Total: " + total);
+        }
+    }
+  expectedOutput: |
+    Total: 90
+  hints:
+    - "Write the constants as `TEA(20), COFFEE(35), JUICE(50);` and remember the semicolon."
+    - "The constructor is `Drink(int price) { this.price = price; }`, with no access modifier."
+    - "Inside the loop: `total += drink.price();`"
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      enum Mode {
+          FAST {
+              @Override
+              String label() {
+                  return "quick";
+              }
+          },
+          SAFE;
+
+          String label() {
+              return "normal";
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Mode.FAST.label() + " " + Mode.SAFE.label());
+          }
+      }
+    options:
+      - "normal normal"
+      - "quick normal"
+      - "quick quick"
+      - "It does not compile"
+    answer: 1
+    explain: "`FAST` has a body that overrides `label()`, so it returns `quick`. `SAFE` has no body and uses the enum's own method. The call is resolved by the constant, exactly like an overridden method in a subclass."
+  - type: mcq
+    prompt: "An enum declares `abstract double area();`. What must be true for it to compile?"
+    options:
+      - "Nothing more; the method is simply never callable"
+      - "Every constant has a body that implements `area()`"
+      - "At least one constant implements `area()`"
+      - "The enum is declared `abstract enum`"
+    answer: 1
+    explain: "Each constant is an object, and objects cannot have unimplemented methods. All constants must therefore provide the method in a constant-specific body. There is no `abstract enum` syntax."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      enum Coin {
+          PENNY(1), DIME(10);
+
+          private final int cents;
+
+          Coin(int cents) {
+              System.out.print(cents + " ");
+              this.cents = cents;
+          }
+
+          int cents() {
+              return cents;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.print("go ");
+              int sum = Coin.DIME.cents() + Coin.DIME.cents();
+              System.out.println(sum);
+          }
+      }
+    options:
+      - "go 10 10 20"
+      - "1 10 go 20"
+      - "go 1 10 20"
+      - "go 10 20"
+    answer: 2
+    explain: "`go` is printed before `Coin` is ever used. The first mention of `Coin.DIME` initializes the enum, which constructs **all** constants in order: `1` then `10`. The second mention constructs nothing. The sum is 20."
+  - type: mcq
+    prompt: "Which statement about enum constructors is true?"
+    options:
+      - "They may be declared `public` so that other classes can add constants"
+      - "They run each time a constant is read"
+      - "They are implicitly private and run once per constant"
+      - "An enum cannot declare more than one"
+    answer: 2
+    explain: "Only the enum creates its constants, once each, at class initialization, so the constructor is private whether or not you write the keyword. Overloaded constructors are allowed."
+
+related: [enums, records, singleton-pattern, abstract-classes, local-and-anonymous-classes]
+references:
+  - { label: "JLS 8.9: Enum classes", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.9" }
+  - { label: "Enums — dev.java", url: "https://dev.java/learn/classes-objects/enums/" }
+  - { label: "EnumSet — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/EnumSet.html" }
+  - { label: "EnumMap — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/EnumMap.html" }

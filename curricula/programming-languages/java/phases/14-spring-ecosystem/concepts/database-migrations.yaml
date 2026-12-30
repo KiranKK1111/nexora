@@ -1,0 +1,16 @@
+id: "database-migrations"
+title: "Database migrations with Flyway and Liquibase"
+summary: "The schema is code and needs versions too. Keep ordered migration scripts in the repository and let the application apply the missing ones at startup, so that every environment reaches the same schema by the same steps."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Write versioned migrations and explain why an applied migration is never edited."
+  - "Describe how the tool records which migrations have run."
+  - "Plan a backward-compatible change, such as renaming a column, across several releases."
+  - "Validate entity mappings against the migrated schema instead of generating it."
+prerequisites:
+  - "spring-hibernate-integration"
+covers:
+  - "r14.hibernate-integration"

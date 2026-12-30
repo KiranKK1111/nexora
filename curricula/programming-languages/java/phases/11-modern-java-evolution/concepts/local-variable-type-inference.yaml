@@ -1,0 +1,564 @@
+id: local-variable-type-inference
+title: "Local variable type inference with var"
+summary: "Let the compiler work out the type of a local variable from its initialiser. `var` has been a standard feature since Java 10 and was allowed on lambda parameters in Java 11; it changes how code reads, not how it is typed."
+classification: modern
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Declare local variables, loop variables and try-with-resources variables with `var`."
+  - "List where `var` is not allowed: fields, parameters, return types, and declarations without an initialiser or initialised with `null`."
+  - "Explain that `var` is static typing with an inferred type, and that the inferred type is the initialiser's exact type."
+  - "Apply a readability rule: use `var` when the right-hand side makes the type obvious."
+prerequisites: []
+covers:
+  - r11.java-10-local-variable-type-inference
+
+why: |
+  Java makes you write the type of every variable, even when the same line already says it: `Map<String, List<Integer>> marks = new HashMap<String, List<Integer>>();`. The diamond operator of Java 7 removed the repetition on the right. The left side stayed, and with generic types it often pushes the variable's name — the part a reader actually needs — far to the right.
+
+  Java 10 added `var` for local variables. You write `var marks = new HashMap<String, List<Integer>>();` and the compiler gives `marks` the type of the expression on the right. Nothing about Java's type system changed: the variable has one fixed type, known at compile time, exactly as if you had written it out. `var` was delivered as a final feature in Java 10 (March 2018) without a preview — the preview mechanism did not exist yet.
+
+analogy: |
+  A shipping clerk fills in a form with a box "Contents" and a box "Category". For a crate of oranges, writing "Category: fruit" tells nobody anything new — whoever reads "oranges" already knows. A sensible office lets the clerk leave the category box empty and stamps it automatically from the contents.
+
+  The contents are the **initialiser**, the stamped category is the **inferred type**, and the stamp is applied once, when the form is filled in — the crate cannot become "furniture" later. And the office refuses an empty crate with an empty category box: with no contents there is nothing to stamp from, which is why `var x;` does not compile.
+
+explain:
+  beginner: |
+    Normally a variable declaration starts with a type: `String city = "Pune";`. With `var` you leave the type out and the compiler fills it in by looking at the value you assign:
+
+    - `var city = "Pune";` — the value is a `String`, so `city` is a `String`
+    - `var count = 3;` — `count` is an `int`
+    - `var prices = new ArrayList<Double>();` — `prices` is an `ArrayList<Double>`
+
+    The variable still has exactly one type, and it keeps that type for good. After `var count = 3;` the line `count = "three";` is a compile error, just as it would be for `int count`.
+
+    `var` works only for **local variables** — variables declared inside a method — and only when the declaration assigns a value on the same line. You cannot use it for fields, for method parameters or for a method's return type.
+  intermediate: |
+    **Where `var` is allowed**
+
+    - A local variable declared with an initialiser: `var total = 0.0;`
+    - The variable of an enhanced `for` loop: `for (var entry : map.entrySet())`
+    - The index of a classic `for` loop: `for (var i = 0; i < n; i++)`
+    - A resource in try-with-resources: `try (var reader = Files.newBufferedReader(path))`
+    - The parameters of a lambda, since Java 11: `(var a, var b) -> a + b` — all of them or none
+
+    **Where it is rejected**
+
+    - Fields, method and constructor parameters, return types, `catch` parameters
+    - No initialiser: `var x;`
+    - An initialiser of `null`: `var x = null;` — `null` has no type to infer
+    - An array initialiser on its own: `var a = {1, 2};` (write `var a = new int[] {1, 2};`)
+    - A lambda or method reference: `var f = () -> 1;` — a lambda needs a target type and `var` offers none
+    - Several variables in one declaration: `var a = 1, b = 2;`
+
+    **The inferred type is the initialiser's own type**, not an interface it happens to implement. `var names = new ArrayList<String>();` declares an `ArrayList<String>`, where you might have written `List<String>` by hand. With the diamond and nothing else to go on, `var list = new ArrayList<>();` is an `ArrayList<Object>`.
+
+    **When to use it.** Use `var` when the right-hand side shows the type — a constructor call, a literal, a factory such as `List.of(...)` — or when the type is long and the name carries the meaning. Keep the explicit type when the reader would have to open another file to learn what a method returns.
+  advanced: |
+    `var` is not a keyword. It is a **reserved type name**: it has a special meaning only where a type is expected in a local variable declaration. `int var = 1;` still compiles, so old code that used `var` as a variable or method name kept working. A class or interface named `var` has been illegal since Java 10.
+
+    Inference happens entirely in `javac`. The class file contains the same bytecode and the same local variable types as the explicitly typed version; at run time there is no trace of `var`, and no cost.
+
+    The inferred type is the static type of the initialiser, and that can be a type you could not have written yourself:
+
+    - **Anonymous class types.** `var counter = new Object() { int hits; };` gives `counter` the anonymous class's own type, so `counter.hits` compiles. With `Object counter` it would not.
+    - **Intersection types.** `var x = flag ? 1 : "one";` has the type of everything `Integer` and `String` share — `Serializable`, `Comparable<…>` and more — as one intersection type.
+    - **Capture types** from wildcards are replaced by their bounds, so the variable never has a type that depends on one particular expression.
+
+    Smaller rules worth knowing:
+
+    - `var n = 1;` is an `int`. There is no way to get a `byte`, `short` or `long` from a plain integer literal; write `1L` or declare the type.
+    - `var` on lambda parameters (Java 11) exists so that annotations can be attached without spelling out the type: `(@Nonnull var s) -> s.length()`.
+    - In a record pattern, `var` infers the type of a component: `case Point(var x, var y)` (Java 21).
+    - Because the type is the concrete one, a later `names = new LinkedList<>();` fails when `names` was inferred as `ArrayList<String>`. For a local variable that is rarely a loss: programming to the interface matters at API boundaries — parameters, return types, fields — and `var` is not allowed at any of them.
+
+walkthrough:
+  title: "How the compiler decides the type"
+  intro: "Four declarations, four initialisers. The compiler reads each right-hand side and writes down a type that never changes afterwards."
+  code: |
+    import java.util.ArrayList;
+
+    public class Main {
+        public static void main(String[] args) {
+            var count = 3;
+            var names = new ArrayList<String>();
+            names.add("Asha");
+            var first = names.get(0);
+            var total = count * 2.5;
+            System.out.println(first + " owes " + total);
+        }
+    }
+  steps:
+    - title: "The initialiser is the only evidence"
+      body: "A `var` declaration has no type on the left, so `javac` looks at the expression on the right. Each of the four declarations in this program gives it something different to read: a literal, a constructor call, a method call and an arithmetic expression."
+      lines: [5, 6, 8, 9]
+      scene:
+        kind: flow
+        nodes:
+          - { id: i1, label: "3", sub: "a literal", col: 0, row: 0, tone: blue }
+          - { id: i2, label: "new ArrayList", sub: "of String", col: 0, row: 1, tone: blue }
+          - { id: i3, label: "names.get(0)", sub: "a method call", col: 0, row: 2, tone: blue }
+          - { id: i4, label: "count * 2.5", sub: "arithmetic", col: 0, row: 3, tone: blue }
+          - { id: javac, label: "javac", sub: "reads the right side", col: 1.5, row: 1.5, tone: amber, state: active }
+        edges:
+          - { from: i1, to: javac }
+          - { from: i2, to: javac }
+          - { from: i3, to: javac }
+          - { from: i4, to: javac }
+        groups:
+          - { label: "Initialisers", nodes: [i1, i2, i3, i4], tone: blue }
+    - title: "A literal has a type of its own"
+      body: "The literal `3` is an `int`, so `count` is declared as `int`. It makes no difference that the value would also fit in a `byte` or that you might have wanted a `long`: the compiler takes the type of the expression exactly as written."
+      lines: [5]
+      scene:
+        kind: flow
+        nodes:
+          - { id: i1, label: "3", sub: "a literal", col: 0, row: 0, tone: blue, state: active }
+          - { id: i2, label: "new ArrayList", sub: "of String", col: 0, row: 1, tone: blue }
+          - { id: i3, label: "names.get(0)", sub: "a method call", col: 0, row: 2, tone: blue }
+          - { id: i4, label: "count * 2.5", sub: "arithmetic", col: 0, row: 3, tone: blue }
+          - { id: javac, label: "javac", sub: "reads the right side", col: 1.5, row: 1.5, tone: amber, state: active }
+          - { id: t1, label: "int count", sub: "inferred", col: 3, row: 0, tone: green, state: active }
+        edges:
+          - { from: i1, to: javac, state: flow }
+          - { from: i2, to: javac }
+          - { from: i3, to: javac }
+          - { from: i4, to: javac }
+          - { from: javac, to: t1, state: flow }
+        groups:
+          - { label: "Initialisers", nodes: [i1, i2, i3, i4], tone: blue }
+    - title: "A constructor call gives the class"
+      body: "`new ArrayList<String>()` has the type `ArrayList<String>`, and that is what `names` becomes. Not `List<String>`, not `Collection<String>`: the compiler never widens to an interface on your behalf."
+      lines: [6]
+      callout: { kind: insight, text: "The inferred type is the type of the initialiser, exactly. `var` never picks a supertype." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: i1, label: "3", sub: "a literal", col: 0, row: 0, tone: blue, state: done }
+          - { id: i2, label: "new ArrayList", sub: "of String", col: 0, row: 1, tone: blue, state: active }
+          - { id: i3, label: "names.get(0)", sub: "a method call", col: 0, row: 2, tone: blue }
+          - { id: i4, label: "count * 2.5", sub: "arithmetic", col: 0, row: 3, tone: blue }
+          - { id: javac, label: "javac", sub: "reads the right side", col: 1.5, row: 1.5, tone: amber, state: active }
+          - { id: t1, label: "int count", sub: "inferred", col: 3, row: 0, tone: green, state: done }
+          - { id: t2, label: "ArrayList<String>", sub: "names", col: 3, row: 1, tone: green, state: active }
+        edges:
+          - { from: i1, to: javac, state: done }
+          - { from: i2, to: javac, state: flow }
+          - { from: i3, to: javac }
+          - { from: i4, to: javac }
+          - { from: javac, to: t1, state: done }
+          - { from: javac, to: t2, state: flow }
+        groups:
+          - { label: "Initialisers", nodes: [i1, i2, i3, i4], tone: blue }
+    - title: "A method call gives its return type"
+      body: "`names` is an `ArrayList<String>`, so `names.get(0)` returns a `String`, and `first` is a `String`. Here the type is not visible on the line itself — the reader has to know what `get` returns. With `get` on a list that is easy; with `service.process(x)` it would not be."
+      lines: [8]
+      scene:
+        kind: flow
+        nodes:
+          - { id: i1, label: "3", sub: "a literal", col: 0, row: 0, tone: blue, state: done }
+          - { id: i2, label: "new ArrayList", sub: "of String", col: 0, row: 1, tone: blue, state: done }
+          - { id: i3, label: "names.get(0)", sub: "a method call", col: 0, row: 2, tone: blue, state: active }
+          - { id: i4, label: "count * 2.5", sub: "arithmetic", col: 0, row: 3, tone: blue }
+          - { id: javac, label: "javac", sub: "reads the right side", col: 1.5, row: 1.5, tone: amber, state: active }
+          - { id: t1, label: "int count", sub: "inferred", col: 3, row: 0, tone: green, state: done }
+          - { id: t2, label: "ArrayList<String>", sub: "names", col: 3, row: 1, tone: green, state: done }
+          - { id: t3, label: "String first", sub: "return type of get", col: 3, row: 2, tone: green, state: active }
+        edges:
+          - { from: i1, to: javac, state: done }
+          - { from: i2, to: javac, state: done }
+          - { from: i3, to: javac, state: flow }
+          - { from: i4, to: javac }
+          - { from: javac, to: t1, state: done }
+          - { from: javac, to: t2, state: done }
+          - { from: javac, to: t3, state: flow }
+        groups:
+          - { label: "Initialisers", nodes: [i1, i2, i3, i4], tone: blue }
+    - title: "An expression gives its result type"
+      body: "`count` is an `int` and `2.5` is a `double`. The ordinary rules of arithmetic promote the `int` to `double` before multiplying, so the expression is a `double` and `total` is a `double`. `var` adds no rules of its own; it reuses the ones every expression already follows."
+      lines: [9]
+      scene:
+        kind: flow
+        nodes:
+          - { id: i1, label: "3", sub: "a literal", col: 0, row: 0, tone: blue, state: done }
+          - { id: i2, label: "new ArrayList", sub: "of String", col: 0, row: 1, tone: blue, state: done }
+          - { id: i3, label: "names.get(0)", sub: "a method call", col: 0, row: 2, tone: blue, state: done }
+          - { id: i4, label: "count * 2.5", sub: "int times double", col: 0, row: 3, tone: blue, state: active }
+          - { id: javac, label: "javac", sub: "reads the right side", col: 1.5, row: 1.5, tone: amber, state: active }
+          - { id: t1, label: "int count", sub: "inferred", col: 3, row: 0, tone: green, state: done }
+          - { id: t2, label: "ArrayList<String>", sub: "names", col: 3, row: 1, tone: green, state: done }
+          - { id: t3, label: "String first", sub: "return type of get", col: 3, row: 2, tone: green, state: done }
+          - { id: t4, label: "double total", sub: "after promotion", col: 3, row: 3, tone: green, state: active }
+        edges:
+          - { from: i1, to: javac, state: done }
+          - { from: i2, to: javac, state: done }
+          - { from: i3, to: javac, state: done }
+          - { from: i4, to: javac, state: flow }
+          - { from: javac, to: t1, state: done }
+          - { from: javac, to: t2, state: done }
+          - { from: javac, to: t3, state: done }
+          - { from: javac, to: t4, state: flow }
+        groups:
+          - { label: "Initialisers", nodes: [i1, i2, i3, i4], tone: blue }
+    - title: "The type is fixed from then on"
+      body: "Inference happens once, at the declaration. Afterwards `count` is an `int` like any other. Assigning a string to it is rejected by the compiler with *incompatible types: String cannot be converted to int*."
+      lines: [5]
+      callout: { kind: warn, text: "`var` is not dynamic typing. A `var` variable cannot change type, and every use of it is checked at compile time." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: i1, label: "3", sub: "a literal", col: 0, row: 0, tone: blue, state: done }
+          - { id: i2, label: "new ArrayList", sub: "of String", col: 0, row: 1, tone: blue, state: dim }
+          - { id: i3, label: "names.get(0)", sub: "a method call", col: 0, row: 2, tone: blue, state: dim }
+          - { id: i4, label: "count * 2.5", sub: "int times double", col: 0, row: 3, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "checks every use", col: 1.5, row: 1.5, tone: amber, state: active }
+          - { id: t1, label: "int count", sub: "fixed", col: 3, row: 0, tone: green, state: active }
+          - { id: t2, label: "ArrayList<String>", sub: "names", col: 3, row: 1, tone: green, state: dim }
+          - { id: t3, label: "String first", sub: "return type of get", col: 3, row: 2, tone: green, state: dim }
+          - { id: t4, label: "double total", sub: "after promotion", col: 3, row: 3, tone: green, state: dim }
+          - { id: bad, label: "count = \"three\"", sub: "compile error", col: 4.5, row: 0, tone: rose, state: error }
+        edges:
+          - { from: i1, to: javac, state: done }
+          - { from: javac, to: t1, state: done }
+          - { from: bad, to: t1, label: "rejected", state: error }
+        groups:
+          - { label: "Initialisers", nodes: [i1, i2, i3, i4], tone: blue }
+    - title: "Nothing to read, nothing to infer"
+      body: "Three initialisers give the compiler no type. A missing one (`var x;`) gives nothing at all. `null` fits every reference type, so it singles out none. A lambda has no type of its own — it takes one from its target, and `var` is asking the same question back."
+      callout: { kind: tip, text: "Each of these is fixed by naming the type: `String x;`, `String s = null;`, `Runnable r = () -> {};`." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: i1, label: "var x;", sub: "no initialiser", col: 0, row: 0, tone: rose, state: error }
+          - { id: i2, label: "var s = null;", sub: "null has no type", col: 0, row: 1, tone: rose, state: error }
+          - { id: i3, label: "var r = () -> {};", sub: "lambda needs a target", col: 0, row: 2, tone: rose, state: error }
+          - { id: i4, label: "var a = {1, 2};", sub: "array initialiser", col: 0, row: 3, tone: rose, state: error }
+          - { id: javac, label: "javac", sub: "cannot infer a type", col: 1.5, row: 1.5, tone: amber, state: error }
+        edges:
+          - { from: i1, to: javac, state: error }
+          - { from: i2, to: javac, state: error }
+          - { from: i3, to: javac, state: error }
+          - { from: i4, to: javac, state: error }
+        groups:
+          - { label: "Rejected", nodes: [i1, i2, i3, i4], tone: rose }
+    - title: "The class file knows nothing of var"
+      body: "Once the types are inferred the compiler carries on as if you had typed them. The bytecode for this program is identical to the version with `int`, `ArrayList<String>`, `String` and `double` written out, and it runs the same way."
+      lines: [10]
+      output: "Asha owes 7.5"
+      scene:
+        kind: flow
+        nodes:
+          - { id: i1, label: "var count", sub: "source", col: 0, row: 0, tone: blue, state: done }
+          - { id: i2, label: "var names", sub: "source", col: 0, row: 1, tone: blue, state: done }
+          - { id: i3, label: "var first", sub: "source", col: 0, row: 2, tone: blue, state: done }
+          - { id: i4, label: "var total", sub: "source", col: 0, row: 3, tone: blue, state: done }
+          - { id: javac, label: "javac", sub: "inference is finished", col: 1.5, row: 1.5, tone: amber, state: done }
+          - { id: t1, label: "int count", sub: "in Main.class", col: 3, row: 0, tone: green, state: active }
+          - { id: t2, label: "ArrayList<String>", sub: "names", col: 3, row: 1, tone: green, state: active }
+          - { id: t3, label: "String first", sub: "in Main.class", col: 3, row: 2, tone: green, state: active }
+          - { id: t4, label: "double total", sub: "in Main.class", col: 3, row: 3, tone: green, state: active }
+        edges:
+          - { from: i1, to: javac, state: done }
+          - { from: i2, to: javac, state: done }
+          - { from: i3, to: javac, state: done }
+          - { from: i4, to: javac, state: done }
+          - { from: javac, to: t1, state: done }
+          - { from: javac, to: t2, state: done }
+          - { from: javac, to: t3, state: done }
+          - { from: javac, to: t4, state: done }
+        groups:
+          - { label: "Source", nodes: [i1, i2, i3, i4], tone: blue }
+          - { label: "Compiled types", nodes: [t1, t2, t3, t4], tone: green }
+
+examples:
+  - title: "Every place var is allowed"
+    runnable: true
+    code: |
+      import java.io.BufferedReader;
+      import java.io.IOException;
+      import java.io.StringReader;
+      import java.util.TreeMap;
+
+      public class Main {
+          public static void main(String[] args) throws IOException {
+              var stock = new TreeMap<String, Integer>();
+              stock.put("pens", 12);
+              stock.put("ink", 3);
+
+              for (var entry : stock.entrySet()) {
+                  System.out.println(entry.getKey() + " -> " + entry.getValue());
+              }
+
+              for (var i = 0; i < 2; i++) {
+                  System.out.println("pass " + i);
+              }
+
+              try (var reader = new BufferedReader(new StringReader("first line\nsecond line"))) {
+                  var line = reader.readLine();
+                  System.out.println(line.toUpperCase());
+              }
+          }
+      }
+    notes:
+      - { lines: "8", text: "A local variable with an initialiser. The type `TreeMap<String, Integer>` is written once, on the right." }
+      - { lines: "12", text: "An enhanced `for` variable. Without `var` this is `Map.Entry<String, Integer> entry` — the classic case where the type is noise." }
+      - { lines: "16", text: "The index of a classic `for` loop is an `int`, from the literal `0`." }
+      - { lines: "20", text: "A try-with-resources variable. `reader` is a `BufferedReader`, so `readLine()` is available on the next line." }
+      - { lines: "21", text: "`line` is a `String` because that is what `readLine()` returns; `toUpperCase()` is checked against `String` at compile time." }
+    output: |
+      ink -> 3
+      pens -> 12
+      pass 0
+      pass 1
+      FIRST LINE
+  - title: "Asking the compiler which type it inferred"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          static String kind(int value) { return "int"; }
+          static String kind(long value) { return "long"; }
+          static String kind(double value) { return "double"; }
+          static String kind(List<String> value) { return "List<String>"; }
+          static String kind(ArrayList<String> value) { return "ArrayList<String>"; }
+          static String kind(Object value) { return "Object"; }
+
+          public static void main(String[] args) {
+              var count = 10;
+              var big = 10L;
+              var ratio = 10 / 4.0;
+              var letter = 'a' + 1;
+              var names = new ArrayList<String>();
+              List<String> declared = new ArrayList<>();
+              var anything = new ArrayList<>();
+
+              System.out.println(kind(count));
+              System.out.println(kind(big));
+              System.out.println(kind(ratio));
+              System.out.println(kind(letter) + " " + letter);
+              System.out.println(kind(names));
+              System.out.println(kind(declared));
+              System.out.println(kind(anything));
+          }
+      }
+    notes:
+      - { lines: "5-10", text: "Overloads are chosen at compile time from the **static** type of the argument, so the overload that runs reveals the type the compiler inferred." }
+      - { lines: "16", text: "`'a' + 1` is `int` arithmetic, so `letter` is an `int` holding 98 — not the `char` `'b'`." }
+      - { lines: "17-18", text: "The same object, two static types. `var` gives the concrete class; the hand-written declaration chose the interface." }
+      - { lines: "19", text: "A diamond with no declared type to learn from infers `Object`: this is an `ArrayList<Object>`, which matches neither list overload." }
+    output: |
+      int
+      long
+      double
+      int 98
+      ArrayList<String>
+      List<String>
+      Object
+  - title: "A type only var can name"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              var counter = new Object() {
+                  int hits = 0;
+
+                  void hit() {
+                      hits++;
+                  }
+              };
+              counter.hit();
+              counter.hit();
+              System.out.println(counter.hits);
+          }
+      }
+    notes:
+      - { lines: "3", text: "The initialiser is an anonymous class. Its type has no name you could write, but `var` can still take it." }
+      - { lines: "10-12", text: "Because `counter` has the anonymous type, its extra members are visible. Declared as `Object counter`, lines 10 to 12 would not compile." }
+    output: |
+      2
+  - title: "Declarations the compiler rejects"
+    runnable: false
+    code: |
+      public class Report {
+          private var title = "Monthly";             // error: 'var' is not allowed here
+
+          var total(var first, var second) {         // error: not for parameters or return types
+              var sum;                               // error: cannot infer type (no initialiser)
+              var nothing = null;                    // error: variable initializer is 'null'
+              var numbers = {1, 2, 3};               // error: array initializer needs an explicit target-type
+              var task = () -> System.out.println(); // error: lambda expression needs an explicit target-type
+              var low = 1, high = 9;                 // error: 'var' is not allowed in a compound declaration
+              return first + second;
+          }
+      }
+    notes:
+      - { lines: "2-4", text: "Fields, parameters and return types are part of a class's contract with other code. They must be stated, so that a change to one method body cannot silently change an API." }
+      - { lines: "5-9", text: "Every local-variable error has the same cause: the right-hand side does not determine a type on its own." }
+
+useCases:
+  - "Declarations where the constructor or factory already names the type: `var users = new HashMap<String, List<User>>();`."
+  - "Loop variables over map entries and other long generic types."
+  - "try-with-resources, where the resource's class is on the same line."
+  - "Breaking a long chained expression into named steps without restating each intermediate type."
+  - "Lambda parameters that need an annotation: `(@Nonnull var name) -> ...` (Java 11)."
+
+mistakes:
+  - title: "Treating var as dynamic typing"
+    detail: "Developers who know JavaScript expect a `var` variable to accept any value later. In Java the type is settled at the declaration and `count = \"three\"` after `var count = 3` does not compile."
+    fix: "Read `var` as *the type of the right-hand side*. If the variable needs to hold different types, declare a common supertype explicitly."
+  - title: "Using the diamond with nothing to infer from"
+    detail: "`var names = new ArrayList<>();` compiles, but the element type is inferred as `Object`. Everything can be added, and every `get` returns an `Object` that needs a cast."
+    fix: "Put the type argument on the right: `var names = new ArrayList<String>();`."
+  - title: "Hiding a type the reader needs"
+    detail: "`var result = service.process(request);` says nothing about what `result` is. In an IDE a hover reveals it; in a code review or a diff it does not."
+    fix: "Use `var` when the initialiser names the type or the variable's name makes it plain. Otherwise write the type."
+  - title: "Expecting a wider numeric type from a literal"
+    detail: "`var total = 0;` is an `int`. A later `total += 2.5;` compiles — compound assignment casts silently — and leaves `total` at 2, with the fraction thrown away."
+    fix: "Make the literal say what you mean (`0.0`, `0L`) or declare the type: `double total = 0;`."
+  - title: "Expecting the interface type"
+    detail: "`var names = new ArrayList<String>();` is an `ArrayList<String>`. Assigning a `LinkedList<String>` or the result of `List.of()` to it later is a compile error."
+    fix: "When the variable must be able to hold any `List`, declare it as `List<String>`."
+
+bestPractices:
+  - "Use `var` when the right-hand side makes the type obvious: `new`, a literal, a well-known factory method."
+  - "Choose a good variable name first; with `var` the name does more of the explaining."
+  - "Keep the scope of a `var` variable small, so its declaration is always in view."
+  - "Write the type when the initialiser is a call to a method whose return type is not common knowledge."
+  - "Put generic type arguments on the right-hand side when using `var` with a constructor."
+  - "Follow one convention per code base; mixing styles within a method is harder to read than either."
+
+comparison:
+  title: "Explicit type and var"
+  columns: ["Aspect", "Explicit type", "var"]
+  rows:
+    - ["Who states the type", "The programmer", "The compiler, from the initialiser"]
+    - ["Checked at compile time", "Yes", "Yes — identically"]
+    - ["Resulting type", "Whatever you wrote, often an interface", "The initialiser's exact type"]
+    - ["Initialiser required", "No", "Yes, and not `null`"]
+    - ["Allowed for", "Every variable, field, parameter and return type", "Local variables and lambda parameters only"]
+    - ["Bytecode", "The same", "The same"]
+
+interview:
+  - q: "Is Java still statically typed with var?"
+    a: "Yes. `var` asks the compiler to infer the type from the initialiser at compile time. The variable has that single type for its whole life and all uses are type-checked. The class file is the same as with an explicit type."
+  - q: "Where can var not be used?"
+    a: "For fields, method and constructor parameters, return types and `catch` parameters; for a local variable without an initialiser, with a `null` initialiser, with a bare array initialiser, with a lambda or method reference as initialiser, or in a declaration of several variables."
+  - q: "What is the type of names in `var names = new ArrayList<String>();`?"
+    a: "`ArrayList<String>` — the type of the initialiser expression — not `List<String>`. With `new ArrayList<>()` and no type argument it would be `ArrayList<Object>`."
+  - q: "Is var a keyword?"
+    a: "No. It is a reserved type name, meaningful only in the type position of a local variable declaration. `int var = 5;` is still legal, which kept existing code compiling when Java 10 arrived. It cannot be used as a class or interface name."
+  - q: "Which release added var, and what changed in Java 11?"
+    a: "Java 10 (JEP 286) added `var` for local variables as a final feature. Java 11 (JEP 323) allowed it for the parameters of implicitly typed lambdas, mainly so that annotations can be attached to them."
+
+exercise:
+  title: "Let the right-hand side speak"
+  prompt: |
+    The declarations in `main` repeat their types on both sides. Rewrite them with `var` wherever the initialiser already shows the type or the type is plain from the surrounding lines.
+
+    - Keep at least one explicit declaration where you judge that `var` would hide something a reader needs, and be ready to say why.
+    - Do not change the `average` method's signature: `var` is not allowed there.
+    - The output must stay exactly the same.
+  starter: |
+    import java.util.ArrayList;
+    import java.util.List;
+    import java.util.Map;
+    import java.util.TreeMap;
+
+    public class Main {
+        static double average(List<Integer> marks) {
+            int sum = 0;
+            for (Integer mark : marks) {
+                sum += mark;
+            }
+            return (double) sum / marks.size();
+        }
+
+        public static void main(String[] args) {
+            Map<String, List<Integer>> marksByStudent = new TreeMap<String, List<Integer>>();
+            marksByStudent.put("Asha", new ArrayList<Integer>(List.of(82, 91)));
+            marksByStudent.put("Ben", new ArrayList<Integer>(List.of(64, 70, 73)));
+
+            for (Map.Entry<String, List<Integer>> entry : marksByStudent.entrySet()) {
+                String student = entry.getKey();
+                List<Integer> marks = entry.getValue();
+                double average = average(marks);
+                System.out.println(student + ": " + marks.size() + " marks, average " + average);
+            }
+        }
+    }
+  expectedOutput: |
+    Asha: 2 marks, average 86.5
+    Ben: 3 marks, average 69.0
+  hints:
+    - "`var marksByStudent = new TreeMap<String, List<Integer>>();` keeps the type arguments on the right, where they are still needed."
+    - "The loop variable becomes `for (var entry : marksByStudent.entrySet())`."
+    - "For `average`, ask whether a reader can tell from `average(marks)` alone that the result is a `double` and not an `int`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which declaration compiles?"
+    options:
+      - "`var limit;`"
+      - "`var owner = null;`"
+      - "`var scores = new int[] {4, 8};`"
+      - "`var task = () -> System.out.println(\"go\");`"
+    answer: 2
+    explain: "`new int[] {4, 8}` is an expression of type `int[]`, so there is a type to infer. The first has no initialiser, `null` has no type, and a lambda needs a target type that `var` cannot supply."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.ArrayList;
+
+      public class Main {
+          public static void main(String[] args) {
+              var items = new ArrayList<>();
+              items.add("pen");
+              items.add(7);
+              System.out.println(items);
+          }
+      }
+    options:
+      - "[pen, 7]"
+      - "It does not compile: 7 is not a String"
+      - "It does not compile: the diamond needs a type"
+      - "[pen]"
+    answer: 0
+    explain: "With `var` and an empty diamond there is nothing to infer the element type from, so it becomes `Object` and the list accepts both values. The second option assumes the compiler guesses `String` from the first `add`; inference looks only at the declaration."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              var total = 0;
+              total += 2.5;
+              total += 2.5;
+              System.out.println(total);
+          }
+      }
+    options:
+      - "5.0"
+      - "4"
+      - "5"
+      - "It does not compile"
+    answer: 1
+    explain: "`total` is an `int`, from the literal `0`. A compound assignment contains a hidden cast, so each `+= 2.5` is `total = (int) (total + 2.5)`: 0 becomes 2, then 2 becomes 4. Writing `var total = 0.0;` would have given 5.0."
+  - type: mcq
+    prompt: "A method contains `var names = new ArrayList<String>();`. What does the compiled class file record as the type of `names`?"
+    options:
+      - "var"
+      - "Object"
+      - "List<String>"
+      - "The same as if the source had said `ArrayList<String> names`"
+    answer: 3
+    explain: "`var` exists only in source code. The compiler replaces it with the inferred type, `ArrayList<String>`, and the bytecode is identical to the explicitly typed version. It never chooses the interface `List` for you."
+
+related: [variables, generics-basics, lambda-expressions, java-10-release, pattern-matching]
+references:
+  - { label: "JEP 286 — Local-Variable Type Inference", url: "https://openjdk.org/jeps/286" }
+  - { label: "JEP 323 — Local-Variable Syntax for Lambda Parameters", url: "https://openjdk.org/jeps/323" }
+  - { label: "Local Variable Type Inference: Style Guidelines — OpenJDK", url: "https://openjdk.org/projects/amber/guides/lvti-style-guide" }
+  - { label: "JLS 14.4.1 — Local Variable Declarators and Types", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.4.1" }

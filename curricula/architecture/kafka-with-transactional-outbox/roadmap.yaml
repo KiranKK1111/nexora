@@ -1,0 +1,19 @@
+version: 1
+id: kafka-with-transactional-outbox
+title: Kafka + Transactional Outbox
+tagline: Save a change and announce it, without losing or inventing an event.
+summary: 'A comparison subject. It takes one problem, saving data and telling other services about it, and sets the ways of solving it side by side: two separate writes, the transactional outbox, Kafka on its own, and the two combined. Each lesson shows what an approach guarantees, what it costs and when to leave it out.'
+level: Intermediate to advanced
+runtime: java
+entryFile: Main.java
+outcomes:
+- Explain why saving and publishing cannot be made atomic directly.
+- Design an outbox, a relay and an idempotent consumer.
+- Choose between polling and change data capture.
+- Decide when the combination is worth its cost and when a lighter approach is enough.
+prerequisites:
+- 'Database transactions: commit and rollback.'
+- What a Kafka topic, partition, producer and consumer are.
+- Enough Java to read a short program.
+phases:
+- 01-the-combination

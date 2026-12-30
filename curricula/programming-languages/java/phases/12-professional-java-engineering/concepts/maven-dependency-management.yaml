@@ -1,0 +1,17 @@
+id: "maven-dependency-management"
+title: "Maven dependency scopes and resolution"
+summary: "One declared dependency can bring in fifty. Learn the scopes that decide which classpath a jar lands on, how Maven picks a version when two paths disagree, and how `dependencyManagement` and BOMs put you back in control."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Choose between `compile`, `provided`, `runtime` and `test` scope for a dependency."
+  - "Predict the version Maven selects using the nearest-definition rule."
+  - "Read `mvn dependency:tree` to find where a transitive dependency came from, and exclude it."
+  - "Align versions across modules with `dependencyManagement` and an imported BOM."
+prerequisites:
+  - "maven-lifecycle-and-plugins"
+covers:
+  - "r12.maven"
+  - "r12.dependency-resolution"

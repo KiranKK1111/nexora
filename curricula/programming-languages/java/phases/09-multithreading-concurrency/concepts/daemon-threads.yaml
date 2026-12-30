@@ -1,0 +1,16 @@
+id: "daemon-threads"
+title: "Daemon threads"
+summary: "The JVM keeps running while any ordinary thread is alive, but it does not wait for daemon threads: when the last user thread ends they are abandoned mid-instruction, `finally` blocks and all. Use them for background services only."
+classification: "core"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Mark a thread as a daemon with `setDaemon(true)` before starting it, and explain the exception thrown if it is done afterwards."
+  - "Predict when the JVM exits for a mix of user and daemon threads."
+  - "Explain why a daemon thread must not hold work that has to complete, such as a file write."
+  - "State that daemon status is inherited from the creating thread and that `main` is a user thread."
+prerequisites:
+  - "thread-lifecycle"
+covers:
+  - "n08.daemon-threads"

@@ -1,0 +1,432 @@
+id: packages
+title: "Packages: namespaces for classes"
+summary: "See how a package gives every class a full name, how that name turns into a directory path on disk, and what the package statement at the top of a file commits you to."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Explain the two jobs of a package: preventing name clashes and drawing an access boundary."
+  - "Write a package statement and state the rules about where it goes in a source file."
+  - "Convert a fully qualified class name into the path of its class file, and back."
+  - "Choose a package name that follows the reverse-domain convention."
+prerequisites: []
+covers:
+  - r05.user-defined-packages
+  - n05.package-statement
+  - n05.source-file-statement-order
+
+why: |
+  A real application has thousands of classes, and the libraries it uses add tens of thousands more. If every class lived in one flat pool of names, two teams could never both write a class called `Order`, `User` or `Config`, and the JDK itself could not have both a general-purpose `Date` and a database `Date`.
+
+  A **package** solves this by giving each class a longer, unique name: `com.acme.shop.Order` and `com.acme.kitchen.Order` are different classes that happen to share their last word. Packages also do a second job that matters just as much: a package is a boundary. Code inside it can share things that code outside it cannot touch. Everything else in this phase — imports, access control, the classpath, JAR files, modules — builds on the package.
+
+analogy: |
+  A postal address works the same way. There are many streets called "Station Road", but "Station Road, Pune, India" identifies exactly one. You read an address from the specific to the general; a package name is written the other way round, from the general to the specific: `com.acme.shop.Order`.
+
+  The country and city are the package (`com.acme.shop`), the street is the class (`Order`), and the whole address is the **fully qualified name**. The post office does not search the world for a street: it follows the address one level at a time. The compiler and the JVM do the same with directories.
+
+explain:
+  beginner: |
+    A package is a named group of related classes. You put a class into a package by writing a **package statement** as the first line of the file:
+
+    `package com.acme.shop;`
+
+    From then on the class has two names. Its **simple name** is the one after the word `class`, for example `Order`. Its **fully qualified name** is the package name, a dot and the simple name: `com.acme.shop.Order`. No two classes in a program may have the same fully qualified name, but any number may share a simple name as long as their packages differ.
+
+    Package names are written in lowercase. To keep them unique across the whole world, companies start with their internet domain reversed — `acme.com` becomes `com.acme` — and add words for the product and the area of the code: `com.acme.shop`, `com.acme.shop.payment`.
+
+    The package name also decides where the file lives. Each part of the name is a directory, so `com.acme.shop.Order` is the file `com/acme/shop/Order.class`.
+  intermediate: |
+    The rules for the package statement are short and strict.
+
+    - A source file has **at most one** package statement.
+    - It must be the **first statement** in the file. Only comments and blank lines may come before it.
+    - The order of a source file is fixed: the package statement, then the import statements, then the class, interface, enum or record declarations. Each of the three parts is optional — an empty file is a valid (if useless) source file.
+    - A file with no package statement puts its classes in the **unnamed package**. That is fine for a single-file experiment, but a class in the unnamed package cannot be imported by a class in a named package, so real code always declares one.
+
+    The mapping to directories is mechanical: replace every dot in the fully qualified name with a directory separator and add `.class`. That path is relative to a **root** directory. The compiler writes below a root you choose, and the JVM later searches below each root it has been given. The source file `Order.java` conventionally sits in a matching `com/acme/shop` directory under a source root too, and build tools and IDEs insist on it.
+
+    Dots in a package name look like nesting, but the language sees no relationship between `com.acme.shop` and `com.acme.shop.payment`. They are two separate packages. Being a "sub-package" grants no extra access and is not included when the parent package is imported.
+  advanced: |
+    The package is part of a class's identity inside the class file. The `this_class` entry of `Order.class` holds the binary name `com/acme/shop/Order`. When a class loader finds the file at a path that does not match that name, it refuses to define the class and throws `NoClassDefFoundError` mentioning a wrong name. Moving a class file to another directory therefore never "moves" the class to another package.
+
+    At run time a package is identified by its name **and** the class loader that defined its classes. Two loaders can each define a `com.acme.shop.Order`; the JVM treats them as unrelated classes in unrelated run-time packages, and package-private access does not cross between them. Application servers and plugin systems rely on this to keep deployments apart.
+
+    Since Java 9 a package belongs to exactly one module. Two modules on the module path may not both contain the same package (a **split package**); on the classpath the same situation goes unnoticed and the first copy found wins. Package-level documentation and annotations go in a file named `package-info.java`, which holds only a documented, annotated package statement. A package named `java` or starting with `java.` is reserved: the built-in class loaders reject application classes that claim to be in one.
+
+walkthrough:
+  title: "From package name to file on disk"
+  intro: "One class, one package statement. Follow the name until it becomes a path."
+  code: |
+    package com.acme.shop;
+
+    public class Order {
+    }
+  steps:
+    - title: "The package statement comes first"
+      body: "Line 1 says which package every class in this file belongs to. It has to be the first statement, and there can only be one."
+      lines: [1]
+      scene:
+        kind: flow
+        nodes:
+          - { id: decl, label: "package statement", sub: "com.acme.shop", col: 0, row: 0, tone: blue, state: active }
+          - { id: cls, label: "class Order", sub: "simple name", col: 0, row: 1 }
+          - { id: fqn, label: "Full name", sub: "com.acme.shop.Order", col: 2, row: 0.5 }
+          - { id: root, label: "out/", sub: "a root directory", col: 0, row: 2.5 }
+          - { id: d1, label: "com/", col: 1, row: 2.5 }
+          - { id: d2, label: "acme/", col: 2, row: 2.5 }
+          - { id: d3, label: "shop/", col: 3, row: 2.5 }
+          - { id: file, label: "Order.class", col: 4, row: 2.5 }
+        edges:
+          - { from: decl, to: fqn }
+          - { from: cls, to: fqn }
+          - { from: fqn, to: d3 }
+          - { from: root, to: d1 }
+          - { from: d1, to: d2 }
+          - { from: d2, to: d3 }
+          - { from: d3, to: file }
+    - title: "The class declares its simple name"
+      body: "`Order` is the name you type most of the time. On its own it is not unique: another package is free to have its own `Order`."
+      lines: [3]
+      scene:
+        kind: flow
+        nodes:
+          - { id: decl, label: "package statement", sub: "com.acme.shop", col: 0, row: 0, tone: blue, state: done }
+          - { id: cls, label: "class Order", sub: "simple name", col: 0, row: 1, tone: blue, state: active }
+          - { id: fqn, label: "Full name", sub: "com.acme.shop.Order", col: 2, row: 0.5 }
+          - { id: root, label: "out/", sub: "a root directory", col: 0, row: 2.5 }
+          - { id: d1, label: "com/", col: 1, row: 2.5 }
+          - { id: d2, label: "acme/", col: 2, row: 2.5 }
+          - { id: d3, label: "shop/", col: 3, row: 2.5 }
+          - { id: file, label: "Order.class", col: 4, row: 2.5 }
+        edges:
+          - { from: decl, to: fqn }
+          - { from: cls, to: fqn }
+          - { from: fqn, to: d3 }
+          - { from: root, to: d1 }
+          - { from: d1, to: d2 }
+          - { from: d2, to: d3 }
+          - { from: d3, to: file }
+    - title: "Package + simple name = full name"
+      body: "Joined with a dot, the two give the **fully qualified name** `com.acme.shop.Order`. This is the class's real name: it is what the compiler writes into the class file and what the JVM uses to find it."
+      lines: [1, 3]
+      callout: { kind: insight, text: "Simple names are a convenience for people. The compiler and the JVM only ever work with fully qualified names." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: decl, label: "package statement", sub: "com.acme.shop", col: 0, row: 0, tone: blue, state: done }
+          - { id: cls, label: "class Order", sub: "simple name", col: 0, row: 1, tone: blue, state: done }
+          - { id: fqn, label: "Full name", sub: "com.acme.shop.Order", col: 2, row: 0.5, tone: violet, state: active }
+          - { id: root, label: "out/", sub: "a root directory", col: 0, row: 2.5 }
+          - { id: d1, label: "com/", col: 1, row: 2.5 }
+          - { id: d2, label: "acme/", col: 2, row: 2.5 }
+          - { id: d3, label: "shop/", col: 3, row: 2.5 }
+          - { id: file, label: "Order.class", col: 4, row: 2.5 }
+        edges:
+          - { from: decl, to: fqn, state: flow }
+          - { from: cls, to: fqn, state: flow }
+          - { from: fqn, to: d3 }
+          - { from: root, to: d1 }
+          - { from: d1, to: d2 }
+          - { from: d2, to: d3 }
+          - { from: d3, to: file }
+    - title: "Each dot becomes a directory"
+      body: "To store the class, every part of the package name turns into a directory: `com`, inside it `acme`, inside that `shop`. The class file goes in the innermost one."
+      lines: [1]
+      metrics:
+        - { label: "Relative path", value: "com/acme/shop/Order.class" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: decl, label: "package statement", sub: "com.acme.shop", col: 0, row: 0, tone: blue, state: done }
+          - { id: cls, label: "class Order", sub: "simple name", col: 0, row: 1, tone: blue, state: done }
+          - { id: fqn, label: "Full name", sub: "com.acme.shop.Order", col: 2, row: 0.5, tone: violet, state: done }
+          - { id: root, label: "out/", sub: "a root directory", col: 0, row: 2.5 }
+          - { id: d1, label: "com/", col: 1, row: 2.5, tone: amber, state: active }
+          - { id: d2, label: "acme/", col: 2, row: 2.5, tone: amber, state: active }
+          - { id: d3, label: "shop/", col: 3, row: 2.5, tone: amber, state: active }
+          - { id: file, label: "Order.class", col: 4, row: 2.5, tone: cyan, state: active }
+        edges:
+          - { from: decl, to: fqn, state: done }
+          - { from: cls, to: fqn, state: done }
+          - { from: fqn, to: d3, label: "dots → slashes", state: flow }
+          - { from: root, to: d1 }
+          - { from: d1, to: d2, state: active }
+          - { from: d2, to: d3, state: active }
+          - { from: d3, to: file, state: active }
+    - title: "The path hangs below a root"
+      body: "The path is relative. `javac -d out Order.java` tells the compiler to use `out` as the root, so it creates `out/com/acme/shop/` and writes `Order.class` there."
+      metrics:
+        - { label: "File on disk", value: "out/com/acme/shop/Order.class" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: decl, label: "package statement", sub: "com.acme.shop", col: 0, row: 0, tone: blue, state: dim }
+          - { id: cls, label: "class Order", sub: "simple name", col: 0, row: 1, tone: blue, state: dim }
+          - { id: fqn, label: "Full name", sub: "com.acme.shop.Order", col: 2, row: 0.5, tone: violet, state: done }
+          - { id: root, label: "out/", sub: "a root directory", col: 0, row: 2.5, tone: green, state: active }
+          - { id: d1, label: "com/", col: 1, row: 2.5, tone: amber, state: done }
+          - { id: d2, label: "acme/", col: 2, row: 2.5, tone: amber, state: done }
+          - { id: d3, label: "shop/", col: 3, row: 2.5, tone: amber, state: done }
+          - { id: file, label: "Order.class", col: 4, row: 2.5, tone: cyan, state: done }
+        edges:
+          - { from: decl, to: fqn, state: done }
+          - { from: cls, to: fqn, state: done }
+          - { from: fqn, to: d3, state: done }
+          - { from: root, to: d1, state: flow }
+          - { from: d1, to: d2, state: done }
+          - { from: d2, to: d3, state: done }
+          - { from: d3, to: file, state: done }
+    - title: "Finding the class reverses the steps"
+      body: "When any code later asks for `com.acme.shop.Order`, the compiler or the JVM takes a root it was given, swaps the dots for separators, adds `.class` and looks for that exact file. Nothing is searched: the name is the path."
+      callout: { kind: tip, text: "The root goes on the classpath — `out`, never `out/com/acme/shop`. Pointing at the innermost directory is the most common reason a packaged class is “not found”." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: decl, label: "package statement", sub: "com.acme.shop", col: 0, row: 0, tone: blue, state: dim }
+          - { id: cls, label: "class Order", sub: "simple name", col: 0, row: 1, tone: blue, state: dim }
+          - { id: fqn, label: "Full name", sub: "com.acme.shop.Order", col: 2, row: 0.5, tone: violet, state: active }
+          - { id: root, label: "out/", sub: "a root directory", col: 0, row: 2.5, tone: green, state: done }
+          - { id: d1, label: "com/", col: 1, row: 2.5, tone: amber, state: done }
+          - { id: d2, label: "acme/", col: 2, row: 2.5, tone: amber, state: done }
+          - { id: d3, label: "shop/", col: 3, row: 2.5, tone: amber, state: done }
+          - { id: file, label: "Order.class", col: 4, row: 2.5, tone: cyan, state: active }
+        edges:
+          - { from: decl, to: fqn, state: done }
+          - { from: cls, to: fqn, state: done }
+          - { from: fqn, to: d3, state: done }
+          - { from: root, to: d1, state: flow }
+          - { from: d1, to: d2, state: flow }
+          - { from: d2, to: d3, state: flow }
+          - { from: d3, to: file, state: flow }
+    - title: "The class file remembers its name"
+      body: "`Order.class` stores `com/acme/shop/Order` inside itself. If someone copies the file into a different directory, the loader finds a file whose recorded name does not match where it was found and rejects it with `NoClassDefFoundError`."
+      callout: { kind: warn, text: "You cannot change a class's package by moving its file. Change the package statement, move the source file to the matching directory and recompile." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: decl, label: "package statement", sub: "com.acme.shop", col: 0, row: 0, tone: blue, state: dim }
+          - { id: cls, label: "class Order", sub: "simple name", col: 0, row: 1, tone: blue, state: dim }
+          - { id: fqn, label: "Full name", sub: "com.acme.shop.Order", col: 2, row: 0.5, tone: violet, state: done }
+          - { id: root, label: "out/", sub: "a root directory", col: 0, row: 2.5, tone: green, state: done }
+          - { id: d1, label: "com/", col: 1, row: 2.5, tone: amber, state: done }
+          - { id: d2, label: "acme/", col: 2, row: 2.5, tone: amber, state: done }
+          - { id: d3, label: "shop/", col: 3, row: 2.5, tone: amber, state: done }
+          - { id: file, label: "Order.class", sub: "holds its own name", col: 4, row: 2.5, tone: cyan, state: active }
+        edges:
+          - { from: decl, to: fqn, state: done }
+          - { from: cls, to: fqn, state: done }
+          - { from: fqn, to: d3, state: done }
+          - { from: root, to: d1, state: done }
+          - { from: d1, to: d2, state: done }
+          - { from: d2, to: d3, state: done }
+          - { from: d3, to: file, state: done }
+          - { from: file, to: fqn, label: "must match", state: active, dashed: true }
+
+examples:
+  - title: "Every class already has a package"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              describe(String.class);
+              describe(java.util.ArrayList.class);
+              describe(java.time.LocalDate.class);
+              describe(Main.class);
+          }
+
+          static void describe(Class<?> type) {
+              System.out.println(type.getSimpleName()
+                      + " | package [" + type.getPackageName() + "]"
+                      + " | full name " + type.getName());
+          }
+      }
+    notes:
+      - { lines: "3", text: "`String.class` is an object that describes the class `String`. It can report the class's names." }
+      - { lines: "4-5", text: "A fully qualified name can be used anywhere a class name is expected. No import is needed when you spell the name out in full." }
+      - { lines: "6", text: "This file has no package statement, so `Main` is in the unnamed package: its package name is the empty string and its full name is just `Main`." }
+    output: |
+      String | package [java.lang] | full name java.lang.String
+      ArrayList | package [java.util] | full name java.util.ArrayList
+      LocalDate | package [java.time] | full name java.time.LocalDate
+      Main | package [] | full name Main
+  - title: "The fixed order of a source file"
+    runnable: false
+    code: |
+      // File: src/com/acme/shop/Order.java
+      package com.acme.shop;
+
+      import java.math.BigDecimal;
+      import java.time.LocalDate;
+
+      public class Order {
+          private final BigDecimal total;
+          private final LocalDate placedOn;
+
+          public Order(BigDecimal total, LocalDate placedOn) {
+              this.total = total;
+              this.placedOn = placedOn;
+          }
+      }
+    notes:
+      - { lines: "1", text: "Comments may appear anywhere, including before the package statement." }
+      - { lines: "2", text: "First statement: the package. The directory `com/acme/shop` mirrors it." }
+      - { lines: "4-5", text: "Second: the imports. Putting an import above the package statement is a compile-time error." }
+      - { lines: "7", text: "Third: the type declarations. Because the class is `public`, the file must be called `Order.java`." }
+  - title: "Two classes called Order in one program"
+    runnable: false
+    code: |
+      // File: src/com/acme/shop/Order.java
+      package com.acme.shop;
+
+      public class Order {
+      }
+
+      // File: src/com/acme/kitchen/Order.java
+      package com.acme.kitchen;
+
+      public class Order {
+      }
+
+      // File: src/com/acme/app/Dispatcher.java
+      package com.acme.app;
+
+      public class Dispatcher {
+          com.acme.shop.Order customerOrder = new com.acme.shop.Order();
+          com.acme.kitchen.Order cookingOrder = new com.acme.kitchen.Order();
+      }
+    notes:
+      - { lines: "2-11", text: "The same simple name in two packages. On disk they are two different files in two different directories, so nothing collides." }
+      - { lines: "17-18", text: "Written in full, the names leave no doubt which class is meant. The lesson on imports shows how to shorten one of them." }
+
+useCases:
+  - "Splitting an application into areas — `com.acme.shop.order`, `com.acme.shop.payment`, `com.acme.shop.catalog` — so that each team or feature owns a package."
+  - "Using two libraries that both define a class with the same simple name, such as `java.util.Date` and `java.sql.Date`."
+  - "Hiding helper classes: a class without `public` is visible only inside its package."
+  - "Reading a stack trace or a log line, where every class appears under its fully qualified name."
+
+mistakes:
+  - title: "The directory does not match the package"
+    detail: "The file says `package com.acme.shop;` but sits in `src/shop/`. Compiling it directly may still work, yet the class file ends up in the wrong place or the JVM later reports a wrong name, and IDEs flag the file as an error."
+    fix: "Keep the source file in a directory path that mirrors the package exactly, and let `javac -d` create the output tree."
+  - title: "Statements before the package statement"
+    detail: "An `import` or a class declared above `package …;` does not compile: the compiler reports that it expected a class, interface, enum or record."
+    fix: "Package first, then imports, then types. Only comments may sit above the package statement."
+  - title: "Leaving real code in the unnamed package"
+    detail: "Classes without a package statement cannot be imported from any named package, so the moment the project gains a second package those classes become unreachable from it."
+    fix: "Give every class of a real project a package from the first day. Keep the unnamed package for throwaway single-file programs."
+  - title: "Expecting sub-packages to belong to their parent"
+    detail: "`com.acme.shop.payment` is not inside `com.acme.shop` as far as the language is concerned. Package-private members of one are invisible to the other, and importing one does not import the other."
+    fix: "Treat every package as independent. Share across packages through `public` types only."
+  - title: "Capital letters and odd characters in package names"
+    detail: "`com.Acme.Shop` compiles, but it reads like a class name and breaks on file systems that treat upper and lower case differently between a developer's laptop and the build server."
+    fix: "Use lowercase letters and digits only. If a domain contains a hyphen or starts with a digit, replace or prefix with an underscore."
+
+bestPractices:
+  - "Start package names with a domain you control, reversed: `com.acme`, `org.example`, `io.github.yourname`."
+  - "Name packages after what they contain in the business (`order`, `payment`), not after vague technical buckets (`utils`, `misc`, `helpers`)."
+  - "Keep packages small enough that a reader can hold their contents in mind; split when one grows past a few dozen classes."
+  - "Make a class `public` only when another package needs it. Everything else stays package-private."
+  - "Never create packages under `java.` or `javax.`; those names belong to the platform."
+
+comparison:
+  title: "Simple name and fully qualified name"
+  columns: ["Aspect", "Simple name", "Fully qualified name"]
+  rows:
+    - ["Example", "`Order`", "`com.acme.shop.Order`"]
+    - ["Unique in a program", "No", "Yes"]
+    - ["Usable without an import", "Only for the same package and `java.lang`", "Always"]
+    - ["Stored in the class file", "No", "Yes, as `com/acme/shop/Order`"]
+    - ["Shown in stack traces and logs", "No", "Yes"]
+
+interview:
+  - q: "What is a package, and what problems does it solve?"
+    a: "A package is a named group of related types. It gives each type a unique fully qualified name, which prevents clashes between classes with the same simple name; it organises a code base into units that can be understood and maintained separately; and it is an access boundary, because members and classes without an access modifier are visible only inside their own package."
+  - q: "What are the rules for the package statement?"
+    a: "There may be at most one per source file and it must be the first statement, before any import or type declaration; only comments may precede it. Without one, the file's types are in the unnamed package. The order of a file is always package, imports, type declarations."
+  - q: "Is `com.acme.shop.payment` a part of `com.acme.shop`?"
+    a: "Only in the directory tree. To the language they are two unrelated packages: importing `com.acme.shop.*` does not import the payment classes, and package-private access does not extend from one to the other."
+  - q: "Why do package names start with a reversed domain name?"
+    a: "To make them globally unique without a central registry. An organisation already owns its internet domain, so every package beneath `com.acme` is guaranteed not to collide with code from anyone else. It is a convention, not something the compiler enforces."
+  - q: "What happens if you move a class file to a different directory?"
+    a: "It stops working. The class file records its own binary name, including the package. When the loader finds it at a path that does not correspond to that name, it throws `NoClassDefFoundError` reporting a wrong name."
+
+exercise:
+  title: "Names of a class"
+  prompt: |
+    Complete `describe` so that, for each class passed to it, the program prints one line with the simple name, the package name and the fully qualified name, separated by ` | `.
+
+    Use the methods of `Class`: `getSimpleName()`, `getPackageName()` and `getName()`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            describe(String.class);
+            describe(java.util.ArrayList.class);
+            describe(java.time.LocalDate.class);
+        }
+
+        static void describe(Class<?> type) {
+            // Print: simple name | package name | fully qualified name
+        }
+    }
+  expectedOutput: |
+    String | java.lang | java.lang.String
+    ArrayList | java.util | java.util.ArrayList
+    LocalDate | java.time | java.time.LocalDate
+  hints:
+    - "Build the line with `+` and the separator `\" | \"`."
+    - "`type.getName()` returns the fully qualified name."
+
+checkpoint:
+  - type: mcq
+    prompt: "A class is declared in a file that begins with `package org.example.billing;` and is compiled with `javac -d build …`. Where is `Invoice.class` written?"
+    options:
+      - "`build/Invoice.class`"
+      - "`build/org.example.billing/Invoice.class`"
+      - "`build/org/example/billing/Invoice.class`"
+      - "`org/example/billing/build/Invoice.class`"
+    answer: 2
+    explain: "Each part of the package name becomes one directory below the root given to `-d`. A single directory called `org.example.billing` is the layout for a module name, not for a package."
+  - type: mcq
+    prompt: "Which source file layout compiles?"
+    options:
+      - "`import java.util.List;` then `package com.acme;` then the class"
+      - "`package com.acme;` then `import java.util.List;` then the class"
+      - "`package com.acme;` then `package com.acme.util;` then the class"
+      - "The class, then `package com.acme;` at the end"
+    answer: 1
+    explain: "The package statement must be the first statement and may appear only once. Imports follow it, and type declarations come last."
+  - type: mcq
+    prompt: "A method in `com.acme.shop.Cart` has no access modifier. Which class can call it?"
+    options:
+      - "Any class in `com.acme.shop` or one of its sub-packages"
+      - "Only classes in `com.acme.shop`"
+      - "Any class whose package starts with `com.acme`"
+      - "Any class at all"
+    answer: 1
+    explain: "No modifier means package-private: the same package only. `com.acme.shop.payment` looks nested but is a separate package with no special access."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Class<?> a = java.util.Date.class;
+              Class<?> b = java.sql.Date.class;
+              System.out.println(a.getSimpleName().equals(b.getSimpleName()));
+              System.out.println(a == b);
+          }
+      }
+    options:
+      - "true then true"
+      - "true then false"
+      - "false then false"
+      - "It does not compile: two classes cannot both be called Date"
+    answer: 1
+    explain: "Both classes have the simple name `Date`, so the first line prints `true`. They live in different packages, so they are two different classes and the second line prints `false`. Sharing a simple name across packages is exactly what packages allow."
+
+related: [predefined-packages, user-defined-packages, imports, access-across-packages]
+references:
+  - { label: "Packages and Modules — The Java Language Specification, chapter 7", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-7.html" }
+  - { label: "Packages — dev.java", url: "https://dev.java/learn/packages/" }
+  - { label: "Class — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Class.html" }

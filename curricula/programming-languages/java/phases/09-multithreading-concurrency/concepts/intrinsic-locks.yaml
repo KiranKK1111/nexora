@@ -1,0 +1,19 @@
+id: "intrinsic-locks"
+title: "Intrinsic locks and monitors"
+summary: "Every Java object carries a lock, its monitor. A thread that enters `synchronized` code takes it, any other thread that wants it waits, and leaving — by return or by exception — gives it back. Learn mutual exclusion, reentrancy and which object's lock is taken in each form of `synchronized`."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Explain mutual exclusion: at most one thread owns a given monitor at a time."
+  - "Identify the lock object for a synchronized instance method, a static method and a block."
+  - "Explain reentrancy: why a thread can call another synchronized method on the same object without blocking on itself."
+  - "Explain that a lock guards data only by convention, and that unsynchronised methods of the same object are not held back."
+  - "State that the lock is released when an exception leaves the synchronized code."
+prerequisites:
+  - "race-conditions"
+covers:
+  - "r09.intrinsic-locks"
+  - "r09.synchronization"
+  - "n08.synchronization"

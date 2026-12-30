@@ -1,0 +1,305 @@
+id: static-methods
+title: "Static methods and the static context"
+summary: "A static method runs without an object, so it has no `this`. Learn what code in a static context can and cannot touch, why `main` is static, and how to fix the most common compile error beginners meet."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Decide whether a method should be static or an instance method."
+  - "Explain why a static method cannot use instance fields or `this` directly."
+  - "Fix the error \"non-static … cannot be referenced from a static context\" correctly."
+  - "Explain why `main` is declared static."
+prerequisites: [static-variables, this-keyword, fields-and-methods]
+covers:
+  - r03.static-methods
+  - r03.instance-and-static-contexts
+  - n05.static-modifier
+
+why: |
+  Some operations do not belong to any particular object. Converting Celsius to Fahrenheit needs a number, not a thermometer. Finding the larger of two values needs the two values and nothing else. Forcing the caller to create an object first, just to have something to call the method on, would be ceremony with no purpose.
+
+  A static method is called on the class itself. The price of that freedom is one firm rule about what it may touch, and that rule explains an error message every Java learner runs into within their first week.
+
+analogy: |
+  A hotel has room keys and a front-desk phone number. A key works for one specific room: it is useless until you say which room. The phone number works for the hotel as a whole, whether you have a room or not.
+
+  An instance method is a key: it always operates on one particular object, `this`. A static method is the phone number: you can use it with no object at all, and for exactly that reason it cannot open "the" room. It would have to be told which one.
+
+explain:
+  beginner: |
+    A method marked `static` belongs to the class. You call it with the class name and you do not need an object:
+
+    `double f = Temperature.toFahrenheit(100);`
+
+    You have used static methods already: `Math.max(3, 7)`, `Math.sqrt(49)`, and `main` itself.
+
+    A method without `static` is an **instance method**. It is always called on an object (`today.inFahrenheit()`), and inside it you can use that object's fields.
+
+    A quick test: does the method need the data stored in one particular object? If yes, it is an instance method. If everything it needs arrives through its parameters, it can be static.
+  intermediate: |
+    Code is always in one of two contexts.
+
+    - **Instance context**: the body of an instance method or constructor. There is a current object, `this`. The code can use instance fields, instance methods, static fields and static methods.
+    - **Static context**: the body of a static method (or a static block or static field initializer). There is no current object, so `this` does not exist. The code can use static members directly, and nothing else.
+
+    An instance field such as `clicks` is short for `this.clicks`. In a static method there is no `this`, so `clicks` has no meaning and the compiler reports `non-static variable clicks cannot be referenced from a static context`. The same applies to calling an instance method.
+
+    A static method is not forbidden from working with objects. It only needs to be told which one: create an object or receive one as a parameter, then use it through that reference (`counter.clicks`).
+
+    `main` is static because of timing. When the JVM starts your program no object of your class exists yet. A static `main` can be called immediately; an instance `main` would need the JVM to construct an object first.
+
+    Static methods can be overloaded like any other method. They cannot be `abstract`, and they do not take part in overriding, as a later lesson on method hiding explains.
+  advanced: |
+    The two kinds of method compile to different bytecode. An instance call uses `invokevirtual` (or `invokeinterface`) and passes the receiver as a hidden first argument: local variable 0 of the method's frame is `this`. A static call uses `invokestatic` and has no receiver; its parameters start at slot 0. That hidden argument is the entire mechanical difference.
+
+    Because there is no receiver, a static call is bound at compile time to one specific method. Nothing is looked up from an object at run time, so static methods cannot be overridden. A subclass that declares a static method with the same signature hides the parent's method instead. Calling a static method through a reference (`counter.total()`) uses only the reference's declared type and works even when the reference is `null`.
+
+    Design consequences follow from this. Static methods that are pure functions of their arguments are easy to test and reason about. Static methods that read or write static state are hidden global dependencies: callers cannot substitute a different implementation, which is one reason application code prefers instance methods on injected objects for anything with side effects.
+
+    Since Java 25 the launcher also accepts an instance `main`: if the class has no suitable static `main`, the JVM creates an instance through a no-argument constructor and calls `main` on it (JEP 512). The traditional `public static void main(String[] args)` remains the standard entry point and the one you will see in existing code.
+
+examples:
+  - title: "A static method and an instance method side by side"
+    runnable: true
+    code: |
+      class Temperature {
+          double celsius;
+
+          Temperature(double celsius) {
+              this.celsius = celsius;
+          }
+
+          static double toFahrenheit(double celsius) {
+              return celsius * 9 / 5 + 32;
+          }
+
+          double inFahrenheit() {
+              return toFahrenheit(celsius);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Temperature.toFahrenheit(100));
+
+              Temperature today = new Temperature(25);
+              System.out.println(today.inFahrenheit());
+
+              System.out.println(Math.max(3, 7));
+          }
+      }
+    notes:
+      - { lines: "8-10", text: "Static: everything it needs is its parameter. Here `celsius` is that parameter, not the field, and there is no `this` to confuse them." }
+      - { lines: "12-14", text: "Instance: it reads the field of the current object. An instance method may call a static method freely." }
+      - { lines: "19", text: "Called on the class. No `Temperature` object exists at this point." }
+      - { lines: "22", text: "Called on an object. The method works with that object's `celsius`." }
+      - { lines: "24", text: "`Math.max` is a static method of the JDK class `Math`." }
+    output: |
+      212.0
+      77.0
+      7
+  - title: "The error: instance members from a static context"
+    runnable: false
+    code: |
+      public class Main {
+          int clicks = 0;
+
+          void click() {
+              clicks++;
+          }
+
+          public static void main(String[] args) {
+              click();
+              System.out.println(clicks);
+          }
+      }
+    notes:
+      - { lines: "2-6", text: "An instance field and an instance method. Both need an object to work on." }
+      - { lines: "9", text: "`main` is static and no object exists. The compiler reports: non-static method click() cannot be referenced from a static context." }
+      - { lines: "10", text: "The same problem for the field: non-static variable clicks cannot be referenced from a static context." }
+  - title: "The fix: give the static method an object"
+    runnable: true
+    code: |
+      public class Main {
+          int clicks = 0;
+
+          void click() {
+              clicks++;
+          }
+
+          public static void main(String[] args) {
+              Main counter = new Main();
+              counter.click();
+              counter.click();
+              System.out.println(counter.clicks);
+          }
+      }
+    notes:
+      - { lines: "9", text: "Create an object. Now there is something for the instance members to belong to." }
+      - { lines: "10-12", text: "Use the instance members through the reference. A static method may do anything with an object it holds a reference to." }
+    output: |
+      2
+
+useCases:
+  - "Utility operations that depend only on their arguments: `Math.abs`, `Integer.parseInt`, `Arrays.sort`."
+  - "The program entry point, `main`."
+  - "Factory methods that create and return objects, such as `List.of(...)`."
+  - "Small private helper methods that do not touch the object's fields."
+
+mistakes:
+  - title: "Making everything static to silence the compiler"
+    detail: "The error about a static context tempts people to add `static` to the field and the method. The program compiles, but there is now one shared `clicks` for the whole program and the class can no longer have two independent counters."
+    fix: "Create an object in `main` and call the instance members on it."
+  - title: "Using this in a static method"
+    detail: "`this` refers to the current object. A static method has none, so `this.name` or `this.save()` inside it does not compile."
+    fix: "Pass the object in as a parameter, or make the method an instance method."
+  - title: "Calling a static method through an object"
+    detail: "`today.toFahrenheit(10)` compiles and ignores `today` completely. Readers assume the result depends on the object."
+    fix: "Call static methods with the class name: `Temperature.toFahrenheit(10)`."
+  - title: "Hiding state behind static methods"
+    detail: "A static method that reads and writes static variables behaves differently depending on what was called before it. Tests that pass alone fail together."
+    fix: "Keep static methods free of side effects. Put state in objects."
+
+bestPractices:
+  - "Make a method static only when it uses no instance state at all."
+  - "Call static methods through the class name."
+  - "Give a class that holds only static utility methods a private constructor, so nobody creates pointless instances of it."
+  - "Keep `main` short: create the objects the program needs and hand over to them."
+  - "Prefer static methods that are pure functions: same arguments, same result, no side effects."
+
+performance: |
+  A static call needs no receiver and no run-time lookup, but this is not a reason to choose static: the JIT compiler inlines small instance methods just as readily. Decide by meaning, not by speed.
+
+comparison:
+  title: "Static context and instance context"
+  columns: ["Question", "Static method", "Instance method"]
+  rows:
+    - ["Called on", "The class: `Temperature.toFahrenheit(100)`", "An object: `today.inFahrenheit()`"]
+    - ["Is there a `this`?", "No", "Yes, the object the method was called on"]
+    - ["Instance fields and methods", "Only through an explicit reference", "Directly"]
+    - ["Static fields and methods", "Directly", "Directly"]
+    - ["Can be overridden", "No, only hidden", "Yes"]
+    - ["Typical use", "Utilities, factories, `main`", "Behaviour that depends on an object's state"]
+
+interview:
+  - q: "Why can't a static method access instance variables directly?"
+    a: "An instance variable belongs to a particular object, and an unqualified use of it means `this.field`. A static method is invoked without any object, so there is no `this` and the name has nothing to refer to. The method can still use instance variables through a reference it creates or receives."
+  - q: "Why is the main method static?"
+    a: "The JVM has to call it before any object of the class exists. A static method can be invoked on the class alone, so start-up needs no constructor call. Java 25 additionally allows an instance `main`, in which case the launcher first creates an object with a no-argument constructor."
+  - q: "Can static methods be overloaded? Can they be overridden?"
+    a: "They can be overloaded: several static methods may share a name with different parameter lists. They cannot be overridden, because a static call is bound at compile time from the declared type. A subclass method with the same signature hides the parent's version."
+  - q: "Can an instance method call a static method, and the other way round?"
+    a: "An instance method can call a static method directly, because static members are always available. A static method can call an instance method only on an object reference, because it has no current object of its own."
+
+exercise:
+  title: "One static, one instance"
+  prompt: |
+    Add two methods to `Score`.
+
+    - A **static** method `higher(Score a, Score b)` that returns whichever of the two scores has more points.
+    - An **instance** method `beats(Score other)` that returns `true` when the current score has more points than `other`.
+
+    In `main`, print the points of the higher score using the static method, then print whether `first` beats `second` using the instance method.
+  starter: |
+    class Score {
+        int points;
+
+        Score(int points) {
+            this.points = points;
+        }
+
+        // Add higher(Score a, Score b) and beats(Score other) here.
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Score first = new Score(72);
+            Score second = new Score(85);
+
+            // Print the points of the higher score, then whether first beats second.
+        }
+    }
+  expectedOutput: |
+    85
+    false
+  hints:
+    - "`higher` needs no current object: both scores arrive as parameters, so it can be static."
+    - "Call it as `Score.higher(first, second)` and read `.points` from the result."
+    - "`beats` compares `this.points` with `other.points`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Why does `this` not exist inside a static method?"
+    options:
+      - "Because static methods run faster without it"
+      - "Because a static method is called on the class, so there is no current object for `this` to refer to"
+      - "Because `this` can only be used inside constructors"
+      - "Because static methods cannot have parameters"
+    answer: 1
+    explain: "`this` is the object a method was called on. A static method is called on the class with no object involved, so there is nothing for `this` to be."
+  - type: predict
+    prompt: "What happens when this program is compiled and run?"
+    code: |
+      public class Main {
+          String greeting = "Hi";
+
+          static void greet() {
+              System.out.println(greeting);
+          }
+
+          public static void main(String[] args) {
+              greet();
+          }
+      }
+    options:
+      - "It prints Hi"
+      - "It prints null"
+      - "It does not compile: `greeting` is an instance field used in a static context"
+      - "It compiles but throws NullPointerException"
+    answer: 2
+    explain: "`greeting` is an instance field, so it exists only inside a `Main` object. `greet` is static and has no object, so the compiler rejects line 5. Nothing runs, so nothing is printed and no exception can occur."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Tool {
+          static int uses = 0;
+          int id;
+
+          Tool(int id) {
+              this.id = id;
+          }
+
+          void use() {
+              uses++;
+          }
+
+          static int total() {
+              return uses;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Tool a = new Tool(1);
+              Tool b = new Tool(2);
+              a.use();
+              b.use();
+              b.use();
+              System.out.println(Tool.total());
+          }
+      }
+    options:
+      - "1"
+      - "2"
+      - "3"
+      - "It does not compile"
+    answer: 2
+    explain: "`use` is an instance method, and instance methods may change static fields. All three calls increment the single shared `uses`, whichever object they were called on. The static method `total` then reads that same field."
+
+related: [static-variables, static-blocks, static-imports, method-and-variable-hiding, static-factory-methods]
+references:
+  - { label: "JLS §8.4.3.2 — static methods", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.3.2" }
+  - { label: "JLS §12.1 — Java Virtual Machine startup", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.1" }
+  - { label: "JEP 512 — Compact source files and instance main methods", url: "https://openjdk.org/jeps/512" }
+  - { label: "More on classes — dev.java", url: "https://dev.java/learn/classes-objects/more-on-classes/" }

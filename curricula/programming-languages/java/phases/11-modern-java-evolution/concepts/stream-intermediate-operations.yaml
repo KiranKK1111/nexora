@@ -1,0 +1,19 @@
+id: "stream-intermediate-operations"
+title: "Intermediate operations: filter, map, flatMap and more"
+summary: "Shape the elements flowing through a pipeline: select with `filter`, transform with `map`, flatten nested data with `flatMap`, and order or trim with `sorted`, `distinct`, `limit` and `skip`."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Use `filter` with a predicate and `map` with a function, and state how each changes the stream's element type and count."
+  - "Use `flatMap` to turn a stream of collections into one stream of their elements."
+  - "Distinguish stateless operations from stateful ones and explain the cost of the latter."
+  - "Use `mapToInt` and friends to move to a primitive stream."
+  - "Use `takeWhile` and `dropWhile` (Java 9) and `mapMulti` (Java 16)."
+prerequisites:
+  - "stream-pipeline"
+  - "predicate"
+  - "function-interface"
+covers:
+  - "n03.stream-filter-and-map"

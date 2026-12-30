@@ -1,0 +1,469 @@
+id: main-method
+title: "The main method"
+summary: "Take `public static void main(String[] args)` apart word by word, watch the JVM find it and hand it the command-line arguments, and learn which variations work — including the simpler forms Java 25 accepts."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Explain the purpose of each word in `public static void main(String[] args)`."
+  - "Trace what the launcher does between the `java` command and the first statement of `main`."
+  - "Recognise which variations of the signature are accepted and which are not."
+  - "Explain why a missing or malformed `main` is a launch-time error, not a compile-time error."
+  - "Describe the instance `main` methods and compact source files of Java 25."
+prerequisites: [compile-and-run, java-program-structure]
+covers:
+  - r01.main-method
+  - n01.main-method
+  - n01.java7-main-enhancements
+
+why: |
+  A class can contain dozens of methods. When you type `java Main`, the JVM needs to know which one to run first. Java settles this with a convention instead of a configuration file: the JVM looks for a method with one particular name and shape. That method is the program's **entry point**.
+
+  `public static void main(String[] args)` is the first line of Java most people type, and they type it for months without knowing what the words mean. Each one is there for a reason, and each reason is a small piece of how the JVM starts a program. It is also a classic interview question, down to "what if I leave out `static`?".
+
+analogy: |
+  A theatre has many doors: fire exits, a stage door, a loading bay. The audience needs to know which one to use, so every theatre marks one door **Entrance** and puts it where the public can reach it.
+
+  `main` is the door marked Entrance. `public` means it is on the street side, where the JVM can reach it. `static` means it is open before anyone is inside the building — before any object exists. `void` means nobody hands anything back on the way in. And `String[] args` is the ticket desk, where you can pass in a few words from outside.
+
+explain:
+  beginner: |
+    When you run `java Main`, the JVM loads the class `Main` and looks inside it for a method written exactly like this:
+
+    `public static void main(String[] args)`
+
+    If it finds it, it runs the statements inside, from top to bottom. When the last one finishes, the program ends. Here is what each word says.
+
+    - **`public`** — anyone may call this method, including the JVM, which is outside your class.
+    - **`static`** — the method belongs to the class itself, so the JVM can call it straight away, without first creating an object.
+    - **`void`** — the method gives nothing back to its caller.
+    - **`main`** — the name the JVM looks for. It must be lower case.
+    - **`String[] args`** — a list of pieces of text. If you start the program with extra words after the class name, they arrive here. With no extra words, the list is empty.
+
+    For now, type this line the same way every time. The only part you are free to rename is `args`.
+  intermediate: |
+    **Accepted variations.** These all declare the same entry point:
+
+    - `static public void main(String[] args)` — modifiers in either order.
+    - `public static void main(String args[])` — the brackets after the name.
+    - `public static void main(String... args)` — varargs; it is the same parameter type.
+    - `public static void main(String[] words)` — any parameter name.
+    - Extra modifiers `final`, `synchronized` and `strictfp` are allowed, as is `final` on the parameter.
+
+    **What is not negotiable**, on any version: the name must be `main`, the return type must be `void`, and the parameter, if there is one, must be an array of `String`.
+
+    **Who checks?** Not the compiler. A class without a `main` method is perfectly valid, so it compiles. The check happens when you launch: the `java` launcher reports that the main method was not found in the class and shows the signature it wants.
+
+    **Overloading.** You may write other methods called `main` with different parameters. They are ordinary methods; the JVM only ever starts `main(String[])`.
+
+    **Inheritance.** Static methods are inherited, so if `Child extends Parent` and only `Parent` declares `main`, `java Child` runs the parent's `main`. If `Child` declares its own, that one is used.
+
+    **Ending.** When `main` returns, the JVM shuts down once no other non-daemon threads are still running, with exit status 0. If an exception escapes from `main`, the JVM prints the stack trace and exits with status 1.
+
+    **Java 25** relaxes the classic form: `main` no longer has to be `public` or `static`, and the parameter is optional. See the advanced tab.
+  advanced: |
+    **The launch protocol in Java 25** (JEP 512). The launcher looks in the class for a non-private method named `main` with return type `void`. It prefers one that takes `String[]`; failing that, it accepts one with no parameters. If the chosen method is static it is simply called. If it is an **instance** method, the launcher first creates an object of the class using a non-private constructor with no parameters, then calls `main` on it. So `void main() { … }` is a complete entry point. On Java 21 the same feature exists only as a preview, which is why portable code keeps the classic signature.
+
+    A **compact source file** goes one step further: the file contains methods and fields with no class declaration, and the compiler wraps them in an unnamed class and imports the `java.base` module. `java.lang.IO` (also new in 25) offers `IO.println` and `IO.readln` so that such a program need not mention `System.out`.
+
+    **History of the launch check.** Up to Java 6 the launcher loaded and initialised the class before looking for `main`, so a static initialiser block ran even when `main` was missing — a class with only a static block that ended in `System.exit(0)` "worked" without an entry point, and otherwise the run ended in `java.lang.NoSuchMethodError: main`. Since Java 7 the launcher validates `main` first: without it nothing in the class runs, and the message is a plain explanation instead of an exception. A static block is no substitute for `main`.
+
+    **Details worth knowing.** `main` runs on a thread named `main`. The launcher builds the `String[]` itself, so `args` is never `null`. An interface can hold a static `main` and be launched (Java 8 onwards), as can an enum or a record. `main` cannot return a status; use `System.exit(n)` where a script needs one, and prefer letting `main` return normally otherwise, because `System.exit` stops every thread at once. Declaring `throws Exception` on `main` is legal and common in small programs.
+
+walkthrough:
+  runnable: false
+  title: "From the command line into main"
+  intro: "The command is `java Main Asha 21`. The left side is the call stack, the right side the heap."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("Arguments: " + args.length);
+            String first = args[0];
+            System.out.println("First: " + first);
+        }
+    }
+  steps:
+    - title: "The launcher loads the class"
+      body: "`java Main Asha 21` starts a JVM. The first word after `java` is the class to run, so the JVM finds `Main.class` and loads it. No object of `Main` exists, and none will be created."
+      scene:
+        kind: memory
+        stack:
+          - frame: "java launcher"
+            state: active
+            vars:
+              - { name: "class to run", value: "Main" }
+              - { name: "extra words", value: "Asha 21" }
+        heap:
+          - { id: cls, type: "class Main", value: "loaded", region: static, state: new }
+    - title: "It looks for the entry point"
+      body: "The launcher searches `Main` for a method named `main` that returns `void` and takes a `String[]`. This check happens now, at launch — the compiler never required the method to exist."
+      lines: [2]
+      metrics:
+        - { label: "name", value: "main", tone: green }
+        - { label: "returns", value: "void", tone: green }
+        - { label: "parameter", value: "String[]", tone: green }
+        - { label: "callable", value: "public static", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "java launcher"
+            state: active
+            vars:
+              - { name: "class to run", value: "Main" }
+              - { name: "extra words", value: "Asha 21" }
+        heap:
+          - { id: cls, type: "class Main", value: "main(String[]) found", region: static, state: active }
+    - title: "Why static matters here"
+      body: "Look at the heap: there is a class but no `Main` object. A `static` method belongs to the class, so it can be called in exactly this situation. An ordinary method would need an object first."
+      lines: [2]
+      callout: { kind: insight, text: "`public` lets the JVM reach the method from outside. `static` lets it call the method before any object exists." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "java launcher"
+            state: active
+            vars:
+              - { name: "class to run", value: "Main" }
+              - { name: "extra words", value: "Asha 21" }
+        heap:
+          - { id: cls, type: "class Main", value: "main(String[]) found", region: static, state: active }
+    - title: "The extra words become an array"
+      body: "The launcher takes everything after the class name, creates one `String` per word and puts them into a new `String[]` in the order you typed them. The class name itself is not included."
+      scene:
+        kind: memory
+        stack:
+          - frame: "java launcher"
+            state: active
+            vars:
+              - { name: "class to run", value: "Main" }
+              - { name: "extra words", value: "Asha 21" }
+        heap:
+          - { id: cls, type: "class Main", value: "main(String[]) found", region: static }
+          - id: arr
+            type: "String[]"
+            state: new
+            cells:
+              - { v: "ref", ref: s0 }
+              - { v: "ref", ref: s1 }
+          - { id: s0, type: String, value: "\"Asha\"", state: new }
+          - { id: s1, type: String, value: "\"21\"", state: new }
+    - title: "main is called with that array"
+      body: "Now the JVM calls `main`. A frame for it goes onto the stack, and its parameter `args` refers to the array just built. That is the whole meaning of `String[] args`: a reference to the words from the command line."
+      lines: [2]
+      scene:
+        kind: memory
+        stack:
+          - frame: "java launcher"
+            vars:
+              - { name: "class to run", value: "Main" }
+              - { name: "extra words", value: "Asha 21" }
+          - frame: "main(args)"
+            state: new
+            vars:
+              - { name: args, type: "String[]", ref: arr, state: new }
+        heap:
+          - { id: cls, type: "class Main", value: "main is running", region: static }
+          - id: arr
+            type: "String[]"
+            cells:
+              - { v: "ref", ref: s0 }
+              - { v: "ref", ref: s1 }
+          - { id: s0, type: String, value: "\"Asha\"" }
+          - { id: s1, type: String, value: "\"21\"" }
+    - title: "args.length counts the words"
+      body: "Line 3 asks the array how many elements it has. Two words were typed after the class name, so the answer is 2."
+      lines: [3]
+      output: "Arguments: 2"
+      scene:
+        kind: memory
+        stack:
+          - frame: "java launcher"
+            vars:
+              - { name: "class to run", value: "Main" }
+              - { name: "extra words", value: "Asha 21" }
+          - frame: "main(args)"
+            state: active
+            vars:
+              - { name: args, type: "String[]", ref: arr, state: active }
+        heap:
+          - { id: cls, type: "class Main", value: "main is running", region: static }
+          - id: arr
+            type: "String[]"
+            state: active
+            cells:
+              - { v: "ref", ref: s0 }
+              - { v: "ref", ref: s1 }
+          - { id: s0, type: String, value: "\"Asha\"" }
+          - { id: s1, type: String, value: "\"21\"" }
+    - title: "args[0] is the first word"
+      body: "Line 4 copies the reference in slot 0 into a local variable. `first` and `args[0]` now refer to the same `String`. Notice that `\"21\"` is text too: every argument arrives as a `String`, whatever it looks like."
+      lines: [4]
+      output: "Arguments: 2"
+      scene:
+        kind: memory
+        stack:
+          - frame: "java launcher"
+            vars:
+              - { name: "class to run", value: "Main" }
+              - { name: "extra words", value: "Asha 21" }
+          - frame: "main(args)"
+            state: active
+            vars:
+              - { name: args, type: "String[]", ref: arr }
+              - { name: first, type: String, ref: s0, state: new }
+        heap:
+          - { id: cls, type: "class Main", value: "main is running", region: static }
+          - id: arr
+            type: "String[]"
+            cells:
+              - { v: "ref", ref: s0, state: active }
+              - { v: "ref", ref: s1 }
+          - { id: s0, type: String, value: "\"Asha\"", state: active }
+          - { id: s1, type: String, value: "\"21\"" }
+    - title: "The last statement runs"
+      body: "Line 5 prints the first argument. There are no more statements, so `main` is about to return."
+      lines: [5]
+      output: |
+        Arguments: 2
+        First: Asha
+      scene:
+        kind: memory
+        stack:
+          - frame: "java launcher"
+            vars:
+              - { name: "class to run", value: "Main" }
+              - { name: "extra words", value: "Asha 21" }
+          - frame: "main(args)"
+            state: active
+            vars:
+              - { name: args, type: "String[]", ref: arr }
+              - { name: first, type: String, ref: s0, state: active }
+        heap:
+          - { id: cls, type: "class Main", value: "main is running", region: static }
+          - id: arr
+            type: "String[]"
+            cells:
+              - { v: "ref", ref: s0 }
+              - { v: "ref", ref: s1 }
+          - { id: s0, type: String, value: "\"Asha\"", state: active }
+          - { id: s1, type: String, value: "\"21\"" }
+    - title: "main returns and the JVM exits"
+      body: "`void` means `main` hands nothing back. Its frame is removed, nothing refers to the array or the strings any more, and with no other threads running the JVM shuts down with exit status 0."
+      lines: [6]
+      output: |
+        Arguments: 2
+        First: Asha
+      callout: { kind: tip, text: "Run `java Main` with no extra words and `args` is an empty array, never null. Line 4 would then fail: there is no slot 0." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "java launcher"
+            state: active
+            vars:
+              - { name: "class to run", value: "Main" }
+              - { name: "exit status", value: "0", state: new }
+        heap:
+          - { id: cls, type: "class Main", value: "main has returned", region: static, state: dim }
+          - id: arr
+            type: "String[]"
+            state: garbage
+            cells:
+              - { v: "ref", ref: s0 }
+              - { v: "ref", ref: s1 }
+          - { id: s0, type: String, value: "\"Asha\"", state: garbage }
+          - { id: s1, type: String, value: "\"21\"", state: garbage }
+
+examples:
+  - title: "Overloading main: only one is the entry point"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("main(String[]) is the entry point");
+              main(42);
+          }
+
+          public static void main(int number) {
+              System.out.println("main(int) is an ordinary method, called with " + number);
+          }
+      }
+    notes:
+      - { lines: "2", text: "The JVM starts here, and only here." }
+      - { lines: "4", text: "The second `main` runs because this line calls it, like any other method." }
+      - { lines: "7", text: "Same name, different parameter: a legal overload that the launcher ignores." }
+    output: |
+      main(String[]) is the entry point
+      main(int) is an ordinary method, called with 42
+  - title: "The class is initialised before main runs"
+    runnable: true
+    code: |
+      public class Main {
+          static {
+              System.out.println("1. class Main is initialised");
+          }
+
+          public static void main(String[] args) {
+              System.out.println("2. main starts");
+          }
+      }
+    notes:
+      - { lines: "2-4", text: "A static initialiser block runs once, when the class is initialised — which the JVM does just before calling `main`." }
+      - { lines: "6", text: "Delete `main` and nothing is printed at all: since Java 7 the launcher checks for `main` before it initialises the class. In Java 6 and earlier the static block would still have run." }
+    output: |
+      1. class Main is initialised
+      2. main starts
+  - title: "Other spellings of the same entry point"
+    runnable: false
+    code: |
+      public class Main {
+          static public void main(final String... words) {
+              System.out.println("Still the entry point");
+              System.out.println("Words received: " + words.length);
+          }
+      }
+    notes:
+      - { lines: "2", text: "Modifiers swapped, `final` added, varargs instead of brackets, and a different parameter name. The launcher accepts all of it: the method is still public, static, void, called `main`, and takes an array of `String`." }
+      - { lines: "4", text: "Run with `java Main` this prints `Words received: 0`." }
+  - title: "An inherited main"
+    runnable: false
+    code: |
+      public class Child extends Parent {
+      }
+
+      class Parent {
+          public static void main(String[] args) {
+              System.out.println("Parent's main is running");
+          }
+      }
+    notes:
+      - { lines: "1-2", text: "`Child` declares nothing, but it inherits the static method `main` from `Parent`. `java Child` therefore prints `Parent's main is running`." }
+      - { lines: "5", text: "If `Child` declared its own `main(String[])`, that one would hide the parent's and be the one that runs." }
+  - title: "Java 25 only: an instance main in a compact source file"
+    runnable: false
+    code: |
+      void main() {
+          IO.println("No class, no static, no String[]");
+      }
+    notes:
+      - { lines: "1", text: "From Java 25 the launcher accepts a non-static `main` with no parameters. It creates an object of the (unnamed) class and calls `main` on it." }
+      - { lines: "2", text: "On Java 21 this needs preview mode, so the roadmap's runnable examples use the classic signature that works on both." }
+
+useCases:
+  - "Every standalone Java program: command-line tools, batch jobs, desktop applications."
+  - "Framework-based services, whose `main` is typically one line that hands control to the framework."
+  - "Small demonstration or diagnostic classes: any class can be given a `main` to try it out on its own."
+
+mistakes:
+  - title: "A capital M: Main instead of main"
+    detail: "`public static void Main(String[] args)` compiles — it is a method called `Main` — but the launcher looks for lower-case `main` and reports that the main method was not found."
+    fix: "Java is case-sensitive. The entry point is `main`."
+  - title: "String instead of String[]"
+    detail: "`public static void main(String args)` is a valid method that takes one piece of text. It is not the entry point, so the program compiles and then fails to start."
+    fix: "The parameter is an array: `String[] args`."
+  - title: "Leaving out static"
+    detail: "On Java 21 and earlier, an instance `main` is rejected at launch with a message asking for `public static void main(String[] args)`. On Java 25 it is accepted, which means code written that way does not run on older JVMs."
+    fix: "Write `public static void main(String[] args)` whenever the code must run on versions before 25."
+  - title: "Giving main a return type"
+    detail: "`public static int main(String[] args)` compiles, but the launcher requires `void` on every version and refuses to start the class."
+    fix: "Keep `void`. To report a status to the operating system, call `System.exit(status)`."
+  - title: "Expecting the compiler to catch a wrong main"
+    detail: "None of the mistakes above is a compile error. `javac` succeeds, and the problem appears only when you run the class."
+    fix: "If a program compiles but the launcher complains about the main method, compare the signature with the standard one character by character."
+
+bestPractices:
+  - "Write `public static void main(String[] args)` exactly, with `args` as the parameter name; every Java developer recognises it instantly."
+  - "Keep `main` short: read the arguments, create the objects that do the work, and hand over."
+  - "Let `main` return normally instead of calling `System.exit`, unless a script needs a non-zero exit status."
+  - "Have one obvious entry point per application, in a class whose name says so."
+
+comparison:
+  title: "What the launcher accepts"
+  columns: ["Declaration", "Java 21 and earlier", "Java 25"]
+  rows:
+    - ["`public static void main(String[] args)`", "Entry point", "Entry point"]
+    - ["`static public void main(String... a)`", "Entry point", "Entry point"]
+    - ["`static void main(String[] args)` (not public)", "Rejected at launch", "Entry point"]
+    - ["`void main()` (instance, no parameter)", "Rejected at launch", "Entry point"]
+    - ["`public static int main(String[] args)`", "Rejected at launch", "Rejected at launch"]
+    - ["`public static void main(String args)`", "Not found", "Not found"]
+    - ["`public static void Main(String[] args)`", "Not found", "Not found"]
+
+interview:
+  - q: "Why is the main method public and static?"
+    a: "Public so that the JVM, which is outside the class, is permitted to call it. Static so that it can be called on the class itself without creating an instance — at start-up no objects exist, and the JVM would otherwise have to decide how to construct one."
+  - q: "Why is the return type void?"
+    a: "The JVM does nothing with a returned value; when `main` ends the JVM shuts down once all non-daemon threads have finished. A process exit status is set with `System.exit(int)` instead."
+  - q: "Can main be overloaded? Can it be overridden?"
+    a: "It can be overloaded: other methods named `main` with different parameter lists are legal, but the launcher only calls `main(String[])`. It cannot be overridden because it is static; a subclass declaring its own static `main` hides the inherited one."
+  - q: "What happens if a class has no main method?"
+    a: "It compiles. Launching it fails: since Java 7 the launcher reports that the main method was not found and shows the expected signature, without initialising the class. Up to Java 6 the class was initialised first, so static blocks ran, and the failure was `NoSuchMethodError: main`."
+  - q: "What changed about main in Java 25?"
+    a: "Instance main methods and compact source files became final features. `main` may be non-static and non-public, and may omit the `String[]` parameter; the launcher instantiates the class if needed. A compact source file can also omit the class declaration altogether."
+  - q: "Is args ever null?"
+    a: "No. When no arguments are given the launcher passes an array of length zero."
+
+exercise:
+  title: "Repair the entry point"
+  prompt: |
+    This program compiles, but it will not start: the launcher cannot find an entry point. The method that is meant to be `main` has two mistakes in its declaration.
+
+    Fix both so that the program runs and prints the expected output. Do not change the `println` line.
+  starter: |
+    public class Main {
+        public static void Main(String args) {
+            System.out.println("The JVM found the entry point.");
+        }
+    }
+  expectedOutput: |
+    The JVM found the entry point.
+  hints:
+    - "Compare the declaration with `public static void main(String[] args)` one word at a time."
+    - "The method name is case-sensitive."
+    - "The parameter must be an array of `String`, not a single `String`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Why must the classic `main` method be `static`?"
+    options:
+      - "So that it runs faster"
+      - "So that the JVM can call it without first creating an object of the class"
+      - "So that it cannot be changed by other classes"
+      - "So that it can return a value"
+    answer: 1
+    explain: "When the program starts there are no objects, only the loaded class. A static method belongs to the class and can be called immediately. It has nothing to do with speed, protection or return values."
+  - type: mcq
+    prompt: "Which declaration is rejected by the launcher on every Java version?"
+    options:
+      - "`static public void main(String[] args)`"
+      - "`public static void main(String... args)`"
+      - "`public static void main(String[] values)`"
+      - "`public static int main(String[] args)`"
+    answer: 3
+    explain: "The return type must be `void`. Modifier order, varargs syntax and the parameter's name are all free choices, so the first three are valid entry points."
+  - type: predict
+    prompt: "What does this program print when started with `java Main`?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("A");
+          }
+
+          public static void main(String arg) {
+              System.out.println("B");
+          }
+      }
+    options:
+      - "A"
+      - "B"
+      - "A and then B"
+      - "Nothing: two methods named main is a compile error"
+    answer: 0
+    explain: "Two methods may share a name if their parameters differ, so this compiles. The launcher calls only `main(String[])`. The `main(String)` overload would run only if some code called it, and nothing does."
+
+related: [command-line-arguments, java-program-structure, compile-and-run, source-files]
+references:
+  - { label: "JLS 12.1: Java Virtual Machine Startup", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.1" }
+  - { label: "JEP 512: Compact Source Files and Instance Main Methods", url: "https://openjdk.org/jeps/512" }
+  - { label: "java — the launcher (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" }
+  - { label: "Getting started with Java — dev.java", url: "https://dev.java/learn/getting-started/" }

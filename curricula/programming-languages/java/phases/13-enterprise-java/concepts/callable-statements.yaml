@@ -1,0 +1,15 @@
+id: "callable-statements"
+title: "CallableStatement and stored procedures"
+summary: "Call a stored procedure or function with the `{call ...}` escape syntax, pass IN parameters, register OUT parameters and read what comes back. Weigh logic in the database against logic in the application."
+classification: "specialized"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Invoke a stored procedure with IN, OUT and INOUT parameters."
+  - "Read a result set and an output parameter returned by the same call."
+  - "Give the trade-offs of stored procedures for performance, testing, versioning and portability."
+prerequisites:
+  - "prepared-statements"
+covers:
+  - "r13.callablestatement"

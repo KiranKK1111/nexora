@@ -1,0 +1,16 @@
+id: "openid-connect"
+title: "OpenID Connect"
+summary: "OAuth 2.0 grants access; it does not say who logged in. OpenID Connect adds an ID token, a user-info endpoint and a discovery document, and is what \"Sign in with\" buttons are built on. Configure single sign-on in a Spring application with a few properties."
+classification: "core"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Distinguish an ID token from an access token by audience and purpose."
+  - "Describe what the discovery document and the JWK Set endpoint provide."
+  - "Set up login through an external identity provider with `oauth2Login`."
+  - "Map identity-provider claims and groups to application authorities."
+prerequisites:
+  - "oauth2"
+covers:
+  - "r14.openid-connect"

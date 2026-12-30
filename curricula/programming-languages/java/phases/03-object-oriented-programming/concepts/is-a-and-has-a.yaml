@@ -1,0 +1,405 @@
+id: is-a-and-has-a
+title: "IS-A and HAS-A relationships"
+summary: "Two ways for one class to build on another: being a kind of it, or holding one as a field. Draw both, apply the substitution test, and see why HAS-A is usually the safer choice."
+classification: core
+difficulty: intermediate
+minutes: 22
+status: interactive
+objectives:
+  - "Identify IS-A and HAS-A relationships in a piece of code."
+  - "Apply the substitution test to decide whether inheritance is justified."
+  - "Rewrite an inheritance relationship that fails the test as a field plus delegation."
+  - "Explain why composition is preferred when the only goal is to reuse code."
+prerequisites: [inheritance, interfaces, runtime-polymorphism]
+covers:
+  - r03.is-a-and-has-a-relationships
+  - n06.has-a-relationship
+
+why: |
+  Once you know `extends`, it looks like the answer to every reuse problem. A car needs to start an engine, the `Engine` class already has a `start` method, so `class Car extends Engine` gets it for free. The program compiles and runs.
+
+  It is also wrong, and the damage arrives later. Every method `Engine` has, or ever gains, becomes a method of every car. Any code that asks for an `Engine` will now accept a `Car`. Java offers a second, quieter way for a class to use another class, and knowing which of the two a situation calls for is the first real design decision in object-oriented programming.
+
+analogy: |
+  A surgeon **is a** doctor. Anywhere a doctor is needed, a surgeon will do, and everything true of doctors is true of surgeons. A surgeon **has a** scalpel. The surgeon uses it to get work done, could swap it for a different one, and nobody would say the surgeon is a kind of scalpel.
+
+  "Is a" is inheritance: `extends` or `implements`. "Has a" is a field that holds a reference to another object.
+
+explain:
+  beginner: |
+    There are two basic relationships between classes.
+
+    - **IS-A** means one type is a kind of another. You write it with `extends` (or `implements` for an interface). `class Car extends Vehicle` says every car is a vehicle.
+    - **HAS-A** means an object holds another object as a field. `class Car { Engine engine; }` says every car has an engine.
+
+    To tell which one you need, say the sentence aloud. "A car is a vehicle" sounds right. "A car is an engine" does not; "a car has an engine" does. Use the relationship that makes the true sentence.
+
+    With HAS-A, the outer object gets work done by calling methods on the object it holds. That is called **delegation**: `Car.drive()` calls `engine.start()`.
+  intermediate: |
+    The sentence test has a precise form, the **substitution test**: *could an object of the new class be used everywhere an object of the existing class is expected, and would every one of the existing class's methods still make sense on it?* If yes, IS-A is justified. If any inherited method would be meaningless or dangerous on the new class, it is not.
+
+    What each relationship gives you:
+
+    - **IS-A** gives the subclass all accessible members of the parent, and makes it usable through a parent-type reference, which is what polymorphism needs. In return the relationship is fixed when the code is compiled, a class gets only one superclass, and the subclass is bound to everything the parent exposes.
+    - **HAS-A** gives the outer class exactly the behaviour it chooses to call. The held object stays hidden behind a private field, can be replaced by another one (even while the program runs), and a class may hold as many different objects as it needs. In return you write the delegating methods yourself, and the outer class now depends on the class it holds.
+
+    The well-known guideline **favour composition over inheritance** follows from this list. When the goal is only to *reuse code*, HAS-A does it with fewer commitments. Reach for IS-A when you need *substitutability*: client code written against the parent type that must work with the new class.
+
+    IS-A is transitive. If `Car` is a `Vehicle` and `Vehicle` is an `Object`, a `Car` is an `Object`. HAS-A is not: a car has an engine and an engine has a piston, but the car's methods do not thereby have a piston to work with.
+  advanced: |
+    Inheritance weakens encapsulation because a subclass depends on how its parent is implemented, not just on what it promises. The standard illustration is a subclass that overrides both `add` and `addAll` of a collection to count insertions: if the parent's `addAll` happens to call `add` internally, every element is counted twice, and a new release of the parent can change that silently. This is the *fragile base class* problem. A wrapper that holds the collection in a field and forwards calls is immune, because it only uses the public contract.
+
+    The JDK contains its own cautionary examples. `java.util.Stack` extends `Vector`, so a stack inherits `add(index, element)` and `remove(index)` and can be modified in the middle, which no stack should allow. `java.util.Properties` extends `Hashtable`, so non-string keys can be put into what is meant to be a string-to-string table. Both were HAS-A relationships expressed as IS-A, and both are frozen forever for compatibility.
+
+    The substitution test is the Liskov Substitution Principle: a subtype must honour every promise of its supertype, including ones that are not visible in method signatures, such as "setting the width does not change the height". A `Square extends Rectangle` with independent setters breaks it even though "a square is a rectangle" sounds true in English.
+
+    Interfaces soften the trade-off. `implements` gives IS-A for typing and polymorphism without inheriting any state, and a class can implement many. A frequent, robust shape is: IS-A through an interface, HAS-A for the implementation, with methods forwarded to the held object.
+
+walkthrough:
+  title: "Drawing the two relationships"
+  intro: "Solid arrows are IS-A. Dashed arrows are HAS-A."
+  code: |
+    interface Drivable {
+        void drive();
+    }
+
+    class Engine {
+        void start() {
+            System.out.println("engine on");
+        }
+    }
+
+    class Vehicle {
+        String plate = "KA-01";
+    }
+
+    class Car extends Vehicle implements Drivable {
+        private Engine engine = new Engine();
+
+        public void drive() {
+            engine.start();
+            System.out.println(plate + " is moving");
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Drivable ride = new Car();
+            ride.drive();
+        }
+    }
+  steps:
+    - title: "Four types, no relationships yet"
+      body: "The design has a `Vehicle` class, a `Drivable` interface, an `Engine` class and a `Car`. The question for each pair is the same: is one a kind of the other, or does one use the other?"
+      scene:
+        kind: flow
+        nodes:
+          - { id: vehicle, label: "Vehicle", sub: "class", col: 0, row: 0, tone: blue }
+          - { id: drivable, label: "Drivable", sub: "interface", col: 2, row: 0, tone: violet }
+          - { id: car, label: "Car", sub: "class", col: 1, row: 1.5, tone: green, state: active }
+          - { id: engine, label: "Engine", sub: "class", col: 3, row: 1.5, tone: amber }
+    - title: "Car extends Vehicle: IS-A"
+      body: "A car is a vehicle. Everything a vehicle has, including its `plate`, a car has too, and a `Car` can be used wherever a `Vehicle` is expected. `extends` states exactly that."
+      lines: [15]
+      scene:
+        kind: flow
+        nodes:
+          - { id: vehicle, label: "Vehicle", sub: "class", col: 0, row: 0, tone: blue, state: active }
+          - { id: drivable, label: "Drivable", sub: "interface", col: 2, row: 0, tone: violet }
+          - { id: car, label: "Car", sub: "class", col: 1, row: 1.5, tone: green, state: active }
+          - { id: engine, label: "Engine", sub: "class", col: 3, row: 1.5, tone: amber }
+        edges:
+          - { from: car, to: vehicle, label: "is a", state: active }
+    - title: "Car implements Drivable: also IS-A"
+      body: "A car is also something that can be driven. `implements` is an IS-A relationship with an interface: the car promises the `drive` method and can be used wherever a `Drivable` is expected."
+      lines: [15]
+      scene:
+        kind: flow
+        nodes:
+          - { id: vehicle, label: "Vehicle", sub: "class", col: 0, row: 0, tone: blue }
+          - { id: drivable, label: "Drivable", sub: "interface", col: 2, row: 0, tone: violet, state: active }
+          - { id: car, label: "Car", sub: "class", col: 1, row: 1.5, tone: green, state: active }
+          - { id: engine, label: "Engine", sub: "class", col: 3, row: 1.5, tone: amber }
+        edges:
+          - { from: car, to: vehicle, label: "is a", state: done }
+          - { from: car, to: drivable, label: "is a", state: active }
+    - title: "The tempting mistake"
+      body: "`Car` needs `start()`, and `Engine` has it. Writing `class Car extends Engine` would hand it over for free. But then a car *is* an engine: any code that expects an `Engine` accepts a `Car`, and every engine method becomes a car method. The sentence is false, so the design is too."
+      callout: { kind: warn, text: "If \"X is a Y\" sounds wrong when you say it, `extends` is the wrong tool, however much typing it saves." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: vehicle, label: "Vehicle", sub: "class", col: 0, row: 0, tone: blue }
+          - { id: drivable, label: "Drivable", sub: "interface", col: 2, row: 0, tone: violet }
+          - { id: car, label: "Car", sub: "class", col: 1, row: 1.5, tone: green }
+          - { id: engine, label: "Engine", sub: "class", col: 3, row: 1.5, tone: rose, state: error }
+        edges:
+          - { from: car, to: vehicle, label: "is a", state: done }
+          - { from: car, to: drivable, label: "is a", state: done }
+          - { from: car, to: engine, label: "is a?", state: error }
+    - title: "A field instead: HAS-A"
+      body: "The car holds an `Engine` in a private field. A car has an engine. Nothing outside `Car` can see the engine or call its methods, and `Car` remains free to extend `Vehicle`."
+      lines: [16]
+      callout: { kind: insight, text: "IS-A exposes everything the other type offers. HAS-A exposes only what you choose to forward." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: vehicle, label: "Vehicle", sub: "class", col: 0, row: 0, tone: blue }
+          - { id: drivable, label: "Drivable", sub: "interface", col: 2, row: 0, tone: violet }
+          - { id: car, label: "Car", sub: "class", col: 1, row: 1.5, tone: green, state: active }
+          - { id: engine, label: "Engine", sub: "class", col: 3, row: 1.5, tone: amber, state: active }
+        edges:
+          - { from: car, to: vehicle, label: "is a", state: done }
+          - { from: car, to: drivable, label: "is a", state: done }
+          - { from: car, to: engine, label: "has a", state: active, dashed: true }
+    - title: "IS-A in use: substitution"
+      body: "`main` declares a `Drivable` and stores a `Car` in it. That assignment compiles only because of the IS-A arrow. The calling code knows nothing about cars; it only knows it holds something drivable."
+      lines: [26]
+      scene:
+        kind: flow
+        nodes:
+          - { id: vehicle, label: "Vehicle", sub: "class", col: 0, row: 0, tone: blue, state: dim }
+          - { id: drivable, label: "Drivable", sub: "interface", col: 2, row: 0, tone: violet, state: active }
+          - { id: car, label: "Car", sub: "class", col: 1, row: 1.5, tone: green, state: active }
+          - { id: engine, label: "Engine", sub: "class", col: 3, row: 1.5, tone: amber, state: dim }
+        edges:
+          - { from: car, to: vehicle, label: "is a", state: done }
+          - { from: car, to: drivable, label: "is a", state: flow }
+          - { from: car, to: engine, label: "has a", state: done, dashed: true }
+    - title: "HAS-A in use: delegation"
+      body: "`ride.drive()` runs `Car.drive`. The car passes part of the job to the object it holds by calling `engine.start()`, then finishes the job itself using the `plate` it inherited from `Vehicle`."
+      lines: [27, 19, 20]
+      output: "engine on\nKA-01 is moving"
+      scene:
+        kind: flow
+        nodes:
+          - { id: vehicle, label: "Vehicle", sub: "class", col: 0, row: 0, tone: blue }
+          - { id: drivable, label: "Drivable", sub: "interface", col: 2, row: 0, tone: violet, state: dim }
+          - { id: car, label: "Car", sub: "class", col: 1, row: 1.5, tone: green, state: active }
+          - { id: engine, label: "Engine", sub: "class", col: 3, row: 1.5, tone: amber, state: active }
+        edges:
+          - { from: car, to: vehicle, label: "is a", state: done }
+          - { from: car, to: drivable, label: "is a", state: done }
+          - { from: car, to: engine, label: "has a", state: flow, dashed: true }
+
+examples:
+  - title: "Inheriting too much, and the HAS-A alternative"
+    runnable: true
+    code: |
+      class Engine {
+          void start() {
+              System.out.println("engine on");
+          }
+
+          void injectFuel() {
+              System.out.println("fuel injected");
+          }
+      }
+
+      class BadCar extends Engine {
+      }
+
+      class GoodCar {
+          private Engine engine = new Engine();
+
+          void drive() {
+              engine.start();
+              System.out.println("moving");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              BadCar bad = new BadCar();
+              bad.injectFuel();
+
+              GoodCar good = new GoodCar();
+              good.drive();
+          }
+      }
+    notes:
+      - { lines: "11-12", text: "IS-A used only to borrow `start`. `BadCar` also receives `injectFuel` and anything else `Engine` ever gains." }
+      - { lines: "15", text: "HAS-A: the engine is a private detail of the car." }
+      - { lines: "17-20", text: "Delegation. `GoodCar` decides which engine behaviour is reachable and in what order." }
+      - { lines: "26", text: "A driver can inject fuel by hand into a `BadCar`. `GoodCar` has no such method, so the call cannot be written." }
+    output: |
+      fuel injected
+      engine on
+      moving
+  - title: "A legitimate IS-A, used through a HAS-A"
+    runnable: true
+    code: |
+      class Vehicle {
+          String describe() {
+              return "a vehicle";
+          }
+      }
+
+      class Truck extends Vehicle {
+          String describe() {
+              return "a truck";
+          }
+      }
+
+      class Garage {
+          private Vehicle parked;
+
+          void park(Vehicle vehicle) {
+              parked = vehicle;
+          }
+
+          String contents() {
+              return "Garage holds " + parked.describe();
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Garage garage = new Garage();
+              garage.park(new Truck());
+              System.out.println(garage.contents());
+          }
+      }
+    notes:
+      - { lines: "7", text: "A truck is a vehicle, and it passes the substitution test: everything you can ask of a vehicle, you can ask of a truck." }
+      - { lines: "14", text: "A garage has a vehicle. It is certainly not a kind of vehicle." }
+      - { lines: "28", text: "Because of IS-A, a `Truck` is accepted where a `Vehicle` is expected. `Garage` never mentions `Truck`." }
+    output: |
+      Garage holds a truck
+
+useCases:
+  - "IS-A: a family of types that client code handles uniformly, such as shapes that can all be drawn or payment methods that can all be charged."
+  - "HAS-A: a class that needs the services of another, such as a service that has a repository or an order that has line items."
+  - "HAS-A with an interface-typed field: swapping implementations, for example a real mail sender in production and a fake one in tests."
+  - "Wrapping a class you do not control to add or restrict behaviour without inheriting from it."
+
+mistakes:
+  - title: "Using extends only to reuse code"
+    detail: "The subclass inherits the parent's entire public surface and becomes assignable to the parent type, whether or not that makes sense. Later changes to the parent ripple into every subclass."
+    fix: "Hold the other class in a private field and call the methods you need."
+  - title: "Trusting the English sentence alone"
+    detail: "\"A square is a rectangle\" sounds right, yet a `Square` that inherits independent `setWidth` and `setHeight` cannot keep its sides equal without breaking what callers expect of a rectangle."
+    fix: "Apply the substitution test to the behaviour: every inherited method must still keep its promises on the subclass."
+  - title: "Exposing the held object"
+    detail: "A getter that returns the internal `Engine` lets callers reach through the car and operate the engine directly, which throws away the protection HAS-A provided."
+    fix: "Keep the field private and offer methods on the outer class that express what callers really need."
+  - title: "Deep inheritance trees"
+    detail: "Four or five levels of `extends` make it hard to see where a method comes from and which version runs, and every level is coupled to all those above it."
+    fix: "Keep hierarchies shallow. Combine behaviour by holding objects, and use interfaces for the IS-A that polymorphism needs."
+
+bestPractices:
+  - "Say the sentence. Use `extends` only when \"is a\" is true of the behaviour, not just the name."
+  - "Default to HAS-A for reuse, and choose IS-A when you need objects of the new class to stand in for the existing type."
+  - "Type the field as an interface where you can, so the held object can be replaced."
+  - "Keep held objects private and delegate explicitly."
+  - "Prefer implementing an interface to extending a concrete class you do not own."
+
+comparison:
+  title: "IS-A and HAS-A"
+  columns: ["Aspect", "IS-A (inheritance)", "HAS-A (a field)"]
+  rows:
+    - ["Written as", "`extends` or `implements`", "A field holding a reference"]
+    - ["What you get", "Every accessible member of the parent", "Only the methods you choose to call"]
+    - ["Usable as the other type", "Yes", "No"]
+    - ["Decided", "At compile time, permanently", "At run time; the held object can be swapped"]
+    - ["How many", "One superclass, many interfaces", "Any number of fields"]
+    - ["Main risk", "Bound to the parent's implementation", "Delegating methods to write; depends on the held class"]
+
+interview:
+  - q: "What is the difference between IS-A and HAS-A?"
+    a: "IS-A is inheritance, expressed with `extends` or `implements`: the subtype is a kind of the supertype and can be used wherever the supertype is expected. HAS-A is composition: an object holds a reference to another object in a field and uses its services by delegation."
+  - q: "Why is composition often preferred over inheritance?"
+    a: "Inheritance exposes the whole parent interface, ties the subclass to the parent's implementation details, is fixed at compile time and is limited to one superclass. Composition keeps the reused object hidden, depends only on its public contract, lets the object be replaced at run time and can combine several collaborators."
+  - q: "How do you decide whether inheritance is appropriate?"
+    a: "With the substitution test. If an instance of the new class can be used everywhere the existing type is expected, and every inherited operation remains meaningful and keeps its contract, IS-A fits. If the aim is just to reuse some methods, use HAS-A."
+  - q: "Can you name a JDK class where inheritance was the wrong choice?"
+    a: "`java.util.Stack` extends `Vector`, so it inherits index-based insertion and removal that violate stack behaviour. `java.util.Properties` extends `Hashtable` and therefore accepts non-string keys and values. Both should have held the collection in a field."
+
+exercise:
+  title: "From extends to a field"
+  prompt: |
+    A report is not a kind of printer, yet `Report extends Printer` just to get the `print` method.
+
+    Change `Report` so that it **has** a `Printer` in a private field and delegates to it. `Report` must no longer extend anything. The output must stay the same.
+  starter: |
+    class Printer {
+        void print(String text) {
+            System.out.println("[printer] " + text);
+        }
+    }
+
+    class Report extends Printer {
+        String title = "Q3 sales";
+
+        void publish() {
+            print(title);
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Report report = new Report();
+            report.publish();
+        }
+    }
+  expectedOutput: |
+    [printer] Q3 sales
+  hints:
+    - "Remove `extends Printer` and add `private Printer printer = new Printer();`."
+    - "`print(title)` no longer exists on `Report`. Call it on the field: `printer.print(title)`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which declaration expresses a HAS-A relationship between `Library` and `Book`?"
+    options:
+      - "`class Library extends Book { }`"
+      - "`class Library { private Book[] books; }`"
+      - "`class Book implements Library { }`"
+      - "`class Library { static void open() { } }`"
+    answer: 1
+    explain: "HAS-A is a field that holds a reference to another object, here an array of books. `extends` and `implements` are both IS-A, and a library is not a kind of book."
+  - type: mcq
+    prompt: "`Kite` needs a `fly()` method. `Bird` already has `fly()`, and also `eat()` and `layEgg()`. What is the best design?"
+    options:
+      - "`class Kite extends Bird`, because it reuses `fly()` without duplication"
+      - "`class Kite` and `class Bird` both implement a `Flyable` interface, each with its own `fly()`"
+      - "`class Bird extends Kite`, so the shared method lives in the simpler class"
+      - "`class Kite extends Bird` and override `eat()` and `layEgg()` to do nothing"
+    answer: 1
+    explain: "A kite fails the substitution test: it cannot eat or lay eggs, so it is not a bird. Overriding methods to do nothing only hides the false claim. What the two share is a capability, which an interface expresses exactly."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Battery {
+          int charge = 80;
+      }
+
+      class Phone {
+          Battery battery = new Battery();
+
+          int level() {
+              return battery.charge;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Phone a = new Phone();
+              Phone b = new Phone();
+              a.battery.charge = 10;
+              System.out.println(a.level() + " " + b.level());
+          }
+      }
+    options:
+      - "10 10"
+      - "10 80"
+      - "80 80"
+      - "90 80"
+    answer: 1
+    explain: "Each `Phone` creates its own `Battery` when it is constructed, so there are two batteries. Draining the one inside `a` leaves `b`'s at 80. They would only move together if both phones held a reference to the same battery object."
+
+related: [inheritance, interfaces, association-aggregation-composition, coupling-and-cohesion, dependency-injection-fundamentals]
+references:
+  - { label: "JLS §8.1.4 — Superclasses and subclasses", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.1.4" }
+  - { label: "Inheritance — dev.java", url: "https://dev.java/learn/inheritance/" }
+  - { label: "Stack — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Stack.html" }

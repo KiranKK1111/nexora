@@ -1,0 +1,17 @@
+id: "comparable"
+title: "Comparable and natural ordering"
+summary: "Give a class one built-in order by implementing `compareTo`. Learn what the negative, zero and positive results mean, which JDK types already have a natural order, and the rules a `compareTo` must obey to keep sorted collections working."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Implement `Comparable<T>` for a class with one or several fields."
+  - "Interpret the sign of a `compareTo` result."
+  - "Explain why `compareTo` should be consistent with `equals`, and what goes wrong in a TreeSet when it is not."
+  - "Avoid the subtraction trick that overflows; use `Integer.compare` instead."
+prerequisites:
+  - "generics-basics"
+covers:
+  - "r07.comparable"
+  - "n15.comparable"

@@ -1,0 +1,434 @@
+id: functional-interfaces
+title: "Functional interfaces and @FunctionalInterface"
+summary: "Recognise the kind of interface a lambda can implement — exactly one abstract method — check it with `@FunctionalInterface`, and use lambdas with interfaces that predate Java 8, such as `Runnable`, `Comparator` and `Callable`."
+classification: modern
+difficulty: intermediate
+minutes: 25
+status: guide
+objectives:
+  - "Decide whether an interface is functional, taking default methods, static methods and methods inherited from `Object` into account."
+  - "Explain what `@FunctionalInterface` checks and why it is optional."
+  - "Decide whether a sub-interface of a functional interface is still functional."
+  - "Hold a lambda in a functional interface variable and invoke it through the interface's method."
+  - "Start a thread with a lambda as its `Runnable`."
+prerequisites: [lambda-expressions]
+covers:
+  - r11.functional-interfaces
+  - n03.functional-interfaces
+  - n03.functional-interface-inheritance
+  - n03.lambda-with-functional-interface
+  - n03.lambda-with-threads
+
+why: |
+  A lambda such as `text -> text.length()` is only a parameter list and a body. It does not say which interface it implements or which method the body belongs to. The compiler has to work that out from the place where the lambda is used — and it can do so only if the expected type leaves no choice: an interface with exactly one method that still needs a body.
+
+  That is the whole idea of a functional interface. It is the contract between a lambda and the code that will call it: the interface fixes the parameter types, the return type and the exceptions, and the lambda supplies the behaviour. Knowing the rule precisely tells you where a lambda is allowed, why `Comparator` qualifies although it declares two abstract-looking methods, and what kind of change to an interface silently breaks every lambda written against it.
+
+analogy: |
+  A wall socket with a single outlet accepts any plug of the right shape, and nobody has to ask which hole the plug is for. A panel with two outlets raises exactly that question — a bare plug no longer tells you where it goes.
+
+  The socket is the **functional interface** and its one outlet is the **single abstract method**. The plug is the **lambda**: it must match the shape (parameters and return type), and because there is only one outlet it needs no label. Indicator lights and switches on the panel are **default and static methods**: they are part of the socket, but nothing plugs into them.
+
+explain:
+  beginner: |
+    A **functional interface** is an interface with exactly **one abstract method** — one method without a body.
+
+    You already know several: `Runnable` has only `run()`, `Callable` has only `call()`, and `Comparator` has `compare(a, b)`. Because there is just one method to implement, a lambda can stand in for the whole interface. The lambda is the body of that method.
+
+    You use it in two moves:
+
+    - **Store** the lambda in a variable whose type is the interface: `Runnable task = () -> System.out.println("hi");`
+    - **Call** the interface's method on that variable: `task.run();`
+
+    The variable holds an object, and the method call is an ordinary method call. Nothing runs until you make it.
+
+    You can declare your own functional interface like any other interface. Putting `@FunctionalInterface` above it asks the compiler to confirm that it really has exactly one abstract method.
+  intermediate: |
+    **What counts towards the one.** Only abstract methods count. These do not:
+
+    - `default` methods and `static` methods — they have bodies.
+    - `private` methods (Java 9) — they have bodies too.
+    - Abstract declarations that match a public method of `Object`, such as `boolean equals(Object o)` or `String toString()`. Every object already has an implementation of those. This is why `Comparator`, which declares both `compare` and `equals`, is functional.
+
+    **`@FunctionalInterface` is a check, not a switch.** Any interface that meets the rule is functional, annotated or not; `Runnable` worked with lambdas the day Java 8 arrived. The annotation makes the compiler reject the interface if it has zero or several abstract methods, and it tells readers that lambdas are the intended way to implement it. It protects you from the change that breaks every caller: adding a second abstract method.
+
+    **Inheritance.** A sub-interface is judged by the abstract methods it ends up with, inherited ones included.
+
+    - It adds nothing abstract, or adds only default and static methods: still functional.
+    - It redeclares the same method with the same signature: still one method, still functional.
+    - It adds a different abstract method: two methods, not functional. `@FunctionalInterface` on it is a compile error.
+    - It gives the inherited method a `default` body: zero abstract methods, not functional.
+
+    **Lambdas and threads.** `Thread`'s constructor takes a `Runnable`, so the task can be written in place: `new Thread(() -> doWork()).start();`. The lambda is the body of `run()`. `Callable<V>` is the variant whose method returns a value and may throw a checked exception; executors accept both.
+  advanced: |
+    The specification (JLS 9.8) defines a functional interface as one with a single abstract method *aside from the public methods of `Object`*, and derives from it a **function type**: parameter types, return type, type parameters and `throws` clause. A lambda is compatible with the interface when it matches that function type.
+
+    - **Several inherited declarations can still be one method.** If an interface inherits abstract methods from two parents and one of them is override-equivalent to, and return-type-substitutable for, all the others, they merge into a single function type. `interface Job extends Runnable, Task {}` is functional if `Task` also declares `void run()`.
+    - **Generic methods.** An interface whose single method is itself generic (`<T> T pick(T a, T b)`) is functional, but no lambda can implement it, because a lambda has no syntax for type parameters. A method reference can.
+    - **Wildcards in the target.** For a target such as `Predicate<? super String>` the compiler first derives a concrete parameterisation (`Predicate<String>`) and types the lambda against that.
+    - **Intersection targets.** A cast such as `(Runnable & Serializable) () -> save()` gives the lambda object both types. The intersection must have exactly one abstract method overall.
+    - **Abstract classes never qualify**, even with one abstract method. A class has a constructor, may have state, and has its own `this`; the lambda translation has nowhere to put those.
+    - **`Comparable` is structurally functional** but deliberately not annotated: it is meant to be implemented by the class of the objects being compared, not supplied from outside as a lambda.
+
+    Binary compatibility follows from all this. Adding a default or static method to a published functional interface is safe. Adding an abstract method breaks every lambda and method reference in client code at their next compile — and client classes compiled earlier fail at run time with `AbstractMethodError` when the new method is called.
+
+examples:
+  - title: "One abstract method, plus anything that has a body"
+    runnable: true
+    code: |
+      public class Main {
+          @FunctionalInterface
+          interface Validator {
+              boolean isValid(String text);
+
+              default Validator and(Validator other) {
+                  return text -> isValid(text) && other.isValid(text);
+              }
+
+              static Validator maxLength(int max) {
+                  return text -> text.length() <= max;
+              }
+
+              @Override
+              boolean equals(Object other);
+          }
+
+          public static void main(String[] args) {
+              Validator notBlank = text -> !text.isBlank();
+              Validator shortEnough = Validator.maxLength(5);
+              Validator both = notBlank.and(shortEnough);
+
+              System.out.println(notBlank.isValid("  "));
+              System.out.println(both.isValid("Asha"));
+              System.out.println(both.isValid("Alexander"));
+          }
+      }
+    notes:
+      - { lines: "4", text: "The single abstract method. Its shape — takes a `String`, returns a `boolean` — is the shape every lambda for `Validator` must have." }
+      - { lines: "6-12", text: "A default method and a static method. Both have bodies, so neither counts. Each returns a new `Validator` written as a lambda." }
+      - { lines: "14-15", text: "An abstract redeclaration of `Object.equals`. It does not count either, because every implementing object inherits `equals` from `Object`. `Comparator` does exactly this." }
+      - { lines: "19", text: "The lambda is stored in a `Validator` variable. Nothing has been validated yet." }
+      - { lines: "23-25", text: "The behaviour runs when `isValid` is called. `both` calls the two lambdas it was built from." }
+    output: |
+      false
+      true
+      false
+  - title: "Three ways to implement the same interface"
+    runnable: true
+    code: |
+      public class Main {
+          interface Discount {
+              int apply(int price);
+          }
+
+          static class TenPercentOff implements Discount {
+              @Override
+              public int apply(int price) {
+                  return price - price / 10;
+              }
+          }
+
+          public static void main(String[] args) {
+              Discount asClass = new TenPercentOff();
+
+              Discount asAnonymousClass = new Discount() {
+                  @Override
+                  public int apply(int price) {
+                      return price - price / 10;
+                  }
+              };
+
+              Discount asLambda = price -> price - price / 10;
+
+              System.out.println(asClass.apply(200));
+              System.out.println(asAnonymousClass.apply(200));
+              System.out.println(asLambda.apply(200));
+          }
+      }
+    notes:
+      - { lines: "2-4", text: "No annotation, and the interface is still functional: it has one abstract method. The annotation is only a check." }
+      - { lines: "6-11", text: "The oldest form: a named class in six lines, used once." }
+      - { lines: "16-21", text: "The anonymous class removes the name but keeps the method header and the braces." }
+      - { lines: "23", text: "The lambda keeps only what differs from one discount to another. The compiler takes the method name, parameter type and return type from `Discount`." }
+      - { lines: "25-27", text: "The caller cannot tell the three apart: each variable is a `Discount`, and each call is `apply`." }
+    output: |
+      180
+      180
+      180
+  - title: "Which sub-interfaces stay functional"
+    runnable: true
+    code: |
+      public class Main {
+          @FunctionalInterface
+          interface Shape {
+              double area();
+          }
+
+          @FunctionalInterface
+          interface DescribedShape extends Shape {
+              default String describe() {
+                  return "area " + area();
+              }
+          }
+
+          @FunctionalInterface
+          interface SameMethodAgain extends Shape {
+              @Override
+              double area();
+          }
+
+          interface SizedShape extends Shape {
+              double perimeter();
+          }
+
+          public static void main(String[] args) {
+              DescribedShape square = () -> 4.0;
+              SameMethodAgain triangle = () -> 6.0;
+              System.out.println(square.describe());
+              System.out.println(triangle.area());
+
+              SizedShape rectangle = new SizedShape() {
+                  @Override
+                  public double area() {
+                      return 6.0;
+                  }
+
+                  @Override
+                  public double perimeter() {
+                      return 10.0;
+                  }
+              };
+              System.out.println(rectangle.area() + " and " + rectangle.perimeter());
+          }
+      }
+    notes:
+      - { lines: "7-12", text: "Inherits `area()` and adds only a default method: one abstract method in total, so the annotation is accepted." }
+      - { lines: "14-18", text: "Redeclares the inherited method with the same signature. That is still one method, not two." }
+      - { lines: "20-22", text: "Adds a second abstract method. `SizedShape` has two, so it is not functional; putting `@FunctionalInterface` on it would not compile." }
+      - { lines: "25-26", text: "Each lambda supplies `area()`, the only abstract method of its target type." }
+      - { lines: "30-40", text: "With two methods to implement, a lambda is impossible. An anonymous class (or a named one) is required." }
+    output: |
+      area 4.0
+      6.0
+      6.0 and 10.0
+  - title: "A thread from a lambda"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) throws InterruptedException {
+              Runnable classic = new Runnable() {
+                  @Override
+                  public void run() {
+                      System.out.println("anonymous class on " + Thread.currentThread().getName());
+                  }
+              };
+              Thread first = new Thread(classic, "worker-1");
+              first.start();
+              first.join();
+
+              Thread second = new Thread(
+                      () -> System.out.println("lambda on " + Thread.currentThread().getName()),
+                      "worker-2");
+              second.start();
+              second.join();
+
+              System.out.println("main is done");
+          }
+      }
+    notes:
+      - { lines: "3-8", text: "Before Java 8: the task for a thread was an anonymous `Runnable` (or a separate class that implemented it)." }
+      - { lines: "13-15", text: "`Thread(Runnable, String)` expects a `Runnable`, so the first argument can be a lambda with no parameters and no result — the shape of `run()`." }
+      - { lines: "11", text: "`join` makes `main` wait for the thread, which is what keeps the order of the three lines fixed. Without the two `join` calls the order would depend on thread scheduling." }
+    output: |
+      anonymous class on worker-1
+      lambda on worker-2
+      main is done
+  - title: "What @FunctionalInterface rejects"
+    runnable: false
+    code: |
+      public class Main {
+          @FunctionalInterface
+          interface Parser {
+              int parse(String text);
+
+              int parseOrDefault(String text, int fallback);
+          }
+
+          public static void main(String[] args) {
+              Parser parser = text -> Integer.parseInt(text);
+              System.out.println(parser.parse("42"));
+          }
+      }
+    notes:
+      - { lines: "2", text: "Does not compile: `Unexpected @FunctionalInterface annotation`, followed by `Parser is not a functional interface` and `multiple non-overriding abstract methods found in interface Parser`." }
+      - { lines: "10", text: "The lambda is rejected as well, with or without the annotation: there are two methods it could be the body of." }
+      - { lines: "6", text: "The fix is to give the second method a body: `default int parseOrDefault(String text, int fallback) { ... }` that calls `parse` and catches `NumberFormatException`." }
+
+useCases:
+  - "Parameters that accept behaviour: `list.sort(comparator)`, `executor.submit(task)`, `map.computeIfAbsent(key, loader)`."
+  - "Callback types in your own APIs — a retry policy, a row mapper, an event handler — so that callers can pass a lambda."
+  - "Strategy objects: small interchangeable rules such as a pricing rule or a validator, stored in fields or maps."
+  - "Tasks for threads and executors: `Runnable` for work with no result, `Callable` for work that returns one."
+
+mistakes:
+  - title: "Counting methods that have bodies"
+    detail: "An interface with one abstract method and five default or static methods is functional. People see many methods on `Comparator` or `Function` and conclude that a lambda cannot implement them."
+    fix: "Count only the methods without a body, and ignore any that redeclare a public method of `Object`."
+  - title: "Thinking the annotation makes an interface functional"
+    detail: "`@FunctionalInterface` changes nothing about how the interface behaves. An unannotated interface with one abstract method accepts lambdas; an annotated one with two does not compile."
+    fix: "Add the annotation to every interface you intend to be implemented by lambdas, as a guard against later edits."
+  - title: "Adding an abstract method to a published functional interface"
+    detail: "Every lambda and method reference that targets the interface stops compiling, and already compiled callers fail with `AbstractMethodError` when the new method is invoked."
+    fix: "Add new behaviour as a `default` or `static` method. `@FunctionalInterface` turns the mistake into an immediate compile error in the interface itself."
+  - title: "Passing a lambda where an abstract class is expected"
+    detail: "A lambda can only become an interface. An abstract class with a single abstract method — `TimerTask`, for example — is not a functional interface, and `new Timer().schedule(() -> ..., 1000)` does not compile."
+    fix: "Use an anonymous class for the abstract class, or wrap it in a small adapter that accepts a `Runnable`."
+  - title: "Calling run() instead of start()"
+    detail: "`new Thread(() -> work()).run()` executes the lambda on the current thread, like any method call. No new thread is started, and nothing warns you."
+    fix: "Call `start()`. The JVM creates the thread, and the new thread calls `run()`."
+  - title: "Declaring a new interface for a standard shape"
+    detail: "A home-made `StringChecker` with `boolean check(String s)` is `Predicate<String>` under another name. It cannot be passed to `filter` or `removeIf`, and it lacks `and`, `or` and `negate`."
+    fix: "Reach for `java.util.function` first. Declare your own interface when a domain name, a checked exception or several parameters make it clearer."
+
+bestPractices:
+  - "Annotate your own functional interfaces with `@FunctionalInterface`."
+  - "Use the interfaces in `java.util.function` unless a domain-specific name or a `throws` clause earns a custom one."
+  - "Name the single method for what it does (`isValid`, `apply`, `handle`), because callers who do not use a lambda will read it."
+  - "Evolve a functional interface only with default and static methods."
+  - "Avoid overloading a method on two functional interfaces with the same number of parameters; callers then have to cast their lambdas."
+  - "Prefer an executor to creating `Thread` objects yourself, and pass it the same lambdas."
+
+comparison:
+  title: "Functional interfaces that existed before Java 8"
+  columns: ["Interface", "Abstract method", "A lambda for it"]
+  rows:
+    - ["Runnable", "void run()", "() -> System.out.println(\"working\")"]
+    - ["Callable<V>", "V call() throws Exception", "() -> 42"]
+    - ["Comparator<T>", "int compare(T a, T b)", "(a, b) -> a.length() - b.length()"]
+    - ["Comparable<T>", "int compareTo(T other)", "Functional in shape, but meant to be implemented by the class itself"]
+    - ["ActionListener", "void actionPerformed(ActionEvent e)", "event -> save()"]
+    - ["FileFilter", "boolean accept(File file)", "file -> file.isDirectory()"]
+
+interview:
+  - q: "What is a functional interface?"
+    a: "An interface with exactly one abstract method. It may also have any number of default, static and private methods, and may redeclare public methods of `Object`. Its single method defines the function type that a lambda or method reference must match."
+  - q: "Is @FunctionalInterface required for an interface to be used with lambdas?"
+    a: "No. Any interface with one abstract method is functional. The annotation asks the compiler to verify that property — it reports an error if there are no abstract methods or more than one — and documents the intent."
+  - q: "Comparator declares compare and equals. Why is it a functional interface?"
+    a: "Abstract methods that are override-equivalent to public methods of `Object` are not counted, because every class already inherits an implementation of them. `compare` is the only method an implementer has to provide."
+  - q: "Can a functional interface extend another interface?"
+    a: "Yes, as long as the result still has exactly one abstract method. Extending a functional interface and adding only default or static methods, or redeclaring the same method, keeps it functional. Adding a different abstract method does not."
+  - q: "Can a lambda implement an abstract class that has one abstract method?"
+    a: "No. The target type of a lambda must be an interface. An abstract class can have constructors and state and gives its instances their own `this`, none of which a lambda has."
+  - q: "How do Runnable and Callable differ as targets for a lambda?"
+    a: "`Runnable.run()` returns nothing and declares no checked exceptions. `Callable<V>.call()` returns a `V` and declares `throws Exception`. A lambda whose body yields a value, or which throws a checked exception, fits `Callable`; one that only performs an action fits `Runnable`."
+
+exercise:
+  title: "A formatter that accepts lambdas"
+  prompt: |
+    `Formatter` is implemented once, with an anonymous class.
+
+    - Mark `Formatter` with `@FunctionalInterface`.
+    - Add a default method `twice()` that returns a `Formatter` which applies this formatter two times.
+    - Replace the anonymous class with a lambda.
+    - Add a `Formatter` variable `starred` that puts a `*` on each side of the text. Print it with the label `starred`, then print `starred.twice()` with the label `starred twice`.
+
+    The interface must still have exactly one abstract method when you are done.
+  starter: |
+    public class Main {
+        interface Formatter {
+            String format(String text);
+        }
+
+        static void print(String label, Formatter formatter) {
+            System.out.println(label + ": " + formatter.format("functional interface"));
+        }
+
+        public static void main(String[] args) {
+            print("upper", new Formatter() {
+                @Override
+                public String format(String text) {
+                    return text.toUpperCase();
+                }
+            });
+        }
+    }
+  expectedOutput: |
+    upper: FUNCTIONAL INTERFACE
+    starred: *functional interface*
+    starred twice: **functional interface**
+  hints:
+    - "The first call becomes `print(\"upper\", text -> text.toUpperCase());`."
+    - "Inside the interface: `default Formatter twice() { return text -> format(format(text)); }`."
+    - "`Formatter starred = text -> \"*\" + text + \"*\";`"
+
+checkpoint:
+  - type: mcq
+    prompt: "Which of these is a functional interface?"
+    options:
+      - "An interface with two abstract methods and no others"
+      - "An interface with one abstract method, two default methods and a static method"
+      - "An interface with three default methods and no abstract method"
+      - "An abstract class with exactly one abstract method"
+    answer: 1
+    explain: "Only abstract methods are counted, and there must be exactly one. Default and static methods have bodies and are ignored. An interface with no abstract method gives a lambda nothing to implement, and an abstract class is never a functional interface however many methods it has."
+  - type: predict
+    prompt: "What happens when this program is compiled and run?"
+    code: |
+      public class Main {
+          @FunctionalInterface
+          interface Reader {
+              String read();
+          }
+
+          @FunctionalInterface
+          interface Channel extends Reader {
+              void write(String text);
+          }
+
+          public static void main(String[] args) {
+              Reader reader = () -> "data";
+              System.out.println(reader.read());
+          }
+      }
+    options:
+      - "It prints data"
+      - "It does not compile: Channel is not a functional interface"
+      - "It does not compile: Reader cannot be extended"
+      - "It compiles, and fails at run time when Channel is loaded"
+    answer: 1
+    explain: "`Channel` inherits `read()` and adds `write`, so it has two abstract methods, and the annotation on it is a compile error. Without that annotation the program would compile and print `data` — `Channel` would simply be an ordinary interface. A functional interface can be extended freely."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Thread thread = new Thread(
+                      () -> System.out.println(Thread.currentThread().getName()),
+                      "worker");
+              thread.run();
+          }
+      }
+    options:
+      - "worker"
+      - "main"
+      - "Thread-0"
+      - "Nothing"
+    answer: 1
+    explain: "`run()` is an ordinary method call: the lambda executes on the thread that called it, which is `main`. A thread named `worker` runs the lambda only if `start()` is called. The name `worker` was given to the thread object, but that thread never started."
+  - type: mcq
+    prompt: "A library publishes `@FunctionalInterface interface Handler { void handle(Event e); }`. Which change keeps every existing lambda `e -> ...` in client code compiling?"
+    options:
+      - "Adding `void handleError(Exception ex);`"
+      - "Adding `default void handleError(Exception ex) { }`"
+      - "Changing the method to `void handle(Event e, Context c);`"
+      - "Turning `Handler` into an abstract class"
+    answer: 1
+    explain: "A default method has a body, so `handle` remains the only abstract method and the lambdas still match. A second abstract method makes the interface non-functional; a changed signature no longer matches one-parameter lambdas; and a lambda cannot target an abstract class."
+
+related: [lambda-expressions, lambda-variable-capture, method-references, predicate, interface-default-and-static-methods, runnable]
+references:
+  - { label: "JLS 9.8 — Functional Interfaces", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-9.html#jls-9.8" }
+  - { label: "FunctionalInterface — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/FunctionalInterface.html" }
+  - { label: "java.util.function — package documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/function/package-summary.html" }
+  - { label: "Using lambda expressions in your application — dev.java", url: "https://dev.java/learn/lambdas/functional-interfaces/" }

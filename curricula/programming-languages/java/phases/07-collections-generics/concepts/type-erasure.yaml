@@ -1,0 +1,19 @@
+id: "type-erasure"
+title: "Type erasure"
+summary: "Generics exist for the compiler only. After checking the types it erases them: `List<String>` and `List<Integer>` are the same class at run time. See what is erased to what, where casts and bridge methods are inserted, and which restrictions follow."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "State what a type parameter is erased to, with and without a bound."
+  - "Explain why `new T()`, `new T[n]`, `instanceof List<String>` and `T.class` do not compile."
+  - "Explain why two methods that differ only in a type argument clash."
+  - "Describe a bridge method and when the compiler generates one."
+  - "Explain heap pollution and what `@SafeVarargs` promises."
+prerequisites:
+  - "generic-classes"
+  - "generics-wildcards"
+covers:
+  - "r07.type-erasure"
+  - "n16.type-erasure"

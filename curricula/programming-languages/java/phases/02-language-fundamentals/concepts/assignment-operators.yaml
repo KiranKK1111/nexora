@@ -1,0 +1,341 @@
+id: assignment-operators
+title: "Assignment operators"
+summary: "Store a value with `=`, chain several assignments in one line, and use the compound forms such as `+=` — including the cast they quietly perform for you."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "Explain why an assignment is an expression with a value, and use that to read a chained assignment."
+  - "Rewrite a statement such as `total = total + 5` with the matching compound operator."
+  - "Predict the result of a compound assignment whose right-hand side has a wider type than the variable."
+  - "Explain why `b += 1` compiles for a `byte` while `b = b + 1` does not."
+  - "Tell `=` (store) from `==` (compare)."
+prerequisites: [variables, type-casting, arithmetic-operators]
+covers:
+  - n20.assignment-operators
+
+why: |
+  A variable is only useful if its value can change: a total grows, a counter moves, a balance drops. Every one of those changes is an assignment, so `=` is the most used operator in any Java program.
+
+  Two things about it surprise people. First, an assignment is not just an instruction — it is an expression that produces a value, which is what makes `a = b = c = 0` legal. Second, the shorthand forms like `+=` are not pure shorthand: each one contains a hidden cast, so `b += 1` and `b = b + 1` can behave differently. Knowing both rules saves you from compile errors that look arbitrary and from numbers that silently lose their fraction or wrap around.
+
+analogy: |
+  Think of a labelled jar on a shelf. `jar = 5` means: throw away whatever is in the jar and put 5 in. It is not a statement that the jar and 5 are the same thing, the way `=` is in mathematics — it is an action, done at one moment.
+
+  `jar += 3` means: look at what is in the jar, add 3 to it, and put the result back **in the same jar**. If the result is too big for the jar, it is squeezed to fit without anyone asking you. The jar is the variable, its size is the variable's type, and the squeezing is the hidden cast.
+
+explain:
+  beginner: |
+    The **assignment operator** `=` copies the value on its right into the variable on its left.
+
+    - `total = 40;` puts 40 into `total`. Whatever `total` held before is gone.
+    - `total = total + 5;` reads the current value of `total`, adds 5 and stores the result back. The right side is always worked out first.
+    - The left side must be a variable. `40 = total;` makes no sense and does not compile.
+
+    Updating a variable from its own value is so common that Java has a short form for it, the **compound assignment operators**:
+
+    - `total += 5;` adds 5 to `total`
+    - `total -= 5;` subtracts 5
+    - `total *= 2;` multiplies by 2
+    - `total /= 2;` divides by 2
+    - `total %= 3;` keeps the remainder after dividing by 3
+
+    Read `+=` as "increase by". The variable appears once, so there is no chance of typing a different name on each side by mistake.
+
+    Do not confuse `=` with `==`. A single `=` **stores** a value. A double `==` **asks** whether two values are equal and answers `true` or `false`.
+  intermediate: |
+    **An assignment is an expression.** After `x = 4` runs, the expression itself has the value that was stored, 4, and you can use that value. Two consequences:
+
+    - **Chained assignment.** `a = b = c = 5;` is grouped from the right: `a = (b = (c = 5))`. First `c` receives 5; the value of that assignment, 5, goes into `b`; and so on. Assignment is one of the few operators that group right to left.
+    - **Chaining needs existing variables.** `int a = b = 5;` declares only `a`. If `b` has not been declared, the compiler reports that it cannot find it. Declare first, then chain: `int a, b, c; a = b = c = 5;`.
+
+    **A compound assignment includes a cast.** `x op= y` means `x = (type of x) (x op y)`. That hidden cast matters whenever the calculation produces a wider type than the variable:
+
+    - `byte b = 10; b = b + 5;` does **not** compile. `b + 5` is an `int` (arithmetic on `byte` is done as `int`), and an `int` does not fit into a `byte` without a cast.
+    - `byte b = 10; b += 5;` compiles and gives 15, because it means `b = (byte) (b + 5)`.
+    - `int i = 5; i += 3.7;` compiles and gives 8. The sum is the `double` 8.7; the cast back to `int` drops the fraction.
+    - `byte b = 127; b += 1;` compiles and gives -128. The sum 128 does not fit in a `byte`, and the cast wraps it around.
+
+    The cast makes the short form convenient, and it also means the compiler will not warn you when information is lost.
+
+    **`+=` on a String** joins text: when the variable on the left is a `String`, `message += 42;` appends `"42"` to it. This is the only compound operator a `String` supports.
+
+    There are compound forms of the bit operators too — `&=`, `|=`, `^=`, `<<=`, `>>=` and `>>>=` — which follow exactly the same rule and are covered with the bitwise operators.
+
+    A compound assignment **reads** the variable before writing it, so a local variable must already have a value: `int n; n += 1;` is rejected because `n` might not have been initialized.
+  advanced: |
+    The Java Language Specification defines `E1 op= E2` as `E1 = (T) ((E1) op (E2))`, where `T` is the type of `E1`, **except that `E1` is evaluated only once**. For a plain variable the difference is invisible. For a left side with a side effect it matters: with an array, `values[i++] += 2` advances `i` once, whereas `values[i++] = values[i++] + 2` advances it twice and touches two different elements.
+
+    The order of events in a compound assignment is fixed: the current value of the left side is fetched and saved, then the right side is evaluated, then the operation and the cast happen, then the result is stored. So after `int x = 5; x += x++;` the variable holds 10: the saved 5 plus the 5 that `x++` yields. The increment to 6 is overwritten by the store.
+
+    The type of an assignment expression is the type of the variable, and its value is the value **after** conversion. In `int i; double d = i = 7;` the value handed on to `d` is the `int` 7, widened to 7.0. In `double d; int i = (int) (d = 7.9);` the inner assignment has the value 7.9.
+
+    The implicit cast is a narrowing primitive conversion with all of its consequences: `short s = 1; s += 100000;` compiles and leaves a meaningless value, and `char c = 'A'; c += 1.5;` compiles too. Code review cannot rely on the compiler here. For arithmetic that must not overflow silently, use `Math.addExact` and its relatives with a plain `=`.
+
+    `s += x` on a `String` builds a **new** string each time, because strings cannot be changed in place. Doing that inside a long loop copies the growing text again and again; a `StringBuilder` (covered in the strings phase) is the tool for that job.
+
+    Assigning to a `final` variable a second time is a compile-time error, and that includes every compound form.
+
+examples:
+  - title: "Assignment has a value, so it can be chained"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int a, b, c;
+              a = b = c = 5;
+              System.out.println(a + " " + b + " " + c);
+
+              int x;
+              int y = (x = 4) + 1;
+              System.out.println(x + " " + y);
+          }
+      }
+    notes:
+      - { lines: "3", text: "Three variables are declared first. A chain can only assign to variables that already exist." }
+      - { lines: "4", text: "Grouped from the right: `c = 5` runs first and has the value 5, which is stored in `b`, and then in `a`." }
+      - { lines: "8", text: "`(x = 4)` stores 4 in `x` and, as an expression, is worth 4. Adding 1 gives 5 for `y`. Legal, but hard to read — keep assignments on their own line." }
+    output: |
+      5 5 5
+      4 5
+  - title: "The compound operators"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int total = 10;
+              total += 5;
+              System.out.println(total);
+              total -= 3;
+              System.out.println(total);
+              total *= 2;
+              System.out.println(total);
+              total /= 5;
+              System.out.println(total);
+              total %= 3;
+              System.out.println(total);
+
+              String message = "Total";
+              message += ": ";
+              message += total;
+              System.out.println(message);
+          }
+      }
+    notes:
+      - { lines: "10", text: "24 divided by 5 is 4 here: both operands are `int`, so this is integer division and the remainder is dropped." }
+      - { lines: "12", text: "4 % 3 is the remainder of 4 divided by 3, which is 1." }
+      - { lines: "16-17", text: "With a `String` on the left, `+=` appends. The `int` on line 17 is converted to text first." }
+    output: |
+      15
+      12
+      24
+      4
+      1
+      Total: 1
+  - title: "The cast hidden inside a compound assignment"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              byte level = 10;
+              level += 5;
+              System.out.println(level);
+
+              int whole = 5;
+              whole += 3.7;
+              System.out.println(whole);
+
+              byte max = 127;
+              max += 1;
+              System.out.println(max);
+
+              char letter = 'A';
+              letter += 2;
+              System.out.println(letter);
+          }
+      }
+    notes:
+      - { lines: "4", text: "Means `level = (byte) (level + 5)`. Without the hidden cast, the `int` result of `level + 5` could not be stored in a `byte`." }
+      - { lines: "8", text: "5 + 3.7 is the `double` 8.7. The cast back to `int` drops the fraction: 8, not 9." }
+      - { lines: "12", text: "127 + 1 is 128, one more than a `byte` can hold. The cast keeps the lowest 8 bits, which read as -128. No error, no warning." }
+      - { lines: "16", text: "`'A'` is character number 65. Adding 2 gives 67, and the cast back to `char` makes it `'C'`." }
+    output: |
+      15
+      8
+      -128
+      C
+  - title: "Assignments the compiler rejects"
+    runnable: false
+    code: |
+      int p = q = 5;        // error: cannot find symbol q
+      int m, n;
+      m = n = 5;            // fine: both variables exist
+
+      byte b = 10;
+      b = b + 5;            // error: possible lossy conversion from int to byte
+      b += 5;               // fine: means b = (byte) (b + 5)
+
+      final int LIMIT = 3;
+      LIMIT += 1;           // error: cannot assign a value to final variable LIMIT
+
+      int count;
+      count += 1;           // error: variable count might not have been initialized
+
+      10 = m;               // error: the left side must be a variable
+    notes:
+      - { lines: "1", text: "Only `p` is being declared on this line. `q = 5` is an ordinary assignment to a variable that does not exist." }
+      - { lines: "6-7", text: "The same calculation twice. Only the simple form makes you write the cast yourself." }
+      - { lines: "13", text: "A compound assignment reads the old value first, and a local variable has no value until you give it one." }
+
+useCases:
+  - "Running totals, counters and balances: `sum += price`, `remaining -= used`."
+  - "Building up a piece of text step by step with `text += part` (for a handful of pieces, not inside a long loop)."
+  - "Resetting several variables to the same starting value in one line: `row = column = 0;`."
+  - "Scaling or wrapping a value in place: `size *= 2`, `index %= length`."
+
+mistakes:
+  - title: "Expecting `b = b + 1` to compile for a byte, short or char"
+    detail: "Arithmetic on `byte`, `short` and `char` is carried out as `int`, so `b + 1` is an `int`. Storing an `int` in a `byte` needs a cast, and the compiler reports a possible lossy conversion."
+    fix: "Write `b += 1` (or `b++`), which includes the cast, or cast explicitly: `b = (byte) (b + 1)`."
+  - title: "Losing a fraction through `+=`"
+    detail: "`int price = 10; price *= 1.15;` compiles and leaves 11, not 11.5. The multiplication is done in `double` and the hidden cast then throws the fraction away. The long form `price = price * 1.15` would have been a compile error that made you notice."
+    fix: "If the result can have a fraction, make the variable a `double`. Use a compound operator with a wider right-hand side only when you really mean to truncate."
+  - title: "Typing `=+` or `=-` instead of `+=` or `-=`"
+    detail: "`total =+ 5;` is read as `total = +5;`. It compiles, and it replaces the total with 5 instead of adding 5 to it."
+    fix: "The operator symbol comes first, then the equals sign: `+=`, `-=`. A formatter that puts spaces around operators makes the slip visible as `total = +5`."
+  - title: "Chaining inside a declaration"
+    detail: "`int a = b = c = 0;` declares only `a`. Unless `b` and `c` were declared earlier, the compiler cannot find them."
+    fix: "Declare the variables first (`int a, b, c;`) and chain afterwards, or give each its own initializer: `int a = 0, b = 0, c = 0;`."
+  - title: "Using `=` where `==` was meant"
+    detail: "`boolean same = (x = y);` does not compare anything — it tries to store `y` in `x`. With numbers the compiler catches it, because the result is not a `boolean`. With two `boolean` variables it compiles and silently overwrites one of them."
+    fix: "Read `=` aloud as \"becomes\" and `==` as \"equals\". Never compare a boolean with `true` or `false`; use the variable itself."
+
+bestPractices:
+  - "Prefer the compound form when a variable is updated from its own value: `count += step` says what is happening and names the variable once."
+  - "Keep each assignment in its own statement. Do not bury an assignment inside a larger expression."
+  - "Reserve chained assignment for giving several variables the same simple starting value."
+  - "When the right-hand side of a compound assignment is wider than the variable (`int` into `byte`, `double` into `int`), stop and decide whether the silent narrowing is what you want."
+  - "Declare a variable `final` when it should never be assigned again; the compiler then enforces it."
+
+comparison:
+  title: "Compound assignment, starting from int x = 10"
+  columns: ["Statement", "Means", "x afterwards"]
+  rows:
+    - ["`x += 3;`", "`x = (int) (x + 3);`", "13"]
+    - ["`x -= 3;`", "`x = (int) (x - 3);`", "7"]
+    - ["`x *= 3;`", "`x = (int) (x * 3);`", "30"]
+    - ["`x /= 3;`", "`x = (int) (x / 3);`", "3"]
+    - ["`x %= 3;`", "`x = (int) (x % 3);`", "1"]
+    - ["`x += 2.9;`", "`x = (int) (x + 2.9);`", "12"]
+
+interview:
+  - q: "For `byte b = 10;`, why does `b += 1;` compile when `b = b + 1;` does not?"
+    a: "`b + 1` is evaluated as an `int`, and assigning an `int` to a `byte` requires an explicit cast. A compound assignment is defined as `b = (byte) (b + 1)`: the cast to the type of the left-hand variable is built in. The price is that overflow or loss of a fraction happens silently."
+  - q: "What is the value of the expression `x = 5`?"
+    a: "An assignment is an expression whose value is the value that was stored, with the type of the variable. That is why `a = b = 5` works and why an assignment can appear inside a larger expression."
+  - q: "How is `a = b = c` evaluated?"
+    a: "Assignment is right-associative, so it is grouped as `a = (b = c)`. The value of `c` is stored in `b`, and the value of that assignment is then stored in `a`."
+  - q: "Is `i += 1` exactly the same as `i = i + 1`?"
+    a: "No, for two reasons. The compound form casts the result to the type of `i`, so it compiles for `byte`, `short` and `char` and can narrow a `double` result into an `int`. And the left-hand side is evaluated only once, which matters when it has a side effect, as in `values[index++] += 1`."
+  - q: "What does `int x = 5; x += x++;` leave in `x`?"
+    a: "10. The current value of the left side, 5, is saved first. Then `x++` yields 5 and raises `x` to 6. The sum 5 + 5 = 10 is then stored, overwriting the 6."
+
+exercise:
+  title: "Update three variables in place"
+  prompt: |
+    Complete the three numbered steps using **compound assignment operators only** — the variable being changed must not appear on the right-hand side, and you should not need to write a cast.
+
+    The program must print exactly the line shown in the expected output.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int score = 50;
+            byte lives = 3;
+            String log = "start";
+
+            // 1. Add 25 to score, then double it, then keep only the remainder after dividing by 40.
+
+            // 2. Take one life away.
+
+            // 3. Append "|score=" and the score to log, then "|lives=" and the lives.
+
+            System.out.println(log);
+        }
+    }
+  expectedOutput: |
+    start|score=30|lives=2
+  hints:
+    - "Step 1 is three statements: `+=`, then `*=`, then `%=`."
+    - "`lives = lives - 1;` does not compile for a `byte`. The compound form does."
+    - "With a `String` on the left, `+=` appends, and it accepts numbers as well as text."
+
+checkpoint:
+  - type: mcq
+    prompt: "Given `byte b = 10;`, which of these statements compiles?"
+    options:
+      - "`b = b + 1;`"
+      - "`b += 1;`"
+      - "`b = b * 2;`"
+      - "`byte c = b + b;`"
+    answer: 1
+    explain: "Arithmetic on a `byte` produces an `int`, so the three plain assignments all try to put an `int` into a `byte` without a cast. Only the compound form includes the cast: `b += 1` means `b = (byte) (b + 1)`."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int a = 3;
+              int b = 4;
+              int c = a = b;
+              System.out.println(a + " " + b + " " + c);
+          }
+      }
+    options:
+      - "3 4 3"
+      - "4 4 4"
+      - "3 4 4"
+      - "It does not compile"
+    answer: 1
+    explain: "Assignment groups from the right: `a = b` runs first, storing 4 in `a`, and that assignment has the value 4, which initializes `c`. It compiles because `a` and `b` already exist; only `c` is being declared."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int n = 7;
+              n *= 2 + 3;
+              System.out.println(n);
+          }
+      }
+    options:
+      - "17"
+      - "35"
+      - "14"
+      - "42"
+    answer: 1
+    explain: "The whole right-hand side is evaluated before the compound operator is applied: `n *= 2 + 3` means `n = n * (2 + 3)`, which is 7 * 5 = 35. Reading it as `n * 2 + 3` gives the tempting but wrong 17."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int i = 10;
+              i /= 4;
+              i += 2.9;
+              System.out.println(i);
+          }
+      }
+    options:
+      - "4"
+      - "4.9"
+      - "5"
+      - "It does not compile"
+    answer: 0
+    explain: "`i /= 4` is integer division: 2. Then 2 + 2.9 is the `double` 4.9, and the cast hidden in `+=` converts it back to `int` by dropping the fraction, giving 4. It compiles precisely because of that hidden cast, and a cast truncates rather than rounds."
+
+related: [arithmetic-operators, increment-and-decrement, type-casting, bitwise-and-shift-operators, operator-precedence]
+references:
+  - { label: "Assignment Operators — The Java Language Specification, chapter 15", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html" }
+  - { label: "Conversions and Contexts — The Java Language Specification, chapter 5", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-5.html" }
+  - { label: "Using operators in your programs — dev.java", url: "https://dev.java/learn/language-basics/using-operators/" }

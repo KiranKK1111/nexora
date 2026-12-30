@@ -1,0 +1,348 @@
+id: rethrowing-and-chaining
+title: "Rethrowing and exception chaining"
+summary: "Catch an exception, do your part and throw it on — as the same exception, or as a new one in the caller's vocabulary that keeps the original as its cause."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: guide
+objectives:
+  - "Rethrow a caught exception after partial handling."
+  - "Wrap a low-level exception in a higher-level one without losing the cause."
+  - "Read and walk a cause chain with `getCause`."
+  - "Explain what precise rethrow (Java 7) lets a `throws` clause say."
+prerequisites: [custom-exceptions, exception-propagation]
+covers:
+  - n07.rethrowing-exceptions
+
+why: |
+  Catching an exception does not have to end its journey. Often the method that notices a failure can do only part of what is needed: undo a reservation, count the failure, add the id of the record it was working on. The decision about what happens next still belongs to a caller further up, so the exception must continue.
+
+  Sometimes it should not continue in its original form. A method called `findCustomer` that lets a `SQLException` escape forces every caller to know there is a database underneath. The method should report the failure in its own terms — and it must do so without destroying the original exception, because that is where the real explanation lives. Throwing a new exception that carries the old one as its **cause** is called exception chaining.
+
+analogy: |
+  A support ticket travels up through a company. The technician writes "disk controller timeout on node 7". The team lead does not forward that note as it is to the customer's account manager; she writes a cover page — "nightly backup failed" — and staples the technician's note behind it. The account manager adds another cover page: "service level breached for customer 42".
+
+  Each cover page is a new exception in the language of its reader. The stapled pages behind it are the cause chain. Whoever has to fix the problem turns to the last page. Forwarding only your own cover page and binning the note is the mistake this lesson is about.
+
+explain:
+  beginner: |
+    Inside a `catch` block you may use `throw` again. There are two ways to do it.
+
+    - **Rethrow the same exception:** `throw e;`. The exception you caught continues up the call stack, exactly as if you had not caught it — except that you had a chance to do something first.
+    - **Throw a new exception that wraps the old one:** `throw new ConfigException("invalid setting", e);`. The caller receives your new exception. The original is stored inside it and is called its **cause**.
+
+    You get the cause back with `getCause()`. It returns `null` when an exception has none. A printed stack trace shows the cause after the words `Caused by:`.
+  intermediate: |
+    **Rethrowing the same object** changes nothing about it. Its stack trace was recorded when the exception was created, so it still points at the line where the failure really happened, not at your `throw e;`.
+
+    **Wrapping** creates a second exception with its own stack trace, recorded at the wrapping line. Pass the caught exception as the last constructor argument; that is the only thing that links the two. Causes can have causes: a trace then shows several `Caused by:` sections, and the **last one is the root cause** — usually the first place to look.
+
+    Wrap when the level of abstraction changes or when you have information to add (which file, which order, which setting). Wrapping also turns a checked exception into an unchecked one where a `throws` clause is not possible, for example `throw new UncheckedIOException(e)` inside a lambda. If neither applies, do not catch at all: let the exception propagate untouched.
+
+    **`initCause`** exists for old exception classes that have no constructor taking a cause. It can be called once, and not at all if the constructor already set a cause; a second attempt throws `IllegalStateException`.
+
+    **Precise rethrow (since Java 7).** In `catch (Exception e) { cleanUp(); throw e; }` the compiler does not treat `throw e` as "throws `Exception`". As long as `e` is not reassigned, it works out which checked exceptions the `try` block can actually throw and requires only those in the method's `throws` clause.
+  advanced: |
+    When a trace is printed, each cause's frames are compared with the frames of the exception that encloses it, and the identical tail is replaced by `... n more`. Nothing is missing: those frames are the ones already listed above.
+
+    The rule behind precise rethrow is in JLS §11.2.2: a `throw` whose operand is a final or effectively final `catch` parameter can throw only those exception classes that the `try` block can throw, that are assignable to the parameter's type, and that no earlier `catch` clause has caught. Assigning to the parameter turns the analysis off and the statement is again treated as throwing the declared type.
+
+    Several JDK APIs deliver failures already wrapped, and you must unwrap them to see what happened: `ExecutionException` from `Future.get()`, `CompletionException` from `CompletableFuture`, `InvocationTargetException` from reflective calls, `ExceptionInInitializerError` from a failing static initialiser, `UncheckedIOException` from stream pipelines over files.
+
+    Chaining has a cost when overused. If every layer catches and wraps in a generic `RuntimeException`, a single failure arrives as a five-deep chain in which four levels say nothing. Translate at real boundaries — between layers or modules — and add a message that tells the reader what this level was trying to do. Code that walks a chain to the root should loop on `getCause()` until it returns `null`; `Throwable` refuses to be its own cause (`IllegalArgumentException`), but a defensive loop also guards against longer cycles.
+
+examples:
+  - title: "Partial handling, then rethrow the same exception"
+    runnable: true
+    code: |
+      public class Main {
+          static int reserved = 0;
+
+          static void charge(int amount) {
+              if (amount > 100) {
+                  throw new IllegalStateException("card declined for " + amount);
+              }
+          }
+
+          static void placeOrder(int amount) {
+              reserved += amount;
+              try {
+                  charge(amount);
+                  System.out.println("order placed for " + amount);
+              } catch (IllegalStateException e) {
+                  reserved -= amount;
+                  System.out.println("released reservation of " + amount);
+                  throw e;
+              }
+          }
+
+          public static void main(String[] args) {
+              placeOrder(60);
+              try {
+                  placeOrder(250);
+              } catch (IllegalStateException e) {
+                  System.out.println("main caught: " + e.getMessage());
+              }
+              System.out.println("reserved in total: " + reserved);
+          }
+      }
+    notes:
+      - { lines: "15-17", text: "`placeOrder` knows how to undo its own reservation. It does not know what the program should do about a declined card." }
+      - { lines: "18", text: "The same exception object continues to the caller. Its stack trace still starts in `charge`, where it was created." }
+      - { lines: "26", text: "`main` receives the original exception with its original message, after the cleanup has happened." }
+    output: |
+      order placed for 60
+      released reservation of 250
+      main caught: card declined for 250
+      reserved in total: 60
+  - title: "Wrapping with a cause, and walking the chain"
+    runnable: true
+    code: |
+      public class Main {
+          static class ConfigException extends RuntimeException {
+              ConfigException(String message, Throwable cause) {
+                  super(message, cause);
+              }
+          }
+
+          static int parsePort(String text) {
+              return Integer.parseInt(text);
+          }
+
+          static int loadPort(String text) {
+              try {
+                  return parsePort(text);
+              } catch (NumberFormatException e) {
+                  throw new ConfigException("invalid setting server.port", e);
+              }
+          }
+
+          static void startServer(String portSetting) {
+              try {
+                  int port = loadPort(portSetting);
+                  System.out.println("listening on " + port);
+              } catch (ConfigException e) {
+                  throw new IllegalStateException("server could not start", e);
+              }
+          }
+
+          public static void main(String[] args) {
+              startServer("8080");
+              try {
+                  startServer("80a0");
+              } catch (IllegalStateException e) {
+                  Throwable current = e;
+                  while (current != null) {
+                      System.out.println(current.getClass().getSimpleName() + ": " + current.getMessage());
+                      current = current.getCause();
+                  }
+              }
+          }
+      }
+    notes:
+      - { lines: "16", text: "The parsing failure is translated into a configuration failure. The message adds what the parser could not know: which setting was being read." }
+      - { lines: "25", text: "One level up, the failure is translated again. Each `throw new …(message, e)` staples the previous exception behind the new one." }
+      - { lines: "34-38", text: "`getCause()` moves one link down the chain and returns `null` at the end. The last exception printed is the root cause." }
+    output: |
+      listening on 8080
+      IllegalStateException: server could not start
+      ConfigException: invalid setting server.port
+      NumberFormatException: For input string: "80a0"
+  - title: "Precise rethrow keeps the throws clause specific"
+    runnable: true
+    code: |
+      import java.io.IOException;
+      import java.util.concurrent.TimeoutException;
+
+      public class Main {
+          static int failures = 0;
+
+          static void fetch(String url) throws IOException, TimeoutException {
+              if (url.startsWith("slow:")) {
+                  throw new TimeoutException("no answer from " + url);
+              }
+              if (url.isEmpty()) {
+                  throw new IOException("empty url");
+              }
+              System.out.println("fetched " + url);
+          }
+
+          static void fetchAndCount(String url) throws IOException, TimeoutException {
+              try {
+                  fetch(url);
+              } catch (Exception e) {
+                  failures++;
+                  throw e;
+              }
+          }
+
+          public static void main(String[] args) {
+              try {
+                  fetchAndCount("https://example.org");
+                  fetchAndCount("slow:https://example.org");
+              } catch (IOException | TimeoutException e) {
+                  System.out.println("main caught " + e.getClass().getSimpleName());
+              }
+              System.out.println("failures recorded: " + failures);
+          }
+      }
+    notes:
+      - { lines: "20", text: "One handler for every failure, declared with the broad type `Exception`." }
+      - { lines: "22", text: "`e` is never reassigned, so the compiler knows the only checked exceptions it can hold are the two that `fetch` declares." }
+      - { lines: "17", text: "That is why this clause may list `IOException, TimeoutException`. Before Java 7 the method would have had to declare `throws Exception`." }
+    output: |
+      fetched https://example.org
+      main caught TimeoutException
+      failures recorded: 1
+
+useCases:
+  - "A repository method catching `SQLException` and throwing the application's own data-access exception, with the SQL error as the cause."
+  - "Undoing a partial change (a reservation, a counter, a temporary file) and letting the original failure continue."
+  - "Adding the context only this level knows — the file name, the record id — before the failure travels further."
+  - "Turning a checked exception into an unchecked one inside a lambda or an overridden method that cannot declare it."
+  - "Unwrapping `ExecutionException` to find out what really went wrong in a background task."
+
+mistakes:
+  - title: "Throwing a new exception without the cause"
+    detail: "`catch (SQLException e) { throw new OrderException(\"lookup failed\"); }` discards the caught exception. The trace ends at this line; the SQL error code, the failing statement and the original stack are unrecoverable."
+    fix: "Pass the caught exception along: `throw new OrderException(\"lookup failed for order \" + id, e);`."
+  - title: "Keeping only the message of the original"
+    detail: "`throw new OrderException(e.getMessage())` looks like it preserves something, but it drops the original's type, stack trace and its own causes."
+    fix: "Pass the exception object as the cause. Its message is printed with it under `Caused by:`."
+  - title: "Logging and rethrowing"
+    detail: "A `catch` that logs the stack trace and then rethrows produces the same trace again at every level that does the same. One failure becomes five log entries, and readers cannot tell how many things went wrong."
+    fix: "Either handle the exception — and log it there, once — or rethrow it and leave the logging to whoever finally handles it."
+  - title: "Catching only to rethrow"
+    detail: "`catch (IOException e) { throw e; }` with nothing else in the block is noise, and a wrapper with no added message at every level buries the root cause under empty layers."
+    fix: "Remove the `try`/`catch` and let the exception propagate. Wrap only where you change the level of abstraction or add information."
+
+bestPractices:
+  - "Whenever you throw from a `catch` block, pass the caught exception as the cause."
+  - "Make the new message say what this method was trying to do, including the values involved."
+  - "Translate exceptions at layer and module boundaries; inside a layer, let them pass."
+  - "Use `finally` or try-with-resources, not catch-and-rethrow, when the work must happen on success as well."
+  - "Do not reassign a `catch` parameter; it keeps precise rethrow working and the code easier to follow."
+  - "When reading a trace, go to the last `Caused by:` first."
+
+comparison:
+  title: "Two ways to throw from a catch block"
+  columns: ["Aspect", "`throw e;`", "`throw new X(message, e);`"]
+  rows:
+    - ["What the caller catches", "The original exception, same type", "The new type `X`"]
+    - ["Stack trace", "Unchanged: points at the original failure", "New trace from this line, then `Caused by:` the original"]
+    - ["Information added", "None", "A message at this level's vocabulary"]
+    - ["Use when", "You only needed to do something on the way past", "The caller should not see the lower-level type, or you can add context"]
+
+interview:
+  - q: "What is exception chaining?"
+    a: "Throwing a new exception in response to a caught one while storing the caught one as the new exception's cause, normally through a `(String message, Throwable cause)` constructor. The chain is read with `getCause()` and printed as `Caused by:` sections, so a high-level failure can be traced back to its root cause."
+  - q: "If you catch an exception and write `throw e;`, where does its stack trace point?"
+    a: "At the place where the exception object was created. The stack trace is captured by the `Throwable` constructor, not by the `throw` statement, so rethrowing the same object leaves it unchanged."
+  - q: "What is precise rethrow?"
+    a: "Since Java 7, when a `catch` parameter is final or effectively final and is rethrown, the compiler determines the exception types from what the `try` block can actually throw rather than from the parameter's declared type. A method can therefore catch `Exception`, rethrow it and still declare only the specific checked exceptions."
+  - q: "How do you find the root cause of an exception?"
+    a: "Follow `getCause()` until it returns `null`; the last exception reached is the root cause. In a printed stack trace it is the last `Caused by:` section."
+
+exercise:
+  title: "Translate without losing the cause"
+  prompt: |
+    `parsePrice` lets the `NumberFormatException` from `Integer.parseInt` escape, so the second call ends the program with a low-level error that does not even say which item was affected.
+
+    Change `parsePrice` so that it catches the `NumberFormatException` and throws a `PriceException` with the message `bad price for <item>` and the caught exception as its cause. Do not change `main`.
+  starter: |
+    public class Main {
+        static class PriceException extends RuntimeException {
+            PriceException(String message, Throwable cause) {
+                super(message, cause);
+            }
+        }
+
+        static int parsePrice(String item, String text) {
+            // Catch NumberFormatException here and translate it.
+            return Integer.parseInt(text);
+        }
+
+        public static void main(String[] args) {
+            System.out.println(parsePrice("tea", "40"));
+            try {
+                System.out.println(parsePrice("coffee", "9o"));
+            } catch (PriceException e) {
+                System.out.println(e.getMessage());
+                System.out.println("cause: " + e.getCause().getMessage());
+            }
+        }
+    }
+  expectedOutput: |
+    40
+    bad price for coffee
+    cause: For input string: "9o"
+  hints:
+    - "Put the `return Integer.parseInt(text);` inside a `try` block."
+    - "The `catch` block throws: `throw new PriceException(\"bad price for \" + item, e);`."
+    - "If the last line prints a `NullPointerException` instead, you forgot to pass `e` as the cause."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static void inner() {
+              throw new IllegalStateException("inner");
+          }
+
+          static void outer() {
+              try {
+                  inner();
+              } catch (IllegalStateException e) {
+                  throw new RuntimeException("outer", e);
+              }
+          }
+
+          public static void main(String[] args) {
+              try {
+                  outer();
+              } catch (RuntimeException e) {
+                  System.out.println(e.getMessage() + " / " + e.getCause().getMessage());
+              }
+          }
+      }
+    options:
+      - "outer / inner"
+      - "inner / outer"
+      - "outer / outer"
+      - "inner, and then a NullPointerException"
+    answer: 0
+    explain: "`outer` catches the first exception and throws a new one that wraps it. `main` receives the wrapper, whose message is `outer`; its cause is the original, whose message is `inner`. The original would reach `main` directly only if `outer` had written `throw e;`."
+  - type: mcq
+    prompt: "A `catch (SQLException e)` block contains only `throw new OrderException(\"lookup failed\");`. What is the consequence?"
+    options:
+      - "The `SQLException` is automatically recorded as the cause"
+      - "The `SQLException`, with its message and stack trace, is lost"
+      - "Both exceptions propagate together"
+      - "The code does not compile"
+    answer: 1
+    explain: "Java links two exceptions only when you pass one to the other, through a cause constructor or `initCause`. Here nothing refers to `e` after the block, so the evidence of what the database reported disappears."
+  - type: mcq
+    prompt: "`read()` declares `throws IOException`. Does this method compile? `void run() throws IOException { try { read(); } catch (Exception e) { throw e; } }`"
+    options:
+      - "No: `throw e` throws `Exception`, so the method must declare `throws Exception`"
+      - "Yes: `e` is effectively final, so the compiler knows the only checked exception it can be is `IOException`"
+      - "Yes, but only if `e` is declared `final` explicitly"
+      - "No: a caught exception cannot be thrown again"
+    answer: 1
+    explain: "This is precise rethrow, available since Java 7. The first option describes Java 6 behaviour. An explicit `final` is allowed but not needed; what matters is that `e` is never assigned."
+  - type: mcq
+    prompt: "An exception is created in `load()`, caught in `process()` and rethrown there with `throw e;`. Which method is at the top of its stack trace?"
+    options:
+      - "`process()`, where it was last thrown"
+      - "`load()`, where it was created"
+      - "`main()`"
+      - "The trace is empty after a rethrow"
+    answer: 1
+    explain: "The trace is filled in when the exception object is constructed. Throwing the same object again does not touch it, so it still begins at the line in `load()`."
+
+related: [custom-exceptions, exception-propagation, suppressed-exceptions, exception-handling-design]
+references:
+  - { label: "Throwable (getCause, initCause) — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Throwable.html" }
+  - { label: "Exception analysis of statements — Java Language Specification §11.2.2", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html#jls-11.2.2" }
+  - { label: "Throwing exceptions (chained exceptions) — dev.java", url: "https://dev.java/learn/exceptions/throwing/" }

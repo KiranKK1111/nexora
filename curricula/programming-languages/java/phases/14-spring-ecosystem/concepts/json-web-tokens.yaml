@@ -1,0 +1,16 @@
+id: "json-web-tokens"
+title: "JSON Web Tokens"
+summary: "A JWT is three Base64URL parts: header, claims and signature. Anyone can read it; only the holder of the key can produce it. Decode one, verify it, and configure a Spring resource server that authenticates each request from its bearer token."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Decode a JWT and explain the standard claims `iss`, `sub`, `aud`, `exp` and `iat`."
+  - "Explain how signature verification works with a shared secret and with a public key."
+  - "Configure a resource server to validate tokens and map claims to authorities."
+  - "Weigh stateless tokens against server sessions, including the problem of revocation."
+prerequisites:
+  - "spring-security-authorization"
+covers:
+  - "r14.jwt"

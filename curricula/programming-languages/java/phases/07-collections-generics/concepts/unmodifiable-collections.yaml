@@ -1,0 +1,17 @@
+id: "unmodifiable-collections"
+title: "Unmodifiable collections: List.of, Set.of, Map.of"
+summary: "Create collections that cannot be changed, in one line. The factory methods added in Java 9 reject `null`, reject duplicates in sets and maps, and are compact; `copyOf` (Java 10) takes a safe snapshot of an existing collection."
+classification: "modern"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Create fixed collections with `List.of`, `Set.of`, `Map.of` and `Map.ofEntries`."
+  - "Distinguish an unmodifiable view (`Collections.unmodifiableList`), which still follows changes to the original, from an independent unmodifiable copy (`List.copyOf`)."
+  - "Explain why “unmodifiable” does not make the elements themselves immutable."
+  - "Use defensive copies to stop callers from changing an object's internal list."
+prerequisites:
+  - "list-interface"
+  - "set-interface"
+  - "map-interface"
+covers: []

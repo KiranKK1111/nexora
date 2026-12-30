@@ -1,0 +1,16 @@
+id: "oop-design-principles"
+title: "OOP design principles"
+summary: "The working rules behind good object design: favour composition over inheritance, program to an interface, encapsulate what varies, keep cohesion high and coupling low, and talk only to your immediate collaborators."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Replace an inheritance hierarchy that exists only for code reuse with composition."
+  - "Measure a class informally for cohesion and coupling, and say which one is the problem."
+  - "Apply the Law of Demeter to remove a chain of calls through other objects' internals."
+  - "Identify the part of a design that changes and isolate it behind an interface."
+prerequisites:
+  - "clean-code"
+covers:
+  - "r12.oop-design-principles"

@@ -1,0 +1,17 @@
+id: "custom-annotations"
+title: "Custom annotations"
+summary: "Declare your own annotation with `@interface`, give it elements with defaults, and write the reflective code that finds it at run time and acts on it. This is, in miniature, how a test runner finds `@Test` methods."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Declare an annotation type with elements, default values and the correct retention and target."
+  - "List the types an annotation element is allowed to have."
+  - "Read annotations from classes, methods and fields with `isAnnotationPresent` and `getAnnotation`."
+  - "Build a small runner that discovers and invokes annotated methods."
+prerequisites:
+  - "annotations"
+  - "reflection"
+covers:
+  - "r12.custom-annotations"

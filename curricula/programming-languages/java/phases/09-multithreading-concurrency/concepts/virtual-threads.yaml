@@ -1,0 +1,19 @@
+id: "virtual-threads"
+title: "Virtual threads"
+summary: "A platform thread is a wrapper around an operating-system thread, which by default reserves a stack of around a megabyte. A virtual thread (final in Java 21) is a small object scheduled by the JVM: when it blocks, it is unmounted and its carrier thread runs another. A million of them is unremarkable, which brings back the simple thread-per-request style."
+classification: "modern"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Create virtual threads with `Thread.ofVirtual()`, `Thread.startVirtualThread` and `Executors.newVirtualThreadPerTaskExecutor`."
+  - "Trace a virtual thread mounting on a carrier, unmounting when it blocks and resuming later, perhaps on a different carrier."
+  - "Explain why virtual threads help workloads that wait on I/O and do nothing for CPU-bound work."
+  - "Explain pinning, and what Java 24 changed for `synchronized` blocks."
+  - "Explain why virtual threads should not be pooled and how to limit concurrency with a semaphore instead."
+prerequisites:
+  - "executor-framework"
+  - "green-threads"
+  - "synchronizers"
+covers:
+  - "r09.virtual-threads"

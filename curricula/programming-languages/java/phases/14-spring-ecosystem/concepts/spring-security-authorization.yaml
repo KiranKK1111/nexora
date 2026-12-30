@@ -1,0 +1,16 @@
+id: "spring-security-authorization"
+title: "Authorization"
+summary: "Decide what an authenticated caller may do. Protect URL patterns with request rules, protect service methods with `@PreAuthorize`, and express ownership checks such as \"only the author may edit\" without scattering `if` statements."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Write request-matcher rules and explain why their order matters."
+  - "Distinguish roles from authorities and model permissions with them."
+  - "Enable method security and guard a method with an expression over its arguments."
+  - "Explain the difference between a 401 and a 403 response and which component produces each."
+prerequisites:
+  - "spring-security-authentication"
+covers:
+  - "r14.authorization"

@@ -1,0 +1,20 @@
+id: "java-9-release"
+title: "Java 9: modules, JShell and API refinements"
+summary: "Survey the September 2017 release: the module system that restructured the JDK itself, the JShell REPL, private interface methods, the `List.of`, `Set.of` and `Map.of` factories, additions to `Stream` and `Optional`, and G1 as the default collector. All final; the HTTP client was only an incubator module."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Explain what the Java Platform Module System changed for the JDK and for applications on the classpath."
+  - "Create unmodifiable collections with the factory methods and state their restrictions."
+  - "Use `takeWhile`, `dropWhile`, `Stream.ofNullable`, `Optional.ifPresentOrElse`, `or` and `stream`."
+  - "Name the smaller language changes: private interface methods, try-with-resources on an existing variable, and `_` no longer a legal identifier."
+  - "Start JShell and evaluate a snippet."
+prerequisites:
+  - "private-interface-methods"
+  - "optional-in-streams"
+covers:
+  - "r11.java-9-modules"
+  - "r11.jshell"
+  - "r11.private-interface-methods"

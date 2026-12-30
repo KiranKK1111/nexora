@@ -1,0 +1,17 @@
+id: "domain-driven-design"
+title: "Domain-Driven Design: strategic design"
+summary: "Build the software around the language the business uses. A bounded context is the area in which a term has exactly one meaning; a context map shows how contexts relate. These are the tools for finding module and service boundaries."
+classification: "core"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Develop a ubiquitous language with domain experts and use it in code."
+  - "Identify bounded contexts where the same word means different things."
+  - "Draw a context map and name the relationships, such as an anti-corruption layer."
+  - "Separate the core domain from supporting and generic subdomains to decide where to invest."
+prerequisites:
+  - "service-boundaries"
+covers:
+  - "r15.domain-driven-design"
+  - "r15.service-boundaries"

@@ -1,0 +1,19 @@
+id: "function-interface"
+title: "Function and its relatives"
+summary: "Turn one value into another with `Function<T, R>` and `apply`, chain functions with `andThen` and `compose`, and read the naming scheme behind `BiFunction`, `UnaryOperator`, `BinaryOperator` and the primitive forms such as `ToIntFunction`."
+classification: "modern"
+difficulty: "beginner"
+minutes: 25
+status: "outline"
+objectives:
+  - "Write a `Function` and apply it."
+  - "Chain functions with `andThen` and `compose` and predict the order of application."
+  - "Contrast `Function` with `Predicate`: type parameters, method name and result."
+  - "Decode any name in `java.util.function` from its prefix and suffix."
+  - "Explain why primitive specialisations exist."
+prerequisites:
+  - "predicate"
+covers:
+  - "r11.function"
+  - "n03.function"
+  - "n03.predicate-vs-function"

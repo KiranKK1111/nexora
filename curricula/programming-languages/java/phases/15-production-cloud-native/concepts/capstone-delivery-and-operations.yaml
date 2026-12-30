@@ -1,0 +1,18 @@
+id: "capstone-delivery-and-operations"
+title: "Capstone 4: deployment, observability and production readiness"
+summary: "Ship it. Deploy to Kubernetes from the pipeline with zero-downtime rollouts, add dashboards, alerts and tracing, load-test it, tune the JVM from what you measured, and finish with a runbook and a production-readiness review."
+classification: "core"
+difficulty: "advanced"
+minutes: 120
+status: "outline"
+objectives:
+  - "Deploy through the pipeline with infrastructure defined as code and secrets supplied at run time."
+  - "Instrument the system and define service-level objectives and alerts for it."
+  - "Load-test, find the first bottleneck and remove it with evidence."
+  - "Write a runbook and complete a production-readiness checklist."
+prerequisites:
+  - "capstone-integration-and-resilience"
+  - "jvm-production-tuning"
+  - "canary-releases"
+covers:
+  - "r15.enterprise-project-development"

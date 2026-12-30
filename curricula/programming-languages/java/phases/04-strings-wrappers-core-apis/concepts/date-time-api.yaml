@@ -1,0 +1,548 @@
+id: date-time-api
+title: "Dates and times with java.time"
+summary: "Model a date, a time of day and a date-time with `LocalDate`, `LocalTime` and `LocalDateTime`. Watch date arithmetic return new objects instead of changing old ones, and measure the distance between two points with `Period` and `Duration`."
+classification: modern
+difficulty: beginner
+minutes: 30
+status: interactive
+objectives:
+  - "Choose between `LocalDate`, `LocalTime` and `LocalDateTime` for a piece of data."
+  - "Create, read, compare and adjust dates and times."
+  - "Explain why `date.plusDays(1)` on its own line has no effect."
+  - "Predict the result of month arithmetic at the end of a month."
+  - "Distinguish `Period` from `Duration` and use each correctly."
+prerequisites: [string-immutability, wrapper-classes]
+covers:
+  - r04.date-and-time-apis
+
+why: |
+  Dates look simple and are not. Months have 28, 29, 30 or 31 days. "One month after 31 January" has no obvious answer. A date is not a moment: 31 January begins at different instants in Tokyo and in New York. Code that stores dates as strings or as counts of milliseconds ends up re-deriving these rules by hand, and getting them wrong.
+
+  Java's first two attempts — `Date` in 1.0 and `Calendar` in 1.1 — were mutable, confusingly designed and not thread-safe. Java 8 replaced them with the `java.time` package: a set of small, immutable types, each representing exactly one concept. Choosing the right type is most of the work; once you have it, the methods read like what you mean.
+
+analogy: |
+  A wall calendar, a wall clock and a diary page are three different objects. The calendar knows the date and nothing about the hour. The clock knows the hour and nothing about the date. A diary entry has both — "31 January, 09:30" — and still does not say which city it was written in.
+
+  `LocalDate` is the calendar, `LocalTime` the clock and `LocalDateTime` the diary entry. "Local" means exactly that last point: no time zone attached.
+
+explain:
+  beginner: |
+    The three everyday types live in `java.time`:
+
+    - `LocalDate` — a date: year, month, day. A birthday, a due date, a public holiday.
+    - `LocalTime` — a time of day: hour, minute, second. Opening hours, an alarm.
+    - `LocalDateTime` — both together. An appointment in a diary.
+
+    Create them with `of`: `LocalDate.of(2025, 1, 31)`, `LocalTime.of(9, 30)`. Months are numbered 1 to 12, as on a real calendar. `LocalDate.now()` gives today's date.
+
+    Read parts with getters: `getYear()`, `getMonthValue()`, `getDayOfMonth()`, `getDayOfWeek()`, `getHour()`.
+
+    Change them with `plus…`, `minus…` and `with…` methods: `date.plusDays(7)`, `date.minusMonths(1)`, `date.withDayOfMonth(1)`.
+
+    These objects never change. Like `String`, every "changing" method returns a **new** object, so you must keep the result: `date = date.plusDays(1);`.
+  intermediate: |
+    **Creating.** `of(...)` validates its arguments and throws `DateTimeException` for a date that does not exist, such as 30 February. `parse(text)` reads the ISO-8601 forms `2025-01-31`, `09:30` and `2025-01-31T09:30`. `now()` reads the system clock.
+
+    **Comparing.** `isBefore`, `isAfter` and `equals`; the types also implement `Comparable`, so they sort chronologically.
+
+    **Arithmetic.** Adding days, weeks, hours or minutes is exact. Adding months or years can land on a day that does not exist; the result is then moved back to the last valid day of that month. 31 January plus one month is 28 February (29 in a leap year), and 29 February plus one year is 28 February. A consequence: adding a month and then another is not always the same as adding two months.
+
+    A `LocalTime` wraps around midnight: 09:30 plus 15 hours is 00:30, with no date to carry into.
+
+    **Adjusters.** `with(TemporalAdjusters.lastDayOfMonth())`, `firstDayOfNextMonth()`, `next(DayOfWeek.MONDAY)` express calendar jumps that arithmetic cannot.
+
+    **Amounts of time.** A `Period` is a date-based amount — years, months, days — as a person would say it: "2 months and 5 days". A `Duration` is a time-based amount measured in seconds and nanoseconds: "8 hours 15 minutes". `Period.between(d1, d2)` and `Duration.between(t1, t2)` compute them; `ChronoUnit.DAYS.between(d1, d2)` gives one total number in a single unit.
+  advanced: |
+    `java.time` (JSR 310, Java 8) grew out of the Joda-Time library and follows a few strict design rules. Every class is immutable and thread-safe, so values can be shared and cached freely and used as map keys. Each class is *value-based*: compare with `equals`, never with `==`. The naming is uniform across types: `of` and `from` create, `parse` reads text, `get` reads a field, `with` returns a copy with one field replaced, `plus` and `minus` return an adjusted copy, `to` converts, `at` combines.
+
+    A `LocalDate` stores an `int` year and two `short` values; a `LocalTime` stores hour, minute and second as bytes plus an `int` of nanoseconds, so the resolution is one nanosecond. None of the local types has a zone or an offset, which is why a `LocalDateTime` does **not** identify a moment on the global timeline — the same value is a different instant in every zone. Use it for things that are local by nature (shop hours, a recurring 09:00 meeting) and use `Instant` or `ZonedDateTime` for things that happened or will happen at one moment.
+
+    `now()` consults the system clock and the default time zone, which makes code hard to test. All `now` methods accept a `Clock`; inject one and tests can fix the date with `Clock.fixed(...)`.
+
+    The calendar is ISO-8601 (the proleptic Gregorian calendar, weeks starting on Monday). Other calendar systems — Japanese, Thai Buddhist, Hijrah — are in `java.time.chrono`. Smaller companions cover partial values: `Year`, `YearMonth` (a credit-card expiry), `MonthDay` (a birthday without a year), and the `Month` and `DayOfWeek` enums.
+
+    A `Period` is not a fixed length of time: one month is 28 to 31 days, and one day can be 23 or 25 hours across a daylight-saving change. That is the reason the two amount types exist and cannot be converted into each other.
+
+walkthrough:
+  title: "Date arithmetic makes new objects"
+  code: |
+    import java.time.LocalDate;
+
+    public class Main {
+        public static void main(String[] args) {
+            LocalDate start = LocalDate.of(2025, 1, 31);
+            start.plusDays(1);
+            LocalDate next = start.plusDays(1);
+            LocalDate due = start.plusMonths(1);
+            System.out.println(start);
+            System.out.println(next);
+            System.out.println(due + " " + due.getDayOfWeek());
+        }
+    }
+  steps:
+    - title: "A date is three numbers"
+      body: "`LocalDate.of(2025, 1, 31)` creates one object holding a year, a month and a day. There is no time of day and no time zone inside it."
+      lines: [5]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: start, type: LocalDate, ref: d1, state: new }
+        heap:
+          - id: d1
+            type: LocalDate
+            state: new
+            note: "2025-01-31"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "1" }
+              - { name: day, value: "31" }
+    - title: "plusDays builds another date"
+      body: "`plusDays(1)` does not touch the object `start` refers to. It creates a second `LocalDate`, 1 February, and returns it. This line does nothing with the result."
+      lines: [6]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: start, type: LocalDate, ref: d1 }
+        heap:
+          - id: d1
+            type: LocalDate
+            note: "2025-01-31"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "1" }
+              - { name: day, value: "31" }
+          - id: tmp
+            type: LocalDate
+            state: new
+            note: "2025-02-01 — nothing refers to it"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "2" }
+              - { name: day, value: "1" }
+    - title: "The unused result is garbage"
+      body: "With no variable holding it, the new date is unreachable. `start` is exactly what it was. This is the same rule as `String`: a method that seems to modify returns a new object."
+      lines: [6]
+      callout: { kind: warn, text: "`date.plusDays(1);` on its own line is always a bug. Assign the result." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: start, type: LocalDate, ref: d1 }
+        heap:
+          - id: d1
+            type: LocalDate
+            note: "2025-01-31"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "1" }
+              - { name: day, value: "31" }
+          - id: tmp
+            type: LocalDate
+            state: garbage
+            note: "2025-02-01 — unreachable"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "2" }
+              - { name: day, value: "1" }
+    - title: "Keep the result in a variable"
+      body: "The same call, with its result assigned to `next`. Two variables, two independent date objects. The month rolled over correctly: the day after 31 January is 1 February."
+      lines: [7]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: start, type: LocalDate, ref: d1 }
+              - { name: next, type: LocalDate, ref: d2, state: new }
+        heap:
+          - id: d1
+            type: LocalDate
+            note: "2025-01-31"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "1" }
+              - { name: day, value: "31" }
+          - id: d2
+            type: LocalDate
+            state: new
+            note: "2025-02-01"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "2" }
+              - { name: day, value: "1" }
+    - title: "One month after 31 January"
+      body: "`plusMonths(1)` first moves the month to February. 31 February does not exist, so the day is pulled back to the last valid day: the 28th, because 2025 is not a leap year."
+      lines: [8]
+      callout: { kind: insight, text: "Month arithmetic never overflows into the next month. It clamps to the end of the target month." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: start, type: LocalDate, ref: d1 }
+              - { name: next, type: LocalDate, ref: d2 }
+              - { name: due, type: LocalDate, ref: d3, state: new }
+        heap:
+          - id: d1
+            type: LocalDate
+            note: "2025-01-31"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "1" }
+              - { name: day, value: "31" }
+          - id: d2
+            type: LocalDate
+            note: "2025-02-01"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "2" }
+              - { name: day, value: "1" }
+          - id: d3
+            type: LocalDate
+            state: new
+            note: "2025-02-28"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "2", state: changed }
+              - { name: day, value: "28", state: changed }
+    - title: "start never changed"
+      body: "After three calls on it, `start` still prints as 31 January. A `LocalDate` can be handed to any method or thread without fear of it being altered."
+      lines: [9]
+      output: "2025-01-31"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: start, type: LocalDate, ref: d1, state: active }
+              - { name: next, type: LocalDate, ref: d2 }
+              - { name: due, type: LocalDate, ref: d3 }
+        heap:
+          - id: d1
+            type: LocalDate
+            state: active
+            note: "2025-01-31"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "1" }
+              - { name: day, value: "31" }
+          - id: d2
+            type: LocalDate
+            note: "2025-02-01"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "2" }
+              - { name: day, value: "1" }
+          - id: d3
+            type: LocalDate
+            note: "2025-02-28"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "2" }
+              - { name: day, value: "28" }
+    - title: "The date knows its weekday"
+      body: "`toString` prints the ISO form, year-month-day. `getDayOfWeek()` works the weekday out from the date and returns a `DayOfWeek` enum constant — nothing is stored for it."
+      lines: [10, 11]
+      output: "2025-01-31\n2025-02-01\n2025-02-28 FRIDAY"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: start, type: LocalDate, ref: d1 }
+              - { name: next, type: LocalDate, ref: d2, state: active }
+              - { name: due, type: LocalDate, ref: d3, state: active }
+        heap:
+          - id: d1
+            type: LocalDate
+            note: "2025-01-31"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "1" }
+              - { name: day, value: "31" }
+          - id: d2
+            type: LocalDate
+            state: active
+            note: "2025-02-01"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "2" }
+              - { name: day, value: "1" }
+          - id: d3
+            type: LocalDate
+            state: active
+            note: "2025-02-28"
+            fields:
+              - { name: year, value: "2025" }
+              - { name: month, value: "2" }
+              - { name: day, value: "28" }
+
+examples:
+  - title: "A date, a time and both together"
+    runnable: true
+    code: |
+      import java.time.LocalDate;
+      import java.time.LocalDateTime;
+      import java.time.LocalTime;
+
+      public class Main {
+          public static void main(String[] args) {
+              LocalDate date = LocalDate.of(2025, 1, 31);
+              LocalTime time = LocalTime.of(9, 30);
+              LocalDateTime dateTime = LocalDateTime.of(date, time);
+
+              System.out.println(date);
+              System.out.println(time);
+              System.out.println(dateTime);
+              System.out.println(date.getYear() + " " + date.getMonth() + " " + date.getMonthValue() + " " + date.getDayOfMonth());
+              System.out.println(date.getDayOfWeek() + " " + date.getDayOfYear() + " " + date.isLeapYear());
+              System.out.println(LocalDate.parse("2024-02-29").plusYears(1));
+              System.out.println(time.plusHours(15) + " " + time.minusMinutes(45));
+          }
+      }
+    notes:
+      - { lines: "7-9", text: "Month 1 is January. A `LocalDateTime` can be assembled from a date and a time." }
+      - { lines: "11-13", text: "The default text is ISO-8601. Seconds are omitted when they are zero, and `T` separates date from time." }
+      - { lines: "14", text: "`getMonth()` returns the `Month` enum; `getMonthValue()` returns the number." }
+      - { lines: "16", text: "A leap day plus one year: 29 February 2025 does not exist, so the result is the 28th." }
+      - { lines: "17", text: "A time has no date to carry into, so it wraps past midnight." }
+    output: |
+      2025-01-31
+      09:30
+      2025-01-31T09:30
+      2025 JANUARY 1 31
+      FRIDAY 31 false
+      2025-02-28
+      00:30 08:45
+  - title: "Comparing and adjusting"
+    runnable: true
+    code: |
+      import java.time.DateTimeException;
+      import java.time.DayOfWeek;
+      import java.time.LocalDate;
+      import java.time.temporal.TemporalAdjusters;
+
+      public class Main {
+          public static void main(String[] args) {
+              LocalDate a = LocalDate.of(2025, 1, 15);
+              LocalDate b = LocalDate.of(2025, 3, 20);
+
+              System.out.println(a.isBefore(b) + " " + a.isAfter(b) + " " + a.equals(LocalDate.parse("2025-01-15")));
+              System.out.println(a.withDayOfMonth(1));
+              System.out.println(a.with(TemporalAdjusters.lastDayOfMonth()));
+              System.out.println(a.with(TemporalAdjusters.next(DayOfWeek.MONDAY)));
+
+              try {
+                  LocalDate.of(2025, 2, 30);
+              } catch (DateTimeException e) {
+                  System.out.println("no such date");
+              }
+          }
+      }
+    notes:
+      - { lines: "11", text: "`equals` compares the date value, so a parsed date equals a constructed one." }
+      - { lines: "12", text: "`with…` returns a copy with one field replaced." }
+      - { lines: "13-14", text: "Adjusters express calendar ideas: the last day of this month, the next Monday after this date." }
+      - { lines: "17", text: "Factory methods validate: an impossible date throws `DateTimeException` instead of silently rolling over." }
+    output: |
+      true false true
+      2025-01-01
+      2025-01-31
+      2025-01-20
+      no such date
+  - title: "Period for calendars, Duration for clocks"
+    runnable: true
+    code: |
+      import java.time.Duration;
+      import java.time.LocalDate;
+      import java.time.LocalTime;
+      import java.time.Period;
+      import java.time.temporal.ChronoUnit;
+
+      public class Main {
+          public static void main(String[] args) {
+              LocalDate from = LocalDate.of(2025, 1, 15);
+              LocalDate to = LocalDate.of(2025, 3, 20);
+
+              Period gap = Period.between(from, to);
+              System.out.println(gap + " " + gap.getMonths() + " " + gap.getDays());
+              System.out.println(ChronoUnit.DAYS.between(from, to));
+              System.out.println(from.plus(Period.ofWeeks(2)));
+
+              Duration shift = Duration.between(LocalTime.of(9, 30), LocalTime.of(17, 45));
+              System.out.println(shift + " " + shift.toMinutes());
+              System.out.println(Duration.ofMinutes(90));
+          }
+      }
+    notes:
+      - { lines: "12-13", text: "A `Period` is calendar-shaped: 2 months and 5 days. `getDays()` is the days **part** (5), not the total." }
+      - { lines: "14", text: "For the total number of days between two dates, ask `ChronoUnit.DAYS`." }
+      - { lines: "17-18", text: "A `Duration` is clock-shaped: 8 hours 15 minutes, or 495 minutes in total." }
+      - { lines: "19", text: "Both print in ISO-8601 duration notation: `P…` for periods, `PT…` for durations." }
+    output: |
+      P2M5D 2 5
+      64
+      2025-01-29
+      PT8H15M 495
+      PT1H30M
+
+useCases:
+  - "Birthdays, due dates, holidays and report periods: `LocalDate`."
+  - "Opening hours, daily schedules and alarms: `LocalTime`."
+  - "Appointments entered by a user before a zone is applied: `LocalDateTime`."
+  - "Ages, subscription lengths and notice periods: `Period`."
+  - "Timeouts, elapsed time and rate limits: `Duration`."
+
+mistakes:
+  - title: "Ignoring the returned object"
+    detail: "`date.plusDays(7);` leaves `date` unchanged, because all `java.time` types are immutable."
+    fix: "`date = date.plusDays(7);`"
+  - title: "Using Period.getDays() as the total number of days"
+    detail: "`Period.between(jan15, mar20).getDays()` is 5 — the days left over after whole months — not 64."
+    fix: "`ChronoUnit.DAYS.between(start, end)`."
+  - title: "Chaining month additions"
+    detail: "Starting from 31 January, adding one month three times gives 28 Feb, 28 Mar, 28 Apr: the clamped day sticks. Monthly billing dates drift."
+    fix: "Compute each date from the original: `start.plusMonths(n)`."
+  - title: "Using LocalDateTime for a moment in time"
+    detail: "A `LocalDateTime` has no zone. Stored as the time an order was placed, it means a different instant to every reader in a different zone."
+    fix: "Record moments as `Instant`; convert to a zoned type for display."
+  - title: "Comparing with =="
+    detail: "Two `LocalDate` objects for the same day are usually different objects, so `==` is `false`."
+    fix: "`equals`, `isBefore`, `isAfter` or `compareTo`."
+  - title: "Mixing Period and Duration with the wrong type"
+    detail: "`LocalDate.plus(Duration.ofHours(24))` throws `UnsupportedTemporalTypeException`: a date has no hours. `LocalTime.plus(Period.ofDays(1))` fails the same way."
+    fix: "Dates take `Period`; times take `Duration`; date-times take either."
+
+bestPractices:
+  - "Pick the type that carries exactly the information you have — no more, no less."
+  - "Always assign the result of `plus`, `minus` and `with`."
+  - "Use `ChronoUnit.X.between` for a single total and `Period`/`Duration` for a human-shaped amount."
+  - "Do month arithmetic from a fixed anchor date."
+  - "Pass a `Clock` to code that needs the current date, so that it can be tested."
+  - "Use the `Month` and `DayOfWeek` enums in code that branches on them."
+  - "Never use `java.util.Date` or `Calendar` in new code."
+
+performance: |
+  The types are small immutable objects; creating and adjusting them is cheap and allocation is short-lived. `LocalDate` arithmetic is integer arithmetic on an epoch-day count. Parsing and formatting cost far more than arithmetic, so parse once and keep the object.
+
+comparison:
+  title: "The core java.time types"
+  columns: ["Type", "Holds", "Example", "Identifies a moment?"]
+  rows:
+    - ["`LocalDate`", "Year, month, day", "`2025-01-31`", "No"]
+    - ["`LocalTime`", "Hour, minute, second, nanosecond", "`09:30`", "No"]
+    - ["`LocalDateTime`", "Date and time, no zone", "`2025-01-31T09:30`", "No"]
+    - ["`Instant`", "A point on the UTC timeline", "`2025-01-31T04:00:00Z`", "Yes"]
+    - ["`ZonedDateTime`", "Date, time and time zone", "`2025-01-31T09:30+05:30[Asia/Kolkata]`", "Yes"]
+    - ["`Period`", "Years, months, days", "`P2M5D`", "It is an amount"]
+    - ["`Duration`", "Seconds and nanoseconds", "`PT8H15M`", "It is an amount"]
+
+interview:
+  - q: "What is the difference between LocalDate, LocalTime and LocalDateTime?"
+    a: "`LocalDate` is a date without a time, `LocalTime` a time of day without a date, and `LocalDateTime` both. None carries a time zone or offset, so none of them identifies an instant on the global timeline."
+  - q: "Why are the java.time classes immutable?"
+    a: "Immutable values are thread-safe without locking, can be shared, cached and used as map keys, and cannot be changed by code they are passed to. The mutable `Date` and `Calendar` caused exactly those bugs: a getter returning an internal `Date` let callers alter an object's state."
+  - q: "What is LocalDate.of(2025, 1, 31).plusMonths(1)?"
+    a: "2025-02-28. The month is advanced first; because February has no 31st, the day is adjusted to the last valid day of the month. In a leap year the result would be the 29th."
+  - q: "What is the difference between Period and Duration?"
+    a: "`Period` is a date-based amount in years, months and days, whose real length depends on the calendar. `Duration` is a time-based amount in seconds and nanoseconds, an exact length of time. Add a `Period` to dates and a `Duration` to times and instants."
+  - q: "How do you get the number of days between two dates?"
+    a: "`ChronoUnit.DAYS.between(start, end)`, or `start.until(end, ChronoUnit.DAYS)`. `Period.between(start, end).getDays()` returns only the days component after years and months have been taken out."
+  - q: "How do you make code that uses the current date testable?"
+    a: "Inject a `java.time.Clock` and call `LocalDate.now(clock)`. Production passes `Clock.systemDefaultZone()`; tests pass `Clock.fixed(instant, zone)`."
+
+exercise:
+  title: "Renewal dates that do not drift"
+  prompt: |
+    A subscription starts on 31 January 2024 and renews monthly. The program should print the first three renewal dates: the same day of each following month, or the last day when the month is too short.
+
+    The starter adds one month to the previous renewal each time, so after February the day is stuck at the 29th. Fix it.
+  starter: |
+    import java.time.LocalDate;
+
+    public class Main {
+        public static void main(String[] args) {
+            LocalDate start = LocalDate.of(2024, 1, 31);
+
+            LocalDate renewal = start;
+            for (int i = 1; i <= 3; i++) {
+                renewal = renewal.plusMonths(1);
+                System.out.println(renewal);
+            }
+        }
+    }
+  expectedOutput: |
+    2024-02-29
+    2024-03-31
+    2024-04-30
+  hints:
+    - "Each renewal should be computed from `start`, not from the previous renewal."
+    - "`start.plusMonths(i)` is the i-th renewal."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.time.LocalDate;
+
+      public class Main {
+          public static void main(String[] args) {
+              LocalDate date = LocalDate.of(2025, 3, 31);
+              date.plusMonths(1);
+              System.out.println(date);
+          }
+      }
+    options:
+      - "2025-04-30"
+      - "2025-05-01"
+      - "2025-03-31"
+      - "2025-04-31"
+    answer: 2
+    explain: "`plusMonths` returns a new `LocalDate`, which is discarded here. `date` is immutable and still 31 March. Had the result been assigned, it would be 2025-04-30."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.time.LocalDate;
+
+      public class Main {
+          public static void main(String[] args) {
+              LocalDate start = LocalDate.of(2025, 1, 31);
+              System.out.println(start.plusMonths(1).plusMonths(1) + " " + start.plusMonths(2));
+          }
+      }
+    options:
+      - "2025-03-31 2025-03-31"
+      - "2025-03-28 2025-03-31"
+      - "2025-03-28 2025-03-28"
+      - "2025-03-03 2025-03-31"
+    answer: 1
+    explain: "The first addition clamps to 28 February; adding a month to that gives 28 March. Adding two months in one step goes from 31 January straight to 31 March, which exists."
+  - type: mcq
+    prompt: "Which type should hold a customer's date of birth?"
+    options:
+      - "`LocalDateTime`"
+      - "`Instant`"
+      - "`LocalDate`"
+      - "`Duration`"
+    answer: 2
+    explain: "A birthday is a calendar date with no time of day and no zone. `LocalDateTime` and `Instant` would invent a time that was never recorded, and converting between zones could even shift the date."
+  - type: mcq
+    prompt: "`Period.between(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 3, 11)).getDays()` returns:"
+    options:
+      - "69"
+      - "10"
+      - "70"
+      - "2"
+    answer: 1
+    explain: "The period is 2 months and 10 days; `getDays()` returns the days part only. The total, from `ChronoUnit.DAYS.between`, would be 69."
+
+related: [instants-and-time-zones, date-time-formatting, legacy-date-and-calendar]
+references:
+  - { label: "java.time — package documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/package-summary.html" }
+  - { label: "LocalDate — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/LocalDate.html" }
+  - { label: "The Date Time API — dev.java", url: "https://dev.java/learn/date-time/" }

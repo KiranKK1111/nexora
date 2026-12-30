@@ -1,0 +1,526 @@
+id: exception-handling-design
+title: "Designing exception handling"
+summary: "Where to throw, where to catch and what to do in between: fail fast, handle where you can act, translate at layer boundaries, keep the cause and log once."
+classification: core
+difficulty: advanced
+minutes: 35
+status: interactive
+objectives:
+  - "Decide at which layer of an application an exception should be handled."
+  - "Translate an exception at a layer boundary while preserving its cause."
+  - "Apply fail-fast validation so that bad input is rejected before any work is done."
+  - "Log each failure exactly once, at the place where it is handled."
+  - "Explain why exceptions are not used for ordinary control flow."
+prerequisites: [rethrowing-and-chaining, try-with-resources]
+covers:
+  - r06.exception-handling-design
+
+why: |
+  Knowing the syntax of `try`, `catch` and `throw` does not tell you where to put them. Left to instinct, code grows a handler around every call that might fail. Each one logs something and carries on, or wraps the exception and throws it again. The result is an application in which one failed database call produces five log entries, a user sees a message about SQL syntax, and nobody can say which layer was supposed to deal with the problem.
+
+  Good exception handling is mostly a matter of **placement**. A small number of rules decide where an exception is thrown, where it passes through untouched and where it stops. Applied consistently, they give you code with very few `catch` blocks — and every one of them does something useful.
+
+analogy: |
+  A hospital ward does not let every member of staff respond to every problem. A nurse who notices that a prescription is missing a dose refuses it on the spot — that is checking at the door. A nurse who finds the pharmacy's computer down does not try to repair it, and does not burden the doctor with the network details: the report upwards is "the medication cannot be supplied", with the technical note attached for whoever needs it. The doctor, who can choose a different treatment, is the one who decides what happens next, and the incident is written in the log once, by the person who dealt with it.
+
+  Refusing bad input at the door is failing fast. Reporting in the listener's terms with the detail attached is translation with a cause. Leaving the decision to the person who has alternatives is catching where you can act.
+
+explain:
+  beginner: |
+    For any failure, ask three questions in order.
+
+    - **Can it be prevented?** If a simple check avoids the failure — is the divisor zero, is the list empty — make the check. No exception is needed.
+    - **Can this method do something useful about it?** Something useful means a real alternative: use a default value, try a second source, ask the user again. If so, catch the exception here.
+    - **If not, let it go.** Do not catch it. It travels up to a caller that knows more about what the program was trying to do.
+
+    At the outer edge of the program there is one last handler: the place that turns any failure into a message for the user and a record for the developers. In a command-line tool that is `main`; in a web application it is the code that produces the response.
+
+    Two more habits complete the picture. **Reject bad input immediately**, at the start of a method, with a clear message, before any work is done. And when you catch one exception and throw another, **always pass the original along as the cause**.
+  intermediate: |
+    **Fail fast.** Validate arguments and state at the entrance of a method and throw at once. A `null` rejected on line 1 with the message `customer must not be null` is a five-second fix. The same `null` stored in a field and dereferenced an hour later in another class is an afternoon.
+
+    **Catch where you can act.** A handler is justified when it does one of these: recovers (fallback, retry, alternative), translates the exception for its caller, adds context and rethrows, or is the final handler at a boundary. "Log it and continue" is not on the list unless continuing is genuinely correct.
+
+    **Translate at layer boundaries.** Each layer should fail in its own vocabulary. A repository that lets `SQLException` escape forces the service, and everything above it, to know that SQL is involved. The repository catches it and throws something like `StorageException("Cannot load order 42", e)`. The caller sees a failure it understands; the cause is still there for whoever reads the log.
+
+    **Preserve the cause.** A translated exception without its cause has thrown away the stack trace of the real problem.
+
+    **Log once.** Log an exception where it is handled, not at every level it passes through. Logging and rethrowing produces the same trace several times, and readers cannot tell whether one failure occurred or five.
+
+    **Do not use exceptions for control flow.** An exception is for the case that should not normally happen. Ending a loop by running off the array, or testing whether text is numeric by catching in a hot loop, hides the intent and costs far more than a test.
+
+    **Write messages for the person who will read the log**: what was being attempted, and with which values. `Cannot load order 42` is useful; `Error` and `Something went wrong` are not.
+
+    **Leave the object usable.** If a method fails halfway, the object it was changing should be as it was before the call. Check everything first, then modify.
+  advanced: |
+    **Failure atomicity** is the property behind "leave the object usable": a failed operation leaves state unchanged. The usual techniques are validating before mutating, computing into local variables and assigning at the end, or working on a copy and swapping it in. Where that is impossible, document which state is left behind.
+
+    **Retry with discipline.** A retry is a handler that acts, but only for failures that are transient (a timeout, a refused connection) and operations that are idempotent — safe to perform twice. Retry a bounded number of times with increasing delays; a tight unbounded retry loop turns one outage into two. Never retry a `NullPointerException`: bugs do not go away.
+
+    **Boundaries exist wherever control passes to code you do not own.** Frameworks provide central handlers so that application code does not need its own: an exception-mapping component in a web framework, `Thread.setDefaultUncaughtExceptionHandler` for threads. Tasks submitted to an executor are a boundary that is easy to miss: an exception thrown inside the task is stored in its `Future` and surfaces, wrapped in `ExecutionException`, only when someone calls `get()`. A task whose `Future` is never read fails silently.
+
+    **Cancellation is not a failure.** `InterruptedException` means someone asked the thread to stop. Code that cannot rethrow it should restore the flag with `Thread.currentThread().interrupt()` so that callers further up still see the request.
+
+    **Exceptions are not the only tool.** When an outcome is expected and the caller must deal with it — a lookup that finds nothing, a validation with several possible results — a return type that models it is often clearer: `Optional`, or a sealed interface with one record per outcome that a `switch` must handle exhaustively. Reserve exceptions for what the immediate caller usually cannot handle.
+
+    **Checked exceptions and lambdas** do not combine: the functional interfaces used by streams declare no checked exceptions. Translate inside the lambda to an unchecked exception that carries the cause, or keep the fallible step outside the stream.
+
+walkthrough:
+  title: "One failure, three layers"
+  intro: "A controller receives a request for an order, a service applies the rules, a repository talks to the database. The exception classes are unchecked custom exceptions."
+  code: |
+    class OrderRepository {
+        Order find(int id) {
+            try {
+                return database.query(id);
+            } catch (SQLException e) {
+                throw new StorageException("Cannot load order " + id, e);
+            }
+        }
+    }
+
+    class OrderService {
+        Order load(int id) {
+            if (id <= 0) {
+                throw new InvalidOrderException("Order id must be positive: " + id);
+            }
+            return repository.find(id);
+        }
+    }
+
+    class OrderController {
+        Response get(int id) {
+            try {
+                return Response.ok(service.load(id));
+            } catch (InvalidOrderException e) {
+                return Response.badRequest(e.getMessage());
+            } catch (StorageException e) {
+                log.error("Order lookup failed", e);
+                return Response.unavailable();
+            }
+        }
+    }
+  steps:
+    - title: "A request travels down the layers"
+      body: "A request for order 42 arrives. The controller calls the service, the service finds the id acceptable and calls the repository, and the repository sends a query to the database."
+      lines: [23, 16, 4]
+      scene:
+        kind: flow
+        nodes:
+          - { id: ctl, label: "Controller", sub: "boundary", col: 1, row: 0, tone: blue, state: done }
+          - { id: svc, label: "OrderService", sub: "business rules", col: 1, row: 1, tone: blue, state: done }
+          - { id: repo, label: "OrderRepository", sub: "data access", col: 1, row: 2, tone: blue, state: done }
+          - { id: db, label: "Database", sub: "JDBC driver", col: 1, row: 3, tone: blue, state: active }
+          - { id: sqlx, label: "SQLException", sub: "not thrown yet", col: 2.5, row: 2.5 }
+          - { id: stx, label: "StorageException", sub: "not thrown yet", col: 2.5, row: 1 }
+          - { id: log, label: "Log entry", sub: "nothing logged", col: 0, row: 0 }
+          - { id: resp, label: "Response", sub: "not sent yet", col: 0, row: 1 }
+        edges:
+          - { from: ctl, to: svc, state: flow }
+          - { from: svc, to: repo, state: flow }
+          - { from: repo, to: db, state: flow }
+          - { from: db, to: sqlx }
+          - { from: sqlx, to: repo }
+          - { from: repo, to: stx }
+          - { from: stx, to: ctl }
+          - { from: ctl, to: log }
+          - { from: ctl, to: resp }
+    - title: "The database call fails"
+      body: "The database is unreachable, and the driver throws a checked `SQLException`. It describes the failure in the driver's terms: a connection, a host, a port."
+      lines: [4]
+      scene:
+        kind: flow
+        nodes:
+          - { id: ctl, label: "Controller", sub: "boundary", col: 1, row: 0, tone: blue, state: done }
+          - { id: svc, label: "OrderService", sub: "business rules", col: 1, row: 1, tone: blue, state: done }
+          - { id: repo, label: "OrderRepository", sub: "data access", col: 1, row: 2, tone: blue, state: done }
+          - { id: db, label: "Database", sub: "unreachable", col: 1, row: 3, tone: rose, state: error }
+          - { id: sqlx, label: "SQLException", sub: "connection refused", col: 2.5, row: 2.5, tone: rose, state: active }
+          - { id: stx, label: "StorageException", sub: "not thrown yet", col: 2.5, row: 1 }
+          - { id: log, label: "Log entry", sub: "nothing logged", col: 0, row: 0 }
+          - { id: resp, label: "Response", sub: "not sent yet", col: 0, row: 1 }
+        edges:
+          - { from: ctl, to: svc, state: done }
+          - { from: svc, to: repo, state: done }
+          - { from: repo, to: db, state: done }
+          - { from: db, to: sqlx, label: "throws", state: error }
+          - { from: sqlx, to: repo }
+          - { from: repo, to: stx }
+          - { from: stx, to: ctl }
+          - { from: ctl, to: log }
+          - { from: ctl, to: resp }
+    - title: "The repository translates"
+      body: "The repository is the only layer that knows SQL is involved, so it is the one that catches `SQLException`. It cannot fix the database. It throws a `StorageException` that says what failed in terms its caller understands, and passes the original along as the cause."
+      lines: [5, 6]
+      callout: { kind: insight, text: "Translation changes the vocabulary and keeps the evidence. The second constructor argument is what makes “Caused by” appear in the trace." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: ctl, label: "Controller", sub: "boundary", col: 1, row: 0, tone: blue, state: done }
+          - { id: svc, label: "OrderService", sub: "business rules", col: 1, row: 1, tone: blue, state: done }
+          - { id: repo, label: "OrderRepository", sub: "catches and translates", col: 1, row: 2, tone: amber, state: active }
+          - { id: db, label: "Database", sub: "unreachable", col: 1, row: 3, tone: rose, state: error }
+          - { id: sqlx, label: "SQLException", sub: "kept as the cause", col: 2.5, row: 2.5, tone: rose, state: done }
+          - { id: stx, label: "StorageException", sub: "cause: SQLException", col: 2.5, row: 1, tone: amber, state: active }
+          - { id: log, label: "Log entry", sub: "nothing logged", col: 0, row: 0 }
+          - { id: resp, label: "Response", sub: "not sent yet", col: 0, row: 1 }
+        edges:
+          - { from: ctl, to: svc, state: done }
+          - { from: svc, to: repo, state: done }
+          - { from: repo, to: db, state: done }
+          - { from: db, to: sqlx, label: "throws", state: done }
+          - { from: sqlx, to: repo, label: "caught", state: active }
+          - { from: repo, to: stx, label: "throws", state: flow }
+          - { from: stx, to: ctl }
+          - { from: ctl, to: log }
+          - { from: ctl, to: resp }
+    - title: "The service lets it pass"
+      body: "Line 16 is not inside a `try`. The service has no second database and no cached copy, so there is nothing useful it could do in a handler. The exception passes straight through `load` to the controller."
+      lines: [16]
+      callout: { kind: tip, text: "A handler that only logs and rethrows adds a duplicate log entry and nothing else. No handler is the right amount of code here." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: ctl, label: "Controller", sub: "boundary", col: 1, row: 0, tone: blue, state: done }
+          - { id: svc, label: "OrderService", sub: "no handler", col: 1, row: 1, tone: blue, state: dim }
+          - { id: repo, label: "OrderRepository", sub: "data access", col: 1, row: 2, tone: amber, state: done }
+          - { id: db, label: "Database", sub: "unreachable", col: 1, row: 3, tone: rose, state: error }
+          - { id: sqlx, label: "SQLException", sub: "kept as the cause", col: 2.5, row: 2.5, tone: rose, state: done }
+          - { id: stx, label: "StorageException", sub: "cause: SQLException", col: 2.5, row: 1, tone: amber, state: active }
+          - { id: log, label: "Log entry", sub: "nothing logged", col: 0, row: 0 }
+          - { id: resp, label: "Response", sub: "not sent yet", col: 0, row: 1 }
+        edges:
+          - { from: ctl, to: svc, state: done }
+          - { from: svc, to: repo, state: done }
+          - { from: repo, to: db, state: done }
+          - { from: db, to: sqlx, label: "throws", state: done }
+          - { from: sqlx, to: repo, label: "caught", state: done }
+          - { from: repo, to: stx, label: "throws", state: done }
+          - { from: stx, to: ctl, label: "through the service", state: flow }
+          - { from: ctl, to: log }
+          - { from: ctl, to: resp }
+    - title: "The boundary handles it, once"
+      body: "The controller is where a failure has to become a response, so this is where the exception stops. It writes one log entry containing the whole cause chain and answers with a status that tells the client to try again later, without exposing any database detail."
+      lines: [26, 27, 28]
+      scene:
+        kind: flow
+        nodes:
+          - { id: ctl, label: "Controller", sub: "catches and responds", col: 1, row: 0, tone: green, state: active }
+          - { id: svc, label: "OrderService", sub: "no handler", col: 1, row: 1, tone: blue, state: dim }
+          - { id: repo, label: "OrderRepository", sub: "data access", col: 1, row: 2, tone: amber, state: done }
+          - { id: db, label: "Database", sub: "unreachable", col: 1, row: 3, tone: rose, state: error }
+          - { id: sqlx, label: "SQLException", sub: "kept as the cause", col: 2.5, row: 2.5, tone: rose, state: done }
+          - { id: stx, label: "StorageException", sub: "cause: SQLException", col: 2.5, row: 1, tone: amber, state: done }
+          - { id: log, label: "Log entry", sub: "one, with both traces", col: 0, row: 0, tone: green, state: active }
+          - { id: resp, label: "Response", sub: "503 try again later", col: 0, row: 1, tone: green, state: active }
+        edges:
+          - { from: ctl, to: svc, state: done }
+          - { from: svc, to: repo, state: done }
+          - { from: repo, to: db, state: done }
+          - { from: db, to: sqlx, label: "throws", state: done }
+          - { from: sqlx, to: repo, label: "caught", state: done }
+          - { from: repo, to: stx, label: "throws", state: done }
+          - { from: stx, to: ctl, label: "caught", state: done }
+          - { from: ctl, to: log, state: flow }
+          - { from: ctl, to: resp, state: flow }
+    - title: "Bad input never gets that far"
+      body: "A second request asks for order -1. The service checks the id on its first line and throws at once. The repository and the database are never called, and the controller answers that the request itself was wrong. That is the client's mistake, so there is nothing to log as an error."
+      lines: [13, 14, 24, 25]
+      callout: { kind: insight, text: "Fail fast: the earlier a bad value is rejected, the closer the exception is to whoever supplied it." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: ctl, label: "Controller", sub: "catches and responds", col: 1, row: 0, tone: green, state: active }
+          - { id: svc, label: "OrderService", sub: "rejects id -1", col: 1, row: 1, tone: rose, state: error }
+          - { id: repo, label: "OrderRepository", sub: "never called", col: 1, row: 2, tone: blue, state: dim }
+          - { id: db, label: "Database", sub: "never called", col: 1, row: 3, tone: blue, state: dim }
+          - { id: sqlx, label: "SQLException", sub: "not thrown", col: 2.5, row: 2.5, state: dim }
+          - { id: stx, label: "StorageException", sub: "not thrown", col: 2.5, row: 1, state: dim }
+          - { id: log, label: "Log entry", sub: "no error entry", col: 0, row: 0, state: dim }
+          - { id: resp, label: "Response", sub: "400 bad request", col: 0, row: 1, tone: green, state: active }
+        edges:
+          - { from: ctl, to: svc, label: "rejected", state: error }
+          - { from: svc, to: repo }
+          - { from: repo, to: db }
+          - { from: db, to: sqlx }
+          - { from: sqlx, to: repo }
+          - { from: repo, to: stx }
+          - { from: stx, to: ctl }
+          - { from: ctl, to: log }
+          - { from: ctl, to: resp, state: flow }
+
+examples:
+  - title: "The three layers as one runnable program"
+    runnable: true
+    code: |
+      import java.io.IOException;
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(handle(42));
+              System.out.println(handle(-1));
+              System.out.println(handle(7));
+          }
+
+          static String handle(int id) {
+              try {
+                  return "200 " + OrderService.describe(id);
+              } catch (InvalidOrderException e) {
+                  return "400 " + e.getMessage();
+              } catch (StorageException e) {
+                  System.out.println("LOG " + e.getMessage() + " <- " + e.getCause().getMessage());
+                  return "503 try again later";
+              }
+          }
+      }
+
+      class OrderService {
+          static String describe(int id) {
+              if (id <= 0) {
+                  throw new InvalidOrderException("order id must be positive: " + id);
+              }
+              return "order " + id + " is " + OrderRepository.findStatus(id);
+          }
+      }
+
+      class OrderRepository {
+          static String findStatus(int id) {
+              try {
+                  return Storage.read(id);
+              } catch (IOException e) {
+                  throw new StorageException("cannot load order " + id, e);
+              }
+          }
+      }
+
+      class Storage {
+          static String read(int id) throws IOException {
+              if (id == 7) {
+                  throw new IOException("connection reset");
+              }
+              return "SHIPPED";
+          }
+      }
+
+      class InvalidOrderException extends RuntimeException {
+          InvalidOrderException(String message) {
+              super(message);
+          }
+      }
+
+      class StorageException extends RuntimeException {
+          StorageException(String message, Throwable cause) {
+              super(message, cause);
+          }
+      }
+    notes:
+      - { lines: "10-19", text: "The boundary. It is the only method that turns failures into responses, and the only one that logs." }
+      - { lines: "24-26", text: "Fail fast: the id is checked before anything else happens." }
+      - { lines: "27", text: "No `try` here. The service cannot do anything about a storage failure, so it lets the exception pass." }
+      - { lines: "35-36", text: "Translation at the layer boundary. `IOException` belongs to the storage mechanism; callers get `StorageException`, with the original as its cause." }
+      - { lines: "16", text: "One log line for one failure. It shows the message of the translated exception and of its cause." }
+    output: |
+      200 order 42 is SHIPPED
+      400 order id must be positive: -1
+      LOG cannot load order 7 <- connection reset
+      503 try again later
+  - title: "An exception used as a loop exit, and the loop it should have been"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] prices = {40, 25, 35};
+              System.out.println(sumByFailing(prices));
+              System.out.println(sum(prices));
+          }
+
+          static int sumByFailing(int[] values) {
+              int total = 0;
+              try {
+                  for (int i = 0; ; i++) {
+                      total += values[i];
+                  }
+              } catch (ArrayIndexOutOfBoundsException e) {
+                  return total;
+              }
+          }
+
+          static int sum(int[] values) {
+              int total = 0;
+              for (int value : values) {
+                  total += value;
+              }
+              return total;
+          }
+      }
+    notes:
+      - { lines: "11", text: "The loop has no end condition. It stops only when index 3 does not exist." }
+      - { lines: "14-15", text: "Reaching the end of an array is not a failure, yet here it is reported as one. A reader has to work out that this handler is the loop's normal exit — and a genuine indexing bug inside the loop would be swallowed by it too." }
+      - { lines: "21-23", text: "The same result with the intent visible, and without the cost of creating an exception on every call." }
+    output: |
+      100
+      100
+
+useCases:
+  - "Structuring a layered application so that each layer throws exceptions in its own terms."
+  - "Writing the single top-level handler of a web service, a batch job or a command-line tool."
+  - "Reviewing code: for every `catch` block, asking what it actually does about the failure."
+  - "Designing a library API: deciding which failures are exceptions and which are return values."
+
+mistakes:
+  - title: "Logging at every level"
+    detail: "Each layer catches, logs and rethrows. One failed query appears three times in the log with three slightly different traces, and an on-call engineer counts three incidents."
+    fix: "Log where the exception is finally handled. Layers in between either add context by wrapping, or do nothing."
+  - title: "Leaking a lower layer's exceptions"
+    detail: "A service method declares `throws SQLException`. Every caller now depends on the database library, and replacing the database with a remote service changes signatures throughout the code."
+    fix: "Catch at the layer that owns the technology and throw an exception of that layer's own, with the original as its cause."
+  - title: "Validating late"
+    detail: "A constructor stores a `null` name without checking. The `NullPointerException` appears minutes later in a report generator, and its trace says nothing about who passed the `null`."
+    fix: "Validate at the entrance: `this.name = Objects.requireNonNull(name, \"name\");`."
+  - title: "Catching because a handler feels safer"
+    detail: "A method wraps its body in `try`/`catch`, prints the problem and returns `null`. Callers that expected a result now fail later with a less informative exception, or silently produce wrong output."
+    fix: "If the method cannot produce its result and has no real alternative, let the exception go."
+  - title: "Showing internal details to the user"
+    detail: "The exception message, sometimes the whole trace, is sent in the response. Users see table names and file paths; attackers learn how the system is built."
+    fix: "Return a general message and a reference number. Keep the detail in the log."
+
+bestPractices:
+  - "Validate arguments and state on the first lines of a method and throw immediately."
+  - "Write a `catch` block only when it recovers, translates, adds context, or is the final handler."
+  - "Translate at layer boundaries and always pass the cause."
+  - "Have one top-level handler per entry point; log there, once, with the full exception."
+  - "Put the operation and the offending values in the message."
+  - "Check before you modify, so that a failed call leaves objects unchanged."
+  - "Retry only transient failures of idempotent operations, a limited number of times."
+  - "Model expected outcomes with return types; keep exceptions for what the caller usually cannot handle."
+
+performance: |
+  Creating an exception records the whole call stack, which costs far more than a comparison and grows with the stack depth. On a rare failure path that is irrelevant. As the normal exit of a loop or a routine validity test it is measurable, and it also keeps the JIT compiler from optimising the surrounding code as well as it otherwise could. Translating an exception creates a second object and a second trace; that is a fair price for a clear failure and not a reason to avoid translation.
+
+security: |
+  Exception messages and stack traces describe your system: class names, SQL statements, file paths, library versions. Send them to a log that only your team can read, never to a client. At an external boundary return a neutral message, the right status and an identifier that lets support find the log entry. Be equally careful about what goes *into* messages: passwords, tokens and personal data placed in an exception message end up wherever the log does.
+
+comparison:
+  title: "What to do with a failure"
+  columns: ["Situation", "Do this", "Not this"]
+  rows:
+    - ["The input is invalid", "Reject it at the entrance with a clear message", "Carry on and fail somewhere else later"]
+    - ["You have a real alternative", "Catch and take the alternative", "Let the user see a failure you could have absorbed"]
+    - ["You have no alternative", "Let the exception pass", "Catch, log and return `null`"]
+    - ["The exception belongs to a lower layer", "Catch and throw your own, with the cause", "Declare the lower layer's exception in your signature"]
+    - ["You are the outermost code", "Catch, log once, report to the user or caller", "Let the thread die silently"]
+    - ["The outcome is expected and frequent", "Return a value that models it", "Throw and catch as routine flow"]
+
+interview:
+  - q: "Where should an exception be caught?"
+    a: "At the lowest level that can do something meaningful about it: recover, retry, substitute, or translate it into a more appropriate exception for its callers. If no such level exists it should reach the top-level handler of the entry point — the request handler, the job runner, `main` — which logs it and reports the failure. Intermediate code should not catch what it cannot act on."
+  - q: "What is exception translation and why do it?"
+    a: "Catching an exception that belongs to a lower layer and throwing one that fits the abstraction of the current layer, with the original as its cause. It stops implementation details such as `SQLException` from leaking into callers, keeps signatures stable when the implementation changes, and still preserves the full diagnostic trail through the cause chain."
+  - q: "What does “fail fast” mean?"
+    a: "Detecting an invalid argument or state as early as possible and throwing immediately, instead of continuing with bad data. The exception then points at the code that supplied the bad value, and no partial work has to be undone."
+  - q: "Why should exceptions not be used for control flow?"
+    a: "They hide the intent of the code, they are much more expensive than a conditional because of stack-trace capture, they can mask real bugs that throw the same exception type, and they make the normal path harder to read. Exceptions are for conditions that are not part of the normal operation."
+  - q: "Why is log-and-rethrow considered bad practice?"
+    a: "Each level that does it writes the same failure to the log again. The log fills with duplicates, a single incident looks like several, and the entries lack the context that only the final handler has. Either handle the exception — and log it there — or let it propagate, optionally wrapped with added context."
+
+exercise:
+  title: "Translate at the boundary"
+  prompt: |
+    `timeout` reads a setting. At the moment it lets `NumberFormatException` escape, so `main` — which is prepared only for `ConfigException` — crashes on the second call.
+
+    Change `timeout` so that it translates the failure: catch the `NumberFormatException` and throw a `ConfigException` with the message `timeout is not a number` and the original exception as its cause. Do not change `main`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            try {
+                System.out.println("timeout = " + timeout("30"));
+                System.out.println("timeout = " + timeout("3o"));
+            } catch (ConfigException e) {
+                System.out.println(e.getMessage());
+                System.out.println("cause: " + e.getCause().getMessage());
+            }
+        }
+
+        static int timeout(String text) {
+            // Translate NumberFormatException into ConfigException here.
+            return Integer.parseInt(text);
+        }
+    }
+
+    class ConfigException extends RuntimeException {
+        ConfigException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+  expectedOutput: |
+    timeout = 30
+    timeout is not a number
+    cause: For input string: "3o"
+  hints:
+    - "Wrap the `parseInt` call in `try` and add `catch (NumberFormatException e)`."
+    - "Pass `e` as the second constructor argument: that is what keeps the cause."
+    - "If the last line fails with a `NullPointerException`, the cause was not passed along."
+
+checkpoint:
+  - type: mcq
+    prompt: "A repository uses JDBC, a service calls the repository and a controller calls the service. Which layer should catch `SQLException`?"
+    options:
+      - "The controller, because it is the outermost layer"
+      - "The service, because it contains the business logic"
+      - "The repository, which translates it into an exception of its own with the cause attached"
+      - "None; every method should declare `throws SQLException`"
+    answer: 2
+    explain: "Only the repository knows that SQL is involved, so it is the layer that translates. Letting `SQLException` reach the controller — by catching it there or by declaring it everywhere — makes every layer depend on the database library."
+  - type: mcq
+    prompt: "The same exception is logged with its stack trace in the repository, the service and the controller. What is wrong with that?"
+    options:
+      - "Nothing; more logging is always safer"
+      - "One failure appears three times, which hides how many failures really happened"
+      - "The stack trace is lost after the first log call"
+      - "Logging an exception marks it as handled, so it stops propagating"
+    answer: 1
+    explain: "Logging does not consume or alter an exception, so the last two options are false. The harm is noise: duplicated entries make one incident look like three and bury the entry that has the full context."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  load();
+              } catch (IllegalStateException e) {
+                  System.out.println(e.getMessage());
+                  System.out.println(e.getCause());
+              }
+          }
+
+          static void load() {
+              try {
+                  Integer.parseInt("x1");
+              } catch (NumberFormatException e) {
+                  throw new IllegalStateException("load failed");
+              }
+          }
+      }
+    options:
+      - "load failed, then null"
+      - "load failed, then java.lang.NumberFormatException: For input string: \"x1\""
+      - "For input string: \"x1\", then null"
+      - "It does not compile"
+    answer: 0
+    explain: "The new exception was created without passing `e`, so it has no cause and `getCause()` returns `null`. The information about the bad text `x1` is gone. `new IllegalStateException(\"load failed\", e)` would have produced the second option."
+  - type: mcq
+    prompt: "Which handler is justified?"
+    options:
+      - "`catch (IOException e) { }` so that the method always returns normally"
+      - "`catch (IOException e) { log.error(\"failed\", e); throw e; }` in a middle layer"
+      - "`catch (IOException e) { return readFromBackup(); }` where a backup source exists"
+      - "`catch (Exception e) { return null; }` to keep callers simple"
+    answer: 2
+    explain: "Only the third handler does something about the failure: it has a real alternative. The first hides the failure, the second duplicates the log entry the final handler will write, and the fourth replaces a clear exception with a `null` that fails later."
+
+related: [rethrowing-and-chaining, custom-exceptions, exception-propagation, exception-anti-patterns, try-with-resources]
+references:
+  - { label: "Exceptions — dev.java", url: "https://dev.java/learn/exceptions/" }
+  - { label: "Throwable (cause and chaining) — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Throwable.html" }
+  - { label: "Objects.requireNonNull — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Objects.html" }
+  - { label: "JLS chapter 11: Exceptions", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html" }

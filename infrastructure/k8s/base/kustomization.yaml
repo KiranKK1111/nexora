@@ -1,0 +1,87 @@
+# Nexora base: everything the application needs INSIDE the two namespaces.
+#
+# Not deployable on its own - it contains placeholders (host, image names, API
+# server address) that an overlay fills in. Render it through an overlay:
+#
+#   kubectl kustomize infrastructure/k8s/overlays/production
+#
+# Deliberately not in here (cluster-scoped, applied once by an admin):
+#   ../bootstrap/        namespaces, PriorityClass, the CI deploy ServiceAccount
+#   ../cluster-addons/   ClusterIssuers, RuntimeClasses, Traefik configuration
+#
+# Every manifest names its namespace explicitly; there is no global
+# `namespace:` here because the base spans two namespaces.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  # --- namespace: nexora -------------------------------------------------
+  - web/deployment.yaml
+  - web/service.yaml
+  - web/hpa.yaml
+  - web/pdb.yaml
+  - sandbox-gateway/serviceaccount.yaml
+  - sandbox-gateway/deployment.yaml
+  - sandbox-gateway/service.yaml
+  - sandbox-gateway/hpa.yaml
+  - sandbox-gateway/pdb.yaml
+  - sandbox-gateway/image-prepuller.yaml
+  - network-policies.yaml
+  - ingress/middlewares.yaml
+  - ingress/ingress.yaml
+  # --- namespace: nexora-sandbox ------------------------------------------
+  - sandbox/gateway-rbac.yaml
+  - sandbox/resourcequota.yaml
+  - sandbox/limitrange.yaml
+  - sandbox/networkpolicy.yaml
+
+# The gateway's environment. Generated (rather than a hand-written ConfigMap)
+# so that its name gets a content hash - sandbox-gateway-config-<hash> - and the
+# Deployment's reference is rewritten to match. Consequences:
+#   - changing a value here rolls the gateway pods automatically;
+#   - `kubectl rollout undo` brings back the old pods WITH their old settings,
+#     because the previous ConfigMap still exists.
+# Old ConfigMaps are not deleted automatically; see docs/deployment.md,
+# day-2 operations.
+#
+# Overlays change values with `behavior: merge` (see overlays/production).
+configMapGenerator:
+  - name: sandbox-gateway-config
+    namespace: nexora
+    options:
+      labels:
+        app.kubernetes.io/name: nexora-sandbox-gateway
+        app.kubernetes.io/component: sandbox-gateway
+        app.kubernetes.io/part-of: nexora
+        app.kubernetes.io/managed-by: kustomize
+    literals:
+      - PORT=8787
+      # The gateway serves everything under this path, so the ingress forwards
+      # /api/sandbox/... unchanged.
+      - BASE_PATH=/api/sandbox
+      # One Kubernetes Job per execution.
+      - RUNNER=kubernetes
+      - SANDBOX_NAMESPACE=nexora-sandbox
+      # Jobs running at once PER GATEWAY REPLICA. Cluster-wide ceiling =
+      # replicas x this; keep (HPA maxReplicas x this) <= ResourceQuota `pods`.
+      - MAX_CONCURRENT=3
+      # Requests allowed to wait for a free slot, per replica; beyond this the
+      # gateway answers 503 immediately instead of piling work up. Sized to
+      # what 3 slots can actually start within QUEUE_WAIT_MS (about 3 slots /
+      # ~4 s per run x 15 s = 11): a longer queue only holds requests that
+      # are certain to time out.
+      - MAX_QUEUE=12
+      # Longest a request may wait in that queue before it gets a 503.
+      - QUEUE_WAIT_MS=15000
+      # Executions per client IP: sustained rate and burst. Above -> 429.
+      - RATE_LIMIT_PER_MIN=20
+      - RATE_LIMIT_BURST=10
+      # Browser origins allowed to call the API. Placeholder; set per overlay.
+      - ALLOWED_ORIGINS=https://nexora.example.com
+      # Behind the ingress: take the client IP from X-Forwarded-For.
+      - TRUST_PROXY=true
+      # Runtime images are pre-pulled on every node (image-prepuller.yaml).
+      - IMAGE_PULL_POLICY=IfNotPresent
+      - LOG_LEVEL=info
+      # RUNTIME_CLASS is intentionally unset here. It is set by
+      # components/sandbox-node-pool or components/gvisor.

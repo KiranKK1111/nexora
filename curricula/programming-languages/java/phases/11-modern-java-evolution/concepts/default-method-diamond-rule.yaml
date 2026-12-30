@@ -1,0 +1,16 @@
+id: "default-method-diamond-rule"
+title: "Default methods and the diamond problem"
+summary: "Resolve the conflict when a class inherits the same default method from two interfaces: the three resolution rules, the compile error that forces a decision, and `InterfaceName.super.method()` to pick one."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Apply the rules in order: a class method wins, then the most specific interface, otherwise the class must override."
+  - "Fix an inherits-unrelated-defaults compile error."
+  - "Call a chosen inherited default with `InterfaceName.super.method()`."
+  - "Explain why this form of multiple inheritance avoids the state problems of multiple class inheritance."
+prerequisites:
+  - "interface-default-and-static-methods"
+covers:
+  - "n03.default-methods-multiple-inheritance"

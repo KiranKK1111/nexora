@@ -1,0 +1,16 @@
+id: "starvation-and-livelock"
+title: "Starvation and livelock"
+summary: "Not every stuck program is deadlocked. A starved thread is ready to run but never gets its turn; livelocked threads are busy reacting to each other and make no progress. Learn to tell the three liveness failures apart by what the threads are doing."
+classification: "core"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Distinguish deadlock (waiting that never ends) from starvation (waiting that may end, but far too late)."
+  - "Describe a livelock and how adding randomness to retries breaks it."
+  - "Name causes of starvation: unfair locks, long critical sections, priorities."
+  - "Use a fair lock where starvation is unacceptable and state what fairness costs."
+prerequisites:
+  - "deadlocks"
+covers:
+  - "n08.deadlock-vs-starvation"

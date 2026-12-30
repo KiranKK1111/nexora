@@ -1,0 +1,314 @@
+id: assertions
+title: "Assertions"
+summary: "State what your code assumes with `assert`, switch the checks on with `-ea` while developing and testing, and learn why an assertion must never do real work or guard a public method."
+classification: specialized
+difficulty: intermediate
+minutes: 25
+status: guide
+objectives:
+  - "Write simple and augmented `assert` statements and say what happens when one fails."
+  - "Enable and disable assertions with `-ea`, `-da` and `-esa`, for everything or for one package or class."
+  - "Explain why an assertion expression must have no side effects."
+  - "Decide when an assertion is appropriate and when an exception or a unit test is needed instead."
+prerequisites: [throw-statement, checked-vs-unchecked]
+covers:
+  - n21.assertions-introduction
+  - n21.assert-keyword-vs-identifier
+  - n21.simple-assert
+  - n21.augmented-assert
+  - n21.assertion-runtime-flags
+  - n21.appropriate-use-of-assertions
+  - n21.assertion-error
+
+why: |
+  Every method is written with assumptions in mind: this index is inside the array by now, this list was sorted by the caller, this branch can never be reached. Usually they live in the author's head, or in a comment that nothing checks. When one of them turns out to be false, the program does not fail there. It fails later, somewhere else, with a symptom that points away from the cause.
+
+  During debugging people add `println` calls to check such assumptions, and then have to remember to take them out. An **assertion** is the permanent version of that check. It states an assumption as code, stops the program the moment the assumption is false, and can be switched off for production with a command-line option — no source change, and no cost while it is off.
+
+analogy: |
+  Builders put up scaffolding and inspection tags while a house is under construction. An inspector walks through and checks that each beam is where the plan says it should be. When the house is handed over, the scaffolding comes down. Nobody lives in it differently because of that — as long as the scaffolding was never holding the roof up.
+
+  Assertions are the inspection tags. The `-ea` option is the inspector's visit. An assertion that does real work is scaffolding that carries the roof: everything is fine until the day it is removed.
+
+explain:
+  beginner: |
+    An assertion is a statement that says "this must be true here".
+
+    - **Simple form:** `assert count >= 0;`
+    - **With a message:** `assert count >= 0 : "count is " + count;`
+
+    When assertions are switched on and the condition is true, nothing happens. When the condition is false, the statement throws an `AssertionError`, with the message if you gave one, and the program stops at the exact place where your assumption broke.
+
+    Assertions are **switched off by default**. Run with plain `java Main` and every `assert` statement is skipped as though it were not there. To switch them on, start the program with `java -ea Main` ("enable assertions"). You do that while developing and testing; production systems usually run without it.
+
+    Because an assertion may be skipped, it must only ever **check** something. It must never do something the program needs.
+  intermediate: |
+    **The two forms in detail.** `assert condition;` throws an `AssertionError` with no message. `assert condition : detail;` passes the value of `detail` to the error's constructor. The detail expression is evaluated **only if the condition is false**, so it may be expensive, and it must produce a value: any primitive or object will do, but a call to a `void` method does not compile. If the detail is itself a `Throwable`, it also becomes the error's cause.
+
+    **Switching assertions on and off.** The options are processed left to right, and a later one refines an earlier one.
+
+    - `-ea` (`-enableassertions`) — on in all application classes.
+    - `-da` (`-disableassertions`) — off; this is the default.
+    - `-ea:com.acme.billing...` — on in that package **and its sub-packages**. The three dots are part of the syntax.
+    - `-ea:com.acme.billing.Invoice` — on in one class.
+    - `-ea -da:com.acme.legacy...` — on everywhere except one package tree.
+    - `-esa` (`-enablesystemassertions`) and `-dsa` — the same switch for the JDK's own classes, which plain `-ea` does not touch.
+
+    **Where assertions belong.** Use them for things that can only be false if **your own code** has a bug:
+
+    - an internal invariant: `assert balance >= 0;` after a calculation that should guarantee it;
+    - a precondition of a **private** method, whose callers are all under your control;
+    - a postcondition: the result of a method has the shape it promises;
+    - a place that should be unreachable.
+
+    **Where they do not belong.**
+
+    - Checking the arguments of a **public** method. Callers are outside your control and the check must always run: throw `IllegalArgumentException` or `NullPointerException`.
+    - Checking anything from outside the program: user input, command-line arguments, file contents, network data.
+    - Anything with a side effect: `assert list.remove(item);` removes the item only when assertions are on.
+
+    **`AssertionError`** is a subclass of `Error`, so it is unchecked, and like other errors it is not meant to be caught: a failed assertion means the program's logic is wrong, and there is nothing sensible to recover to. For a branch that must never be reached, `throw new AssertionError("unreachable: " + value)` is better than `assert false`, because it still fails when assertions are off.
+  advanced: |
+    The compiler turns each `assert` into ordinary bytecode. A class that contains one gets a synthetic field, `static final boolean $assertionsDisabled`, set in the static initialiser from `Class.desiredAssertionStatus()`. Every assertion becomes, in effect, `if (!$assertionsDisabled && !condition) throw new AssertionError(detail);`. Since the field is a constant once the class is initialised, the JIT compiler removes the whole test when assertions are off, which is where the "no cost when disabled" claim comes from.
+
+    Two consequences follow. The status is decided **once, when the class is initialised**, and cannot be changed for that class afterwards. And it can be set from code before then: `ClassLoader.setDefaultAssertionStatus`, `setPackageAssertionStatus` and `setClassAssertionStatus` do programmatically what the command-line options do. The examples in this lesson use them so that they behave the same wherever they are run.
+
+    `assert` became a reserved word in Java 1.4. Older code that used `assert` as a method or variable name stopped compiling, and the compiler of the time offered `-source 1.3` to keep building it. Current compilers no longer accept source levels that old, so `assert` is always a keyword and can never be an identifier.
+
+    The `assert` statement has nothing to do with the assertion methods of testing libraries, such as JUnit's `assertEquals`. Those are ordinary method calls that always run. Build tools do, however, run tests with `-ea` by default — Maven Surefire and Gradle's test task both do — so `assert` statements in production code are exercised by every test run.
+
+    A deliberate exception to the no-side-effects rule is the idiom for detecting whether assertions are on: `boolean enabled = false; assert enabled = true;`. The assignment happens only when assertions are enabled. Libraries use it to refuse to run a debug-only mode without `-ea`.
+
+examples:
+  - title: "A postcondition that catches a broken calculation"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Main.class.getClassLoader().setDefaultAssertionStatus(true);
+
+              System.out.println(Discount.apply(200, 25));
+              try {
+                  System.out.println(Discount.apply(200, 150));
+              } catch (AssertionError e) {
+                  System.out.println("AssertionError: " + e.getMessage());
+              }
+          }
+      }
+
+      class Discount {
+          static int apply(int price, int percent) {
+              int result = price - price * percent / 100;
+              assert result >= 0 : "negative price " + result + " for percent " + percent;
+              return result;
+          }
+      }
+    notes:
+      - { lines: "3", text: "Does from code what `java -ea Main` does on the command line, for classes initialised after this line. It is here so that the example behaves the same wherever it runs." }
+      - { lines: "17", text: "The assumption, written down: a discounted price is never negative. The text after the colon is built only when the check fails." }
+      - { lines: "5", text: "200 less 25 percent is 150. The condition holds and the assertion is silent." }
+      - { lines: "7", text: "A discount of 150 percent gives -100. The assertion stops the method before the nonsense value is returned." }
+      - { lines: "8", text: "Caught only to show the message. Real code does not catch `AssertionError`; the fix is to find out who passed 150." }
+    output: |
+      150
+      AssertionError: negative price -100 for percent 150
+  - title: "A side effect inside an assertion"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              ClassLoader loader = Main.class.getClassLoader();
+              loader.setClassAssertionStatus("Checked", true);
+              loader.setClassAssertionStatus("Unchecked", false);
+
+              System.out.println(Checked.removeDraft());
+              System.out.println(Unchecked.removeDraft());
+          }
+      }
+
+      class Checked {
+          static List<String> removeDraft() {
+              List<String> names = new ArrayList<>(List.of("draft", "final"));
+              assert names.remove("draft");
+              return names;
+          }
+      }
+
+      class Unchecked {
+          static List<String> removeDraft() {
+              List<String> names = new ArrayList<>(List.of("draft", "final"));
+              assert names.remove("draft");
+              return names;
+          }
+      }
+    notes:
+      - { lines: "7-8", text: "The two classes contain identical code. Assertions are enabled for one and disabled for the other, as `-ea:Checked -da:Unchecked` would do." }
+      - { lines: "18", text: "`remove` returns `true` when it removed something, so this looks like a neat way to remove and verify in one line." }
+      - { lines: "26", text: "With assertions off, the whole statement is skipped — including the call to `remove`. The program behaves differently in production than it did in every test." }
+    output: |
+      [final]
+      [draft, final]
+  - title: "The command-line switches"
+    runnable: false
+    code: |
+      // java Main                                  off everywhere (the default)
+      // java -ea Main                              on in all application classes
+      // java -ea:com.acme.billing... Main          on in a package and its sub-packages
+      // java -ea:com.acme.billing.Invoice Main     on in one class
+      // java -ea -da:com.acme.legacy... Main       on everywhere except one package tree
+      // java -esa Main                             on in the JDK's own classes only
+      // java -ea -esa Main                         on in application and JDK classes
+    notes:
+      - { lines: "1", text: "With no option, every `assert` statement is skipped." }
+      - { lines: "3", text: "The three dots mean “and all sub-packages”. Without them the text is taken as a class name." }
+      - { lines: "5", text: "Options are applied left to right: first everything on, then one package tree off again." }
+      - { lines: "6", text: "System classes have their own pair of switches, `-esa` and `-dsa`. Plain `-ea` leaves them off." }
+
+useCases:
+  - "Documenting and checking invariants inside an algorithm or a data structure while it is being developed."
+  - "Guarding private helper methods whose callers are all in the same class."
+  - "Marking branches that the surrounding logic makes unreachable."
+  - "Running a test suite or a staging system with `-ea` to catch logic errors close to their source."
+
+mistakes:
+  - title: "Validating public method arguments with assert"
+    detail: "`public void setAge(int age) { assert age >= 0; … }` checks nothing in production, where assertions are off. A caller's bad value is accepted and stored."
+    fix: "Public methods validate with exceptions that are always thrown: `if (age < 0) throw new IllegalArgumentException(\"age must not be negative: \" + age);`."
+  - title: "Putting work inside the assertion"
+    detail: "`assert queue.add(task);` or `assert file.delete();` performs the operation only when assertions are enabled. Tests pass with `-ea`; production silently does nothing."
+    fix: "Do the work in an ordinary statement, keep the result in a variable and assert on the variable."
+  - title: "Assuming assertions are on"
+    detail: "A program is run with plain `java`, an assumption is violated, and the `assert` that was supposed to catch it is skipped. The author concludes that the assumption holds."
+    fix: "Assertions are off unless `-ea` is given. Enable them in development and in the test configuration, and check that they are on."
+  - title: "Using assert false for a branch that must never run"
+    detail: "In `default: assert false;` the branch falls through silently when assertions are disabled, and the method continues with whatever comes next."
+    fix: "Throw unconditionally: `default -> throw new AssertionError(\"unknown status: \" + status);`."
+  - title: "Catching AssertionError to keep going"
+    detail: "A failed assertion says the program's own logic is wrong at this point. A handler that continues runs on the very state the assertion declared impossible."
+    fix: "Let it propagate. Find and fix the bug that made the assumption false."
+
+bestPractices:
+  - "Assert only what can be false through a bug in your own code; validate everything that comes from outside with exceptions."
+  - "Keep assertion expressions free of side effects."
+  - "Add a detail message that includes the values involved."
+  - "Run tests and development builds with `-ea`."
+  - "Throw `new AssertionError(...)` directly for unreachable code, so that it fails with assertions off as well."
+  - "Do not catch `AssertionError`."
+
+performance: |
+  A disabled assertion costs effectively nothing: the check is behind a constant that the JIT compiler folds away, and the detail expression is never evaluated. That makes it reasonable to assert expensive conditions — "this list is sorted", "this tree is balanced" — which would be unaffordable as permanent checks. Enabled, each assertion costs whatever its condition costs, which is why assertion-heavy code can run noticeably slower under `-ea`.
+
+comparison:
+  title: "Assertion, exception or test?"
+  columns: ["Aspect", "`assert`", "Thrown exception", "Unit test"]
+  rows:
+    - ["Purpose", "State an assumption inside the code", "Report a failure to the caller", "Verify behaviour from outside the code"]
+    - ["Runs", "Only with `-ea`", "Always", "When the test suite runs"]
+    - ["A failure means", "A bug in this code", "Bad input, a bad call or an environment problem", "The code does not do what the test expects"]
+    - ["On failure", "`AssertionError`; fix the bug", "Caller may handle it or let it propagate", "The build fails"]
+    - ["Use for", "Invariants, private preconditions, postconditions", "Argument and state validation, all external data", "Checking results for chosen inputs"]
+
+interview:
+  - q: "What is an assertion in Java and what happens when it fails?"
+    a: "A statement, `assert condition;` or `assert condition : detail;`, that declares something the programmer believes is always true at that point. When assertions are enabled and the condition is false, an `AssertionError` is thrown, carrying the detail value as its message. When assertions are disabled — the default — the statement is not executed at all."
+  - q: "How do you enable assertions?"
+    a: "With JVM options at start-up: `-ea` or `-enableassertions` for all application classes, `-ea:package...` for a package and its sub-packages, `-ea:ClassName` for one class, and `-da` with the same forms to disable. `-esa` and `-dsa` control the JDK's system classes. Options are applied in order, so `-ea -da:com.acme.legacy...` enables everything except that package tree."
+  - q: "Why should you not use assertions to validate the arguments of a public method?"
+    a: "Because assertions can be disabled, and usually are in production, the validation would not happen where it matters most. Callers of a public method are outside the author's control, so its contract must be enforced unconditionally with exceptions such as `IllegalArgumentException`. Assertions are for conditions that only a bug in the code itself could violate."
+  - q: "Why must an assertion expression have no side effects?"
+    a: "When assertions are disabled the expression is never evaluated. If it changes state — removes an element, increments a counter, deletes a file — the program behaves differently depending on a command-line flag, and typically works in tests and fails in production."
+  - q: "What kind of throwable is AssertionError? Should it be caught?"
+    a: "It is a subclass of `Error`, therefore unchecked. It signals a programming mistake, so it should be allowed to propagate and terminate the operation; catching it and continuing means running in a state the code itself declared impossible. Test frameworks are the exception: they catch it to report a failed test."
+
+exercise:
+  title: "Take the work out of the assert"
+  prompt: |
+    `Tasks.finish` is meant to remove a task from the list and to assert that the task was really there. The removal was written inside the `assert`. The program switches assertions off for `Tasks`, as a production system would, and the task is never removed: it prints all three tasks.
+
+    Rewrite `finish` so that the removal always happens and the assertion only checks the result. Do not change `main`.
+  starter: |
+    import java.util.ArrayList;
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            // Assertions are off for Tasks, as they would be in production.
+            Main.class.getClassLoader().setClassAssertionStatus("Tasks", false);
+
+            List<String> tasks = new ArrayList<>(List.of("draft", "review", "publish"));
+            Tasks.finish(tasks, "review");
+            System.out.println(tasks);
+        }
+    }
+
+    class Tasks {
+        static void finish(List<String> tasks, String name) {
+            // Bug: the removal happens only when assertions are enabled.
+            assert tasks.remove(name) : "no such task: " + name;
+        }
+    }
+  expectedOutput: |
+    [draft, publish]
+  hints:
+    - "Store the result first: `boolean removed = tasks.remove(name);`"
+    - "Then assert on the variable: `assert removed : \"no such task: \" + name;`"
+
+checkpoint:
+  - type: mcq
+    prompt: "A program contains `assert total == 100;` and `total` is 90 when the line is reached. The program was started with `java Main`. What happens?"
+    options:
+      - "An `AssertionError` is thrown"
+      - "Nothing; the statement is skipped and the program continues"
+      - "The compiler rejects the program"
+      - "`total` is set to 100"
+    answer: 1
+    explain: "Assertions are disabled unless the JVM is started with `-ea`, so the statement is not executed at all. An `AssertionError` is what you would get with `java -ea Main`. An assertion never changes a value."
+  - type: predict
+    prompt: "This program is run with `java -ea Main`. What does it print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int stock = 3;
+              try {
+                  assert stock > 5 : "low stock " + stock;
+                  System.out.println("enough");
+              } catch (AssertionError e) {
+                  System.out.println(e.getMessage());
+              }
+          }
+      }
+    options:
+      - "enough"
+      - "low stock 3"
+      - "java.lang.AssertionError"
+      - "Nothing"
+    answer: 1
+    explain: "With `-ea` the condition `3 > 5` is evaluated and is false, so an `AssertionError` is thrown whose message is the detail expression, `low stock 3`. Without `-ea` the assertion would be skipped and the program would print `enough` — the same source, two behaviours."
+  - type: mcq
+    prompt: "Which of these is an appropriate use of `assert`?"
+    options:
+      - "Checking that an argument of a public method is not `null`"
+      - "Checking that a number typed by the user is positive"
+      - "Checking, in a private method, that an index computed by the same class is within range"
+      - "Removing a processed element from a queue"
+    answer: 2
+    explain: "Only a bug in the class itself could make its own computed index wrong, which is exactly what assertions are for. Public arguments and user input must be validated with exceptions that always run, and an operation the program needs must never sit inside an `assert`."
+  - type: mcq
+    prompt: "What does `java -ea -da:com.acme.legacy... Main` do?"
+    options:
+      - "Enables assertions only in `com.acme.legacy`"
+      - "Enables assertions everywhere except in `com.acme.legacy` and its sub-packages"
+      - "Disables assertions everywhere, because `-da` comes last"
+      - "Fails to start: the two options contradict each other"
+    answer: 1
+    explain: "The options are applied from left to right. `-ea` switches assertions on for all application classes, then `-da:com.acme.legacy...` switches them off again for that package tree only. A `-da` with a package argument does not affect anything outside that package."
+
+related: [throw-statement, common-exceptions, throwable-hierarchy, exception-handling-design]
+references:
+  - { label: "JLS 14.10: The assert statement", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.10" }
+  - { label: "Programming with assertions — Java SE technical guide", url: "https://docs.oracle.com/javase/8/docs/technotes/guides/language/assert.html" }
+  - { label: "java launcher options (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" }
+  - { label: "AssertionError — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/AssertionError.html" }

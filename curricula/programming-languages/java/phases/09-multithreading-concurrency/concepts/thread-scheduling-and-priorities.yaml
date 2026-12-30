@@ -1,0 +1,20 @@
+id: "thread-scheduling-and-priorities"
+title: "Thread scheduling, priorities and yield"
+summary: "When more threads are runnable than there are processors, the scheduler decides who runs — and Java promises almost nothing about how. Learn what priorities 1 to 10 and `Thread.yield()` are: hints that the operating system is free to ignore."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Explain time slicing and pre-emption, and why execution order is not predictable."
+  - "Use `getPriority` and `setPriority` with `MIN_PRIORITY`, `NORM_PRIORITY` and `MAX_PRIORITY`, and state the inherited default."
+  - "Explain why correctness must never depend on priorities or on `yield`."
+  - "Describe what `Thread.yield()` asks for and why its effect differs between platforms."
+prerequisites:
+  - "thread-lifecycle"
+covers:
+  - "r09.thread-scheduling"
+  - "r09.thread-priorities"
+  - "n08.thread-scheduler"
+  - "n08.thread-priorities"
+  - "n08.yield-method"

@@ -1,0 +1,17 @@
+id: "custom-serialization"
+title: "Custom serialization with writeObject and readObject"
+summary: "Add private `writeObject` and `readObject` methods and the serialization machinery calls them. Use them to write a transient field in another form — a password encrypted, a cache left out and rebuilt — and to check the object's invariants as it comes back in."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Write the two methods with their exact signatures and call `defaultWriteObject` and `defaultReadObject` first."
+  - "Write extra data after the default fields and read it back in the same order."
+  - "Validate invariants in `readObject`, treating it as a second constructor."
+  - "Use `readResolve` to keep a singleton single, and describe the serialization proxy pattern built on `writeReplace`."
+prerequisites:
+  - "transient-in-serialization"
+  - "object-graphs-in-serialization"
+covers:
+  - "n13.customized-serialization"

@@ -1,0 +1,15 @@
+id: "clean-code"
+title: "Clean code"
+summary: "Take a working but hard-to-read method and improve it step by step: names that say what a thing is for, small functions that do one job, comments only where the code cannot speak, and no dead or surprising code."
+classification: "core"
+difficulty: "beginner"
+minutes: 30
+status: "outline"
+objectives:
+  - "Rename variables, methods and classes so that a reader does not need the comment."
+  - "Split a long method into steps that each sit at one level of abstraction."
+  - "Recognise common code smells such as long parameter lists, flag arguments and duplicated conditionals."
+  - "Refactor in small steps that keep the tests passing."
+prerequisites: []
+covers:
+  - "r12.clean-code"

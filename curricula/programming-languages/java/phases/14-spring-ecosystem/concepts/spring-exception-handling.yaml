@@ -1,0 +1,16 @@
+id: "spring-exception-handling"
+title: "Exception handling in web APIs"
+summary: "A stack trace is not an API response. Translate exceptions to HTTP in one place with `@RestControllerAdvice` and `@ExceptionHandler`, and return errors in the standard problem-details JSON format so that clients can handle them consistently."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Map domain exceptions to status codes centrally instead of in each controller."
+  - "Return a `ProblemDetail` body with type, title, status and detail."
+  - "Explain the order in which Spring MVC resolves an exception to a handler."
+  - "Prevent internal details from leaking into error responses."
+prerequisites:
+  - "spring-request-validation"
+covers:
+  - "r14.exception-handling"

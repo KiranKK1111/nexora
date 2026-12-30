@@ -1,0 +1,739 @@
+id: garbage-collection-basics
+title: "Garbage collection: reachability"
+summary: "Watch objects become garbage as references are reassigned, nulled and dropped when a method returns — including two objects that still point at each other — then follow the collector as it marks, sweeps and compacts."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Define garbage as unreachable from the GC roots, and name the roots."
+  - "Identify the line at which an object becomes eligible for collection: reassignment, null, method return, island of isolation."
+  - "Explain why objects that reference each other can still be collected."
+  - "Describe the mark, sweep and compact phases and what each one costs."
+prerequisites: [jvm-heap, jvm-stacks-and-frames]
+covers:
+  - r10.garbage-collection
+  - n17.gc-introduction
+  - n17.eligibility-nullify-reassign
+  - n17.eligibility-method-local
+  - n17.island-of-isolation
+
+why: |
+  In C, every block of memory you request must be handed back by you, exactly once. Forget, and the program slowly eats memory until it dies. Hand it back too early, and some other part of the program is left holding a pointer to memory that now belongs to something else — a crash at best, a security hole at worst. These two bugs have cost the industry decades of effort.
+
+  Java removes the second half of the job. You create objects; you never destroy them. The JVM works out which objects the program can no longer use and reclaims their memory by itself. That only works because "can no longer use" has a precise, checkable meaning: **unreachable**. Learn that one definition and you can say, for any line of any program, which objects are garbage — and you can explain the Java version of a memory leak, where an object you have finished with stays alive because something still points at it.
+
+analogy: |
+  Picture yourself holding balloons by their strings. Some balloons have further strings tied to other balloons. Every balloon you could reach by starting at your hand and following strings is yours. Let go of the last string that leads to a balloon and it drifts off — and if two balloons are tied to each other but neither is tied to you, both drift off together. Now and then a park keeper walks round and collects every loose balloon.
+
+  Your hands are the **roots**: local variables and static fields. Strings are **references**. Balloons are **objects**. The pair tied only to each other is an **island of isolation**. The park keeper is the **garbage collector** — and notice that the keeper comes round on their own schedule, not the moment you let go.
+
+explain:
+  beginner: |
+    You create an object with `new`. It lives on the heap, and a variable holds a **reference** to it. Java has no `delete`: an object goes away by itself after your program loses every way of reaching it. Such an object is called **garbage**.
+
+    There are four everyday ways an object becomes garbage.
+
+    - **Reassigning** the only variable that refers to it: `a = b;`
+    - **Setting** that variable to `null`: `a = null;`
+    - **Returning from a method** whose local variable was the only reference. Local variables disappear when the method ends.
+    - Being part of a group of objects that refer only to each other, with nothing outside the group referring in. This is called an **island of isolation**.
+
+    Becoming garbage does not free the memory at once. The **garbage collector**, which is part of the JVM, runs when the JVM decides to and reclaims the garbage it finds. You cannot know when that will be, and your program must never depend on it.
+  intermediate: |
+    The collector does not ask "does anything refer to this object?". It asks "can the running program get to it?". The search starts from the **GC roots**:
+
+    - the local variables and parameters of every method currently executing, on every thread's stack;
+    - the static fields of every loaded class;
+    - a few references the JVM itself holds, such as objects used by native code and objects that running threads hold as locks.
+
+    An object is **reachable** if some chain of references leads to it from a root. Everything else is garbage — no matter how many references garbage objects hold to one another. That is why an island of isolation is collected, and why Java, unlike a system based on reference counts, has no trouble with cycles.
+
+    An object created in a method outlives the method only if its reference **escapes**: it is returned, stored in a field or a static variable, added to a collection that is reachable, or captured by something that lives on, such as a thread or a lambda.
+
+    A basic collection has up to three phases.
+
+    - **Mark** — starting at the roots, follow every reference and mark each object reached.
+    - **Sweep** — everything left unmarked is garbage; its memory becomes free.
+    - **Compact** — slide the surviving objects together so the free memory is one continuous block, and update every reference to a moved object.
+
+    The JVM promises very little about timing. The one thing you can rely on: before it throws `OutOfMemoryError`, the collector has tried to free enough memory and failed.
+  advanced: |
+    The Java Language Specification defines a reachable object as one "that can be accessed in any potential continuing computation from any live thread". That is about the future, not about scope. A JIT compiler may decide that a local variable is dead after its last use, so the object it refers to can be collected **before** the variable goes out of scope — even while one of the object's own methods is still running, if that method no longer touches `this`. Code that depends on an object staying alive (usually because of native resources) must say so with `Reference.reachabilityFence(obj)`, available since Java 9.
+
+    How HotSpot implements the phases matters for performance:
+
+    - **Marking cost follows the live objects, not the garbage.** A heap full of dead objects is cheap to collect; a heap full of live ones is expensive. This is the observation generational collectors are built on.
+    - **Roots are found at a safepoint.** Threads are brought to a point where the JVM knows exactly which stack slots and registers hold references (described by *oop maps* the JIT emits). Concurrent collectors such as ZGC and Shenandoah scan thread stacks concurrently to keep those pauses very short.
+    - **Concurrent marking** runs while the program keeps changing references. Collectors use a tri-colour scheme (white: not seen, grey: seen but not scanned, black: scanned) and small pieces of code called *barriers*, run on reference reads or writes, to stop a live object from being missed.
+    - **Compaction makes allocation cheap.** With free memory in one block, allocating is a pointer bump — and each thread bumps inside its own thread-local allocation buffer (TLAB), so `new` usually costs a handful of instructions.
+    - **Sweep without compaction** leaves free memory in fragments. The old CMS collector (removed in Java 14) worked this way and could fail to find one large enough gap even with plenty of free memory in total.
+
+    Besides ordinary (strong) references the JVM has soft, weak and phantom references, which let you refer to an object without keeping it alive. They have their own lesson.
+
+walkthrough:
+  title: "Losing references, one line at a time"
+  intro: "The stack on the left holds the roots. An object with no path from the stack is garbage. String fields are drawn as plain values to keep the picture small."
+  code: |
+    public class Main {
+        static class Node {
+            String name;
+            Node next;
+
+            Node(String name) {
+                this.name = name;
+            }
+        }
+
+        static void work() {
+            Node temp = new Node("temp");
+            System.out.println("working with " + temp.name);
+        }
+
+        public static void main(String[] args) {
+            Node a = new Node("a");
+            Node b = new Node("b");
+            a = b;
+            work();
+            Node x = new Node("x");
+            Node y = new Node("y");
+            x.next = y;
+            y.next = x;
+            x = null;
+            y = null;
+            System.out.println("done");
+        }
+    }
+  steps:
+    - title: "Two objects, two references"
+      body: "Each `new` creates an object on the heap; each variable in the frame of `main` holds a reference to one of them. Both objects are **reachable**: there is a path from the stack to each."
+      lines: [17, 18]
+      metrics:
+        - { label: "reachable", value: "2", tone: green }
+        - { label: "garbage", value: "0" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Node, ref: nodeA, state: new }
+              - { name: b, type: Node, ref: nodeB, state: new }
+        heap:
+          - id: nodeA
+            type: Node
+            state: new
+            fields:
+              - { name: name, value: "\"a\"" }
+              - { name: next, value: "null" }
+          - id: nodeB
+            type: Node
+            state: new
+            fields:
+              - { name: name, value: "\"b\"" }
+              - { name: next, value: "null" }
+    - title: "Reassigning a reference"
+      body: "`a = b` copies the reference in `b` into `a`. Both variables now point at the second node, and nothing points at the first one. With no path from any root, the first node is garbage from this line on."
+      lines: [19]
+      callout: { kind: insight, text: "Nothing was deleted. The object is still in memory; the program has simply lost every way of getting to it." }
+      metrics:
+        - { label: "reachable", value: "1", tone: green }
+        - { label: "garbage", value: "1", tone: rose }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Node, ref: nodeB, state: changed }
+              - { name: b, type: Node, ref: nodeB }
+        heap:
+          - id: nodeA
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"a\"" }
+              - { name: next, value: "null" }
+          - id: nodeB
+            type: Node
+            fields:
+              - { name: name, value: "\"b\"" }
+              - { name: next, value: "null" }
+    - title: "A method creates its own object"
+      body: "Calling `work()` pushes a new frame. Its local variable `temp` refers to a new node. While `work` is running, that frame is a root too, so the node is reachable."
+      lines: [20, 12]
+      metrics:
+        - { label: "reachable", value: "2", tone: green }
+        - { label: "garbage", value: "1", tone: rose }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Node, ref: nodeB }
+              - { name: b, type: Node, ref: nodeB }
+          - frame: "work()"
+            state: new
+            vars:
+              - { name: temp, type: Node, ref: nodeT, state: new }
+        heap:
+          - id: nodeA
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"a\"" }
+              - { name: next, value: "null" }
+          - id: nodeB
+            type: Node
+            fields:
+              - { name: name, value: "\"b\"" }
+              - { name: next, value: "null" }
+          - id: nodeT
+            type: Node
+            state: new
+            fields:
+              - { name: name, value: "\"temp\"" }
+              - { name: next, value: "null" }
+    - title: "The method returns; its object is stranded"
+      body: "`work` prints and returns. Its frame is popped and `temp` no longer exists. The reference was never returned or stored anywhere else, so the node it pointed at has become garbage without anyone writing `null`."
+      lines: [13, 14]
+      output: "working with temp"
+      metrics:
+        - { label: "reachable", value: "1", tone: green }
+        - { label: "garbage", value: "2", tone: rose }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Node, ref: nodeB }
+              - { name: b, type: Node, ref: nodeB }
+        heap:
+          - id: nodeA
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"a\"" }
+              - { name: next, value: "null" }
+          - id: nodeB
+            type: Node
+            fields:
+              - { name: name, value: "\"b\"" }
+              - { name: next, value: "null" }
+          - id: nodeT
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"temp\"" }
+              - { name: next, value: "null" }
+    - title: "Two nodes that point at each other"
+      body: "`x` and `y` refer to two new nodes, and lines 23 and 24 link each node to the other. Every one of these two objects can now be reached in two ways: directly from its variable, and through the other node."
+      lines: [21, 22, 23, 24]
+      output: "working with temp"
+      metrics:
+        - { label: "reachable", value: "3", tone: green }
+        - { label: "garbage", value: "2", tone: rose }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Node, ref: nodeB }
+              - { name: b, type: Node, ref: nodeB }
+              - { name: x, type: Node, ref: nodeX, state: new }
+              - { name: y, type: Node, ref: nodeY, state: new }
+        heap:
+          - id: nodeA
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"a\"" }
+              - { name: next, value: "null" }
+          - id: nodeB
+            type: Node
+            fields:
+              - { name: name, value: "\"b\"" }
+              - { name: next, value: "null" }
+          - id: nodeT
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"temp\"" }
+              - { name: next, value: "null" }
+          - id: nodeX
+            type: Node
+            state: new
+            fields:
+              - { name: name, value: "\"x\"" }
+              - { name: next, ref: nodeY }
+          - id: nodeY
+            type: Node
+            state: new
+            fields:
+              - { name: name, value: "\"y\"" }
+              - { name: next, ref: nodeX }
+    - title: "x = null is not enough"
+      body: "The variable `x` lets go, but the node it referred to is still reachable: start at `y`, go to its node, follow `next`. Setting one variable to `null` makes an object garbage only if that variable held the **last** path to it."
+      lines: [25]
+      output: "working with temp"
+      metrics:
+        - { label: "reachable", value: "3", tone: green }
+        - { label: "garbage", value: "2", tone: rose }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Node, ref: nodeB }
+              - { name: b, type: Node, ref: nodeB }
+              - { name: x, type: Node, value: "null", state: changed }
+              - { name: y, type: Node, ref: nodeY }
+        heap:
+          - id: nodeA
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"a\"" }
+              - { name: next, value: "null" }
+          - id: nodeB
+            type: Node
+            fields:
+              - { name: name, value: "\"b\"" }
+              - { name: next, value: "null" }
+          - id: nodeT
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"temp\"" }
+              - { name: next, value: "null" }
+          - id: nodeX
+            type: Node
+            state: active
+            fields:
+              - { name: name, value: "\"x\"" }
+              - { name: next, ref: nodeY }
+          - id: nodeY
+            type: Node
+            fields:
+              - { name: name, value: "\"y\"" }
+              - { name: next, ref: nodeX }
+    - title: "y = null leaves an island of isolation"
+      body: "Now no variable leads to either node. They still refer to each other, but a reference **from** garbage does not count: there is no path from a root. Both are garbage together."
+      lines: [26]
+      output: "working with temp"
+      callout: { kind: insight, text: "The question is never “does anything point at this object?”. It is “can the program get to it from a root?”." }
+      metrics:
+        - { label: "reachable", value: "1", tone: green }
+        - { label: "garbage", value: "4", tone: rose }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Node, ref: nodeB }
+              - { name: b, type: Node, ref: nodeB }
+              - { name: x, type: Node, value: "null" }
+              - { name: y, type: Node, value: "null", state: changed }
+        heap:
+          - id: nodeA
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"a\"" }
+              - { name: next, value: "null" }
+          - id: nodeB
+            type: Node
+            fields:
+              - { name: name, value: "\"b\"" }
+              - { name: next, value: "null" }
+          - id: nodeT
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"temp\"" }
+              - { name: next, value: "null" }
+          - id: nodeX
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"x\"" }
+              - { name: next, ref: nodeY }
+          - id: nodeY
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"y\"" }
+              - { name: next, ref: nodeX }
+    - title: "Mark: start from the roots"
+      body: "Suppose the collector runs now. It does not hunt for garbage. It starts at the roots — here the variables of `main` — follows every reference and **marks** each object it reaches. `a` and `b` both lead to the same node, and that is the only one marked."
+      lines: [27]
+      output: |
+        working with temp
+        done
+      callout: { kind: tip, text: "A program this small normally ends before the collector ever runs. The JVM collects when it needs memory, not when garbage appears." }
+      metrics:
+        - { label: "marked", value: "1", tone: green }
+        - { label: "not marked", value: "4", tone: rose }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Node, ref: nodeB, state: active }
+              - { name: b, type: Node, ref: nodeB, state: active }
+              - { name: x, type: Node, value: "null" }
+              - { name: y, type: Node, value: "null" }
+        heap:
+          - id: nodeA
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"a\"" }
+              - { name: next, value: "null" }
+          - id: nodeB
+            type: Node
+            state: active
+            note: "marked: reachable from a and b"
+            fields:
+              - { name: name, value: "\"b\"" }
+              - { name: next, value: "null" }
+          - id: nodeT
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"temp\"" }
+              - { name: next, value: "null" }
+          - id: nodeX
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"x\"" }
+              - { name: next, ref: nodeY }
+          - id: nodeY
+            type: Node
+            state: garbage
+            fields:
+              - { name: name, value: "\"y\"" }
+              - { name: next, ref: nodeX }
+    - title: "Sweep: unmarked memory is free"
+      body: "Everything that was not marked is reclaimed in one pass — the node lost by reassignment, the one stranded by a method return and the island of two. The collector never traced through them; it only had to notice that they carry no mark."
+      output: |
+        working with temp
+        done
+      metrics:
+        - { label: "objects on the heap", value: "1", tone: green }
+        - { label: "reclaimed", value: "4", tone: cyan }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Node, ref: nodeB }
+              - { name: b, type: Node, ref: nodeB }
+              - { name: x, type: Node, value: "null" }
+              - { name: y, type: Node, value: "null" }
+        heap:
+          - id: nodeB
+            type: Node
+            fields:
+              - { name: name, value: "\"b\"" }
+              - { name: next, value: "null" }
+    - title: "Compact: survivors move together"
+      body: "Sweeping leaves holes where the garbage was. Compaction slides the survivors to one end of the heap and rewrites every reference to a moved object, so `a` and `b` now hold the node's new address. The free space is one block again, and the next `new` is a simple pointer bump."
+      output: |
+        working with temp
+        done
+      callout: { kind: warn, text: "Objects can move. This is why Java gives you references, never raw addresses, and why an identity hash code must not be mistaken for a location." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: Node, ref: nodeB, state: changed }
+              - { name: b, type: Node, ref: nodeB, state: changed }
+              - { name: x, type: Node, value: "null" }
+              - { name: y, type: Node, value: "null" }
+        heap:
+          - id: nodeB
+            type: Node
+            state: changed
+            note: "moved to the start of the heap"
+            fields:
+              - { name: name, value: "\"b\"" }
+              - { name: next, value: "null" }
+
+examples:
+  - title: "Three fates for an object created in a method"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          static final List<int[]> KEPT = new ArrayList<>();
+
+          static void useLocally() {
+              int[] scratch = new int[3];
+              scratch[0] = 42;
+              System.out.println("used locally: " + scratch[0]);
+          }
+
+          static int[] returnIt() {
+              int[] result = new int[3];
+              result[0] = 7;
+              return result;
+          }
+
+          static void storeIt() {
+              int[] stored = new int[3];
+              stored[0] = 99;
+              KEPT.add(stored);
+          }
+
+          public static void main(String[] args) {
+              useLocally();
+              int[] fromMethod = returnIt();
+              storeIt();
+              System.out.println("returned array still usable: " + fromMethod[0]);
+              System.out.println("stored array still usable: " + KEPT.get(0)[0]);
+          }
+      }
+    notes:
+      - { lines: "7-11", text: "`scratch` is the only reference to its array. When the method returns the frame is gone and the array is garbage." }
+      - { lines: "16", text: "Returning the reference lets it **escape**. The caller's variable `fromMethod` keeps the array reachable." }
+      - { lines: "22", text: "Storing the reference in a list held by a static field also lets it escape. A static field is a root for as long as its class is loaded, so this array stays reachable until it is removed from the list." }
+      - { lines: "29-30", text: "Both escaped arrays can still be read. The first array cannot even be named any more." }
+    output: |
+      used locally: 42
+      returned array still usable: 7
+      stored array still usable: 99
+  - title: "An island of isolation"
+    runnable: true
+    code: |
+      public class Main {
+          static class Person {
+              final String name;
+              Person partner;
+
+              Person(String name) {
+                  this.name = name;
+              }
+          }
+
+          public static void main(String[] args) {
+              Person asha = new Person("Asha");
+              Person ben = new Person("Ben");
+              asha.partner = ben;
+              ben.partner = asha;
+
+              asha = null;
+              System.out.println("still reachable through ben: " + ben.partner.name);
+
+              ben = null;
+              System.out.println("both unreachable, though each still points at the other");
+          }
+      }
+    notes:
+      - { lines: "14-15", text: "The two objects now form a cycle." }
+      - { lines: "17-18", text: "The variable `asha` is gone, but the object is not garbage: `ben.partner` still leads to it, and line 18 proves it by reading its name." }
+      - { lines: "20", text: "The last path from a root is cut. The cycle is now an island: two objects referring only to each other. Both are eligible for collection." }
+    output: |
+      still reachable through ben: Asha
+      both unreachable, though each still points at the other
+  - title: "Probing reachability with a weak reference"
+    runnable: true
+    code: |
+      import java.lang.ref.WeakReference;
+
+      public class Main {
+          public static void main(String[] args) {
+              Object data = new Object();
+              WeakReference<Object> probe = new WeakReference<>(data);
+              System.out.println("while referenced: " + (probe.get() != null));
+
+              data = null;
+              System.gc();
+              System.out.println("after gc request: " + (probe.get() != null));
+          }
+      }
+    notes:
+      - { lines: "6", text: "A `WeakReference` refers to an object without keeping it alive. Once the object is collected, `get()` returns `null`, which makes it a way to observe the collector." }
+      - { lines: "9-10", text: "The only strong reference is removed, then the program **asks** for a collection. `System.gc()` is a request the JVM may ignore." }
+      - { lines: "11", text: "On HotSpot with default settings this usually prints `false` after printing `true` on line 7, but no output is listed because neither the timing nor the result is guaranteed. Never build program logic on it." }
+
+useCases:
+  - "Reading a heap dump: every retained object has a path from a GC root, and the path names the culprit."
+  - "Reviewing a cache, a listener list or a static collection: anything added must also be removed, or it stays reachable for good."
+  - "Implementing your own container: clearing a slot after removing an element so the container does not keep the object alive."
+  - "Explaining to a team why `System.gc()` and scattered `= null` assignments are not memory management."
+
+mistakes:
+  - title: "Believing = null frees memory"
+    detail: "Assigning `null` removes one reference. The object is reclaimed only if that was the last path to it, and only when the collector next runs."
+    fix: "Reason about every reference to the object, including those inside collections, fields and other objects."
+  - title: "Thinking a cycle keeps its objects alive"
+    detail: "Two objects that refer to each other look as if each is \"still in use\". The collector does not count references; it traces from the roots, and an unreachable cycle is collected as a whole."
+    fix: "There is no need to break cycles by hand before dropping a structure."
+  - title: "Nulling local variables at the end of a method"
+    detail: "A local variable ceases to exist when its method returns, and the JIT compiler treats it as dead even earlier, after its last use. Writing `list = null;` on the last line does nothing useful."
+    fix: "Reserve explicit nulling for long-lived places: a field of a long-lived object, or an array slot in a container you maintain yourself."
+  - title: "Forgetting references you cannot see"
+    detail: "The object is finished as far as your method is concerned, but it was also added to a static map, registered as a listener or stored in a `ThreadLocal`. It is still reachable, so it is not garbage — the Java form of a memory leak."
+    fix: "Whenever an object is registered somewhere, decide at that moment where it will be deregistered."
+  - title: "Depending on when the collector runs"
+    detail: "Code that releases a file or a socket only when an object is collected may hold that resource for minutes, or until the JVM exits. Collection is driven by memory pressure, not by your object's importance."
+    fix: "Release resources explicitly with try-with-resources. Garbage collection manages memory and nothing else."
+
+bestPractices:
+  - "Keep variables in the narrowest scope that works; objects then become unreachable as early as possible without any effort."
+  - "Treat every static collection, cache and listener registry as a deliberate decision about object lifetime, with a matching removal path."
+  - "In a container you implement over an array, set a slot to `null` when its element is removed."
+  - "Close resources with try-with-resources; never rely on collection to do it."
+  - "Do not call `System.gc()` in application code. If memory is a problem, measure with GC logs and a heap dump."
+
+performance: |
+  The work of marking is proportional to the number of **live** objects; garbage costs nothing to find. Allocation is cheap for the same reason compaction exists: free memory is contiguous, so `new` is usually a pointer increment inside a thread-local buffer. Together these make short-lived objects remarkably cheap in Java — creating many small temporary objects is normally fine.
+
+  What does cost is keeping objects alive. Every object that survives must be marked, and possibly moved, at each collection. A large population of long-lived objects, or a leak that keeps growing one, shows up as collections that become longer and more frequent.
+
+comparison:
+  title: "Three ways a language can reclaim memory"
+  columns: ["Aspect", "Manual (C, C++)", "Reference counting", "Tracing collector (Java)"]
+  rows:
+    - ["Who frees memory", "The programmer, with free or delete", "The runtime, the moment a count reaches zero", "The collector, some time after the object becomes unreachable"]
+    - ["Objects in a cycle", "The programmer's responsibility", "Never reach zero: leaked unless the cycle is broken or a separate cycle detector runs", "Collected like any other unreachable object"]
+    - ["Typical bug", "Use after free, double free, leaks", "Leaked cycles", "Objects kept reachable by a forgotten reference"]
+    - ["Where the cost appears", "Programmer effort and risk", "A counter update on every reference change", "Collector work and, depending on the collector, pauses"]
+    - ["Can objects move", "No", "Usually no", "Yes, during compaction or copying"]
+
+interview:
+  - q: "When does an object become eligible for garbage collection?"
+    a: "When it is no longer reachable from any GC root — there is no chain of references to it from a local variable of a running method, a static field or a JVM-internal root. That can happen because its last reference was reassigned or set to null, because the method whose local variable held it returned, or because it is part of a group of objects referenced only from within the group."
+  - q: "What is an island of isolation?"
+    a: "A set of objects that refer to one another but are not referenced from anywhere reachable. Since Java's collectors trace from roots rather than counting references, the whole set is unreachable and is collected."
+  - q: "What are GC roots?"
+    a: "The starting points of the reachability search: local variables and parameters in the frames of all live threads, static fields of loaded classes, and references held by the JVM itself, such as JNI references and the monitors of objects that threads are synchronised on."
+  - q: "Can you force the JVM to collect garbage?"
+    a: "No. `System.gc()` and `Runtime.getRuntime().gc()` are requests. HotSpot normally responds with a full collection, but it is not required to, and the flag `-XX:+DisableExplicitGC` turns the call into a no-op."
+  - q: "Can a Java program have a memory leak?"
+    a: "Yes. The collector reclaims only unreachable objects. An object that the program will never use again but that is still referenced — from a static collection, a cache without eviction, a listener that was never removed — stays in memory. Enough of them end in `OutOfMemoryError`."
+  - q: "What do mark, sweep and compact do?"
+    a: "Mark traces from the roots and flags every reachable object. Sweep treats everything unflagged as free memory. Compact moves the survivors together and updates references to them, which removes fragmentation and makes later allocation a pointer bump."
+
+exercise:
+  title: "Let finished sessions go"
+  prompt: |
+    The program handles three sessions. Each `Session` is finished as soon as `handle` has printed its line, yet all three are still reachable when `main` prints its report — the registry `ACTIVE` keeps a reference to every one of them.
+
+    Change `handle` so that a session is no longer reachable once it has been handled. Keep the line that adds the session to `ACTIVE`: a real server needs that registry while the session is running.
+
+    The final line must report `0`.
+  starter: |
+    import java.util.ArrayList;
+    import java.util.List;
+
+    public class Main {
+        static class Session {
+            final String user;
+
+            Session(String user) {
+                this.user = user;
+            }
+        }
+
+        static final List<Session> ACTIVE = new ArrayList<>();
+
+        static void handle(String user) {
+            Session session = new Session(user);
+            ACTIVE.add(session);
+            System.out.println("handled " + session.user);
+            // The session is finished here, but something still refers to it.
+        }
+
+        public static void main(String[] args) {
+            handle("asha");
+            handle("ben");
+            handle("chen");
+            System.out.println("sessions still reachable: " + ACTIVE.size());
+        }
+    }
+  expectedOutput: |
+    handled asha
+    handled ben
+    handled chen
+    sessions still reachable: 0
+  hints:
+    - "The local variable `session` disappears when `handle` returns. What other reference to the object exists?"
+    - "`ACTIVE` is reached from a static field, and a static field is a GC root."
+    - "`ACTIVE.remove(session)` deletes the list's reference. Put it where the session is finished."
+
+checkpoint:
+  - type: mcq
+    prompt: "Objects P and Q each hold a reference to the other. No variable, field or other object refers to either of them. What is true?"
+    options:
+      - "Neither can be collected, because each is still referenced"
+      - "Both are eligible for collection"
+      - "Only the one created first is eligible"
+      - "They are collected only if the program calls System.gc()"
+    answer: 1
+    explain: "Eligibility depends on reachability from a root, not on the number of references. P and Q form an island of isolation: unreachable, so both are garbage. The first option describes reference counting, which Java does not use."
+  - type: predict
+    prompt: "How many `Box` objects are eligible for garbage collection when line 15 runs?"
+    code: |
+      public class Main {
+          static class Box {
+              Box other;
+          }
+
+          public static void main(String[] args) {
+              Box a = new Box();
+              Box b = new Box();
+              Box c = new Box();
+              a.other = b;
+              b.other = a;
+              c.other = a;
+              a = null;
+              b = null;
+              System.out.println(c.other.other != null);
+          }
+      }
+    options:
+      - "0"
+      - "1"
+      - "2"
+      - "3"
+    answer: 0
+    explain: "`c` is still a live local variable. From it you reach the third box, its `other` leads to the first box, and that box's `other` leads to the second — which is exactly the path line 15 follows before printing `true`. Nulling `a` and `b` removed two paths but not the last one. Answering 2 treats `= null` as destroying the object."
+  - type: mcq
+    prompt: "A method creates an object, keeps it only in a local variable, and returns `void` without storing the reference anywhere. When is the object eligible for collection?"
+    options:
+      - "Only when the whole program ends"
+      - "Once the method has returned, at the latest"
+      - "Only after the variable is explicitly set to null"
+      - "Immediately when the object is created"
+    answer: 1
+    explain: "The local variable is the only path to the object, and it ceases to exist when the frame is popped. No `null` assignment is needed. It is \"at the latest\" because a JIT compiler may treat the variable as dead after its last use, before the method returns."
+  - type: mcq
+    prompt: "What does a call to `System.gc()` guarantee?"
+    options:
+      - "That all garbage is reclaimed before the call returns"
+      - "That at least a young-generation collection runs"
+      - "Nothing: it is a request the JVM may honour or ignore"
+      - "That finalizers of all unreachable objects have run"
+    answer: 2
+    explain: "The specification describes the call as a suggestion. HotSpot usually runs a full collection, which is why the call is expensive, but it can be disabled entirely with a flag, and other JVMs may behave differently."
+
+related: [gc-algorithms, generational-collection, requesting-gc, soft-weak-phantom-references, memory-leaks]
+references:
+  - { label: "JLS 12.6.1 — Implementing Finalization (definition of reachable)", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.6.1" }
+  - { label: "HotSpot Virtual Machine Garbage Collection Tuning Guide", url: "https://docs.oracle.com/en/java/javase/25/gctuning/introduction-garbage-collection-tuning.html" }
+  - { label: "System.gc — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/System.html#gc()" }
+  - { label: "Reference.reachabilityFence — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ref/Reference.html#reachabilityFence(java.lang.Object)" }
+  - { label: "Garbage collection in Java — dev.java", url: "https://dev.java/learn/jvm/tool/garbage-collection/" }

@@ -1,0 +1,281 @@
+id: application-packaging
+title: "Packaging and shipping an application"
+summary: "The ways a Java program reaches the machine it runs on — a JAR with its libraries, a fat JAR, a `jlink` runtime image, a `jpackage` installer, a container image — and what each one asks of that machine."
+classification: modern
+difficulty: intermediate
+minutes: 25
+status: guide
+objectives:
+  - "Tell the JVM, the JRE and the JDK apart, and say which of them a user needs."
+  - "Compare a thin JAR with a library directory, a fat JAR, a runtime image and a native installer."
+  - "Explain what `jlink` and `jpackage` produce."
+  - "Choose a packaging form for a server application, a command-line tool and a desktop application."
+prerequisites: [executable-jars, java-modules]
+covers:
+  - r05.application-packaging
+  - n02.jdk-vs-jre-vs-jvm
+
+why: |
+  A program that runs on your machine is not yet a product. To run somewhere else it needs three things in the same place: your compiled classes, every library they use, and a Java runtime of a suitable version. On your machine the build tool and the installed JDK supply all three without your noticing. On a server, in a container or on a customer's laptop, nothing is there unless you put it there.
+
+  Packaging is the decision about which of the three you bundle and which you assume. Assume too much and the program fails on arrival with a missing class or an unsupported version. Bundle everything and you own a larger download and the duty to keep the bundled runtime patched. Java offers several forms between those ends, and each fits a different kind of application.
+
+analogy: |
+  Think of ways to get a meal to someone. You can send the recipe and a bag of ingredients: cheap, but they need a kitchen and have to assemble it correctly. You can send a meal kit in one sealed box: nothing can go missing, though they still need a kitchen. You can send the kit with a small oven that does exactly what this dish needs. Or you can have it delivered to the table, plated, by someone who sets it up.
+
+  The kitchen is the Java runtime. The bag of ingredients is a thin JAR with its libraries, the sealed box is a fat JAR, the kit with its own oven is a `jlink` image and the table service is a `jpackage` installer.
+
+explain:
+  beginner: |
+    Three terms first, because packaging is about which of them the target machine has.
+
+    - The **JVM** is the program that executes bytecode.
+    - A **Java runtime** is a JVM together with the standard library classes (`java.lang`, `java.util` and the rest). It is what you need to **run** a Java program. Older Java versions shipped it as a separate product, the **JRE**.
+    - The **JDK** is a runtime plus the development tools: `javac`, `jar`, `jlink`, `jpackage` and more. It is what you need to **build** a Java program.
+
+    To ship an application you choose how much to put in the package.
+
+    - **A JAR and its libraries.** Your JAR plus a directory of library JARs. Java must be installed on the target machine.
+    - **A fat JAR.** One JAR that contains your classes and all the libraries. Started with `java -jar`. Java must still be installed.
+    - **A runtime image.** A directory with your application and its own trimmed-down Java runtime, made by `jlink`. Nothing needs to be installed.
+    - **An installer.** A `.msi`, `.dmg` or `.deb` file made by `jpackage` that installs the application, with its runtime, like any other program.
+  intermediate: |
+    **Thin JAR with a library directory.** The classic form: `app.jar` and `lib/*.jar`, started by a script that sets the classpath, or by `java -jar` with a `Class-Path` entry in the manifest. Updating one library means replacing one file. The weakness is that the pieces can be separated or mixed up.
+
+    **Fat JAR** (also *uber JAR*). A build plugin — Maven Shade, Gradle Shadow — unpacks every dependency and repacks all the classes into a single JAR. Spring Boot reaches the same goal differently: it keeps the library JARs intact inside the application JAR and adds a small launcher that knows how to load classes from them. Either way deployment is one file and one command, which is why services are usually shipped this way.
+
+    **Runtime image with `jlink`.** Since Java 9 the JDK is a set of modules, and `jlink` assembles a runtime that contains only the ones you name: `jlink --add-modules java.base,java.sql --output runtime`. The result has its own `bin/java`, is a fraction of the size of a full JDK and needs no Java on the target. `jdeps --print-module-deps app.jar` tells you which JDK modules an application uses. For a fully modular application `jlink` can include the application's modules and create a start script as well.
+
+    **Installer with `jpackage`** (since Java 16). It takes your JARs or modules, builds a runtime image with `jlink` and wraps both in the native package format of the operating system it runs on, with a launcher, an icon and menu entries. The user never sees Java.
+
+    **Container image.** For servers the unit of deployment is now usually an image that holds a Java runtime and your JAR, built from a Java base image.
+
+    Since Java 11 there is no separate JRE download from the OpenJDK project: you install a JDK to develop, and for users you either rely on a runtime that is already there or bundle one built with `jlink`. Some vendors still publish JRE builds and JRE base images for convenience.
+  advanced: |
+    Merging JARs is lossy. Two libraries may contain a file with the same path; a naive merge keeps one. For `META-INF/services/…` files that silently removes service providers, so shading plugins have transformers that concatenate them. Signature files of signed JARs (`META-INF/*.SF`, `*.RSA`) no longer match the merged content and must be stripped, or the JVM refuses to load the JAR with an invalid-signature `SecurityException`. Module descriptors are discarded, so a fat JAR always runs on the classpath. Plugins can also **relocate** a dependency — rename its packages inside your JAR — to hide a version conflict; this is the original meaning of *shading*.
+
+    `jlink` works on explicit modules only: an automatic module cannot be linked into an image, because the tool cannot know which JDK modules it needs. Non-modular applications therefore use `jlink` just for the JDK part and keep their JARs on the classpath. An image is specific to one operating system and processor, and its JDK no longer updates itself: when a security release of the JDK appears, you must rebuild and redistribute. `--strip-debug`, `--no-header-files`, `--no-man-pages` and `--compress` reduce the size further.
+
+    `jpackage` has to run on the platform it targets and relies on that platform's packaging tools, so producing installers for three systems needs three build machines. Signing and notarisation for Windows and macOS are separate steps.
+
+    In containers, order the image layers by how often they change — runtime, then libraries, then your classes — so a code change rebuilds only the last, small layer. The JVM reads the container's CPU and memory limits and sizes its heap and thread pools from them. Start-up can be shortened with class-data sharing archives and, since Java 24, the ahead-of-time cache. GraalVM Native Image goes further and compiles the whole application ahead of time into one native executable with near-instant start-up and a small footprint, at the price of long builds and extra configuration for reflection.
+
+examples:
+  - title: "One application, four ways to ship it"
+    runnable: false
+    code: |
+      // After the build:
+      //   build/shop.jar                  your classes; Main-Class: com.acme.app.App
+      //   build/lib/report-writer.jar     libraries
+      //   build/lib/text-utils.jar
+      //   build/dist/shop-all.jar         fat JAR made by a build plugin
+      //
+      // 1. Thin JAR and library directory (Java must be installed)
+      //   java -cp "build/shop.jar:build/lib/*" com.acme.app.App
+      //
+      // 2. Fat JAR (Java must be installed)
+      //   java -jar build/dist/shop-all.jar
+      //
+      // 3. Bundled runtime (same operating system as the build machine)
+      //   jdeps --print-module-deps --class-path "build/lib/*" build/shop.jar
+      //   jlink --add-modules java.base,java.logging,java.sql --output build/runtime
+      //   build/runtime/bin/java -cp "build/shop.jar:build/lib/*" com.acme.app.App
+      //
+      // 4. Native installer (run on Windows to get an .msi)
+      //   jpackage --name Shop --input build/dist --main-jar shop-all.jar --type msi
+    notes:
+      - { lines: "8", text: "The classpath names the application JAR and every JAR in `lib`. On Windows the separator is `;`." }
+      - { lines: "11", text: "One file, one command. The classpath is inside the JAR." }
+      - { lines: "14", text: "`jdeps` reads the class files and prints the JDK modules they use as a comma-separated list, ready for `jlink`." }
+      - { lines: "15-16", text: "`jlink` builds a runtime with just those modules. The application is then started with the `java` inside that runtime, not with one installed on the machine." }
+      - { lines: "19", text: "`jpackage` copies the input directory, builds a runtime and produces an installer for the system it is running on." }
+  - title: "A fully modular application as one image"
+    runnable: false
+    code: |
+      //   jlink --module-path mods --add-modules com.acme.app --launcher shop=com.acme.app/com.acme.app.App --strip-debug --no-header-files --no-man-pages --output build/image
+      //
+      // build/image/
+      //   bin/shop           start script created by --launcher
+      //   bin/java           the JVM launcher
+      //   lib/modules        java.base, com.acme.orders, com.acme.app and nothing else
+      //   release            describes the image
+      //
+      //   build/image/bin/shop
+    notes:
+      - { lines: "1", text: "`--add-modules` names the root. `jlink` follows every `requires` from there, through your modules into the JDK, and links exactly that set." }
+      - { lines: "4", text: "`--launcher name=module/class` writes a script that starts the application, so users do not type a `java` command." }
+      - { lines: "6", text: "Application modules and JDK modules are stored together in one optimised file. Unused parts of the JDK are simply not there." }
+  - title: "A container image for a service"
+    runnable: false
+    code: |
+      # File: Dockerfile
+      FROM eclipse-temurin:21-jre
+      WORKDIR /app
+      COPY build/lib/ lib/
+      COPY build/shop.jar shop.jar
+      ENTRYPOINT ["java", "-cp", "shop.jar:lib/*", "com.acme.app.App"]
+    notes:
+      - { lines: "2", text: "A base image that already contains a Java 21 runtime without the development tools." }
+      - { lines: "4-5", text: "Libraries are copied before the application JAR. They change rarely, so their layer is reused from cache when only your code changed." }
+      - { lines: "6", text: "The same classpath launch as on a plain machine. The `lib/*` wildcard is expanded by the JVM itself, not by a shell." }
+  - title: "Asking the runtime what it contains"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              ModuleLayer runtime = ModuleLayer.boot();
+
+              System.out.println(runtime.findModule("java.base").isPresent());
+              System.out.println(runtime.findModule("java.corba").isPresent());
+              System.out.println(Runtime.version().feature() >= 21);
+          }
+      }
+    notes:
+      - { lines: "3", text: "The boot layer holds the modules this JVM was started with. In a `jlink` image those are exactly the ones that were linked in." }
+      - { lines: "5", text: "`java.base` is part of every runtime; no image can be built without it." }
+      - { lines: "6", text: "`java.corba` was removed from the JDK in Java 11, so no current runtime has it. A module you left out of your own image would give the same answer." }
+      - { lines: "7", text: "`Runtime.version()` reports the version of the runtime that is executing the program — worth checking at start-up when you rely on an installed Java." }
+    output: |
+      true
+      false
+      true
+
+useCases:
+  - "A back-end service: a fat JAR or layered JAR inside a container image."
+  - "A command-line tool for developers: a fat JAR if Java can be assumed, a `jlink` image or native executable if not."
+  - "A desktop application for end users: a `jpackage` installer, so no Java installation is asked of them."
+  - "An appliance or embedded device with little storage: a `jlink` image with only the modules in use."
+
+mistakes:
+  - title: "Assuming the user has Java, and the right one"
+    detail: "A JAR built for Java 21 started on a machine with Java 17 fails at once with `UnsupportedClassVersionError`. With no Java at all, the operating system does not know what to do with the file."
+    fix: "State the required version and check it in the start script, or bundle a runtime with `jlink` or `jpackage`."
+  - title: "Merging JARs without handling duplicate files"
+    detail: "Two libraries each ship a `META-INF/services` file for the same interface. A plain merge keeps one, and the other library's provider disappears without any build error. Left-over signature files make the JVM reject the whole JAR."
+    fix: "Build fat JARs with a plugin that merges service files and removes signatures, and test the packaged JAR, not only the classes in the build directory."
+  - title: "Bundling a runtime and never updating it"
+    detail: "A `jlink` image or an installer freezes the JDK at the build's version. Security fixes installed on the user's machine later do not reach it."
+    fix: "Rebuild and release again whenever the JDK you bundle gets a security update."
+  - title: "Expecting a runtime image to be portable"
+    detail: "Bytecode runs anywhere, but an image contains a JVM built for one operating system and processor. An image linked on Linux does not start on Windows."
+    fix: "Build one image or installer per target platform. Only the JARs are shared between them."
+
+bestPractices:
+  - "Decide who provides the Java runtime before choosing a format: the user, the platform or you."
+  - "Ship services as one deployable unit, a fat or layered JAR in a container image, built by the pipeline and never by hand."
+  - "Use a runtime-only base image or a `jlink` runtime in production instead of a full JDK."
+  - "Order container layers from least to most frequently changed."
+  - "Run the packaged artifact in your tests at least once; packaging faults do not show up in the IDE."
+  - "Record the exact JDK version every release was built and bundled with."
+
+performance: |
+  A smaller runtime image means a smaller download and faster container start, and it loads the same classes at the same speed as a full JDK; removing unused modules does not make code run faster. Unpacked class directories and plain JARs start slightly faster than deeply nested ones, which is why Spring Boot offers an extracted, layered layout. Where start-up time matters most — command-line tools, functions that scale to zero — class-data sharing, the ahead-of-time cache or a native executable make the largest difference.
+
+security: |
+  Whatever you bundle, you must patch. A bundled runtime and every library inside a fat JAR are frozen copies; keep an inventory of them and rebuild when a fix is released. Fewer modules and no development tools in the production image mean less for an attacker to use. Sign installers so the operating system can verify where they came from.
+
+comparison:
+  title: "Packaging forms"
+  columns: ["Form", "What is inside", "Java needed on the target?", "Typical use"]
+  rows:
+    - ["Thin JAR and `lib` directory", "Your classes; libraries as separate JARs", "Yes", "Traditional server installations"]
+    - ["Fat JAR", "Your classes and all libraries in one file", "Yes", "Services, simple tools"]
+    - ["`jlink` runtime image", "A trimmed runtime, optionally with the application modules", "No", "Tools, appliances, small container images"]
+    - ["`jpackage` installer", "Application, runtime image, native launcher", "No", "Desktop applications"]
+    - ["Container image", "Operating-system layer, runtime, application", "No, only a container engine", "Cloud and server deployment"]
+    - ["Native executable (GraalVM)", "Machine code of application and runtime", "No", "Fast-starting tools and functions"]
+
+interview:
+  - q: "What is the difference between the JDK, the JRE and the JVM?"
+    a: "The JVM executes bytecode. A JRE is a JVM plus the standard class library — everything needed to run a program. The JDK adds the development tools such as `javac`, `jar`, `jlink` and `jpackage`. Since Java 9 the JDK no longer contains a separate `jre` directory and since Java 11 OpenJDK does not publish a standalone JRE; an application that needs its own runtime builds one with `jlink`."
+  - q: "What is a fat JAR, and what can go wrong when one is built?"
+    a: "A single JAR that contains the application's classes and all its dependencies, so it runs with one `java -jar` command. Merging can lose files that exist in several libraries, most importantly `META-INF/services` registrations; signature files of signed libraries become invalid; and module descriptors are lost. Build plugins handle these, and Spring Boot avoids merging by nesting whole JARs and using its own launcher."
+  - q: "What do `jlink` and `jpackage` do?"
+    a: "`jlink` assembles a custom runtime image from a chosen set of modules — a directory with its own `bin/java` and only the required parts of the JDK. `jpackage` builds on that: it packages an application with such a runtime into a native installer or application bundle for the current operating system. Both outputs are platform specific."
+  - q: "How would you ship a Java web service today?"
+    a: "As a container image: a runtime-only base image or a `jlink` runtime, then the dependencies and the application classes in separate layers so that code changes rebuild only a small layer. The image is produced by the build pipeline and the same image is promoted through every environment."
+
+exercise:
+  title: "Prepare the jlink module list"
+  prompt: |
+    Before building a runtime image you need the list of JDK modules the application and its libraries use. `jdeps` reports them per JAR; `jlink` wants one comma-separated list with no duplicates.
+
+    Complete `moduleList` so that it combines the two arrays, sorts the names alphabetically, removes duplicates and joins them with commas.
+  starter: |
+    import java.util.Arrays;
+
+    public class Main {
+        public static void main(String[] args) {
+            String[] appNeeds = {"java.sql", "java.base", "java.logging"};
+            String[] libraryNeeds = {"java.base", "java.xml", "java.sql"};
+
+            System.out.println("jlink --add-modules " + moduleList(appNeeds, libraryNeeds) + " --output runtime");
+        }
+
+        static String moduleList(String[] first, String[] second) {
+            String[] all = Arrays.copyOf(first, first.length + second.length);
+            // Copy `second` into the free half of `all`, sort, then join without duplicates.
+            return "";
+        }
+    }
+  expectedOutput: |
+    jlink --add-modules java.base,java.logging,java.sql,java.xml --output runtime
+  hints:
+    - "`System.arraycopy(second, 0, all, first.length, second.length)` fills the second half."
+    - "`Arrays.sort(all)` puts equal names next to each other."
+    - "Walk the sorted array and append a name to a `StringBuilder` only if it differs from the one before it."
+    - "Add a comma before every name except the first one you append."
+
+checkpoint:
+  - type: mcq
+    prompt: "A customer's laptop has no Java installed and never will. Which of these can they run?"
+    options:
+      - "A fat JAR"
+      - "A thin JAR with a `lib` directory and a start script"
+      - "An application installed from a `jpackage` installer"
+      - "A modular JAR on the module path"
+    answer: 2
+    explain: "A `jpackage` installer carries its own runtime image. Every kind of JAR, however complete its classes are, still needs a JVM on the machine to execute it."
+  - type: mcq
+    prompt: "What does `jlink --add-modules java.base,java.sql --output runtime` produce?"
+    options:
+      - "A JAR containing the classes of two modules"
+      - "A directory with a Java runtime that contains those modules and the ones they require"
+      - "A native installer for the current operating system"
+      - "A single native executable of your application"
+    answer: 1
+    explain: "`jlink` builds a runtime image: `bin/java` plus exactly the requested modules and their dependencies. Installers are the job of `jpackage`, and compiling to one native executable is what GraalVM Native Image does."
+  - type: mcq
+    prompt: "You build a `jlink` image on a Linux build server and copy it to a Windows machine. What happens?"
+    options:
+      - "It runs: Java is platform independent"
+      - "It runs, but more slowly"
+      - "It does not start: the image contains a JVM built for Linux"
+      - "It runs once the Windows machine has any JDK installed"
+    answer: 2
+    explain: "Platform independence belongs to bytecode. A runtime image includes native JVM binaries for one operating system and processor, so each target platform needs its own image."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Module base = Object.class.getModule();
+              boolean inRuntime = ModuleLayer.boot().findModule(base.getName()).isPresent();
+              System.out.println(base.getName() + " " + inRuntime);
+          }
+      }
+    options:
+      - "java.lang true"
+      - "java.base true"
+      - "java.base false"
+      - "null false"
+    answer: 1
+    explain: "`Object` belongs to the module `java.base`; `java.lang` is the name of its package. `java.base` is in the boot layer of every runtime, including the smallest image `jlink` can build."
+
+related: [executable-jars, java-modules, module-path, dependency-management-intro, jar-war-ear]
+references:
+  - { label: "jlink — the Java linker (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/jlink.html" }
+  - { label: "jpackage — the packaging tool (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/jpackage.html" }
+  - { label: "JEP 282: jlink, the Java Linker", url: "https://openjdk.org/jeps/282" }
+  - { label: "JEP 392: Packaging Tool", url: "https://openjdk.org/jeps/392" }
+  - { label: "jdeps — the class dependency analyzer (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/jdeps.html" }

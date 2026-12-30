@@ -1,0 +1,15 @@
+id: "abstract-factory-pattern"
+title: "Abstract Factory pattern"
+summary: "Create whole families of related objects that must be used together, such as the widgets of one UI theme or the connection, statement and result types of one database vendor, without naming a concrete class."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Explain the problem of keeping products from one family consistent."
+  - "Implement a factory interface with one creation method per product and one implementation per family."
+  - "Decide between Abstract Factory and Factory Method for a given design."
+prerequisites:
+  - "factory-method-pattern"
+covers:
+  - "r12.abstract-factory"

@@ -1,0 +1,92 @@
+/* Pieces of the lesson workspace that are not the walkthrough: the line notes beside an example. */
+
+.line-notes {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-height: 0;
+  flex: 1 1 0;
+  margin: 0 -6px;
+  padding: 2px 6px 14px 22px;
+  overflow-y: auto;
+}
+/* The rail the notes hang from: they are in the order of the code. */
+.line-notes::before {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 14px;
+  bottom: 22px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--nx-line-strong);
+}
+.line-note {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  padding: 11px 13px 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  text-align: left;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    transform 0.25s var(--nx-ease);
+}
+.line-note::before {
+  content: '';
+  position: absolute;
+  left: -15px;
+  top: 16px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--nx-line-strong);
+  border-radius: 50%;
+  background: var(--nx-surface);
+  transition:
+    border-color 0.2s,
+    background-color 0.2s,
+    transform 0.3s var(--nx-ease-pop);
+}
+.line-note:hover {
+  background: var(--nx-surface-2);
+}
+.line-note:hover::before {
+  border-color: var(--nx-amber);
+}
+.line-note[aria-pressed='true'] {
+  border-color: color-mix(in oklab, var(--nx-amber) 55%, transparent);
+  background: color-mix(in oklab, var(--nx-amber) 11%, var(--nx-surface));
+  transform: translateX(2px);
+}
+.line-note[aria-pressed='true']::before {
+  border-color: var(--nx-amber);
+  background: var(--nx-amber);
+  transform: scale(1.25);
+}
+/* The line reference reads as a link: it is what takes you to the code. */
+.line-note-ref {
+  justify-self: start;
+  color: var(--nx-amber);
+  font: 650 12.5px/1 var(--nx-font-mono);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--nx-amber) 40%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+  transition: text-decoration-color 0.15s;
+}
+.line-note:hover .line-note-ref,
+.line-note[aria-pressed='true'] .line-note-ref {
+  text-decoration-color: var(--nx-amber);
+}
+.line-note-text {
+  color: var(--nx-text-2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.line-note[aria-pressed='true'] .line-note-text {
+  color: var(--nx-text);
+}

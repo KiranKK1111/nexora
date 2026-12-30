@@ -1,0 +1,16 @@
+id: "runtime-data-areas"
+title: "Runtime data areas: the map"
+summary: "Lay out the five areas the JVM specification defines, sort them into shared and per-thread, and connect each to the error raised when it is exhausted."
+classification: "core"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Name the five runtime data areas and say what each stores."
+  - "Classify each area as one per JVM or one per thread."
+  - "Explain why per-thread areas make local variables thread-safe and shared areas do not."
+  - "Match an OutOfMemoryError message or a StackOverflowError to the area that produced it."
+prerequisites:
+  - "jvm-architecture"
+covers:
+  - "r10.runtime-data-areas"

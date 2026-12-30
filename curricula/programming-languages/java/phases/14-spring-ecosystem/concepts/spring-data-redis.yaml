@@ -1,0 +1,17 @@
+id: "spring-data-redis"
+title: "Redis with Spring Data Redis"
+summary: "Redis is an in-memory data store with strings, hashes, lists, sets and sorted sets, each key optionally expiring. Use it from Spring as a shared cache, a session store and a simple message channel, and choose serializers that other services can read."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Read and write Redis data structures through `StringRedisTemplate` and `RedisTemplate`."
+  - "Back the Spring cache abstraction with Redis and set a time-to-live per cache."
+  - "Choose a serialization format and explain the risk of default Java serialization."
+  - "Describe what happens to the application when Redis is slow or unavailable."
+prerequisites:
+  - "spring-caching"
+covers:
+  - "r14.redis"
+  - "r14.caching"

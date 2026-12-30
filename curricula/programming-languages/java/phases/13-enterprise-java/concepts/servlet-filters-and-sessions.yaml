@@ -1,0 +1,16 @@
+id: "servlet-filters-and-sessions"
+title: "Filters, sessions and cookies"
+summary: "Filters wrap every request before and after the servlet runs: the place for logging, authentication and compression. Sessions give stateless HTTP a memory by sending a session id in a cookie. Watch a request pass through a filter chain and a session being created and found again."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Write a filter and control whether the request continues down the chain."
+  - "Store and read per-user state in an `HttpSession` and explain how the session id travels."
+  - "Set cookie attributes `HttpOnly`, `Secure` and `SameSite` and say what each protects against."
+  - "Explain why server-side sessions complicate horizontal scaling."
+prerequisites:
+  - "servlet-fundamentals"
+covers:
+  - "r13.servlet-fundamentals"

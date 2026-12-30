@@ -1,0 +1,32 @@
+id: 01-java-foundations
+number: 1
+title: "Java Foundations"
+summary: "Start from zero: what Java is, how a program gets from text to a running process, and how to set up a machine to write, compile and run your own. By the end you can install a JDK, explain every word of a first program, and drive the compiler, the launcher, the classpath and a JAR file from the command line."
+outcomes:
+  - "Describe what Java is, where it came from and what its design trades away to get portability and safety."
+  - "Explain the path from a source file through bytecode to a running JVM, and say what the JDK, the JRE and the JVM each contribute."
+  - "Install a current LTS JDK, set PATH and JAVA_HOME, and verify the setup on Windows, macOS or Linux."
+  - "Read a small source file and name every part of it: package, imports, class, main method, statements and comments."
+  - "Compile and run programs from the command line with arguments, a classpath, system properties and an executable JAR."
+  - "Experiment in JShell and create and run a first project in an IDE."
+modules:
+  - id: meet-java
+    title: "Meet Java"
+    summary: "What Java is, how it got here and the design choices that set it apart from the languages around it."
+    concepts: [what-is-java, java-history, java-features, java-paradigms, java-vs-c-and-cpp]
+  - id: how-java-runs
+    title: "How Java runs"
+    summary: "The two-stage journey from source to bytecode to a running JVM, and the three boxes — JDK, JRE, JVM — that make it happen."
+    concepts: [compile-and-run, bytecode, platform-independence, jdk-jre-jvm]
+  - id: setting-up
+    title: "Setting up your machine"
+    summary: "Install a JDK, teach your terminal where to find it, and meet the two tools you will write code in: JShell and an IDE."
+    concepts: [installing-java, environment-variables, jshell-basics, ide-setup]
+  - id: anatomy-of-a-program
+    title: "Anatomy of a program"
+    summary: "Every part of a source file, the rules that tie files to classes, the method where execution starts, and how to name and document what you write."
+    concepts: [java-program-structure, source-files, main-method, command-line-arguments, comments, naming-conventions]
+  - id: command-line-toolkit
+    title: "The command-line toolkit"
+    summary: "Drive javac and java directly: find classes with the classpath, configure a run with system properties, package a JAR and choose how to launch it."
+    concepts: [javac-and-java-commands, classpath-basics, system-properties, first-jar, ways-to-run-java, java-application-types]

@@ -1,0 +1,16 @@
+id: "project-reactor"
+title: "Reactive programming with Project Reactor"
+summary: "A `Mono` is zero or one value that will arrive later; a `Flux` is many. Nothing happens until something subscribes. Build pipelines with operators, see back-pressure slow a fast producer, and learn why one blocking call can stall the whole application."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 50
+status: "outline"
+objectives:
+  - "Create, transform and combine `Mono` and `Flux` with `map`, `flatMap`, `zip` and `filter`."
+  - "Explain assembly time versus subscription time."
+  - "Describe back-pressure and how demand flows upstream."
+  - "Move blocking work off the event loop with a scheduler and handle errors inside the pipeline."
+prerequisites:
+  - "spring-mvc"
+covers:
+  - "r14.reactive-programming"

@@ -1,0 +1,181 @@
+# Network rules for the `nexora` namespace (web + sandbox-gateway).
+#
+# Start from "nothing is allowed", then open exactly what is needed:
+#
+#   internet -> ingress controller -> web:8080
+#                                  -> sandbox-gateway:8787 -> Kubernetes API
+#                                                          -> cluster DNS
+#
+# Policies are additive: a pod may do something if ANY policy selecting it
+# allows it. Enforcement needs a policy-capable network (see
+# sandbox/networkpolicy.yaml for the k3s details).
+#
+# The selectors below assume the ingress controller is k3s's bundled Traefik:
+# namespace `kube-system`, pod label `app.kubernetes.io/name=traefik`. Check
+# with:  kubectl -n kube-system get pods -l app.kubernetes.io/name=traefik
+# For ingress-nginx use namespace `ingress-nginx` and label
+# `app.kubernetes.io/name=ingress-nginx`.
+---
+# 1) Default deny, both directions, every pod in the namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora
+    app.kubernetes.io/component: network-policy
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+# 2) web accepts HTTP on 8080 from the ingress controller only. It has no
+#    egress rule: nginx never opens a connection of its own.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-web
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-web
+    app.kubernetes.io/component: network-policy
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nexora-web
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # One list item with both selectors = "pods with this label IN that
+        # namespace" (two separate items would mean "either").
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+# 3) sandbox-gateway accepts HTTP on 8787 from the ingress controller only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-sandbox-gateway
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-sandbox-gateway
+    app.kubernetes.io/component: network-policy
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nexora-sandbox-gateway
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8787
+---
+# 4) sandbox-gateway may open connections to the Kubernetes API server and to
+#    cluster DNS - nothing else (no internet, no other pods).
+#
+#    THE API SERVER ADDRESS IS A PLACEHOLDER (203.0.113.10/32) and is replaced
+#    in overlays/production/kustomization.yaml. Why an IP and not a selector:
+#    the API server is not a pod. The gateway dials the `kubernetes` Service
+#    (10.43.0.1:443 on k3s); the node rewrites that to the real endpoint -
+#    <server node IP>:6443 - BEFORE the policy is evaluated, so the real
+#    endpoint is what must be allowed. Find it with:
+#        kubectl get endpoints kubernetes -n default
+#    With several k3s servers, list each one as its own `ipBlock`.
+#    (Managed Kubernetes services usually expose the API on port 443 instead.)
+#
+#    Keep the API-server rule FIRST in `egress`: the overlay patches it by
+#    position (/spec/egress/0/to/0/ipBlock/cidr).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-sandbox-gateway-egress
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-sandbox-gateway
+    app.kubernetes.io/component: network-policy
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: nexora-sandbox-gateway
+  policyTypes:
+    - Egress
+  egress:
+    # Kubernetes API server.
+    - to:
+        - ipBlock:
+            cidr: 203.0.113.10/32
+      ports:
+        - protocol: TCP
+          port: 6443
+    # Cluster DNS (CoreDNS).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+---
+# 5) Let's Encrypt HTTP-01 validation. While a certificate is being issued or
+#    renewed, cert-manager starts a short-lived "solver" pod in THIS namespace
+#    and routes /.well-known/acme-challenge/... to it through the ingress
+#    controller. Without this rule the default-deny above blocks the challenge
+#    and certificates silently stop renewing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-ingress-to-acme-solver
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora
+    app.kubernetes.io/component: network-policy
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  podSelector:
+    matchLabels:
+      acme.cert-manager.io/http01-solver: "true"
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+      ports:
+        - protocol: TCP
+          port: 8089

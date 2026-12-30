@@ -1,0 +1,594 @@
+id: lambda-expressions
+title: "Lambda expressions"
+summary: "Shrink an anonymous class into a lambda one piece at a time, see what object a lambda becomes and what it captures, and learn how it differs from the anonymous class it replaced."
+classification: modern
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Rewrite an anonymous class that implements a one-method interface as a lambda expression."
+  - "Apply the syntax rules: when parameter types, parentheses, braces and return may be left out."
+  - "Explain why a lambda needs a target type, and name the kind of type it must be."
+  - "State what a lambda may capture, and why captured local variables must be effectively final."
+  - "Describe how a lambda differs from an anonymous class in the meaning of this and in what the compiler generates."
+prerequisites: []
+covers:
+  - r11.lambda-expressions
+  - n03.lambda-expressions
+  - n03.lambda-syntax-rules
+  - n03.lambda-advantages
+  - n03.anonymous-inner-class-vs-lambda
+
+why: |
+  Programs constantly need to hand a piece of behaviour to other code: *how* to compare two elements when sorting, *what* to do when a button is clicked, *which* elements to keep. Before Java 8 the only way to pass behaviour was to wrap it in an object, which usually meant an anonymous class — five or six lines of ceremony around the one line that mattered. Code that passed behaviour often was hard to read, so people avoided writing it.
+
+  A lambda expression is that one line on its own: the parameters, an arrow and the body. Everything else is worked out by the compiler from the place where the lambda is used. This made a whole style of API practical — streams, `Optional`, `CompletableFuture`, the `Comparator` factory methods — and nearly every modern Java library now expects you to pass lambdas. They arrived in Java 8 and are the largest change the language has had since generics.
+
+analogy: |
+  Suppose you want a colleague to sort a stack of forms for you. The formal way is a written job description: a title, a heading "Duties", a section "Procedure", and inside it one sentence — *put the shorter form first*. The practical way is a sticky note that carries only the sentence. The note works because your colleague already knows what job they were asked to do; the note only has to supply the rule.
+
+  The job description is an **anonymous class**. The sticky note is a **lambda**. "Your colleague already knows the job" is the **target type**: the method you are calling has declared which one-method interface it wants, so the lambda has to supply nothing but that method's body.
+
+explain:
+  beginner: |
+    A lambda expression is a short way to write a small piece of code that can be stored in a variable or passed to a method, to be run later.
+
+    It has three parts: **parameters**, an **arrow** `->`, and a **body**.
+
+    - `() -> 42` — no parameters; gives back 42
+    - `name -> "Hi " + name` — one parameter
+    - `(a, b) -> a + b` — two parameters
+    - `n -> { int twice = n * 2; return twice + 1; }` — a body of several statements in braces, with an explicit `return`
+
+    A lambda can be used wherever Java expects an interface that has exactly **one** abstract method. Such an interface is called a **functional interface**. `Runnable` (one method, `run`) and `Comparator` (one abstract method, `compare`) are two you already know. The lambda *is* the body of that one method.
+
+    Writing a lambda does not run it. It creates an object that holds the code. The code runs when someone calls the interface's method on that object.
+  intermediate: |
+    **A lambda has no type of its own.** It takes its type from the context, called the **target type**: the declared type of the variable it is assigned to, the parameter type of the method it is passed to, a method's return type, or a cast. The target type must be a functional interface. That is why `Object o = () -> {};` and `var f = x -> x;` do not compile: neither gives the compiler an interface to implement.
+
+    **Syntax rules.**
+
+    - Parameter types may be omitted when the compiler can infer them from the target type — which is nearly always. Declare all of them or none.
+    - With exactly one parameter and no declared type, the parentheses may be omitted: `x -> x * 2`. With zero or several parameters they are required.
+    - A body that is a single expression needs no braces and no `return`; its value is the result. A body in braces is an ordinary block, and must `return` a value if the interface method returns one.
+    - A lambda may throw a checked exception only if the interface method declares it.
+
+    **Scope.** A lambda does not open a new naming scope the way a class does. Its body is part of the enclosing method: it cannot declare a local variable or parameter whose name is already taken by a local variable there, and `this` means the object whose method contains the lambda.
+
+    **Capture.** A lambda may read local variables and parameters of the enclosing method, but only if they are **effectively final** — assigned once and never changed. It may read and write fields freely, because it reaches them through `this`.
+
+    **What you gain.** Less code, behaviour that can be passed as an argument like any other value, and access to the functional style of the Stream API.
+  advanced: |
+    A lambda is not compiled the way an anonymous class is.
+
+    - `javac` turns the body into a **private synthetic method** of the enclosing class, named along the lines of `lambda$main$0`. It is static if the body does not use `this`. Captured local variables become extra leading parameters.
+    - The lambda expression itself becomes an **`invokedynamic`** instruction whose bootstrap method is `LambdaMetafactory.metafactory`. No class file is produced for the lambda.
+    - The first time that instruction executes, the JDK generates a small class in memory — a *hidden class* since Java 15 — that implements the functional interface by calling the synthetic method, and links the call site to it. This one-time linkage is the main cost of lambdas, and it is paid at start-up.
+    - For a lambda that captures nothing, HotSpot's implementation links the call site to a single instance, so evaluating the expression again allocates nothing. A capturing lambda produces a new object per evaluation, which escape analysis can often remove once the code is hot. The specification promises neither behaviour: never rely on the identity of a lambda, compare lambdas with `==`, or synchronise on one.
+
+    Consequences worth knowing in practice:
+
+    - **Stack traces** show frames such as `Main.lambda$main$0`, which tells you a lambda in `main` was running.
+    - **Overloads** that accept different functional interfaces can make an implicitly typed lambda ambiguous. `ExecutorService.submit` resolves between `Runnable` and `Callable` by whether the body yields a value. Give the parameters explicit types, or cast, when the compiler cannot decide.
+    - **Serialization** works only if the target type is `Serializable`, and it depends on compiler-generated names. Avoid it.
+    - **Parameters** can be declared with `var` since Java 11 (useful only for attaching annotations), and since Java 22 a parameter you do not use can be written as `_`.
+    - `invokedynamic` was chosen so that the translation strategy can improve without recompiling your code — the move to hidden classes is an example.
+
+walkthrough:
+  title: "From anonymous class to lambda"
+  intro: "The first half strips an anonymous class down to a lambda. The second half shows what the lambda is at run time."
+  code: |
+    public class Main {
+        interface Greeter {
+            String greet(String name);
+        }
+
+        public static void main(String[] args) {
+            String prefix = "Hello, ";
+
+            Greeter classic = new Greeter() {
+                @Override
+                public String greet(String name) {
+                    return prefix + name;
+                }
+            };
+
+            Greeter lambda = name -> prefix + name;
+
+            System.out.println(classic.greet("Asha"));
+            System.out.println(lambda.greet("Ben"));
+        }
+    }
+  steps:
+    - title: "An anonymous class: five pieces"
+      body: "To hand over one line of behaviour, the classic form needs a class body, a method header, a parameter list and a block with `return`. Only `prefix + name` is the logic. Everything else is ceremony."
+      lines: [9, 10, 11, 12, 13, 14]
+      scene:
+        kind: flow
+        nodes:
+          - { id: wrap, label: "new Greeter() { }", sub: "class wrapper", col: 0, row: 0, tone: amber }
+          - { id: head, label: "String greet", sub: "modifier, type, name", col: 1, row: 0, tone: amber }
+          - { id: params, label: "(String name)", sub: "parameter list", col: 2, row: 0, tone: amber }
+          - { id: block, label: "{ return ...; }", sub: "block and return", col: 3, row: 0, tone: amber }
+          - { id: expr, label: "prefix + name", sub: "the actual logic", col: 4, row: 0, tone: green, state: active }
+        groups:
+          - { label: "Anonymous class", nodes: [wrap, head, params, block, expr], tone: amber }
+    - title: "The interface already says the rest"
+      body: "The variable is declared as `Greeter`, and `Greeter` has exactly one abstract method. From that alone the compiler knows which interface is being implemented and which method this must be. `new Greeter() { }` and `public String greet` add no information."
+      lines: [2, 3, 9, 11]
+      callout: { kind: insight, text: "This is why a lambda needs a functional interface as its target: with exactly one abstract method, there is never a question which method the body belongs to." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: wrap, label: "new Greeter() { }", sub: "known from the type", col: 0, row: 0, tone: amber, state: dim }
+          - { id: head, label: "String greet", sub: "the only method", col: 1, row: 0, tone: amber, state: dim }
+          - { id: params, label: "(String name)", sub: "parameter list", col: 2, row: 0, tone: amber }
+          - { id: block, label: "{ return ...; }", sub: "block and return", col: 3, row: 0, tone: amber }
+          - { id: expr, label: "prefix + name", sub: "the actual logic", col: 4, row: 0, tone: green, state: active }
+        groups:
+          - { label: "Anonymous class", nodes: [wrap, head, params, block, expr], tone: amber }
+    - title: "What is left is already a lambda"
+      body: "Keep the parameter list, put an arrow after it, keep the body: `(String name) -> { return prefix + name; }`. This is a complete, valid lambda expression. The remaining steps only make it shorter."
+      lines: [16]
+      scene:
+        kind: flow
+        nodes:
+          - { id: wrap, label: "new Greeter() { }", sub: "known from the type", col: 0, row: 0, tone: amber, state: dim }
+          - { id: head, label: "String greet", sub: "the only method", col: 1, row: 0, tone: amber, state: dim }
+          - { id: params, label: "(String name)", sub: "parameter list", col: 2, row: 0, tone: amber, state: done }
+          - { id: block, label: "{ return ...; }", sub: "block and return", col: 3, row: 0, tone: amber, state: done }
+          - { id: expr, label: "prefix + name", sub: "the actual logic", col: 4, row: 0, tone: green, state: done }
+          - { id: lp, label: "(String name)", sub: "parameters", col: 2, row: 1.25, tone: cyan, state: active }
+          - { id: arrow, label: "->", sub: "the arrow", col: 3, row: 1.25, tone: cyan, state: active }
+          - { id: lb, label: "{ return ...; }", sub: "prefix + name", col: 4, row: 1.25, tone: cyan, state: active }
+        edges:
+          - { from: params, to: lp, state: flow }
+          - { from: expr, to: lb, state: flow }
+          - { from: lp, to: arrow }
+          - { from: arrow, to: lb }
+        groups:
+          - { label: "Anonymous class", nodes: [wrap, head, params, block, expr], tone: amber }
+          - { label: "Lambda expression", nodes: [lp, arrow, lb], tone: cyan }
+    - title: "Parameter types are inferred"
+      body: "`Greeter.greet` takes a `String`, so `name` can only be a `String`. Drop the type. With a single parameter and no declared type, the parentheses may go as well: `name -> { return prefix + name; }`."
+      lines: [3, 16]
+      scene:
+        kind: flow
+        nodes:
+          - { id: wrap, label: "new Greeter() { }", sub: "known from the type", col: 0, row: 0, tone: amber, state: dim }
+          - { id: head, label: "String greet", sub: "the only method", col: 1, row: 0, tone: amber, state: dim }
+          - { id: params, label: "(String name)", sub: "type is inferred", col: 2, row: 0, tone: amber, state: dim }
+          - { id: block, label: "{ return ...; }", sub: "block and return", col: 3, row: 0, tone: amber, state: done }
+          - { id: expr, label: "prefix + name", sub: "the actual logic", col: 4, row: 0, tone: green, state: done }
+          - { id: lp, label: "name", sub: "inferred as String", col: 2, row: 1.25, tone: cyan, state: active }
+          - { id: arrow, label: "->", sub: "the arrow", col: 3, row: 1.25, tone: cyan, state: done }
+          - { id: lb, label: "{ return ...; }", sub: "prefix + name", col: 4, row: 1.25, tone: cyan, state: done }
+        edges:
+          - { from: params, to: lp, state: done }
+          - { from: expr, to: lb, state: done }
+          - { from: lp, to: arrow }
+          - { from: arrow, to: lb }
+        groups:
+          - { label: "Anonymous class", nodes: [wrap, head, params, block, expr], tone: amber }
+          - { label: "Lambda expression", nodes: [lp, arrow, lb], tone: cyan }
+    - title: "One expression needs no block"
+      body: "When the body is a single expression, the braces and `return` can be left out; the value of the expression is what the lambda returns. The six lines of the anonymous class are now `name -> prefix + name`."
+      lines: [16]
+      callout: { kind: tip, text: "Stop shortening when the short form stops being clear. A block body with a well-named local variable is still a lambda." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: wrap, label: "new Greeter() { }", sub: "known from the type", col: 0, row: 0, tone: amber, state: dim }
+          - { id: head, label: "String greet", sub: "the only method", col: 1, row: 0, tone: amber, state: dim }
+          - { id: params, label: "(String name)", sub: "type is inferred", col: 2, row: 0, tone: amber, state: dim }
+          - { id: block, label: "{ return ...; }", sub: "implied", col: 3, row: 0, tone: amber, state: dim }
+          - { id: expr, label: "prefix + name", sub: "the actual logic", col: 4, row: 0, tone: green, state: done }
+          - { id: lp, label: "name", sub: "inferred as String", col: 2, row: 1.25, tone: cyan, state: done }
+          - { id: arrow, label: "->", sub: "the arrow", col: 3, row: 1.25, tone: cyan, state: done }
+          - { id: lb, label: "prefix + name", sub: "its value is returned", col: 4, row: 1.25, tone: green, state: active }
+        edges:
+          - { from: params, to: lp, state: done }
+          - { from: expr, to: lb, state: done }
+          - { from: lp, to: arrow }
+          - { from: arrow, to: lb }
+        groups:
+          - { label: "Anonymous class", nodes: [wrap, head, params, block, expr], tone: amber }
+          - { label: "Lambda expression", nodes: [lp, arrow, lb], tone: cyan }
+    - title: "Evaluating a lambda creates an object"
+      body: "Line 16 does not run the body. It produces an object that implements `Greeter`, and `lambda` refers to it. Because the body uses the local variable `prefix`, the object holds a **copy** of that variable's value, taken at this moment. The anonymous-class object on line 9 captured `prefix` in the same way."
+      lines: [7, 16]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: prefix, type: String, value: "\"Hello, \"" }
+              - { name: classic, type: Greeter, ref: anon }
+              - { name: lambda, type: Greeter, ref: lam, state: new }
+        heap:
+          - id: anon
+            type: "Main$1 (anonymous)"
+            state: dim
+            fields:
+              - { name: prefix, type: copy, value: "\"Hello, \"" }
+          - id: lam
+            type: "Greeter (lambda)"
+            state: new
+            fields:
+              - { name: prefix, type: copy, value: "\"Hello, \"" }
+    - title: "Calling the method runs the body"
+      body: "`lambda.greet(\"Ben\")` is an ordinary interface call. The object passes its captured `prefix` and the argument to the method that `javac` generated from the lambda body, which returns `\"Hello, Ben\"`. Line 18 has already done the same through the anonymous class."
+      lines: [18, 19]
+      output: |
+        Hello, Asha
+        Hello, Ben
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: prefix, type: String, value: "\"Hello, \"" }
+              - { name: classic, type: Greeter, ref: anon }
+              - { name: lambda, type: Greeter, ref: lam }
+          - frame: "lambda$main$0(...)"
+            state: new
+            vars:
+              - { name: prefix, type: String, value: "\"Hello, \"", state: new }
+              - { name: name, type: String, value: "\"Ben\"", state: new }
+        heap:
+          - id: anon
+            type: "Main$1 (anonymous)"
+            state: dim
+            fields:
+              - { name: prefix, type: copy, value: "\"Hello, \"" }
+          - id: lam
+            type: "Greeter (lambda)"
+            state: active
+            fields:
+              - { name: prefix, type: copy, value: "\"Hello, \"" }
+    - title: "Captured locals must not change"
+      body: "The lambda holds a copy of `prefix`, not a link to the variable. If `main` could assign `prefix` again, the variable and the copy would silently disagree. Java rules this out: a local variable used inside a lambda must be **effectively final** — assigned once and never changed, before or after the lambda."
+      lines: [7, 16]
+      output: |
+        Hello, Asha
+        Hello, Ben
+      callout: { kind: warn, text: "Adding `prefix = \"Bye, \";` anywhere in `main` turns line 16 into a compile error: local variables referenced from a lambda expression must be final or effectively final." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: prefix, type: String, value: "\"Hello, \"", state: active }
+              - { name: classic, type: Greeter, ref: anon }
+              - { name: lambda, type: Greeter, ref: lam }
+        heap:
+          - id: anon
+            type: "Main$1 (anonymous)"
+            state: dim
+            fields:
+              - { name: prefix, type: copy, value: "\"Hello, \"" }
+          - id: lam
+            type: "Greeter (lambda)"
+            fields:
+              - { name: prefix, type: copy, value: "\"Hello, \"", state: active }
+    - title: "No class file for the lambda"
+      body: "`javac` writes the anonymous class to its own file, `Main$1.class`. The lambda gets none: its body becomes a private method inside `Main.class`, and line 16 becomes an `invokedynamic` instruction. The first time that instruction runs, the JDK's `LambdaMetafactory` generates a small class in memory that implements `Greeter` by calling that method."
+      lines: [9, 16]
+      output: |
+        Hello, Asha
+        Hello, Ben
+      callout: { kind: insight, text: "Same result for the caller, different machinery: an anonymous class is a real class with its own `this`; a lambda is a method of the enclosing class, wrapped on demand." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "one source file", col: 0, row: 0.5, tone: blue, state: done }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 0.5, tone: amber, state: done }
+          - { id: anonfile, label: "Main$1.class", sub: "the anonymous class", col: 2, row: 0, tone: amber, state: done }
+          - { id: mainfile, label: "Main.class", sub: "lambda$main$0 + indy", col: 2, row: 1, tone: cyan, state: active }
+          - { id: indy, label: "invokedynamic", sub: "first run of line 16", col: 3.25, row: 1, tone: violet, state: active }
+          - { id: lmf, label: "LambdaMetafactory", sub: "JDK bootstrap method", col: 4.25, row: 1, tone: violet, state: active }
+          - { id: hidden, label: "Hidden class", sub: "implements Greeter", col: 5.25, row: 1, tone: green, state: active }
+        edges:
+          - { from: src, to: javac, state: done }
+          - { from: javac, to: anonfile, state: done }
+          - { from: javac, to: mainfile, state: done }
+          - { from: mainfile, to: indy, state: flow }
+          - { from: indy, to: lmf, state: flow }
+          - { from: lmf, to: hidden, label: "generates", state: flow }
+        groups:
+          - { label: "Compile time", nodes: [src, javac, anonfile, mainfile], tone: amber }
+          - { label: "Run time", nodes: [indy, lmf, hidden], tone: violet }
+
+examples:
+  - title: "The same comparator, before and after"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.Comparator;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> words = new ArrayList<>(List.of("pear", "fig", "banana"));
+
+              words.sort(new Comparator<String>() {
+                  @Override
+                  public int compare(String a, String b) {
+                      return Integer.compare(a.length(), b.length());
+                  }
+              });
+              System.out.println(words);
+
+              words.sort((a, b) -> Integer.compare(b.length(), a.length()));
+              System.out.println(words);
+          }
+      }
+    notes:
+      - { lines: "9-14", text: "Before Java 8: an anonymous class that implements `Comparator<String>`. Six lines, one of which is the rule." }
+      - { lines: "17", text: "The same idea as a lambda, here sorting longest first. `List.sort` expects a `Comparator<String>`, so the compiler knows `a` and `b` are strings and that the body must produce an `int`." }
+    output: |
+      [fig, pear, banana]
+      [banana, pear, fig]
+  - title: "Every form of the syntax"
+    runnable: true
+    code: |
+      import java.util.function.BinaryOperator;
+      import java.util.function.Function;
+      import java.util.function.Supplier;
+
+      public class Main {
+          public static void main(String[] args) {
+              Supplier<String> noParams = () -> "ready";
+              Function<String, Integer> oneParam = s -> s.length();
+              Function<String, Integer> typedParam = (String s) -> s.length();
+              BinaryOperator<Integer> twoParams = (a, b) -> a + b;
+              Function<Integer, String> block = n -> {
+                  String sign = n < 0 ? "negative" : "non-negative";
+                  return n + " is " + sign;
+              };
+
+              System.out.println(noParams.get());
+              System.out.println(oneParam.apply("lambda"));
+              System.out.println(typedParam.apply("java"));
+              System.out.println(twoParams.apply(2, 3));
+              System.out.println(block.apply(-4));
+          }
+      }
+    notes:
+      - { lines: "7", text: "No parameters: empty parentheses are required." }
+      - { lines: "8", text: "One parameter with an inferred type: parentheses are optional." }
+      - { lines: "9", text: "An explicit parameter type always needs parentheses." }
+      - { lines: "10", text: "Two parameters: parentheses are required; the types are inferred from `BinaryOperator<Integer>`." }
+      - { lines: "11-14", text: "A block body. It may contain any statements, and because `Function.apply` returns a value it must `return` one." }
+      - { lines: "16-20", text: "Nothing ran when the lambdas were defined. Each body runs here, when the interface's method is called." }
+    output: |
+      ready
+      6
+      4
+      5
+      -4 is negative
+  - title: "this means something different"
+    runnable: true
+    code: |
+      public class Main {
+          interface Action {
+              String run();
+          }
+
+          private final String name = "the Main object";
+
+          Action viaLambda() {
+              return () -> this.name;
+          }
+
+          Action viaAnonymousClass() {
+              return new Action() {
+                  private final String name = "the anonymous object";
+
+                  @Override
+                  public String run() {
+                      return this.name;
+                  }
+              };
+          }
+
+          public static void main(String[] args) {
+              Main main = new Main();
+              System.out.println(main.viaLambda().run());
+              System.out.println(main.viaAnonymousClass().run());
+          }
+      }
+    notes:
+      - { lines: "9", text: "Inside a lambda, `this` is the enclosing `Main` instance. A lambda has no fields and no identity of its own to refer to." }
+      - { lines: "13-20", text: "An anonymous class is a real class. It can declare its own fields, and `this` inside it is the anonymous object — so `this.name` finds the field on line 14." }
+    output: |
+      the Main object
+      the anonymous object
+  - title: "A captured variable cannot be changed"
+    runnable: false
+    code: |
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<Integer> prices = List.of(40, 25, 35);
+              int total = 0;
+              prices.forEach(price -> total += price);
+              System.out.println(total);
+          }
+      }
+    notes:
+      - { lines: "7", text: "Does not compile: `local variables referenced from a lambda expression must be final or effectively final`. The lambda would be modifying its own copy of `total`, which is never what the author means." }
+      - { lines: "6-7", text: "The fix is to let the operation produce the value instead of updating a variable: `int total = prices.stream().mapToInt(Integer::intValue).sum();`" }
+
+useCases:
+  - "Passing a rule to a library method: `list.sort(...)`, `removeIf(...)`, `map.computeIfAbsent(...)`."
+  - "Every stage of a stream pipeline: the test in `filter`, the transformation in `map`."
+  - "Handing work to another thread: `executor.submit(() -> fetch(url))`, `new Thread(() -> ...)`."
+  - "Callbacks and event handlers, where an anonymous class used to be the only option."
+  - "Deferring work until it is needed: `logger.debug(() -> expensiveDescription())`, `Optional.orElseGet(...)`."
+
+mistakes:
+  - title: "Changing a captured local variable"
+    detail: "Counting or summing by updating a local variable from inside a lambda does not compile: captured locals must be effectively final. Working round it with a one-element array or an `AtomicInteger` compiles, but hides shared mutable state that breaks as soon as the lambda runs on another thread."
+    fix: "Return a value instead of mutating: use `count()`, `sum()`, `reduce` or a collector."
+  - title: "Expecting a lambda to work without a target type"
+    detail: "`Object task = () -> System.out.println(\"hi\");` fails with *Object is not a functional interface*, and `var task = () -> ...;` fails because there is nothing to infer the interface from."
+    fix: "Give the variable a functional interface type such as `Runnable`, or cast the lambda to one."
+  - title: "Using this as if the lambda were an object of its own"
+    detail: "Code moved from an anonymous class into a lambda keeps compiling when it says `this`, but `this` now refers to the enclosing instance. A listener that removed itself with `source.removeListener(this)` now passes the wrong object."
+    fix: "Keep the lambda in a variable and refer to that variable, or keep the anonymous class when the object needs to refer to itself."
+  - title: "Writing lambdas that are too long"
+    detail: "A twenty-line block inside a method call is harder to read, test and debug than the anonymous class it replaced, and its stack frames are named `lambda$process$3`."
+    fix: "Move the body to a named method and pass a method reference: `orders.forEach(this::ship)`."
+  - title: "Reusing a name from the enclosing method"
+    detail: "`String name = ...; list.forEach(name -> ...)` does not compile: a lambda parameter cannot shadow a local variable of the enclosing method, because the lambda body shares that method's scope."
+    fix: "Choose a different parameter name. An anonymous class is a new scope and would allow the shadowing — one more reason the two are not interchangeable line for line."
+  - title: "Throwing a checked exception from a lambda"
+    detail: "`paths.forEach(p -> Files.delete(p));` does not compile, because `Consumer.accept` declares no checked exceptions and `Files.delete` throws `IOException`."
+    fix: "Handle the exception inside the lambda, use a loop, or define a functional interface whose method declares the exception."
+
+bestPractices:
+  - "Keep a lambda to one expression or a few lines; give anything longer a name by extracting a method."
+  - "Leave parameter types out unless they are needed to resolve an overload or genuinely help the reader."
+  - "Prefer a method reference when the lambda only calls one existing method: `String::length` instead of `s -> s.length()`."
+  - "Write lambdas without side effects whenever the API allows it; they are then safe to reorder, repeat and run in parallel."
+  - "Use the standard interfaces in `java.util.function` before declaring your own."
+  - "Keep an anonymous class when you need fields, more than one method, or an object that refers to itself."
+
+performance: |
+  The first evaluation of each lambda expression pays for linkage: the JDK generates and loads a class for it. A program with thousands of lambdas feels that at start-up, which is one of the things class-data sharing and the ahead-of-time cache are designed to reduce. After linkage, a lambda that captures nothing costs no allocation per use in HotSpot, and a capturing one allocates a small object that the JIT compiler frequently eliminates. Calls through a lambda are ordinary interface calls and are inlined like any other when the call site sees only one or two implementations.
+
+  An anonymous class, by contrast, costs a class file on disk and a class load, and creates a new object every time its expression is evaluated.
+
+comparison:
+  title: "Anonymous class and lambda expression"
+  columns: ["Aspect", "Anonymous class", "Lambda expression"]
+  rows:
+    - ["Can implement", "An interface with any number of methods, or extend a class", "Only a functional interface: exactly one abstract method"]
+    - ["State of its own", "May declare fields", "None; only the values it captures"]
+    - ["Meaning of this", "The anonymous object itself", "The enclosing instance"]
+    - ["Scope", "A new scope: may shadow names of the enclosing method", "The enclosing method's scope: cannot redeclare its locals"]
+    - ["Compiled to", "A separate class file such as Main$1.class", "A private method in the enclosing class plus an invokedynamic call site"]
+    - ["Object per evaluation", "Always a new object", "Implementation-defined; HotSpot reuses one instance when nothing is captured"]
+    - ["Best for", "Several methods, fields, or self-reference", "Passing a short piece of behaviour"]
+
+interview:
+  - q: "What is a lambda expression?"
+    a: "An anonymous function: a parameter list, an arrow and a body, with no name, modifiers or declared return type. It provides the implementation of the single abstract method of a functional interface, and evaluates to an object of that interface type."
+  - q: "What is the type of a lambda expression?"
+    a: "It has none in isolation. Its type is the target type supplied by the context — an assignment, a method argument, a return statement or a cast — and that type must be a functional interface. The same lambda text can therefore be a `Runnable` in one place and a different interface in another."
+  - q: "Why must local variables used in a lambda be effectively final?"
+    a: "The lambda captures the variable's value, not the variable. A local variable lives in a stack frame that may be gone by the time the lambda runs, possibly on another thread. Allowing either side to modify it would mean two copies that disagree, or would require shared mutable state with data races. Requiring the variable never to change makes the copy indistinguishable from the original."
+  - q: "How does a lambda differ from an anonymous inner class?"
+    a: "An anonymous class is a full class: it can have fields, implement several methods or extend a class, introduces its own scope, has its own `this`, and compiles to a separate class file. A lambda can only implement a functional interface, has no state beyond what it captures, shares the enclosing scope and its `this`, and compiles to a private method invoked through `invokedynamic`, with the implementing class generated at run time."
+  - q: "How are lambdas implemented by the compiler and the JVM?"
+    a: "`javac` desugars the body into a private synthetic method and emits an `invokedynamic` instruction at the lambda expression. On first execution the bootstrap method `LambdaMetafactory.metafactory` creates a class implementing the functional interface that delegates to the synthetic method, and binds the call site to a factory for its instances. Later executions use the linked call site directly."
+  - q: "Can a lambda throw a checked exception?"
+    a: "Only if the functional interface's method declares it. The standard interfaces in `java.util.function` declare none, so a checked exception must be handled inside the lambda or the code must use an interface, such as `Callable`, whose method has a `throws` clause."
+
+exercise:
+  title: "Three operations, no ceremony"
+  prompt: |
+    `show` applies an `Operation` to the numbers 6 and 7 and prints the result with a label. The first call passes the operation as an anonymous class.
+
+    - Rewrite that call so that it passes a lambda instead.
+    - Add a call labelled `product` that multiplies the two numbers.
+    - Add a call labelled `larger` that returns the bigger of the two.
+
+    When you are done, `main` should contain three one-line calls and no `new`.
+  starter: |
+    public class Main {
+        interface Operation {
+            int apply(int a, int b);
+        }
+
+        static void show(String label, Operation operation) {
+            System.out.println(label + " = " + operation.apply(6, 7));
+        }
+
+        public static void main(String[] args) {
+            show("sum", new Operation() {
+                @Override
+                public int apply(int a, int b) {
+                    return a + b;
+                }
+            });
+        }
+    }
+  expectedOutput: |
+    sum = 13
+    product = 42
+    larger = 7
+  hints:
+    - "The second parameter of `show` is an `Operation`, so the compiler knows a lambda there takes two `int`s and returns an `int`."
+    - "The sum becomes `show(\"sum\", (a, b) -> a + b);`."
+    - "For the larger number, the body can be a conditional expression or a call to `Math.max`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which of these declarations does not compile?"
+    options:
+      - "`Runnable r = () -> System.out.println(\"hi\");`"
+      - "`Object o = () -> System.out.println(\"hi\");`"
+      - "`Comparator<String> c = (a, b) -> a.length() - b.length();`"
+      - "`Supplier<Integer> s = () -> 42;`"
+    answer: 1
+    explain: "A lambda needs a functional interface as its target type. `Object` is a class, not an interface with one abstract method, so the compiler has nothing to implement. The other three targets each have exactly one abstract method whose shape matches the lambda."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Runnable task = () -> System.out.println("B");
+              System.out.println("A");
+              task.run();
+              System.out.println("C");
+          }
+      }
+    options:
+      - "B, A, C"
+      - "A, B, C"
+      - "A, C"
+      - "B, A, B, C"
+    answer: 1
+    explain: "Line 3 creates the lambda object; it does not execute the body. `B` is printed only when `run()` is called on line 5, after `A`. The first option confuses defining behaviour with running it."
+  - type: predict
+    prompt: "What happens when this program is compiled and run?"
+    code: |
+      import java.util.function.IntUnaryOperator;
+
+      public class Main {
+          public static void main(String[] args) {
+              int base = 10;
+              IntUnaryOperator add = n -> n + base;
+              base = 20;
+              System.out.println(add.applyAsInt(1));
+          }
+      }
+    options:
+      - "It prints 11"
+      - "It prints 21"
+      - "It does not compile"
+      - "It throws an exception at run time"
+    answer: 2
+    explain: "`base` is assigned twice, so it is not effectively final, and line 6 may not refer to it. It does not matter that the second assignment comes after the lambda. Both printed answers assume Java picks one of the two values; it refuses to choose."
+  - type: mcq
+    prompt: "A source file declares one top-level class `Main`. Its `main` method contains one anonymous class and two lambda expressions. How many class files does `javac` write?"
+    options:
+      - "1"
+      - "2"
+      - "3"
+      - "4"
+    answer: 1
+    explain: "`Main.class` and `Main$1.class` for the anonymous class. The lambdas produce no class files: their bodies become private methods inside `Main.class`, and the classes that implement the interfaces are generated in memory at run time."
+
+related: [functional-interfaces, lambda-variable-capture, method-references, stream-pipeline]
+references:
+  - { label: "JLS 15.27 — Lambda Expressions", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.27" }
+  - { label: "Lambda expressions — dev.java", url: "https://dev.java/learn/lambdas/" }
+  - { label: "JEP 126 — Lambda Expressions and Virtual Extension Methods", url: "https://openjdk.org/jeps/126" }
+  - { label: "LambdaMetafactory — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/invoke/LambdaMetafactory.html" }
+  - { label: "JEP 371 — Hidden Classes", url: "https://openjdk.org/jeps/371" }

@@ -1,0 +1,16 @@
+id: "proxy-pattern"
+title: "Proxy pattern"
+summary: "Stand a substitute in front of a real object to control access to it: load it lazily, check permissions, cache results or forward the call across a network. Frameworks wrap your objects in generated proxies to add transactions and security, which is why this pattern explains so much surprising behaviour."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Write a virtual proxy that creates an expensive object only on first use."
+  - "Distinguish a proxy from a decorator by intent rather than by structure."
+  - "Describe what a framework-generated proxy intercepts and what it hands on to the real object."
+  - "Explain why a call from an object to one of its own methods bypasses a proxy around it."
+prerequisites:
+  - "decorator-pattern"
+covers:
+  - "r12.proxy"

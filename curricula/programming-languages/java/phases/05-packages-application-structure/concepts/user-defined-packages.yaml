@@ -1,0 +1,447 @@
+id: user-defined-packages
+title: "Creating, compiling and running your own packages"
+summary: "Build a two-package program by hand: lay out the source directories, compile with `javac -d` and start it with its fully qualified class name — and see why the two usual ways of launching it wrongly fail."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Lay out source files so that directories mirror package names."
+  - "Compile several source files with `javac -d` and describe the output tree it creates."
+  - "Run a packaged class with `java` using a classpath root and a fully qualified name."
+  - "Diagnose “could not find or load main class” for a class that is in a package."
+prerequisites: [packages]
+covers:
+  - r05.user-defined-packages
+  - n05.compiling-running-packages
+  - n02.javac-command
+  - n02.java-command
+
+why: |
+  As long as a program is one file with no package statement, `javac Main.java` and `java Main` just work, and it is easy to believe that is all there is to it. The first time you add `package com.acme.app;` to that file, the same two commands stop working, with an error that seems to deny the class exists.
+
+  Nothing is broken. The two tools were always following precise rules about names and directories; with a package those rules finally matter. An IDE or build tool will hide the commands from you later, but they run exactly these commands underneath, and every "class not found" you meet in your career is explained by what you do by hand in this lesson.
+
+analogy: |
+  A library shelves its books by a call number, and the catalogue gives you that number, not directions. If you know the building (the root) and the call number (the fully qualified name), you can walk straight to the book.
+
+  `javac -d out` is the librarian who shelves each new book in the right place below the building you name, creating shelves as needed. `java -cp out com.acme.app.App` is the reader who says: start from this building and fetch this call number. Standing in front of the right shelf and asking for "App" does not work — the librarian only understands full call numbers, counted from the entrance.
+
+explain:
+  beginner: |
+    Making your own package takes three steps.
+
+    - **Declare it.** Put `package com.acme.app;` at the top of the file and save the file in a directory that matches: `src/com/acme/app/App.java`.
+    - **Compile with `-d`.** `javac -d out src/com/acme/app/App.java` compiles the file and writes the result to `out/com/acme/app/App.class`. The `-d` option names the directory where output starts; the compiler adds the package directories below it by itself.
+    - **Run with the full name.** `java -cp out com.acme.app.App`. The `-cp out` part says "start looking in `out`", and `com.acme.app.App` is the class's full name.
+
+    The rule to remember: `java` is given a **class name**, never a path. The name always starts with the package, and the directory you point at is always the one that contains the first package directory (`com`), not the one that contains the class file.
+  intermediate: |
+    **`javac`** takes options and then one or more source files: `javac [options] File1.java File2.java …`. Useful forms:
+
+    - Several files at once: list them, or use a shell wildcard for one directory such as `src/com/acme/app/*.java`.
+    - `-d dir` — where to write class files. The directory and the package sub-directories are created if they do not exist. Without `-d`, each class file is written next to its source file.
+    - `-sourcepath src` — where to look for the source of other classes that the listed files mention. With it you can name only `App.java`; the compiler finds and compiles `Greeter.java` because `App` uses it.
+    - `-cp path` — where to find classes that are **already compiled**, such as library JARs.
+    - `--release 21` — compile for a particular Java version: its language rules, its API and its class-file format.
+    - `@files.txt` — read file names and options from a text file, for long lists.
+
+    **`java`** takes options, then exactly one main class, then the program's own arguments: `java [options] com.acme.app.App first second`. You can compile a hundred files with one command, but one launch runs one `main`. Everything before the class name is for the JVM; everything after it arrives in `args`.
+
+    The class to run must contain `public static void main(String[] args)`. Other classes the program needs are not loaded up front: the JVM loads each one the first time the running code refers to it, using the same name-to-path rule.
+  advanced: |
+    `javac` does not require a source file's directory to match its package when the file is named explicitly on the command line; it reads the package statement and uses `-d` to decide where output goes. The directory layout matters when the compiler has to **find** a source or class by name — through `-sourcepath` or the classpath — which is why real projects always mirror packages in directories.
+
+    Without `-d`, a file in `src/shop/Order.java` that declares `package com.acme.shop;` compiles to `src/shop/Order.class`. No root exists from which `com/acme/shop/Order.class` can be reached, so the class cannot be run from that tree.
+
+    Launch failures have distinct causes. `Could not find or load main class App` with a `ClassNotFoundException` means no file `App.class` exists at the expected path below any classpath root. The same first line with `NoClassDefFoundError` and the words `wrong name` means a file was found but the class recorded inside it has a different fully qualified name — the signature of running from inside a package directory.
+
+    `javac` also has an implicit-compilation trap: when a needed class exists as both an older `.class` file and a newer `.java` file on the search paths, the compiler by default uses whichever is newer, which can silently recompile sources you did not list. `-implicit:none` and separate source and output trees keep builds predictable. The launcher's source-file mode (`java App.java`, since Java 11, with multi-file support since Java 22) compiles in memory and skips the output tree entirely; it is for scripts and experiments, not for building applications.
+
+walkthrough:
+  title: "Two packages, from source tree to output"
+  intro: "`App` is in `com.acme.app` and uses `Greeter` from `com.acme.greeting`. Both source files sit below `src`."
+  code: |
+    // File: src/com/acme/greeting/Greeter.java
+    package com.acme.greeting;
+
+    public class Greeter {
+        public String greet(String name) {
+            return "Hello, " + name + "!";
+        }
+    }
+
+    // File: src/com/acme/app/App.java
+    package com.acme.app;
+
+    import com.acme.greeting.Greeter;
+
+    public class App {
+        public static void main(String[] args) {
+            System.out.println(new Greeter().greet("Nexora"));
+        }
+    }
+  steps:
+    - title: "Source directories mirror the packages"
+      body: "Each file declares its package on its first line and is saved in the directory with the same shape: `com.acme.greeting` in `src/com/acme/greeting`, `com.acme.app` in `src/com/acme/app`."
+      lines: [1, 2, 10, 11]
+      scene:
+        kind: flow
+        nodes:
+          - { id: srcG, label: "Greeter.java", sub: "src/com/acme/greeting", col: 0, row: 0, tone: blue, state: active }
+          - { id: srcA, label: "App.java", sub: "src/com/acme/app", col: 0, row: 2, tone: blue, state: active }
+          - { id: javac, label: "javac -d out", sub: "compiler", col: 1.5, row: 1 }
+          - { id: clsG, label: "Greeter.class", sub: "not written yet", col: 3, row: 0 }
+          - { id: clsA, label: "App.class", sub: "not written yet", col: 3, row: 2 }
+          - { id: jvm, label: "java -cp out", sub: "com.acme.app.App", col: 4.5, row: 1 }
+        edges:
+          - { from: srcG, to: javac }
+          - { from: srcA, to: javac }
+          - { from: javac, to: clsG }
+          - { from: javac, to: clsA }
+          - { from: clsA, to: jvm }
+          - { from: clsG, to: jvm }
+    - title: "App refers to a class in another package"
+      body: "`Greeter` is public, so code outside its package may use it. The import on line 13 lets `App` call it by its simple name on line 17."
+      lines: [13, 17]
+      scene:
+        kind: flow
+        nodes:
+          - { id: srcG, label: "Greeter.java", sub: "src/com/acme/greeting", col: 0, row: 0, tone: blue, state: done }
+          - { id: srcA, label: "App.java", sub: "src/com/acme/app", col: 0, row: 2, tone: blue, state: active }
+          - { id: javac, label: "javac -d out", sub: "compiler", col: 1.5, row: 1 }
+          - { id: clsG, label: "Greeter.class", sub: "not written yet", col: 3, row: 0 }
+          - { id: clsA, label: "App.class", sub: "not written yet", col: 3, row: 2 }
+          - { id: jvm, label: "java -cp out", sub: "com.acme.app.App", col: 4.5, row: 1 }
+        edges:
+          - { from: srcG, to: javac }
+          - { from: srcA, to: javac }
+          - { from: javac, to: clsG }
+          - { from: javac, to: clsA }
+          - { from: clsA, to: jvm }
+          - { from: clsG, to: jvm }
+    - title: "Compile both files in one command"
+      body: "`javac -d out src/com/acme/greeting/Greeter.java src/com/acme/app/App.java` hands both files to the compiler. Compiling them together lets it check that `App` uses `Greeter` correctly."
+      callout: { kind: tip, text: "`javac -d out -sourcepath src src/com/acme/app/App.java` does the same: the compiler follows the import and finds `Greeter.java` below `src` by its package path." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: srcG, label: "Greeter.java", sub: "src/com/acme/greeting", col: 0, row: 0, tone: blue, state: done }
+          - { id: srcA, label: "App.java", sub: "src/com/acme/app", col: 0, row: 2, tone: blue, state: done }
+          - { id: javac, label: "javac -d out", sub: "compiler", col: 1.5, row: 1, tone: amber, state: active }
+          - { id: clsG, label: "Greeter.class", sub: "not written yet", col: 3, row: 0 }
+          - { id: clsA, label: "App.class", sub: "not written yet", col: 3, row: 2 }
+          - { id: jvm, label: "java -cp out", sub: "com.acme.app.App", col: 4.5, row: 1 }
+        edges:
+          - { from: srcG, to: javac, state: flow }
+          - { from: srcA, to: javac, state: flow }
+          - { from: javac, to: clsG }
+          - { from: javac, to: clsA }
+          - { from: clsA, to: jvm }
+          - { from: clsG, to: jvm }
+    - title: "-d builds the package directories"
+      body: "The compiler reads each file's package statement and writes the class file below `out` in the matching directories, creating them as it goes. The output tree has the same shape as the source tree."
+      metrics:
+        - { label: "Created", value: "out/com/acme/greeting, out/com/acme/app" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: srcG, label: "Greeter.java", sub: "src/com/acme/greeting", col: 0, row: 0, tone: blue, state: dim }
+          - { id: srcA, label: "App.java", sub: "src/com/acme/app", col: 0, row: 2, tone: blue, state: dim }
+          - { id: javac, label: "javac -d out", sub: "compiler", col: 1.5, row: 1, tone: amber, state: done }
+          - { id: clsG, label: "Greeter.class", sub: "out/com/acme/greeting", col: 3, row: 0, tone: cyan, state: active }
+          - { id: clsA, label: "App.class", sub: "out/com/acme/app", col: 3, row: 2, tone: cyan, state: active }
+          - { id: jvm, label: "java -cp out", sub: "com.acme.app.App", col: 4.5, row: 1 }
+        edges:
+          - { from: srcG, to: javac, state: done }
+          - { from: srcA, to: javac, state: done }
+          - { from: javac, to: clsG, state: flow }
+          - { from: javac, to: clsA, state: flow }
+          - { from: clsA, to: jvm }
+          - { from: clsG, to: jvm }
+    - title: "Launch with a root and a full name"
+      body: "`java -cp out com.acme.app.App` gives the JVM a starting directory and a class name. It turns the name into `com/acme/app/App.class`, finds that file below `out` and loads it."
+      lines: [11, 15]
+      scene:
+        kind: flow
+        nodes:
+          - { id: srcG, label: "Greeter.java", sub: "src/com/acme/greeting", col: 0, row: 0, tone: blue, state: dim }
+          - { id: srcA, label: "App.java", sub: "src/com/acme/app", col: 0, row: 2, tone: blue, state: dim }
+          - { id: javac, label: "javac -d out", sub: "compiler", col: 1.5, row: 1, tone: amber, state: dim }
+          - { id: clsG, label: "Greeter.class", sub: "out/com/acme/greeting", col: 3, row: 0, tone: cyan, state: done }
+          - { id: clsA, label: "App.class", sub: "out/com/acme/app", col: 3, row: 2, tone: cyan, state: active }
+          - { id: jvm, label: "java -cp out", sub: "com.acme.app.App", col: 4.5, row: 1, tone: green, state: active }
+        edges:
+          - { from: srcG, to: javac, state: done }
+          - { from: srcA, to: javac, state: done }
+          - { from: javac, to: clsG, state: done }
+          - { from: javac, to: clsA, state: done }
+          - { from: clsA, to: jvm, state: flow }
+          - { from: clsG, to: jvm }
+    - title: "Greeter is loaded when it is needed"
+      body: "`main` starts. On line 17 the code creates a `Greeter` for the first time, so the JVM now looks up `com.acme.greeting.Greeter` the same way, below the same root."
+      lines: [17]
+      callout: { kind: insight, text: "The class file contains no import and no simple name. It refers to `com/acme/greeting/Greeter`, and the JVM resolves that name when the line runs." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: srcG, label: "Greeter.java", sub: "src/com/acme/greeting", col: 0, row: 0, tone: blue, state: dim }
+          - { id: srcA, label: "App.java", sub: "src/com/acme/app", col: 0, row: 2, tone: blue, state: dim }
+          - { id: javac, label: "javac -d out", sub: "compiler", col: 1.5, row: 1, tone: amber, state: dim }
+          - { id: clsG, label: "Greeter.class", sub: "out/com/acme/greeting", col: 3, row: 0, tone: cyan, state: active }
+          - { id: clsA, label: "App.class", sub: "out/com/acme/app", col: 3, row: 2, tone: cyan, state: done }
+          - { id: jvm, label: "java -cp out", sub: "com.acme.app.App", col: 4.5, row: 1, tone: green, state: active }
+        edges:
+          - { from: srcG, to: javac, state: done }
+          - { from: srcA, to: javac, state: done }
+          - { from: javac, to: clsG, state: done }
+          - { from: javac, to: clsA, state: done }
+          - { from: clsA, to: jvm, state: done }
+          - { from: clsG, to: jvm, state: flow }
+    - title: "The program prints its line"
+      body: "`greet` builds the text and `println` writes it. Two packages, two class files, one program."
+      lines: [6, 17]
+      output: "Hello, Nexora!"
+      scene:
+        kind: flow
+        nodes:
+          - { id: srcG, label: "Greeter.java", sub: "src/com/acme/greeting", col: 0, row: 0, tone: blue, state: dim }
+          - { id: srcA, label: "App.java", sub: "src/com/acme/app", col: 0, row: 2, tone: blue, state: dim }
+          - { id: javac, label: "javac -d out", sub: "compiler", col: 1.5, row: 1, tone: amber, state: dim }
+          - { id: clsG, label: "Greeter.class", sub: "out/com/acme/greeting", col: 3, row: 0, tone: cyan, state: done }
+          - { id: clsA, label: "App.class", sub: "out/com/acme/app", col: 3, row: 2, tone: cyan, state: done }
+          - { id: jvm, label: "java -cp out", sub: "com.acme.app.App", col: 4.5, row: 1, tone: green, state: done }
+        edges:
+          - { from: srcG, to: javac, state: done }
+          - { from: srcA, to: javac, state: done }
+          - { from: javac, to: clsG, state: done }
+          - { from: javac, to: clsA, state: done }
+          - { from: clsA, to: jvm, state: done }
+          - { from: clsG, to: jvm, state: done }
+    - title: "Two launches that fail"
+      body: "`java -cp out App` fails: there is no `out/App.class`. Changing into `out/com/acme/app` and typing `java App` fails too: the JVM finds `App.class`, but the name recorded inside is `com.acme.app.App`, not `App`. Both report “Could not find or load main class App”."
+      output: "Hello, Nexora!"
+      callout: { kind: warn, text: "Stay at the root and type the full name. The directory you stand in or pass to `-cp` must be the one that contains `com`." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: srcG, label: "Greeter.java", sub: "src/com/acme/greeting", col: 0, row: 0, tone: blue, state: dim }
+          - { id: srcA, label: "App.java", sub: "src/com/acme/app", col: 0, row: 2, tone: blue, state: dim }
+          - { id: javac, label: "javac -d out", sub: "compiler", col: 1.5, row: 1, tone: amber, state: dim }
+          - { id: clsG, label: "Greeter.class", sub: "out/com/acme/greeting", col: 3, row: 0, tone: cyan, state: done }
+          - { id: clsA, label: "App.class", sub: "out/com/acme/app", col: 3, row: 2, tone: cyan, state: done }
+          - { id: jvm, label: "java App", sub: "simple name only", col: 4.5, row: 1, tone: rose, state: error }
+        edges:
+          - { from: srcG, to: javac, state: done }
+          - { from: srcA, to: javac, state: done }
+          - { from: javac, to: clsG, state: done }
+          - { from: javac, to: clsA, state: done }
+          - { from: clsA, to: jvm, state: error }
+          - { from: clsG, to: jvm }
+
+examples:
+  - title: "The whole session, start to finish"
+    runnable: false
+    code: |
+      // File: src/com/acme/greeting/Greeter.java
+      package com.acme.greeting;
+
+      public class Greeter {
+          public String greet(String name) {
+              return "Hello, " + name + "!";
+          }
+      }
+
+      // File: src/com/acme/app/App.java
+      package com.acme.app;
+
+      import com.acme.greeting.Greeter;
+
+      public class App {
+          public static void main(String[] args) {
+              String who = args.length > 0 ? args[0] : "Nexora";
+              System.out.println(new Greeter().greet(who));
+          }
+      }
+
+      // Commands, typed in the directory that contains src:
+      //   javac -d out src/com/acme/greeting/Greeter.java src/com/acme/app/App.java
+      //   java -cp out com.acme.app.App
+      //   java -cp out com.acme.app.App Asha
+    notes:
+      - { lines: "2", text: "The package statement and the directory in the comment above it say the same thing in two notations." }
+      - { lines: "13", text: "A class in another package is named by import. Classes in the same package need none." }
+      - { lines: "23", text: "One command compiles both files and creates `out/com/acme/greeting/Greeter.class` and `out/com/acme/app/App.class`." }
+      - { lines: "24", text: "Prints `Hello, Nexora!`. The class name is fully qualified and has no `.class` ending." }
+      - { lines: "25", text: "Prints `Hello, Asha!`. Words after the class name are passed to `main` in `args`." }
+  - title: "At run time only full names exist"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              load("java.util.ArrayList");
+              load("ArrayList");
+          }
+
+          static void load(String name) {
+              try {
+                  Class<?> type = Class.forName(name);
+                  System.out.println("Loaded " + type.getName());
+              } catch (ClassNotFoundException e) {
+                  System.out.println("Not found: " + e.getMessage());
+              }
+          }
+      }
+    notes:
+      - { lines: "3", text: "`Class.forName` asks the JVM to find a class by name while the program runs — the same lookup the launcher does for the main class." }
+      - { lines: "4", text: "A simple name is not enough. The JVM has no imports to consult; it looks for a class called `ArrayList` in the unnamed package and finds none." }
+      - { lines: "8-13", text: "`try` and `catch` handle the failure instead of letting it stop the program. The next phase covers them in full." }
+    output: |
+      Loaded java.util.ArrayList
+      Not found: ArrayList
+  - title: "What compiling without -d does"
+    runnable: false
+    code: |
+      // Before:
+      //   src/com/acme/app/App.java
+      //
+      // javac src/com/acme/app/App.java
+      //
+      // After:
+      //   src/com/acme/app/App.java
+      //   src/com/acme/app/App.class      <- next to the source
+      //
+      // java -cp src com.acme.app.App     works: src is a valid root
+    notes:
+      - { lines: "4", text: "With no `-d`, the class file is written beside the source file." }
+      - { lines: "10", text: "It runs only because the source directories already mirror the package. Source and compiled files are now mixed in one tree, which is why projects always compile to a separate output directory." }
+
+useCases:
+  - "Understanding what an IDE's Run button or a build tool's compile step is doing on your behalf."
+  - "Compiling and running a small multi-package program on a server or in a container where only a JDK is available."
+  - "Working out why a class that plainly exists on disk is reported as not found."
+  - "Writing build or launch scripts that pass the right root and class name."
+
+mistakes:
+  - title: "Running from inside the package directory"
+    detail: "After `cd out/com/acme/app`, `java App` finds `App.class` but rejects it: the class inside is named `com.acme.app.App`. The launcher reports that it could not find or load the main class, with a `NoClassDefFoundError` that mentions a wrong name."
+    fix: "Run from the root with the full name: `java -cp out com.acme.app.App`."
+  - title: "Giving java a path instead of a name"
+    detail: "`java out/com/acme/app/App.class` and `java com/acme/app/App.class` are not class names. The launcher treats the text as a name and finds nothing."
+    fix: "Put the directory in `-cp` and give the dotted class name with no extension."
+  - title: "Pointing the classpath at the wrong level"
+    detail: "`java -cp out/com/acme/app com.acme.app.App` makes the JVM look for `out/com/acme/app/com/acme/app/App.class`."
+    fix: "The classpath entry is the directory that contains the first package directory — here, `out`."
+  - title: "Forgetting to compile a class the program uses"
+    detail: "Compiling only `App.java` without `-sourcepath` from a directory where `Greeter.java` cannot be found gives `package com.acme.greeting does not exist`."
+    fix: "List every source file, or pass `-sourcepath src` so the compiler can find the rest by package path."
+  - title: "Stale class files in the output directory"
+    detail: "Deleting or renaming a source file does not delete its old class file. The program keeps running against a class that no longer exists in the source."
+    fix: "Delete the output directory before a clean build. Build tools call this `clean`."
+
+bestPractices:
+  - "Keep sources and compiled classes in separate trees: `src` (or `src/main/java`) and `out` (or `target/classes`, `build/classes`)."
+  - "Always compile with `-d`."
+  - "Run from the project root and pass the output root with `-cp`, so commands work the same from scripts."
+  - "Use `--release` to state the Java version you are building for."
+  - "Do this by hand a few times, then let a build tool do it; knowing the commands turns its error messages into plain sentences."
+
+comparison:
+  title: "javac and java"
+  columns: ["Question", "`javac`", "`java`"]
+  rows:
+    - ["What you give it", "Source **file** paths: `src/com/acme/app/App.java`", "One **class name**: `com.acme.app.App`"]
+    - ["How many at once", "Any number of files", "One main class per launch"]
+    - ["Where it looks for other classes", "`-cp` for compiled classes, `-sourcepath` for sources", "`-cp` only"]
+    - ["Where output goes", "Below the `-d` directory, in package directories", "Nothing is written"]
+    - ["Extra words on the command line", "More files or options", "Arguments delivered to `main` in `args`"]
+
+interview:
+  - q: "How do you compile and run a class that is in a package?"
+    a: "Compile with `javac -d <outputDir> <source files>`; the compiler creates the package directories below the output directory. Run with `java -cp <outputDir> <fully.qualified.ClassName>`. The classpath entry is the root above the top-level package directory, and the class is always named in full."
+  - q: "What does the `-d` option of `javac` do?"
+    a: "It sets the root directory for generated class files. Each class is written into a sub-directory path that matches its package, and missing directories are created. Without it, class files are written next to their source files."
+  - q: "Why does `java App` fail when run from the directory that contains `App.class` of package `com.acme.app`?"
+    a: "The launcher looks for a class named `App` in the unnamed package. It finds a file `App.class`, but the class defined in it is `com.acme.app.App`, so the loader throws `NoClassDefFoundError` for a wrong name. The class has to be requested by its fully qualified name from a root that contains `com/acme/app`."
+  - q: "Can you compile several classes with one command? Can you run several?"
+    a: "`javac` accepts any number of source files and compiles them together. `java` starts one JVM with one main class; other classes are loaded as that program uses them. To run two programs you start two JVMs."
+
+exercise:
+  title: "Where is the class file?"
+  prompt: |
+    Do by hand what the launcher does. Complete `classFilePath` so that it returns the path of the class file for a fully qualified class name below a given root directory: dots become `/`, and `.class` is added at the end.
+
+    The third call checks a class in the unnamed package, which has no dots in its name.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println(classFilePath("out", "com.acme.app.App"));
+            System.out.println(classFilePath("out", "com.acme.greeting.Greeter"));
+            System.out.println(classFilePath("build/classes", "Main"));
+        }
+
+        static String classFilePath(String root, String className) {
+            // Turn the class name into a path below root.
+            return "";
+        }
+    }
+  expectedOutput: |
+    out/com/acme/app/App.class
+    out/com/acme/greeting/Greeter.class
+    build/classes/Main.class
+  hints:
+    - "`className.replace('.', '/')` swaps every dot for a slash."
+    - "Join the root, a slash, the converted name and `.class`."
+
+checkpoint:
+  - type: mcq
+    prompt: "`Report.java` begins with `package org.example.reports;`. After `javac -d classes Report.java`, which command runs it?"
+    options:
+      - "`java classes/org/example/reports/Report`"
+      - "`java -cp classes Report`"
+      - "`java -cp classes org.example.reports.Report`"
+      - "`java -cp classes/org/example/reports Report`"
+    answer: 2
+    explain: "The classpath is the root that contains the `org` directory, and the class is named in full. Option 2 looks for `classes/Report.class`; option 4 finds the file but the class inside it is not called `Report`."
+  - type: mcq
+    prompt: "What does `javac -d out src/com/acme/app/App.java` do if the directory `out` does not exist?"
+    options:
+      - "It fails: the output directory must be created first"
+      - "It creates `out` and the package directories below it"
+      - "It writes `App.class` next to `App.java` instead"
+      - "It writes `out/App.class` without package directories"
+    answer: 1
+    explain: "The compiler creates the output directory and every package sub-directory it needs. Writing next to the source is what happens only when `-d` is left out."
+  - type: mcq
+    prompt: "In `java -cp out com.acme.app.App -v report.txt`, what are `-v` and `report.txt`?"
+    options:
+      - "Options for the JVM"
+      - "Two more classes to run"
+      - "Arguments passed to `main` as `args[0]` and `args[1]`"
+      - "An error: nothing may follow the class name"
+    answer: 2
+    explain: "Everything after the main class name belongs to the program, even if it looks like an option. JVM options must come before the class name."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String name = "java.time.LocalDate";
+              String path = name.replace('.', '/') + ".class";
+              System.out.println(path);
+              System.out.println(path.split("/").length);
+          }
+      }
+    options:
+      - "java/time/LocalDate.class then 3"
+      - "java/time/LocalDate/class then 4"
+      - "java.time.LocalDate.class then 1"
+      - "java/time/LocalDate.class then 4"
+    answer: 0
+    explain: "The dots are replaced before `.class` is appended, so the extension keeps its dot. The path has three parts — two package directories and the file — which is the directory depth a loader walks for this class."
+
+related: [packages, imports, classpath]
+references:
+  - { label: "javac — the Java compiler (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/javac.html" }
+  - { label: "java — the launcher (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" }
+  - { label: "Packages — dev.java", url: "https://dev.java/learn/packages/" }

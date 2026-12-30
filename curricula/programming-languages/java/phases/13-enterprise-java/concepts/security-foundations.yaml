@@ -1,0 +1,17 @@
+id: "security-foundations"
+title: "Security foundations"
+summary: "Who are you, and what are you allowed to do: authentication and authorization are separate questions. Covers password storage with a slow salted hash, sessions versus tokens, transport encryption, and the request-level attacks every web developer must recognise."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Distinguish authentication from authorization and identify where each is enforced."
+  - "Explain why passwords are stored with bcrypt or Argon2 and never with a fast hash or reversible encryption."
+  - "Compare session-cookie and bearer-token authentication."
+  - "Describe injection, cross-site scripting and cross-site request forgery and the standard defence for each."
+prerequisites:
+  - "servlet-filters-and-sessions"
+  - "rest-api-design"
+covers:
+  - "r13.security-foundations"

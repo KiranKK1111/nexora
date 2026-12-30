@@ -1,0 +1,17 @@
+id: "gc-logs"
+title: "GC logs"
+summary: "Turn on unified logging with `-Xlog:gc*` — the single logging framework that replaced the old `-XX:+PrintGC...` flags in Java 9 — and read a log line: the kind of collection, heap before and after, and the pause."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Enable GC logging to a rotating file with `-Xlog` tags, levels and outputs."
+  - "Read pause time and heap occupancy before and after from a G1 log line."
+  - "Recognise the signatures of a leak, an undersized heap and too-frequent full collections."
+  - "Translate legacy `-XX:+PrintGCDetails`-style flags into their `-Xlog` equivalents."
+prerequisites:
+  - "g1-collector"
+  - "jvm-flags"
+covers:
+  - "r10.gc-logs"

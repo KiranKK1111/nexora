@@ -1,0 +1,552 @@
+id: bitwise-and-shift-operators
+title: "Bitwise and shift operators"
+summary: "Work on the individual bits of an integer: combine them with `&`, `|` and `^`, flip them with `~`, and slide them left and right with `<<`, `>>` and `>>>`."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Compute `&`, `|`, `^` and `~` on small integers by writing out the bits."
+  - "Predict the result of `<<`, `>>` and `>>>`, including on negative numbers."
+  - "Set, clear, toggle and test a single bit using a mask."
+  - "Explain why `>>` keeps the sign and `>>>` does not."
+  - "State what happens when the shift distance is 32 or more."
+prerequisites: [integer-types, literals, type-conversion, assignment-operators, logical-operators]
+covers:
+  - n20.bitwise-operators
+
+why: |
+  Every integer in a Java program is stored as a row of bits, and sometimes the bits themselves are the data. A file permission is three on/off switches. A colour is three small numbers packed into one `int`. A network packet, an image format and a hash function are all defined in terms of "bits 4 to 7 of this byte".
+
+  Arithmetic operators treat the row as one number. The bitwise and shift operators let you reach inside it: read one bit, switch one on, move a group of bits to a different position. You will not use them every day, but when you read the source of `HashMap`, work with binary data or keep a set of flags in a single field, nothing else does the job.
+
+analogy: |
+  Picture a row of eight light switches on a wall. A number is one particular pattern of switches up and down.
+
+  - `&` with a second pattern is a stencil: a light stays on only where the stencil also has a hole.
+  - `|` switches on every light that the second pattern has on, and leaves the rest alone.
+  - `^` flips exactly the switches that the second pattern marks.
+  - `~` flips every switch on the wall.
+  - A shift slides the whole pattern sideways along the wall. Switches pushed past the end are gone, and fresh ones appear at the other end.
+
+  The switches are the bits, and the second pattern is called a **mask**.
+
+explain:
+  beginner: |
+    A bit is a single 0 or 1. An `int` is a row of 32 of them. The number 12 is `1100` in binary (8 + 4), with 28 zeros in front.
+
+    Four operators combine or change the bits of integers, working on each bit position separately:
+
+    - `a & b` (**and**): a result bit is 1 only where **both** numbers have a 1.
+    - `a | b` (**or**): a result bit is 1 where **at least one** number has a 1.
+    - `a ^ b` (**exclusive or**, "xor"): a result bit is 1 where the two bits **differ**.
+    - `~a` (**complement**): every bit is flipped.
+
+    Three operators move the whole row sideways:
+
+    - `a << n` shifts the bits `n` places to the left. Zeros fill the gap on the right. Each place doubles the number: `5 << 1` is 10.
+    - `a >> n` shifts `n` places to the right. Each place halves the number: `40 >> 2` is 10.
+    - `a >>> n` also shifts right, but always fills the gap on the left with zeros.
+
+    To look at the bits of a number, print `Integer.toBinaryString(number)`.
+  intermediate: |
+    **Operand types.** These operators accept the integer types: `byte`, `short`, `char`, `int` and `long`. They do not work on `float` or `double`. As with arithmetic, operands narrower than `int` are widened to `int` first, so the result is an `int` (or a `long` if either operand of `&`, `|`, `^` is a `long`). `&`, `|` and `^` also accept two `boolean` operands, where they are the non-short-circuit logical operators from the previous lesson. `~` is for integers only; `!` is for booleans only.
+
+    **Complement and negative numbers.** Java integers use two's complement, so flipping every bit gives `~x == -x - 1`. `~12` is -13, `~0` is -1 (all 32 bits set), and `~-1` is 0.
+
+    **Masks.** A mask is a number whose 1 bits mark the positions you care about. With one-bit masks such as 1, 2, 4, 8 you can treat an `int` as a set of switches:
+
+    - **set** a bit: `flags = flags | MASK` (short: `flags |= MASK`)
+    - **clear** a bit: `flags = flags & ~MASK` (`flags &= ~MASK`)
+    - **toggle** a bit: `flags = flags ^ MASK` (`flags ^= MASK`)
+    - **test** a bit: `(flags & MASK) != 0`
+
+    The parentheses in the test are required: `!=` binds tighter than `&`.
+
+    **Left shift.** `x << n` multiplies by 2 to the power `n`, as long as no 1 bit is pushed out of the top. `1 << 31` puts a 1 into the sign bit and gives -2147483648.
+
+    **Two right shifts.** They differ in what enters on the left:
+
+    - `>>` (signed) copies the **sign bit**, so negative numbers stay negative: `-8 >> 1` is -4.
+    - `>>>` (unsigned) always brings in **zeros**, so a negative number becomes a large positive one: `-8 >>> 28` is 15, because only the top four 1 bits are left.
+
+    For non-negative numbers the two give the same result.
+
+    **Shift distance.** Only the lowest 5 bits of the distance are used for an `int` (the lowest 6 for a `long`). In other words the distance is taken modulo 32 (or 64): `1 << 32` is 1, not 0, and `1 << 33` is 2. To shift a `long`, the **left** operand must be a `long`: `1L << 32` is 4294967296.
+
+    **Compound forms.** `&=`, `|=`, `^=`, `<<=`, `>>=` and `>>>=` update a variable in place and, like every compound assignment, include a cast back to the variable's type.
+  advanced: |
+    **The type of a shift is the promoted type of its left operand only.** The right operand does not take part in binary numeric promotion: `1 << 40L` is still an `int` shift, with distance `40 & 31 = 8`, giving 256. A negative distance is masked the same way, so `x << -1` is `x << 31`.
+
+    **`>>` is not quite division.** It rounds toward negative infinity, whereas `/` rounds toward zero: `-7 >> 1` is -4 but `-7 / 2` is -3. For non-negative values they agree, and the JIT compiler turns a division by a constant power of two into shifts by itself — write `/ 2` when you mean "half".
+
+    **`>>>` on `byte` and `short` surprises.** The operand is first widened to a 32-bit `int` with sign extension, and only then shifted. For `byte b = -8`, `b >>> 1` is 2147483644, and casting that back to `byte` gives -4 — exactly what `>>` would have given. To treat a byte as an unsigned value 0–255, mask it first: `(b & 0xFF) >>> 1` is 124.
+
+    **Idioms worth recognising.**
+
+    - `(low + high) >>> 1` is the midpoint of two non-negative `int` values that stays correct even when the sum overflows; it is how the JDK's binary search computes its middle index.
+    - `hash & (length - 1)` equals `hash % length` when `length` is a power of two and never produces a negative index. `HashMap` picks its bucket this way, after mixing the high bits down with `h ^ (h >>> 16)`.
+    - `(value >> shift) & mask` extracts a packed field; `(a << 16) | (b << 8) | c` packs three bytes into one `int`.
+    - `x & (x - 1)` clears the lowest set bit; `x & -x` isolates it.
+
+    **Library support.** `Integer` and `Long` provide `bitCount`, `highestOneBit`, `numberOfLeadingZeros`, `numberOfTrailingZeros`, `rotateLeft`, `reverse` and the formatters `toBinaryString` and `toHexString`. HotSpot replaces most of them with a single processor instruction. For sets of named flags, `EnumSet` gives the same compact bit representation with type safety, and `BitSet` handles more bits than fit in a `long`.
+
+    The XOR swap trick (`a ^= b; b ^= a; a ^= b;`) works, saves nothing and is harder to read than a temporary variable. Leave it for puzzles.
+
+walkthrough:
+  title: "One bit at a time"
+  intro: "An `int` has 32 bits. To keep the picture readable only the lowest 8 are drawn until the final step. For 12 and 10 the 24 hidden bits are all 0."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int a = 12;
+            int b = 10;
+            System.out.println(a & b);
+            System.out.println(a | b);
+            System.out.println(a ^ b);
+            System.out.println(~a);
+            System.out.println(a << 2);
+            System.out.println(-8 >> 1);
+            System.out.println(-8 >>> 28);
+        }
+    }
+  steps:
+    - title: "Two numbers as rows of bits"
+      body: "12 is 8 + 4, so it has 1 bits in the 8s and 4s places. 10 is 8 + 2. A bitwise operator never looks at these as whole numbers — it works down each column separately."
+      lines: [3, 4]
+      scene:
+        kind: cells
+        rows:
+          - label: "a = 12"
+            indices: false
+            cells: ["0", "0", "0", "0", "1", "1", "0", "0"]
+            caption: "place values: 128  64  32  16  8  4  2  1"
+          - label: "b = 10"
+            indices: false
+            cells: ["0", "0", "0", "0", "1", "0", "1", "0"]
+    - title: "& keeps a 1 where both have a 1"
+      body: "Column by column: the result bit is 1 only if the bit in `a` **and** the bit in `b` are both 1. That is true in the 8s column only, so the result is 8."
+      lines: [5]
+      output: "8"
+      scene:
+        kind: cells
+        rows:
+          - label: "a = 12"
+            indices: false
+            cells: ["0", "0", "0", "0", { v: "1", state: compare }, "1", "0", "0"]
+            caption: "place values: 128  64  32  16  8  4  2  1"
+          - label: "b = 10"
+            indices: false
+            cells: ["0", "0", "0", "0", { v: "1", state: compare }, "0", "1", "0"]
+          - label: "a & b = 8"
+            indices: false
+            cells: ["0", "0", "0", "0", { v: "1", state: found }, "0", "0", "0"]
+    - title: "| keeps a 1 where either has a 1"
+      body: "The result bit is 1 if `a` **or** `b` (or both) has a 1 in that column. Three columns qualify — 8, 4 and 2 — so the result is 14."
+      lines: [6]
+      output: "8\n14"
+      scene:
+        kind: cells
+        rows:
+          - label: "a = 12"
+            indices: false
+            cells: ["0", "0", "0", "0", { v: "1", state: compare }, { v: "1", state: compare }, "0", "0"]
+            caption: "place values: 128  64  32  16  8  4  2  1"
+          - label: "b = 10"
+            indices: false
+            cells: ["0", "0", "0", "0", { v: "1", state: compare }, "0", { v: "1", state: compare }, "0"]
+          - label: "a | b = 14"
+            indices: false
+            cells: ["0", "0", "0", "0", { v: "1", state: found }, { v: "1", state: found }, { v: "1", state: found }, "0"]
+    - title: "^ keeps a 1 where the bits differ"
+      body: "Exclusive or asks: are the two bits different? In the 8s column both are 1, so the result is 0 there. In the 4s and 2s columns exactly one of them is 1, so the result is 4 + 2 = 6."
+      lines: [7]
+      output: "8\n14\n6"
+      callout: { kind: insight, text: "`^` with a 1 flips a bit, `^` with a 0 leaves it alone. That makes it the toggle operator." }
+      scene:
+        kind: cells
+        rows:
+          - label: "a = 12"
+            indices: false
+            cells: ["0", "0", "0", "0", "1", { v: "1", state: compare }, { v: "0", state: compare }, "0"]
+            caption: "place values: 128  64  32  16  8  4  2  1"
+          - label: "b = 10"
+            indices: false
+            cells: ["0", "0", "0", "0", "1", { v: "0", state: compare }, { v: "1", state: compare }, "0"]
+          - label: "a ^ b = 6"
+            indices: false
+            cells: ["0", "0", "0", "0", "0", { v: "1", state: found }, { v: "1", state: found }, "0"]
+    - title: "~ flips every bit"
+      body: "The complement takes one operand and inverts all of its bits — including the 24 that are not drawn, which turn from 0 to 1. The leftmost bit of an `int` is the sign bit, so the result is negative: `~12` is -13. In general `~x` equals `-x - 1`."
+      lines: [8]
+      output: "8\n14\n6\n-13"
+      scene:
+        kind: cells
+        rows:
+          - label: "a = 12"
+            indices: false
+            cells: ["0", "0", "0", "0", "1", "1", "0", "0"]
+            caption: "hidden upper 24 bits: all 0"
+          - label: "~a = -13"
+            indices: false
+            cells: [{ v: "1", state: new }, { v: "1", state: new }, { v: "1", state: new }, { v: "1", state: new }, { v: "0", state: new }, { v: "0", state: new }, { v: "1", state: new }, { v: "1", state: new }]
+            caption: "hidden upper 24 bits: all 1"
+    - title: "<< slides the bits to the left"
+      body: "`a << 2` moves every bit two places toward the high end. Two zeros come in on the right. The two 1 bits now sit in the 32s and 16s places: 48, which is 12 × 4. Each place shifted left doubles the value."
+      lines: [9]
+      output: "8\n14\n6\n-13\n48"
+      scene:
+        kind: cells
+        rows:
+          - label: "a = 12"
+            indices: false
+            cells: ["0", "0", "0", "0", { v: "1", state: active }, { v: "1", state: active }, "0", "0"]
+            caption: "place values: 128  64  32  16  8  4  2  1"
+          - label: "a << 2 = 48"
+            indices: false
+            cells: ["0", "0", { v: "1", state: moved }, { v: "1", state: moved }, "0", "0", { v: "0", state: new }, { v: "0", state: new }]
+            caption: "two zeros enter on the right"
+    - title: ">> slides right and copies the sign bit"
+      body: "-8 is stored as all 1 bits except the lowest three. `-8 >> 1` moves everything one place to the right; the bit that falls off the end is lost. The gap on the left is filled with a **copy of the sign bit**, a 1, so the number stays negative: -4."
+      lines: [10]
+      output: "8\n14\n6\n-13\n48\n-4"
+      scene:
+        kind: cells
+        rows:
+          - label: "-8"
+            indices: false
+            cells: [{ v: "1", state: active }, "1", "1", "1", "1", "0", "0", "0"]
+            caption: "leftmost bit = sign bit; hidden upper 24 bits: all 1"
+          - label: "-8 >> 1 = -4"
+            indices: false
+            cells: [{ v: "1", state: new }, { v: "1", state: moved }, { v: "1", state: moved }, { v: "1", state: moved }, { v: "1", state: moved }, { v: "1", state: moved }, { v: "0", state: moved }, { v: "0", state: moved }]
+            caption: "a copy of the sign bit enters on the left"
+    - title: ">>> slides right and fills with zeros"
+      body: "This row shows the real 32-bit width: the top 8 bits, a gap standing for the middle 16, and the low 8 bits. `-8 >>> 28` moves everything 28 places right and fills the left with **zeros**, whatever the sign was. Only the top four bits survive, landing in the lowest four places: 15."
+      lines: [11]
+      output: "8\n14\n6\n-13\n48\n-4\n15"
+      callout: { kind: warn, text: "`>>>` ignores the sign, so a negative number becomes a large positive one. Use `>>` for arithmetic and `>>>` when the bits are just bits." }
+      scene:
+        kind: cells
+        rows:
+          - label: "-8 (32 bits)"
+            indices: false
+            cells: [{ v: "1", state: active }, { v: "1", state: active }, { v: "1", state: active }, { v: "1", state: active }, "1", "1", "1", "1", { v: "…", state: dim }, "1", "1", "1", "1", "1", "0", "0", "0"]
+            caption: "… = the 16 middle bits, all 1 here"
+          - label: "-8 >>> 28 = 15"
+            indices: false
+            cells: [{ v: "0", state: new }, { v: "0", state: new }, { v: "0", state: new }, { v: "0", state: new }, { v: "0", state: new }, { v: "0", state: new }, { v: "0", state: new }, { v: "0", state: new }, { v: "…", state: dim }, { v: "0", state: new }, { v: "0", state: new }, { v: "0", state: new }, { v: "0", state: new }, { v: "1", state: moved }, { v: "1", state: moved }, { v: "1", state: moved }, { v: "1", state: moved }]
+            caption: "… = the 16 middle bits, all 0 here; 28 zeros entered on the left"
+
+examples:
+  - title: "Looking at the bits"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int a = 12;
+              int b = 10;
+              System.out.println(Integer.toBinaryString(a));
+              System.out.println(Integer.toBinaryString(b));
+              System.out.println(Integer.toBinaryString(a & b));
+              System.out.println(Integer.toBinaryString(a | b));
+              System.out.println(Integer.toBinaryString(a ^ b));
+              System.out.println(Integer.toBinaryString(~a));
+          }
+      }
+    notes:
+      - { lines: "5", text: "`Integer.toBinaryString` returns the bits as text, without leading zeros." }
+      - { lines: "9", text: "6 is `00000110`; the leading zeros are not printed, so you see `110`." }
+      - { lines: "10", text: "A negative number has a 1 in the top bit, so all 32 digits appear: 28 ones followed by `0011`." }
+    output: |
+      1100
+      1010
+      1000
+      1110
+      110
+      11111111111111111111111111110011
+  - title: "Flags: several switches in one int"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              final int READ = 0b001;
+              final int WRITE = 0b010;
+              final int EXECUTE = 0b100;
+
+              int permissions = READ | WRITE;
+              System.out.println(permissions);
+              System.out.println((permissions & WRITE) != 0);
+              System.out.println((permissions & EXECUTE) != 0);
+
+              permissions |= EXECUTE;
+              System.out.println(permissions);
+
+              permissions &= ~WRITE;
+              System.out.println(permissions);
+
+              permissions ^= READ;
+              System.out.println(permissions);
+          }
+      }
+    notes:
+      - { lines: "3-5", text: "Each flag is a number with exactly one bit set: 1, 2 and 4, written here as binary literals." }
+      - { lines: "7", text: "`|` combines flags. `011` is 3: read and write are on." }
+      - { lines: "9-10", text: "Test a flag: `&` with its mask leaves either the mask or zero. The parentheses are required." }
+      - { lines: "12", text: "Set a flag: `111` is 7." }
+      - { lines: "15", text: "Clear a flag: `~WRITE` has every bit on except the write bit, so `&` keeps everything else. `101` is 5." }
+      - { lines: "18", text: "Toggle a flag: read was on, so `^` switches it off. `100` is 4." }
+    output: |
+      3
+      true
+      false
+      7
+      5
+      4
+  - title: "The three shifts"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(5 << 1);
+              System.out.println(5 << 3);
+              System.out.println(40 >> 2);
+              System.out.println(-8 >> 1);
+              System.out.println(-8 >>> 28);
+              System.out.println(-1 >>> 28);
+              System.out.println(1 << 31);
+              System.out.println(1 << 32);
+              System.out.println(1L << 32);
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "Shifting left by `n` multiplies by 2 to the power `n`: 5 × 2 and 5 × 8." }
+      - { lines: "5-6", text: "Shifting right by `n` divides by 2 to the power `n`, and `>>` keeps the sign." }
+      - { lines: "7-8", text: "`>>>` brings in zeros. After 28 places only the top four bits remain, and for both -8 and -1 those are `1111`, which is 15." }
+      - { lines: "9", text: "The single 1 bit lands in the sign position: the smallest `int`." }
+      - { lines: "10", text: "For an `int` the distance is taken modulo 32, so this is `1 << 0`." }
+      - { lines: "11", text: "With a `long` on the left there are 64 bits to shift within, and the distance 32 is used as written." }
+    output: |
+      10
+      40
+      10
+      -4
+      15
+      15
+      -2147483648
+      1
+      4294967296
+  - title: "Packing three numbers into one int"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int rgb = 0x336699;
+
+              int red = (rgb >> 16) & 0xFF;
+              int green = (rgb >> 8) & 0xFF;
+              int blue = rgb & 0xFF;
+              System.out.println(red + " " + green + " " + blue);
+
+              int packed = (red << 16) | (green << 8) | blue;
+              System.out.println(Integer.toHexString(packed));
+              System.out.println(packed == rgb);
+          }
+      }
+    notes:
+      - { lines: "3", text: "A colour as it is commonly stored: two hexadecimal digits (8 bits) each for red, green and blue." }
+      - { lines: "5-7", text: "Unpack: shift the wanted 8 bits down to the bottom, then `& 0xFF` keeps only those 8 bits. 0x33 is 51, 0x66 is 102, 0x99 is 153." }
+      - { lines: "10", text: "Pack: shift each part to its position and combine with `|`. The parts do not overlap, so nothing is lost." }
+    output: |
+      51 102 153
+      336699
+      true
+  - title: "Narrow types are widened to int first"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              byte small = -8;
+              System.out.println(small >> 1);
+              System.out.println(small >>> 1);
+              System.out.println((byte) (small >>> 1));
+              System.out.println((small & 0xFF) >>> 1);
+              System.out.println(~5);
+          }
+      }
+    notes:
+      - { lines: "5", text: "`small` becomes the 32-bit `int` -8 before the shift, so the zero enters at bit 31, not at bit 7. The result is a huge positive `int`." }
+      - { lines: "6", text: "Cast back to `byte` and the low 8 bits are `11111100`, which is -4 — the same as `>>`. On a `byte`, `>>>` cannot do what its name suggests." }
+      - { lines: "7", text: "`& 0xFF` turns the byte into its unsigned value, 248, first. Half of that is 124." }
+      - { lines: "8", text: "`~x` is always `-x - 1`." }
+    output: |
+      -4
+      2147483644
+      -4
+      124
+      -6
+
+useCases:
+  - "Flag sets: permissions, feature switches, formatting options, the modifiers of a class or method."
+  - "Packing and unpacking fields: colours, IPv4 addresses, dates squeezed into one number, binary file and network formats."
+  - "Hashing and checksums: mixing bits with `^` and shifts, as `HashMap` does when it spreads a hash code."
+  - "Fast index arithmetic when a size is a power of two: `index & (size - 1)`."
+  - "Reading bytes as unsigned values with `& 0xFF`."
+
+mistakes:
+  - title: "Testing a flag without parentheses"
+    detail: "`flags & MASK != 0` is grouped as `flags & (MASK != 0)` because `!=` has higher precedence than `&`. That is an `int` combined with a `boolean`, and the compiler rejects it."
+    fix: "Always parenthesise the bit operation: `(flags & MASK) != 0`."
+  - title: "Using ^ as a power operator"
+    detail: "`2 ^ 3` is not 8. It is the exclusive or of `10` and `11` in binary, which is `01`: 1. Java has no power operator."
+    fix: "Use `Math.pow(2, 3)` for a `double` result, or `1 << 3` for a power of two."
+  - title: "Expecting >>> to work on a byte or short"
+    detail: "The value is sign-extended to 32 bits before the shift, so the zeros enter far above the 8 bits you care about. After narrowing back, the result is the same as `>>`."
+    fix: "Mask first to get the unsigned value: `(b & 0xFF) >>> n`."
+  - title: "Shifting an int by 32 or more"
+    detail: "`1 << 32` is 1 and `x >>> 32` is `x`, because only the lowest five bits of the distance are used. Code that builds a mask with `(1 << bits) - 1` breaks when `bits` reaches 32."
+    fix: "Use a `long` left operand (`1L << bits`) when the distance can be 32 or more, and handle the full-width case separately."
+  - title: "Assigning a shift result back to a byte"
+    detail: "`byte b = 4; b = b << 1;` does not compile: the operand was widened, so `b << 1` is an `int`."
+    fix: "Use the compound form `b <<= 1`, which includes the cast, or cast explicitly. Better still, keep bit work in `int` or `long`."
+  - title: "Confusing ~ with !"
+    detail: "`!` inverts a `boolean`; `~` inverts the bits of an integer. `~flag` on a boolean and `!count` on an int are both compile-time errors."
+    fix: "`!` for conditions, `~` for bit patterns — usually to build a clearing mask such as `~MASK`."
+
+bestPractices:
+  - "Give every mask a named constant and write it so the bit is visible: `1 << 3`, `0b1000` or `0x08`, not a bare `8`."
+  - "Parenthesise every bitwise sub-expression that sits next to a comparison or arithmetic operator."
+  - "Do bit manipulation in `int` or `long`. Convert a `byte` with `& 0xFF` as it comes in."
+  - "Use `>>` when the value is a signed number and `>>>` when it is a bit pattern."
+  - "Write `* 2` and `/ 2` when you mean arithmetic; keep shifts for code that is genuinely about bits."
+  - "Reach for the library first: `Integer.bitCount`, `Integer.toBinaryString`, `EnumSet` and `BitSet` are clearer than hand-written tricks."
+
+performance: |
+  Each of these operators is a single machine instruction and costs about as much as an addition. Replacing multiplication or division by a shift in source code gains nothing: the JIT compiler performs that substitution itself when it is valid. The real saving is in memory and in comparisons — thirty-two flags in one `int` occupy four bytes, and testing several of them at once is a single `&`.
+
+comparison:
+  title: "The seven operators at a glance"
+  columns: ["Operator", "Name", "Rule", "Example", "Result"]
+  rows:
+    - ["`&`", "AND", "1 where both bits are 1", "`12 & 10`", "8"]
+    - ["`|`", "OR", "1 where at least one bit is 1", "`12 | 10`", "14"]
+    - ["`^`", "XOR", "1 where the bits differ", "`12 ^ 10`", "6"]
+    - ["`~`", "Complement", "Every bit flipped", "`~12`", "-13"]
+    - ["`<<`", "Left shift", "Zeros enter on the right", "`12 << 2`", "48"]
+    - ["`>>`", "Signed right shift", "Copies of the sign bit enter on the left", "`-8 >> 1`", "-4"]
+    - ["`>>>`", "Unsigned right shift", "Zeros enter on the left", "`-8 >>> 28`", "15"]
+
+interview:
+  - q: "What is the difference between `>>` and `>>>`?"
+    a: "Both shift bits to the right. `>>` is the signed (arithmetic) shift: it fills the vacated positions with copies of the sign bit, so a negative number stays negative. `>>>` is the unsigned (logical) shift: it fills with zeros, so a negative `int` becomes a large positive value. For non-negative operands they give the same result. There is no `<<<` because a left shift fills with zeros either way."
+  - q: "What does `1 << 32` evaluate to for an int, and why?"
+    a: "1. For an `int` left operand only the lowest five bits of the shift distance are used, so the distance 32 becomes 0. For a `long` left operand six bits are used, so `1L << 32` really is 2 to the power 32."
+  - q: "How do you set, clear, toggle and test bit n of an int?"
+    a: "With the mask `1 << n`: set with `x |= mask`, clear with `x &= ~mask`, toggle with `x ^= mask`, and test with `(x & mask) != 0`."
+  - q: "What is `~x` in terms of ordinary arithmetic?"
+    a: "`-x - 1`. In two's complement, negating a number is flipping all the bits and adding one, so flipping alone gives one less than the negation. `~0` is -1 and `~-1` is 0."
+  - q: "Why is `-7 >> 1` not the same as `-7 / 2`?"
+    a: "The shift rounds toward negative infinity and gives -4; integer division rounds toward zero and gives -3. They agree only for non-negative values or when the division is exact."
+  - q: "For `byte b = -8`, why is `b >>> 1` not 124?"
+    a: "The byte is promoted to an `int` with sign extension before the shift, giving the 32-bit pattern of -8. Shifting that right by one place with zero fill gives 2147483644. To get 124 the byte must first be converted to its unsigned value: `(b & 0xFF) >>> 1`."
+
+exercise:
+  title: "Four text-style flags"
+  prompt: |
+    A text style is stored as four flags in one `int`. Starting from `style = 0`, carry out the four steps in the comments using bitwise operators and the mask constants — do not type the resulting numbers yourself.
+
+    The program prints the final style as a number and in binary, whether the strike bit is on, and the style shifted two places to the left.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            final int BOLD = 1;         // 0001
+            final int ITALIC = 2;       // 0010
+            final int UNDERLINE = 4;    // 0100
+            final int STRIKE = 8;       // 1000
+
+            int style = 0;
+
+            // 1. Switch on BOLD and UNDERLINE.
+
+            // 2. Toggle ITALIC (it is off, so this switches it on).
+
+            // 3. Switch off BOLD.
+
+            // 4. Make hasStrike true when the STRIKE bit of style is on.
+            boolean hasStrike = false;
+
+            System.out.println(style);
+            System.out.println(Integer.toBinaryString(style));
+            System.out.println(hasStrike);
+            System.out.println(style << 2);
+        }
+    }
+  expectedOutput: |
+    6
+    110
+    false
+    24
+  hints:
+    - "Switching on uses `|=`. Two flags can be combined first: `BOLD | UNDERLINE`."
+    - "Toggling uses `^=`."
+    - "Switching off uses `&=` with the complement of the mask: `~BOLD`."
+    - "Testing a bit: `(style & STRIKE) != 0`, with the parentheses."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(6 & 3);
+              System.out.println(6 | 3);
+              System.out.println(6 ^ 3);
+          }
+      }
+    options:
+      - "2, 7, 5"
+      - "3, 9, 3"
+      - "2, 9, 5"
+      - "1, 7, 216"
+    answer: 0
+    explain: "6 is `110` and 3 is `011`. Both have a 1 only in the 2s place, so `&` gives 2. Together they cover all three places, so `|` gives 7. They differ in the 4s and 1s places, so `^` gives 5. `|` is not addition, and `^` is not a power."
+  - type: mcq
+    prompt: "For any int `x`, the expression `~x` is equal to which of these?"
+    options:
+      - "`-x`"
+      - "`-x - 1`"
+      - "`-x + 1`"
+      - "`x - 1`"
+    answer: 1
+    explain: "Negation in two's complement is \"flip every bit, then add 1\". `~` only flips, so its result is one less than `-x`. For example `~12` is -13."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(-16 >> 2);
+              System.out.println(-16 >>> 30);
+          }
+      }
+    options:
+      - "-4 and -4"
+      - "-4 and 3"
+      - "4 and 3"
+      - "-4 and 0"
+    answer: 1
+    explain: "`>>` keeps the sign: -16 divided by 4 is -4. `>>>` fills with zeros: after 30 places only the top two bits of -16 remain, and they are `11`, which is 3. A negative number shifted with `>>>` by 1 to 31 places is never negative afterwards."
+  - type: mcq
+    prompt: "What is the value of the int expression `1 << 33`?"
+    options:
+      - "0"
+      - "2"
+      - "8589934592"
+      - "It does not compile"
+    answer: 1
+    explain: "For an `int`, the shift distance is reduced modulo 32, so `1 << 33` is `1 << 1`, which is 2. The value 8589934592 needs a `long`: `1L << 33`."
+
+related: [logical-operators, integer-types, type-casting, assignment-operators, operator-precedence]
+references:
+  - { label: "Shift operators and bitwise operators — The Java Language Specification, chapter 15", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html" }
+  - { label: "Integer — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" }
+  - { label: "All the operators — dev.java", url: "https://dev.java/learn/language-basics/all-operators/" }

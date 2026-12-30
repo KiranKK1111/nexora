@@ -1,0 +1,20 @@
+# Serving pods (web, sandbox-gateway) outrank sandbox Jobs, which run at the
+# default priority 0.
+#
+# What this buys on a full node:
+#   - the scheduler may evict sandbox pods to make room for a serving pod;
+#   - under memory pressure the kubelet evicts lower-priority pods first.
+# Either way, learner code is sacrificed before the site is.
+#
+# Cluster-scoped, hence in bootstrap/.
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: nexora-serving
+  labels:
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+value: 100000
+globalDefault: false
+preemptionPolicy: PreemptLowerPriority
+description: Nexora request-serving workloads (web, sandbox-gateway). Higher than sandbox Jobs.

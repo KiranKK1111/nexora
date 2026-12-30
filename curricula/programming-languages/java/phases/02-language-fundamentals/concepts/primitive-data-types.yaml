@@ -1,0 +1,335 @@
+id: primitive-data-types
+title: "Primitive data types"
+summary: "Meet Java's eight built-in value types, see how much memory and what range each one has, and learn which to pick for a whole number, a decimal, a character or a yes/no answer."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "List the eight primitive types and place each in its family."
+  - "State the size, range and default value of each primitive type."
+  - "Choose a suitable primitive type for a given piece of data and justify the choice."
+  - "Explain what “statically typed” and “strongly typed” mean, using a compiler error as evidence."
+  - "Answer whether Java is a purely object-oriented language, and why."
+prerequisites: [variables]
+covers:
+  - r02.primitive-data-types
+  - n01.primitive-data-types
+  - n01.primitive-types-summary
+  - n01.pure-oop-question
+
+why: |
+  Memory is nothing but bits. The same 32 bits could be a whole number, a decimal fraction or part of a picture; the bits themselves do not say. A **data type** is the agreement that settles it: how many bits a value occupies, how to interpret them, and which operations make sense. Without that agreement the computer could not tell whether `+` should add two numbers or the compiler whether `age = "thirty"` is nonsense.
+
+  Java builds eight such types into the language: the **primitive types**. They are the raw material — every number, character and true/false value in every Java program, however large, is stored as one of these eight. Choosing well between them is a daily decision, and choosing badly produces the kind of bug that works in testing and fails in production: a count that overflows, a price that is off by a fraction of a cent.
+
+analogy: |
+  A kitchen has measuring tools in fixed sizes: a teaspoon, a cup, a litre jug. You pick one that is big enough for what you are measuring, because a litre of milk will not fit in a teaspoon, and using a bucket for a pinch of salt wastes space and precision.
+
+  Primitive types are Java's measuring tools. Each has a fixed capacity that never varies from one kitchen — one computer — to another, and the compiler stops you pouring a value into a container that cannot be guaranteed to hold it.
+
+explain:
+  beginner: |
+    A **primitive type** holds one simple value directly. Java has exactly eight.
+
+    - **Whole numbers:** `byte`, `short`, `int`, `long` — from smallest to largest.
+    - **Numbers with a decimal point:** `float` and `double`.
+    - **A single character:** `char`, written in single quotes: `'A'`.
+    - **True or false:** `boolean`.
+
+    In everyday code you need four of them.
+
+    - `int` for whole numbers: counts, ages, positions.
+    - `double` for anything with a fractional part: averages, measurements.
+    - `boolean` for yes/no facts.
+    - `char` for one character.
+
+    Reach for `long` when a whole number might exceed about two billion — the world's population, a time measured in milliseconds, a file size in bytes. `byte`, `short` and `float` are for special situations, mostly saving memory in very large collections of numbers.
+
+    Text is not on the list. `String` holds text, but it is not a primitive: it is a class, and it gets its own treatment later.
+  intermediate: |
+    **Statically typed.** Every variable and every expression has a type that is known when the program is compiled. You declare it (`int count`), or the compiler infers it (`var count = 0`), but either way it is fixed before the program runs.
+
+    **Strongly typed.** The compiler checks every assignment and every operation against those types and refuses combinations that do not fit. `int n = "5";` and `boolean on = 1;` are errors, not silent conversions. Even between number types, Java converts automatically only in the direction that cannot lose information, and demands an explicit cast for the rest.
+
+    **The families.**
+
+    - **Numeric, integral:** `byte`, `short`, `int`, `long` (signed: they hold negative and positive values) and `char` (unsigned: 0 to 65,535 — a character is stored as its Unicode number).
+    - **Numeric, floating-point:** `float` and `double`.
+    - **Non-numeric:** `boolean`.
+
+    **Sizes are part of the language.** An `int` is 32 bits on every processor and every operating system; a `long` is always 64. This is unlike C and C++, where the size of `int` depends on the platform, and it is one of the reasons the same class file behaves identically everywhere.
+
+    **Why `int` and `double` are the defaults.** A whole number written in code, like `42`, *is* an `int`; a number with a decimal point, like `3.5`, *is* a `double`. Arithmetic on `byte` and `short` values is carried out as `int` anyway. Using the default types therefore means fewer conversions and fewer surprises.
+
+    **Default values.** A field (a variable declared in a class, outside any method) and every element of a new array start with a default: `0` for the integral types, `0.0` for the floating-point types, `'\u0000'` for `char`, `false` for `boolean`. **Local variables get no default** — they must be assigned before use.
+
+    **Wrapper classes.** Each primitive has a companion class that can hold the same value as an object: `Byte`, `Short`, `Integer`, `Long`, `Float`, `Double`, `Character` and `Boolean`. For now they matter for one reason: they carry useful constants, such as `Integer.MAX_VALUE`. Phase 04 covers them properly.
+
+    The table below is worth knowing by heart.
+  advanced: |
+    **Is Java purely object-oriented?** No. In a pure object-oriented language every value is an object. Java's primitives are not: they have no methods, they are not instances of any class, and they do not descend from `Object`. `static` members, which belong to a class rather than to any object, are another departure. The wrapper classes and automatic boxing let a primitive be *treated* as an object where one is required — in a collection, for example — but that is a conversion, not a unification.
+
+    **Why primitives exist anyway.** Performance. A primitive is stored as the bare value, in a stack slot, a register or inline in an array. An object has a header (12 to 16 bytes on a typical 64-bit HotSpot JVM) and is reached through a reference. An `int[]` of a million elements is about 4 MB of adjacent memory; a million `Integer` objects cost several times that and are scattered around the heap, which is slow for the processor's cache. OpenJDK's Project Valhalla aims to narrow this gap with value classes; it is not a final feature as of Java 25.
+
+    **What the JVM actually does.** The JVM's instruction set computes in four types only: `int`, `long`, `float` and `double`. A `byte`, `short`, `char` or `boolean` local occupies a full `int`-sized slot and is operated on as an `int`; the narrow types save memory only as fields and array elements. `long` and `double` take two slots.
+
+    **The size of a `boolean`.** The specification defines the *values* of `boolean` and deliberately says nothing about its size. HotSpot uses one byte for a `boolean` field and one byte per element of a `boolean[]`; a local is a 32-bit slot. When you need millions of flags packed one per bit, use `java.util.BitSet`.
+
+    **Atomicity.** The Java memory model permits a write to a non-`volatile` `long` or `double` to be performed as two separate 32-bit writes, so another thread could in principle see half an update. Mainstream 64-bit JVMs write them in one step, but correct concurrent code does not rely on that.
+
+    **Constants worth knowing.** Each wrapper exposes `MIN_VALUE`, `MAX_VALUE`, `SIZE` (in bits) and `BYTES`. Note the trap: `Integer.MIN_VALUE` is the most negative `int`, but `Double.MIN_VALUE` is the smallest *positive* `double`.
+
+    **`void` is not a type of value.** It is a keyword that marks a method as returning nothing. There are no `void` variables and no `void` expressions you can assign.
+
+comparison:
+  title: "The eight primitive types"
+  columns: ["Type", "Size", "Range or values", "Default (fields, array elements)", "Wrapper class"]
+  rows:
+    - ["byte", "8 bits", "-128 to 127", "0", "Byte"]
+    - ["short", "16 bits", "-32,768 to 32,767", "0", "Short"]
+    - ["int", "32 bits", "-2,147,483,648 to 2,147,483,647 (about ±2.1 billion)", "0", "Integer"]
+    - ["long", "64 bits", "-9,223,372,036,854,775,808 to 9,223,372,036,854,775,807 (about ±9.2 × 10^18)", "0L", "Long"]
+    - ["float", "32 bits", "up to about ±3.4 × 10^38, with 6–7 significant digits", "0.0f", "Float"]
+    - ["double", "64 bits", "up to about ±1.8 × 10^308, with 15–17 significant digits", "0.0", "Double"]
+    - ["char", "16 bits", "0 to 65,535 (one UTF-16 code unit)", "'\\u0000'", "Character"]
+    - ["boolean", "not specified", "true or false", "false", "Boolean"]
+
+examples:
+  - title: "One variable of each type"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              byte level = 12;
+              short year = 2025;
+              int population = 1_400_000_000;
+              long distanceKm = 9_460_730_472_580L;
+              float ratio = 0.75f;
+              double pi = 3.141592653589793;
+              char grade = 'A';
+              boolean passed = true;
+
+              System.out.println(level);
+              System.out.println(year);
+              System.out.println(population);
+              System.out.println(distanceKm);
+              System.out.println(ratio);
+              System.out.println(pi);
+              System.out.println(grade);
+              System.out.println(passed);
+          }
+      }
+    notes:
+      - { lines: "5", text: "Underscores may be placed between digits to make a long number readable. They are not part of the value and are not printed." }
+      - { lines: "6", text: "This value is far too big for an `int`, so the literal needs the suffix `L` to make it a `long`." }
+      - { lines: "7", text: "A number with a decimal point is a `double` unless it ends in `f`. Without the suffix this line does not compile." }
+      - { lines: "9", text: "A `char` literal uses single quotes and holds exactly one character. `\"A\"` in double quotes would be a `String`." }
+    output: |
+      12
+      2025
+      1400000000
+      9460730472580
+      0.75
+      3.141592653589793
+      A
+      true
+  - title: "Ask Java for the limits"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Byte.MIN_VALUE + " to " + Byte.MAX_VALUE);
+              System.out.println(Short.MIN_VALUE + " to " + Short.MAX_VALUE);
+              System.out.println(Integer.MIN_VALUE + " to " + Integer.MAX_VALUE);
+              System.out.println(Long.MAX_VALUE);
+              System.out.println(Integer.SIZE + " bits, " + Integer.BYTES + " bytes");
+          }
+      }
+    notes:
+      - { lines: "3-5", text: "Every wrapper class carries the limits of its primitive as constants. Use them instead of typing the numbers." }
+      - { lines: "6", text: "The largest `long`: about nine quintillion." }
+      - { lines: "7", text: "`SIZE` and `BYTES` report the width of the type. These values are the same on every platform." }
+    output: |
+      -128 to 127
+      -32768 to 32767
+      -2147483648 to 2147483647
+      9223372036854775807
+      32 bits, 4 bytes
+  - title: "Default values of fields"
+    runnable: true
+    code: |
+      public class Main {
+          static int count;
+          static double average;
+          static boolean ready;
+          static char initial;
+          static String label;
+
+          public static void main(String[] args) {
+              System.out.println(count);
+              System.out.println(average);
+              System.out.println(ready);
+              System.out.println((int) initial);
+              System.out.println(label);
+          }
+      }
+    notes:
+      - { lines: "2-6", text: "These variables are declared in the class, outside `main`, which makes them **fields**. `static` lets `main` use them directly; Phase 03 explains both ideas. None is given a value." }
+      - { lines: "9-11", text: "Fields are filled with their type's default: `0`, `0.0` and `false`." }
+      - { lines: "12", text: "The default `char` is the character with code 0, which is invisible when printed. `(int)` converts it to its number so that you can see it." }
+      - { lines: "13", text: "`String` is not a primitive. The default for every non-primitive type is `null`, meaning “no object”." }
+    output: |
+      0
+      0.0
+      false
+      0
+      null
+  - title: "Strong typing in action"
+    runnable: false
+    code: |
+      int count = "5";
+      boolean on = 1;
+      byte small = 200;
+      int big = 3000000000;
+      float price = 1.5;
+    notes:
+      - { lines: "1", text: "`incompatible types: String cannot be converted to int`. Text is never silently turned into a number." }
+      - { lines: "2", text: "`incompatible types: int cannot be converted to boolean`. In Java 1 is not `true` and 0 is not `false`." }
+      - { lines: "3", text: "`incompatible types: possible lossy conversion from int to byte`. 200 is outside -128 to 127." }
+      - { lines: "4", text: "`integer number too large`. The literal itself does not fit in an `int`; it needs the `L` suffix and a `long` variable." }
+      - { lines: "5", text: "`incompatible types: possible lossy conversion from double to float`. `1.5` is a `double`; write `1.5f`." }
+
+useCases:
+  - "`int` for counts, indexes and loop counters; `long` for timestamps in milliseconds, file sizes and database identifiers."
+  - "`double` for measurements and scientific values; `float` in graphics, audio and machine-learning code where millions of values are stored."
+  - "`byte` for raw data read from files and network connections, usually in large `byte[]` buffers."
+  - "`boolean` for flags and the results of comparisons; `char` for processing text one character at a time."
+
+mistakes:
+  - title: "Using int for a value that can exceed two billion"
+    detail: "An `int` tops out at 2,147,483,647. A count of milliseconds passes that in under 25 days; a table row counter can pass it in a busy system. Going over does not raise an error — the value silently wraps round to a negative number."
+    fix: "Use `long` whenever the realistic maximum is anywhere near two billion."
+  - title: "Using float or double for money"
+    detail: "Floating-point types store binary approximations. Many simple decimal amounts, such as 0.1, cannot be represented exactly, and the tiny errors accumulate."
+    fix: "Store money as a whole number of the smallest unit (cents, paise) in a `long`, or use `BigDecimal`."
+  - title: "Treating numbers as booleans"
+    detail: "Programmers coming from C, Python or JavaScript write `boolean done = 0;` or use a number as a condition. Java has no conversion between numbers and `boolean` in either direction."
+    fix: "Use the literals `true` and `false`, or a comparison such as `count > 0`."
+  - title: "Choosing byte or short to “save memory” for a single variable"
+    detail: "A lone `byte` or `short` local variable occupies the same slot as an `int`, and every arithmetic result on it is an `int` that then needs a cast to store back. You gain nothing and add noise."
+    fix: "Use `int` for individual whole numbers. Reserve the narrow types for large arrays and binary formats."
+  - title: "Expecting a local variable to start at zero"
+    detail: "The default values in the table apply to fields and array elements only. A local `int total;` has no value, and reading it is a compile-time error."
+    fix: "Initialise locals explicitly: `int total = 0;`."
+  - title: "Confusing 'A' with \"A\""
+    detail: "Single quotes make a `char`, a primitive holding one character. Double quotes make a `String`, an object that holds text of any length. `char c = \"A\";` does not compile."
+    fix: "Single quotes for one character, double quotes for text."
+
+bestPractices:
+  - "Default to `int` for whole numbers and `double` for decimals; pick anything else for a stated reason."
+  - "Switch to `long` early when a value could grow past two billion — changing the type later means touching every calculation that uses it."
+  - "Use the wrapper constants (`Integer.MAX_VALUE`, `Long.MIN_VALUE`) instead of typing limits by hand."
+  - "Never use `float` or `double` for money or for anything that must be exactly equal to a decimal value."
+  - "Name `boolean` variables so that they read as a statement of fact: `isOpen`, `hasPaid`, `finished`."
+
+performance: |
+  Primitives are the cheapest values in Java: no object header, no reference to follow and no work for the garbage collector. On a 64-bit processor `int` and `long` arithmetic cost about the same, and `double` is as fast as `float` for individual calculations. The narrow types pay off only in bulk — a `byte[]` of a million elements uses about 1 MB where an `int[]` uses 4 MB and a `long[]` 8 MB — and the saving also means more elements fit in the processor's cache.
+
+interview:
+  - q: "Is Java a purely object-oriented language?"
+    a: "No. Java has eight primitive types whose values are not objects: they have no methods and do not inherit from `Object`. Static members also exist outside any object. Wrapper classes and autoboxing let primitives be used where objects are required, but the primitives themselves remain non-objects, kept for performance."
+  - q: "What are the primitive types and their sizes?"
+    a: "`byte` 8 bits, `short` 16, `int` 32, `long` 64, `float` 32, `double` 64, `char` 16 (unsigned) and `boolean`, whose size the specification does not define. All the numeric sizes are fixed by the language and identical on every platform."
+  - q: "What does it mean that Java is statically and strongly typed?"
+    a: "Statically typed: the type of every variable and expression is known at compile time. Strongly typed: the compiler enforces those types and rejects incompatible assignments and operations, converting automatically only where no information can be lost and requiring an explicit cast otherwise."
+  - q: "What is the default value of each primitive type, and when does it apply?"
+    a: "`0` for `byte`, `short`, `int` and `long`; `0.0` for `float` and `double`; `'\\u0000'` for `char`; `false` for `boolean`. Defaults are given to fields and array elements. Local variables have no default and must be definitely assigned before use."
+  - q: "How big is a boolean?"
+    a: "The language specification does not say; it defines only the two values. In HotSpot a `boolean` field and each element of a `boolean[]` take one byte, and a `boolean` local variable takes one 32-bit slot because the JVM computes on it as an `int`."
+  - q: "What is the difference between int and Integer?"
+    a: "`int` is a primitive: a 32-bit value stored directly, with a default of 0 as a field. `Integer` is a class whose objects wrap an `int`; a variable of type `Integer` holds a reference, can be `null`, and can be used where an object is required, such as in collections."
+
+exercise:
+  title: "Pick the type"
+  prompt: |
+    Declare one variable for each of the five facts below, choosing the most suitable primitive type for each, and print them one per line in the order given.
+
+    - The number of days in a week: 7
+    - The world's population: 8200000000
+    - The price of a coffee: 3.75
+    - A middle initial: K
+    - Whether the shop is open: true
+
+    One of these values does not fit in the type you would reach for first. The compiler will tell you which.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            // Declare five variables, one per fact, each with a suitable primitive type.
+
+            // Print each variable on its own line, in the order of the list.
+        }
+    }
+  expectedOutput: |
+    7
+    8200000000
+    3.75
+    K
+    true
+  hints:
+    - "An `int` cannot hold more than about 2.1 billion."
+    - "A `long` literal needs the suffix `L`: `8200000000L`."
+    - "A single character goes in single quotes."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which type should hold the number of milliseconds in a year (about 31.5 billion)?"
+    options:
+      - "`int`"
+      - "`short`"
+      - "`long`"
+      - "`char`"
+    answer: 2
+    explain: "31.5 billion is far beyond the `int` maximum of about 2.1 billion, so only `long` can hold it. An `int` would not report an error; it would silently hold a wrong value."
+  - type: predict
+    prompt: "What happens when this program is compiled and run?"
+    code: |
+      public class Main {
+          static int total;
+
+          public static void main(String[] args) {
+              int bonus;
+              System.out.println(total + bonus);
+          }
+      }
+    options:
+      - "It prints 0"
+      - "It does not compile"
+      - "It prints null"
+      - "It compiles and fails at run time"
+    answer: 1
+    explain: "`total` is a field and defaults to 0, but `bonus` is a local variable and has no default. The compiler reports `variable bonus might not have been initialized`. Printing 0 would be right only if both were fields."
+  - type: mcq
+    prompt: "Which statement about primitive sizes is true?"
+    options:
+      - "An `int` is 32 bits on a 32-bit machine and 64 bits on a 64-bit machine"
+      - "An `int` is always 32 bits and a `long` is always 64 bits"
+      - "The size of every primitive, including `boolean`, is fixed by the specification"
+      - "A `char` is 8 bits, as in C"
+    answer: 1
+    explain: "Java fixes the size of every numeric primitive regardless of the hardware. The exception is `boolean`, whose size is left to the JVM, and `char` is 16 bits because it holds a Unicode code unit, not an 8-bit ASCII character."
+  - type: mcq
+    prompt: "Why is Java not considered a purely object-oriented language?"
+    options:
+      - "Because it has no classes for numbers"
+      - "Because values of the eight primitive types are not objects"
+      - "Because it does not support inheritance"
+      - "Because `String` is a primitive"
+    answer: 1
+    explain: "In a pure object-oriented language everything is an object. Java's primitives are plain values with no methods and no class. Wrapper classes such as `Integer` exist, and `String` is a class, not a primitive."
+
+related: [integer-types, floating-point-types, char-and-boolean, reference-types, literals, type-conversion]
+references:
+  - { label: "Creating primitive type variables — dev.java", url: "https://dev.java/learn/language-basics/primitive-types/" }
+  - { label: "JLS §4.2 Primitive Types and Values", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html" }
+  - { label: "Integer — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" }

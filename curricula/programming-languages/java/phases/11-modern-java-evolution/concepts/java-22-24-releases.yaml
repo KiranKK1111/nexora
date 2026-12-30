@@ -1,0 +1,17 @@
+id: "java-22-24-releases"
+title: "Java 22 to 24: FFM API, gatherers and clean-up"
+summary: "Survey three interim releases (March 2024 to March 2025). Final: unnamed variables and patterns and the Foreign Function & Memory API in 22; Markdown documentation comments in 23; stream gatherers and the class-file API in 24, which also permanently disabled the Security Manager and stopped virtual threads pinning inside `synchronized`."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Match each final feature to its release: unnamed variables and FFM (22), Markdown doc comments (23), stream gatherers and class-file API (24)."
+  - "Use `_` for an unused variable or pattern component."
+  - "Explain what the permanent disabling of the Security Manager means for old code."
+  - "List the features still in preview across these releases: structured concurrency, primitive types in patterns, flexible constructor bodies, module imports and simple source files."
+  - "State that string templates were dropped after their second preview in Java 22."
+prerequisites:
+  - "java-21-release"
+covers:
+  - "r11.later-supported-java-lts-and-non-lts-releases"

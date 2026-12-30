@@ -1,0 +1,17 @@
+id: "weakhashmap"
+title: "WeakHashMap"
+summary: "A map whose entries disappear when nothing else refers to their keys. The keys are held through weak references, so the garbage collector may reclaim them and the map drops the entry afterwards — useful for attaching data to objects you do not own."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 20
+status: "outline"
+objectives:
+  - "Explain what a weak reference is and why it does not keep its target alive."
+  - "Describe how the map uses a reference queue to remove entries whose keys were collected."
+  - "Explain why a value that refers back to its key, or a String literal used as a key, prevents the entry from ever being removed."
+  - "Decide when a WeakHashMap fits and when a real cache with size or time limits is needed."
+prerequisites:
+  - "hashmap"
+covers:
+  - "r07.weakhashmap"
+  - "n15.weakhashmap"

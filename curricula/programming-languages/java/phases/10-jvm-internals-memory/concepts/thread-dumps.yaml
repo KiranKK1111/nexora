@@ -1,0 +1,16 @@
+id: "thread-dumps"
+title: "Thread dumps"
+summary: "Capture what every thread is doing at one instant with `jcmd <pid> Thread.print` or `jstack`, and read the result: thread states, stack traces, held and awaited locks, and the deadlock report the JVM writes for you."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Take a thread dump with `jcmd`, `jstack` or a signal."
+  - "Read a thread's state, stack and lock information."
+  - "Diagnose a deadlock, a hung thread pool and a hot loop from one or several dumps."
+  - "Dump virtual threads with `jcmd <pid> Thread.dump_to_file`, since an ordinary dump lists only platform threads."
+prerequisites:
+  - "jvm-stacks-and-frames"
+covers:
+  - "r10.thread-dumps"

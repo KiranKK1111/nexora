@@ -1,0 +1,312 @@
+id: generics-basics
+title: "Generics: typed collections"
+summary: "Read and write `List<String>` and `Map<String, Integer>`. See how a type argument lets the compiler reject the wrong element and removes the cast that pre-generics code needed on every read."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Declare and create parameterized collections using the diamond operator."
+  - "Explain how generics move a `ClassCastException` at run time to an error at compile time."
+  - "Explain why `List<Object>` cannot be assigned a `List<String>` even though `Object[]` accepts a `String[]`."
+  - "State why a type argument must be a reference type and how autoboxing bridges primitives."
+prerequisites: [collections-framework-overview]
+covers:
+  - r07.generics
+  - n16.type-safety
+  - n16.type-casting
+  - n16.generic-collection-usage
+
+why: |
+  An array knows what it holds: a `String[]` accepts strings and nothing else. The first collections (before Java 5) did not. A list held plain `Object` references, so anything could be added to it, and everything that came out had to be cast back to the type the programmer *believed* was inside. A wrong belief compiled without complaint and failed later with a `ClassCastException`, often far from the line that put the wrong object in.
+
+  **Generics** let you tell the compiler what a collection holds. `List<String>` is a list of strings: adding anything else is a compile error, and `get` returns a `String` with no cast. The mistake is caught while you type instead of while a customer uses the program.
+
+analogy: |
+  A plain cardboard box accepts anything, and you only find out what is inside when you open it. A box with a printed label, "glasses only", is checked when it is packed: the packer refuses a hammer, so whoever unpacks it can take out a glass without looking first.
+
+  The label is the **type argument**. The packer who reads the label is the **compiler**. Nothing about the box itself changes — which is close to the truth in Java, where the label exists only at compile time.
+
+explain:
+  beginner: |
+    Put the element type in angle brackets after the collection type:
+
+    - `List<String> names` — a list that holds strings.
+    - `Set<Integer> ids` — a set that holds whole numbers.
+    - `Map<String, Integer> stock` — a map from string keys to integer values. A map takes two type arguments: key type, then value type.
+
+    When you create the object you can leave the brackets empty and the compiler fills them in from the variable's type. `<>` is called the **diamond**:
+
+    `List<String> names = new ArrayList<>();`
+
+    From then on the compiler holds you to it. `names.add("Asha")` is fine, `names.add(42)` does not compile, and `String first = names.get(0);` needs no cast.
+
+    Type arguments must be classes, not primitives. Use `Integer` for `int`, `Double` for `double`, `Character` for `char`, `Boolean` for `boolean`.
+  intermediate: |
+    `List<E>` is a **generic type**: `E` is a placeholder (a *type parameter*) that stands for "the element type". Writing `List<String>` supplies a **type argument**, and the result is a *parameterized type*. Inside the declaration of `List`, methods are written in terms of `E` — `boolean add(E e)`, `E get(int index)` — so for a `List<String>` the compiler reads them as `add(String)` and `String get(int)`.
+
+    Two benefits follow directly:
+
+    - **Type safety.** Every `add` is checked against the type argument at compile time.
+    - **No casts.** Every `get`, every for-each variable and every iterator already has the right type.
+
+    **Autoboxing** bridges primitives: `numbers.add(5)` wraps the `int` in an `Integer`, and `int n = numbers.get(0)` unwraps it. Unwrapping a `null` element throws `NullPointerException`.
+
+    **Polymorphism applies to the collection type, not to the type argument.** `List<String> a = new ArrayList<String>();` is fine, because `ArrayList` is a kind of `List`. But `List<Object> b = new ArrayList<String>();` does **not** compile, even though `String` is a kind of `Object`. If it did, you could call `b.add(42)` and put an `Integer` into a list that the rest of the program believes contains only strings.
+
+    A collection without a type argument, such as plain `List`, is a **raw type**. It still compiles, with a warning, so that pre-Java 5 code keeps working. Never write one in new code.
+  advanced: |
+    **Invariance versus covariance.** Arrays are *covariant*: `Object[] objects = new String[1];` compiles, and the mistake `objects[0] = 42` is caught at run time with `ArrayStoreException`, because an array remembers its element type. Parameterized types are *invariant*: `List<String>` is not a subtype of `List<Object>`, so the same mistake cannot even be written. When you do need "a list of some kind of `Object`", wildcards (`List<?>`, `List<? extends Number>`) express it safely; they have their own lesson.
+
+    **Compile time only.** Generics are implemented by *type erasure*: after checking, the compiler removes the type arguments and inserts the casts itself. At run time a `List<String>` and a `List<Integer>` are both simply `ArrayList` objects. That is why you cannot write `new E()`, `list instanceof List<String>` or `new List<String>[10]`, and why two overloads that differ only in a type argument clash.
+
+    **Heap pollution.** Mixing raw and parameterized types can put a wrong element into a typed collection without any error at the `add`. The failure appears later, at the compiler-inserted cast, as a `ClassCastException` on a line that contains no visible cast. The *unchecked* warning the compiler gives for raw types is the notice that this has become possible; treat it as an error.
+
+    **Inference.** The diamond infers from the assignment target. With `var`, there is no target: `var list = new ArrayList<>();` infers `ArrayList<Object>`, which is rarely what you want. Write `var list = new ArrayList<String>();`.
+
+    **Cost of boxing.** A `List<Integer>` of a million numbers is a million references plus up to a million `Integer` objects. Streams of numbers have primitive forms (`IntStream`), and for bulk numeric data an `int[]` remains the compact choice.
+
+examples:
+  - title: "Before generics: a cast on every read"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          @SuppressWarnings({"rawtypes", "unchecked"})
+          public static void main(String[] args) {
+              List names = new ArrayList();
+              names.add("Asha");
+              names.add(42);
+
+              String first = (String) names.get(0);
+              System.out.println(first);
+              try {
+                  String second = (String) names.get(1);
+                  System.out.println(second);
+              } catch (ClassCastException e) {
+                  System.out.println("ClassCastException at run time");
+              }
+          }
+      }
+    notes:
+      - { lines: "7", text: "A raw `List`: no type argument, so the compiler treats every element as `Object`. The annotation only silences the warnings this style produces." }
+      - { lines: "9", text: "Nothing stops an `Integer` going into what was meant to be a list of names." }
+      - { lines: "11", text: "`get` returns `Object`, so every read needs a cast." }
+      - { lines: "14", text: "The cast is checked only when the program runs. The bug was written on line 9 and explodes here." }
+    output: |
+      Asha
+      ClassCastException at run time
+  - title: "With generics: checked at compile time, no casts"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+      import java.util.Map;
+      import java.util.TreeMap;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> names = new ArrayList<>();
+              names.add("Asha");
+              names.add("Ben");
+              // names.add(42);   // does not compile: int cannot be converted to String
+
+              String first = names.get(0);
+              System.out.println(first.toUpperCase());
+
+              Map<String, Integer> ages = new TreeMap<>();
+              ages.put("Asha", 31);
+              ages.put("Ben", 27);
+              int total = 0;
+              for (String name : names) {
+                  total += ages.get(name);
+              }
+              System.out.println(total);
+          }
+      }
+    notes:
+      - { lines: "8", text: "The diamond `<>` copies the type argument from the left-hand side: this is an `ArrayList<String>`." }
+      - { lines: "13", text: "`get` returns `String`. No cast, and `toUpperCase` can be called on the result directly." }
+      - { lines: "16-18", text: "Key type first, value type second. `31` is boxed into an `Integer` automatically." }
+      - { lines: "21", text: "`ages.get(name)` returns an `Integer`, which is unboxed to an `int` for the addition." }
+    output: |
+      ASHA
+      58
+  - title: "Arrays are covariant; generic lists are not"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.Collection;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              Object[] objects = new String[1];
+              try {
+                  objects[0] = 42;
+              } catch (ArrayStoreException e) {
+                  System.out.println("ArrayStoreException at run time");
+              }
+
+              List<String> strings = new ArrayList<>();
+              // List<Object> things = strings;   // does not compile: incompatible types
+              Collection<String> same = strings;
+              same.add("ok");
+              System.out.println(strings);
+          }
+      }
+    notes:
+      - { lines: "7-9", text: "The compiler accepts a `String[]` as an `Object[]`. The array itself rejects the `Integer` when the program runs." }
+      - { lines: "15", text: "The equivalent assignment for lists is refused by the compiler, so the bad `add` can never be written." }
+      - { lines: "16", text: "Changing the *collection* type is fine: a `List<String>` is a `Collection<String>`. Only the type argument must match exactly." }
+    output: |
+      ArrayStoreException at run time
+      [ok]
+
+useCases:
+  - "Every collection declaration in modern Java: `List<Order>`, `Set<String>`, `Map<Long, Customer>`."
+  - "Method signatures that document and enforce what goes in and comes out: `List<Invoice> findUnpaid()`."
+  - "Nested structures such as `Map<String, List<Integer>>`, where each level is checked."
+
+mistakes:
+  - title: "Using a raw type"
+    detail: "`List names = new ArrayList();` switches off all checking for that variable. Any object can be added, every read needs a cast, and errors appear at run time."
+    fix: "Always supply the type argument: `List<String> names = new ArrayList<>();`."
+  - title: "Using a primitive as a type argument"
+    detail: "`List<int>` and `Map<String, double>` do not compile, because type arguments must be reference types."
+    fix: "Use the wrapper classes: `List<Integer>`, `Map<String, Double>`."
+  - title: "Expecting List<String> to be a List<Object>"
+    detail: "Passing a `List<String>` to a method that takes `List<Object>` is a compile error. The method could add a non-string to it."
+    fix: "If the method only reads, declare the parameter as `List<?>` or `Collection<?>`; if it is really a list of strings, say `List<String>`."
+  - title: "Unboxing a null"
+    detail: "`int count = counts.get(\"missing\");` compiles, but `get` returns `null` for an absent key and unboxing `null` throws `NullPointerException`."
+    fix: "Use `getOrDefault(key, 0)`, or keep the result as an `Integer` and check it for `null`."
+  - title: "Combining var with the diamond"
+    detail: "`var list = new ArrayList<>();` has nothing to infer from and becomes an `ArrayList<Object>`."
+    fix: "With `var`, write the type argument on the right: `var list = new ArrayList<String>();`."
+
+bestPractices:
+  - "Give every collection a type argument and use the diamond on the right-hand side."
+  - "Fix unchecked and raw-type warnings instead of suppressing them; each one marks a place where a wrong type can slip in."
+  - "Choose the most precise element type you can: `List<Customer>` tells the reader more than `List<Object>`."
+  - "Remember that numbers in collections are boxed; use `getOrDefault` and watch for `null` before unboxing."
+
+comparison:
+  title: "Raw and generic collections"
+  columns: ["Aspect", "Raw (`List`)", "Generic (`List<String>`)"]
+  rows:
+    - ["What may be added", "Any object", "Only the declared type"]
+    - ["Reading an element", "Returns `Object`; needs a cast", "Returns the declared type"]
+    - ["A wrong element is found", "At run time, as `ClassCastException`", "At compile time, as an error"]
+    - ["Compiler output", "Unchecked warnings", "Clean"]
+    - ["Why it exists", "Compatibility with pre-Java 5 code", "The normal way since Java 5"]
+
+interview:
+  - q: "What problems do generics solve?"
+    a: "Type safety and casts. Without them a collection holds `Object`, so any type can be added and every read needs a cast that may fail at run time. With a type argument the compiler checks every insertion and inserts the casts itself, so a wrong element is a compile error."
+  - q: "Why is List<String> not a subtype of List<Object>?"
+    a: "Because a `List<Object>` permits `add(anyObject)`. If a `List<String>` could be used as one, an `Integer` could be added to a list of strings. Generic types are therefore invariant. Arrays allow the equivalent assignment and pay for it with a run-time check that throws `ArrayStoreException`."
+  - q: "Why can a type argument not be a primitive?"
+    a: "Generics are erased to `Object` (or the bound) at run time, and a primitive is not an `Object`. Wrapper classes with autoboxing fill the gap, at the cost of an object per value."
+  - q: "What is the diamond operator?"
+    a: "The empty `<>` in `new ArrayList<>()` (since Java 7). It tells the compiler to infer the type arguments from the context, usually the declared type of the variable being assigned."
+  - q: "Do generics exist at run time?"
+    a: "No. The compiler checks them and then erases them; `new ArrayList<String>().getClass()` and `new ArrayList<Integer>().getClass()` are the same class. That is why `instanceof List<String>` and `new T()` are not allowed."
+
+exercise:
+  title: "A typed price list"
+  prompt: |
+    `prices` maps a product name to its price in cents and `basket` is a list of product names.
+
+    Add `"pen"`, `"pad"` and `"pen"` to the basket, in that order. Then add up the price of every product in the basket into `total`. You should not need a single cast.
+  starter: |
+    import java.util.ArrayList;
+    import java.util.HashMap;
+    import java.util.List;
+    import java.util.Map;
+
+    public class Main {
+        public static void main(String[] args) {
+            Map<String, Integer> prices = new HashMap<>();
+            prices.put("pen", 120);
+            prices.put("ink", 450);
+            prices.put("pad", 300);
+
+            List<String> basket = new ArrayList<>();
+            // 1. Add "pen", "pad" and "pen" to the basket.
+
+            int total = 0;
+            // 2. Add up the prices of the products in the basket.
+
+            System.out.println(basket);
+            System.out.println("Total: " + total);
+        }
+    }
+  expectedOutput: |
+    [pen, pad, pen]
+    Total: 540
+  hints:
+    - "The for-each variable over a `List<String>` is a `String`."
+    - "`prices.get(product)` returns an `Integer`; adding it to an `int` unboxes it."
+
+checkpoint:
+  - type: mcq
+    prompt: "What happens with `List<String> names = new ArrayList<>(); names.add(7);`?"
+    options:
+      - "It compiles and stores the string \"7\""
+      - "It compiles and throws `ClassCastException` when it runs"
+      - "It does not compile"
+      - "It compiles and stores an `Integer`"
+    answer: 2
+    explain: "The compiler reads `add` as `add(String)` for this list, and an `int` is not a `String`. There is no automatic conversion to text, and nothing is left to fail at run time."
+  - type: mcq
+    prompt: "Which declaration compiles?"
+    options:
+      - "`List<Object> a = new ArrayList<String>();`"
+      - "`List<int> b = new ArrayList<>();`"
+      - "`Collection<String> c = new ArrayList<String>();`"
+      - "`ArrayList<String> d = new List<String>();`"
+    answer: 2
+    explain: "The collection type may widen (`ArrayList` to `Collection`) as long as the type argument stays exactly the same. `List<Object>` and `ArrayList<String>` have different type arguments, primitives are not allowed, and `List` is an interface that cannot be instantiated."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<Integer> numbers = new ArrayList<>();
+              numbers.add(4);
+              numbers.add(6);
+              int sum = 0;
+              for (int n : numbers) {
+                  sum += n;
+              }
+              System.out.println(sum + " " + numbers.get(0).getClass().getSimpleName());
+          }
+      }
+    options:
+      - "10 int"
+      - "10 Integer"
+      - "46 Integer"
+      - "It does not compile"
+    answer: 1
+    explain: "`add(4)` boxes the `int` into an `Integer`, and the for-each loop unboxes each element back to `int`, so the sum is 10. The elements stored in the list are `Integer` objects; a list never holds a primitive."
+  - type: mcq
+    prompt: "`Object[] a = new String[2]; a[0] = 1;` — what happens?"
+    options:
+      - "It does not compile"
+      - "It compiles and throws `ArrayStoreException` at run time"
+      - "It compiles and stores 1"
+      - "It compiles and throws `ClassCastException` at run time"
+    answer: 1
+    explain: "Arrays are covariant, so the assignment compiles. The array object knows it is a `String[]` and rejects the `Integer` when it is stored. Generic collections refuse the corresponding assignment at compile time."
+
+related: [generic-classes, generic-methods, generics-wildcards, type-erasure, raw-types-and-legacy-interop, autoboxing-and-unboxing]
+references:
+  - { label: "Generics — dev.java", url: "https://dev.java/learn/generics/" }
+  - { label: "JLS §4.5 Parameterized Types", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html#jls-4.5" }
+  - { label: "List — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/List.html" }

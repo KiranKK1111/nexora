@@ -1,0 +1,17 @@
+id: "creating-streams"
+title: "Creating streams"
+summary: "Obtain a stream from any source: a collection, an array, explicit values with `Stream.of`, a numeric range, a generator function, or the lines of a file."
+classification: "modern"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Create streams with `collection.stream()`, `Arrays.stream` and `Stream.of`."
+  - "Produce numeric ranges with `IntStream.range` and `rangeClosed`."
+  - "Build infinite streams with `Stream.iterate` and `Stream.generate` and bound them safely."
+  - "Explain why a primitive array needs `Arrays.stream` rather than `Stream.of`."
+  - "Close streams that hold a resource, such as `Files.lines`, with try-with-resources."
+prerequisites:
+  - "stream-pipeline"
+covers:
+  - "n03.stream-of"

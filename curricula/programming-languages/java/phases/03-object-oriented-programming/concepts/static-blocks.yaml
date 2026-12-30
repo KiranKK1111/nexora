@@ -1,0 +1,471 @@
+id: static-blocks
+title: "Static blocks and class initialization"
+summary: "Follow a class from the moment it is loaded: static fields get defaults, then static initializers and static blocks run top to bottom, exactly once, and only then does `main` start."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Write a static block and say when and how often it runs."
+  - "Trace the order in which static field initializers and static blocks execute."
+  - "Explain why a method called during static initialization can see a default value."
+  - "Recognise an illegal forward reference and fix it."
+prerequisites: [static-variables, static-methods]
+covers:
+  - r03.static-blocks
+  - n06.static-blocks
+  - n06.static-control-flow
+  - n06.riwo-state
+
+why: |
+  A static variable can be given a value on the line that declares it, but one expression is not always enough. Filling a lookup table takes a loop. Choosing a setting may take an `if`. Some setup has to happen once for the whole class, before anyone uses it, and it does not fit after an `=` sign.
+
+  A static block is a place to put that code. Understanding when it runs also answers a question that otherwise stays mysterious: what exactly has the JVM already done by the time the first line of `main` executes?
+
+analogy: |
+  A shop does not start serving the moment the first customer walks up. Someone unlocks the door, switches on the lights, counts the till and puts out the stock, in a fixed order, once. Only then is the first customer served, and none of it is repeated for the second customer.
+
+  Class initialization is the opening routine. Static initializers and static blocks are its steps, performed in the order they are written. `main` is the first customer.
+
+explain:
+  beginner: |
+    A static block is a block of code inside a class, marked with the word `static` and nothing else:
+
+    `static { ... }`
+
+    It has no name, no parameters and you never call it. Java runs it by itself, **once**, when the class is first used. It is the place for set-up work that a static variable needs and that does not fit on one line, such as filling an array with a loop.
+
+    If the class containing `main` has static blocks, they finish before `main` begins.
+  intermediate: |
+    When a class is initialized, Java does three things in order.
+
+    - Every static variable is created and given its **default value**: `0`, `false` or `null`.
+    - The static field initializers (`static int base = 10;`) and the static blocks run **from top to bottom, in the order they appear in the file**. They are treated as one sequence; a class may have several static blocks.
+    - Initialization is complete. If this is the main class, `main` now runs.
+
+    Because of that order, position matters. A static block placed above a variable's declaration runs before that variable has been given its value.
+
+    Java guards against the obvious form of this mistake. Reading a static variable by its simple name before the line that declares it is a compile error, **illegal forward reference**. Writing to it early is allowed, and so is reading it *indirectly*, from a method that the early code calls. The method compiles, because by the time anything can call it the variable exists, and at run time it sees the default value, since the initializer has not run yet.
+
+    Inside a static block you are in a static context: no `this`, no instance fields. You cannot `return` from it, and you cannot call it.
+  advanced: |
+    The compiler collects all static field initializers and static blocks, in textual order, into a single method named `<clinit>`. The JVM runs it at **initialization**, which is lazy: it is triggered by the first creation of an instance, the first call of a static method, the first assignment to a static field, or the first use of a static field that is not a constant variable (JLS §12.4.1). The class named on the command line is initialized before `main`. Merely declaring a variable of the type, or naming it in `instanceof`, initializes nothing. A superclass is initialized before its subclass.
+
+    A `static final` field of primitive or `String` type whose initializer is a constant expression is a **constant variable**. The compiler copies its value into every class that uses it, so reading it does not touch the declaring class at all and does not trigger initialization.
+
+    Initialization is thread-safe by specification: the JVM takes a per-class initialization lock, so `<clinit>` runs at most once and other threads that need the class wait until it finishes (JLS §12.4.2). This is what makes the initialization-on-demand holder idiom a correct lazy singleton. It also means two classes whose static initializers need each other, started from two threads, can deadlock.
+
+    A static block cannot let a checked exception escape. If any exception does escape, the JVM wraps it in `ExceptionInInitializerError`, marks the class as failed, and every later attempt to use the class throws `NoClassDefFoundError`, often far away from the real cause in the log.
+
+    Two historical notes. JDBC drivers register themselves with `DriverManager` from a static block, which is why old code calls `Class.forName("...Driver")` purely to force initialization; since JDBC 4 drivers are discovered automatically. And up to Java 6 a class with a static block and no `main` could print output before the launcher complained; since Java 7 the launcher checks for `main` first.
+
+walkthrough:
+  title: "What happens before main"
+  intro: "One class, two static fields, two static blocks. Follow the order."
+  code: |
+    public class Main {
+        static int base = 10;
+
+        static {
+            System.out.println("block 1: base = " + base);
+            base = base * 2;
+        }
+
+        static int bonus = base + 5;
+
+        static {
+            System.out.println("block 2: bonus = " + bonus);
+        }
+
+        public static void main(String[] args) {
+            System.out.println("main: " + base + " and " + bonus);
+        }
+    }
+  steps:
+    - title: "java Main asks for the class"
+      body: "The launcher needs to call `Main.main`, so the JVM loads `Main.class`. Before any method of a class may run, the class has to be initialized."
+      lines: [1]
+      scene:
+        kind: flow
+        nodes:
+          - { id: load, label: "Load Main", sub: "java Main", col: 0, row: 1, tone: blue, state: active }
+          - { id: defaults, label: "Default values", sub: "base = 0, bonus = 0", col: 1, row: 1 }
+          - { id: init1, label: "base = 10", sub: "field initializer", col: 2, row: 0 }
+          - { id: blk1, label: "static block 1", col: 2, row: 1 }
+          - { id: init2, label: "bonus = base + 5", sub: "field initializer", col: 2, row: 2 }
+          - { id: blk2, label: "static block 2", col: 2, row: 3 }
+          - { id: main, label: "main()", col: 3, row: 3 }
+        edges:
+          - { from: load, to: defaults }
+          - { from: defaults, to: init1 }
+          - { from: init1, to: blk1 }
+          - { from: blk1, to: init2 }
+          - { from: init2, to: blk2 }
+          - { from: blk2, to: main }
+        groups:
+          - { label: "top to bottom, once", nodes: [init1, blk1, init2, blk2], tone: amber }
+    - title: "Static fields get default values"
+      body: "Storage for `base` and `bonus` is created and zeroed. No initializer has run yet: at this instant `base` is 0, not 10."
+      lines: [2, 9]
+      metrics:
+        - { label: "base", value: "0" }
+        - { label: "bonus", value: "0" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: load, label: "Load Main", sub: "java Main", col: 0, row: 1, tone: blue, state: done }
+          - { id: defaults, label: "Default values", sub: "base = 0, bonus = 0", col: 1, row: 1, tone: cyan, state: active }
+          - { id: init1, label: "base = 10", sub: "field initializer", col: 2, row: 0 }
+          - { id: blk1, label: "static block 1", col: 2, row: 1 }
+          - { id: init2, label: "bonus = base + 5", sub: "field initializer", col: 2, row: 2 }
+          - { id: blk2, label: "static block 2", col: 2, row: 3 }
+          - { id: main, label: "main()", col: 3, row: 3 }
+        edges:
+          - { from: load, to: defaults, state: flow }
+          - { from: defaults, to: init1 }
+          - { from: init1, to: blk1 }
+          - { from: blk1, to: init2 }
+          - { from: init2, to: blk2 }
+          - { from: blk2, to: main }
+        groups:
+          - { label: "top to bottom, once", nodes: [init1, blk1, init2, blk2], tone: amber }
+    - title: "The first initializer runs"
+      body: "Now the JVM walks down the file. The first static item is the initializer on line 2, so `base` becomes 10."
+      lines: [2]
+      metrics:
+        - { label: "base", value: "10", tone: amber }
+        - { label: "bonus", value: "0" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: load, label: "Load Main", sub: "java Main", col: 0, row: 1, tone: blue, state: done }
+          - { id: defaults, label: "Default values", sub: "base = 0, bonus = 0", col: 1, row: 1, tone: cyan, state: done }
+          - { id: init1, label: "base = 10", sub: "field initializer", col: 2, row: 0, tone: amber, state: active }
+          - { id: blk1, label: "static block 1", col: 2, row: 1 }
+          - { id: init2, label: "bonus = base + 5", sub: "field initializer", col: 2, row: 2 }
+          - { id: blk2, label: "static block 2", col: 2, row: 3 }
+          - { id: main, label: "main()", col: 3, row: 3 }
+        edges:
+          - { from: load, to: defaults, state: done }
+          - { from: defaults, to: init1, state: flow }
+          - { from: init1, to: blk1 }
+          - { from: blk1, to: init2 }
+          - { from: init2, to: blk2 }
+          - { from: blk2, to: main }
+        groups:
+          - { label: "top to bottom, once", nodes: [init1, blk1, init2, blk2], tone: amber }
+    - title: "Static block 1 prints, then doubles base"
+      body: "Next in the file is the first static block. It prints the current value, 10, and then changes `base` to 20. A static block can do anything a static method can."
+      lines: [4, 5, 6, 7]
+      output: "block 1: base = 10"
+      metrics:
+        - { label: "base", value: "20", tone: amber }
+        - { label: "bonus", value: "0" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: load, label: "Load Main", sub: "java Main", col: 0, row: 1, tone: blue, state: done }
+          - { id: defaults, label: "Default values", sub: "base = 0, bonus = 0", col: 1, row: 1, tone: cyan, state: done }
+          - { id: init1, label: "base = 10", sub: "field initializer", col: 2, row: 0, tone: amber, state: done }
+          - { id: blk1, label: "static block 1", col: 2, row: 1, tone: amber, state: active }
+          - { id: init2, label: "bonus = base + 5", sub: "field initializer", col: 2, row: 2 }
+          - { id: blk2, label: "static block 2", col: 2, row: 3 }
+          - { id: main, label: "main()", col: 3, row: 3 }
+        edges:
+          - { from: load, to: defaults, state: done }
+          - { from: defaults, to: init1, state: done }
+          - { from: init1, to: blk1, state: flow }
+          - { from: blk1, to: init2 }
+          - { from: init2, to: blk2 }
+          - { from: blk2, to: main }
+        groups:
+          - { label: "top to bottom, once", nodes: [init1, blk1, init2, blk2], tone: amber }
+    - title: "bonus sees the doubled base"
+      body: "The initializer on line 9 runs third, after the block above it. `base` is already 20, so `bonus` becomes 25. Had this line been written above the block, `bonus` would be 15."
+      lines: [9]
+      output: "block 1: base = 10"
+      callout: { kind: insight, text: "Initializers and static blocks are one list, run in the order you wrote them. Moving a line changes the result." }
+      metrics:
+        - { label: "base", value: "20" }
+        - { label: "bonus", value: "25", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: load, label: "Load Main", sub: "java Main", col: 0, row: 1, tone: blue, state: done }
+          - { id: defaults, label: "Default values", sub: "base = 0, bonus = 0", col: 1, row: 1, tone: cyan, state: done }
+          - { id: init1, label: "base = 10", sub: "field initializer", col: 2, row: 0, tone: amber, state: done }
+          - { id: blk1, label: "static block 1", col: 2, row: 1, tone: amber, state: done }
+          - { id: init2, label: "bonus = base + 5", sub: "field initializer", col: 2, row: 2, tone: amber, state: active }
+          - { id: blk2, label: "static block 2", col: 2, row: 3 }
+          - { id: main, label: "main()", col: 3, row: 3 }
+        edges:
+          - { from: load, to: defaults, state: done }
+          - { from: defaults, to: init1, state: done }
+          - { from: init1, to: blk1, state: done }
+          - { from: blk1, to: init2, state: flow }
+          - { from: init2, to: blk2 }
+          - { from: blk2, to: main }
+        groups:
+          - { label: "top to bottom, once", nodes: [init1, blk1, init2, blk2], tone: amber }
+    - title: "Static block 2 runs last"
+      body: "The second static block is the final static item in the file. It prints `bonus`. Class initialization is now complete."
+      lines: [11, 12, 13]
+      output: "block 1: base = 10\nblock 2: bonus = 25"
+      metrics:
+        - { label: "base", value: "20" }
+        - { label: "bonus", value: "25" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: load, label: "Load Main", sub: "java Main", col: 0, row: 1, tone: blue, state: done }
+          - { id: defaults, label: "Default values", sub: "base = 0, bonus = 0", col: 1, row: 1, tone: cyan, state: done }
+          - { id: init1, label: "base = 10", sub: "field initializer", col: 2, row: 0, tone: amber, state: done }
+          - { id: blk1, label: "static block 1", col: 2, row: 1, tone: amber, state: done }
+          - { id: init2, label: "bonus = base + 5", sub: "field initializer", col: 2, row: 2, tone: amber, state: done }
+          - { id: blk2, label: "static block 2", col: 2, row: 3, tone: amber, state: active }
+          - { id: main, label: "main()", col: 3, row: 3 }
+        edges:
+          - { from: load, to: defaults, state: done }
+          - { from: defaults, to: init1, state: done }
+          - { from: init1, to: blk1, state: done }
+          - { from: blk1, to: init2, state: done }
+          - { from: init2, to: blk2, state: flow }
+          - { from: blk2, to: main }
+        groups:
+          - { label: "top to bottom, once", nodes: [init1, blk1, init2, blk2], tone: amber }
+    - title: "Only now does main start"
+      body: "With the class fully initialized, the JVM calls `main`. Both lines from the static blocks were printed before the first statement of `main` ran. None of this will happen again, however long the program runs."
+      lines: [15, 16]
+      output: "block 1: base = 10\nblock 2: bonus = 25\nmain: 20 and 25"
+      callout: { kind: tip, text: "A static block runs once per class, not once per object. Creating a thousand objects does not run it a second time." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: load, label: "Load Main", sub: "java Main", col: 0, row: 1, tone: blue, state: done }
+          - { id: defaults, label: "Default values", sub: "base = 0, bonus = 0", col: 1, row: 1, tone: cyan, state: done }
+          - { id: init1, label: "base = 10", sub: "field initializer", col: 2, row: 0, tone: amber, state: done }
+          - { id: blk1, label: "static block 1", col: 2, row: 1, tone: amber, state: done }
+          - { id: init2, label: "bonus = base + 5", sub: "field initializer", col: 2, row: 2, tone: amber, state: done }
+          - { id: blk2, label: "static block 2", col: 2, row: 3, tone: amber, state: done }
+          - { id: main, label: "main()", col: 3, row: 3, tone: green, state: active }
+        edges:
+          - { from: load, to: defaults, state: done }
+          - { from: defaults, to: init1, state: done }
+          - { from: init1, to: blk1, state: done }
+          - { from: blk1, to: init2, state: done }
+          - { from: init2, to: blk2, state: done }
+          - { from: blk2, to: main, state: flow }
+        groups:
+          - { label: "top to bottom, once", nodes: [init1, blk1, init2, blk2], tone: amber }
+
+examples:
+  - title: "A class is initialized on first use, not at start-up"
+    runnable: true
+    code: |
+      class Helper {
+          static {
+              System.out.println("Helper initialized");
+          }
+
+          static void greet() {
+              System.out.println("hello");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("main starts");
+              Helper.greet();
+              Helper.greet();
+          }
+      }
+    notes:
+      - { lines: "2-4", text: "The static block of a class that is not the main class." }
+      - { lines: "13", text: "Printed first. `Helper` has not been touched yet, so it has not been initialized." }
+      - { lines: "14", text: "The first real use of `Helper`. Its static block runs now, just before `greet`." }
+      - { lines: "15", text: "The second call finds the class already initialized. The block does not run again." }
+    output: |
+      main starts
+      Helper initialized
+      hello
+      hello
+  - title: "An indirect read sees the default value"
+    runnable: true
+    code: |
+      public class Main {
+          static {
+              show();
+          }
+
+          static int limit = 50;
+
+          static void show() {
+              System.out.println("limit = " + limit);
+          }
+
+          public static void main(String[] args) {
+              show();
+          }
+      }
+    notes:
+      - { lines: "2-4", text: "This block is above the declaration of `limit`, so it runs first." }
+      - { lines: "6", text: "The initializer `= 50` has not run when the block calls `show`. `limit` still holds its default, 0." }
+      - { lines: "8-10", text: "A method may read any static field of its class. The compiler cannot know when it will be called." }
+      - { lines: "13", text: "By now initialization has finished, so the same method prints 50." }
+    output: |
+      limit = 0
+      limit = 50
+  - title: "A direct read before the declaration is rejected"
+    runnable: false
+    code: |
+      public class Main {
+          static {
+              limit = 5;
+              System.out.println(limit);
+          }
+
+          static int limit = 50;
+
+          public static void main(String[] args) {
+              System.out.println(limit);
+          }
+      }
+    notes:
+      - { lines: "3", text: "Allowed. Assigning to a static field before its declaration compiles, although line 7 will overwrite the value." }
+      - { lines: "4", text: "Not allowed: `illegal forward reference`. The compiler refuses a direct read of a field whose declaration comes later in the file." }
+      - { lines: "7", text: "Moving this declaration above the static block fixes the error and makes the order obvious." }
+
+useCases:
+  - "Filling a static lookup table or array that needs a loop or several statements."
+  - "Loading a native library once per class with `System.loadLibrary`."
+  - "Reading configuration that every object of the class will share."
+  - "Registering the class with a registry, as JDBC drivers historically did with `DriverManager`."
+
+mistakes:
+  - title: "Expecting a static block to run for every object"
+    detail: "A static block is part of class initialization. It runs once, before the first object can be created, and never again."
+    fix: "Per-object set-up belongs in a constructor or an instance initializer block."
+  - title: "Depending on a field declared further down"
+    detail: "A static block or initializer that uses, through a method, a static field declared below it reads `0`, `false` or `null`, because the lower initializer has not run yet. The program compiles and silently computes the wrong value."
+    fix: "Declare static fields above the code that uses them, and keep initialization order simple enough to read top to bottom."
+  - title: "Letting a static block throw"
+    detail: "An exception that escapes a static block becomes `ExceptionInInitializerError`. The class is then unusable: later uses fail with `NoClassDefFoundError`, which looks like a missing class and hides the real problem."
+    fix: "Keep static blocks simple. Handle failures inside the block, or move risky work into a method that is called when it is needed."
+  - title: "Doing slow work in a static block"
+    detail: "The first use of the class pays for the whole block, and other threads that need the class wait for it. A network call or a large file read here makes start-up slow and failures hard to diagnose."
+    fix: "Initialize lazily in a method, or do the work explicitly during application start-up."
+
+bestPractices:
+  - "Prefer a plain initializer (`static final int SIZE = 10;`) and use a static block only when one expression is not enough."
+  - "Declare static fields before the static blocks that use them."
+  - "Keep static blocks short, free of I/O and unable to throw."
+  - "Do not let two classes depend on each other's static initialization."
+  - "If the set-up is complicated, move it to a private static method and call that from the initializer."
+
+performance: |
+  Static initialization happens once per class and is lazy, so a class that is never used costs nothing. The cost is paid by whichever thread first uses the class, while other threads needing it wait. Heavy static initializers are a common cause of slow start-up.
+
+interview:
+  - q: "When does a static block execute, and how many times?"
+    a: "Once, during class initialization, which the JVM performs on the first active use of the class: creating an instance, calling a static method, or reading or writing a non-constant static field. For the main class this happens before `main`. It never runs again for that class in that class loader."
+  - q: "In what order do static variable initializers and static blocks run?"
+    a: "All static fields first receive default values. Then initializers and static blocks execute as a single sequence in textual order, top to bottom. The compiler merges them into one `<clinit>` method. A superclass is initialized before its subclass."
+  - q: "What is an illegal forward reference?"
+    a: "A direct read, by simple name, of a static field inside an initializer or static block that appears before the field's declaration. The compiler rejects it because the field would still hold its default value. Writing to the field early is allowed, and reading it indirectly through a method compiles and yields the default value."
+  - q: "What happens if a static initializer throws an exception?"
+    a: "The JVM throws `ExceptionInInitializerError` to the code that triggered initialization and marks the class as erroneous. Any later attempt to use the class throws `NoClassDefFoundError`. A static block may not complete abruptly with a checked exception at all; that is a compile error."
+  - q: "Is class initialization thread-safe?"
+    a: "Yes. The JVM guards initialization with a per-class lock, so the static initializer runs at most once and other threads block until it has finished. Lazy singletons built with a holder class rely on this guarantee."
+
+exercise:
+  title: "Fill a lookup table once"
+  prompt: |
+    `CUBES` should hold the cube of each index: 0, 1, 8, 27, 64. Add a static block that fills the array with a loop, so that `main` prints the expected output without being changed.
+  starter: |
+    public class Main {
+        static final int[] CUBES = new int[5];
+
+        // Add a static block that stores i * i * i at index i.
+
+        public static void main(String[] args) {
+            for (int i = 0; i < CUBES.length; i++) {
+                System.out.println(i + " cubed is " + CUBES[i]);
+            }
+        }
+    }
+  expectedOutput: |
+    0 cubed is 0
+    1 cubed is 1
+    2 cubed is 8
+    3 cubed is 27
+    4 cubed is 64
+  hints:
+    - "A static block is written `static { ... }` directly inside the class."
+    - "Place it below the declaration of `CUBES`, so the array exists when the block runs."
+    - "`final` stops `CUBES` from pointing at a different array. The elements can still be assigned."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static int x = 5;
+
+          static {
+              x = x + 1;
+          }
+
+          static int y = x * 2;
+
+          static {
+              x = 100;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(x + " " + y);
+          }
+      }
+    options:
+      - "100 200"
+      - "100 12"
+      - "6 12"
+      - "5 10"
+    answer: 1
+    explain: "The static items run top to bottom: `x` becomes 5, then 6; `y` is computed as 12; then `x` becomes 100. `y` was calculated once, when `x` was 6, and does not change afterwards."
+  - type: mcq
+    prompt: "A class has one static block. A program creates three objects of that class. How many times does the static block run?"
+    options:
+      - "Three times, once per object"
+      - "Once, when the class is initialized"
+      - "Never, unless it is called explicitly"
+      - "Four times: once for the class and once per object"
+    answer: 1
+    explain: "A static block belongs to class initialization, which happens a single time before the first object is created. Code that should run for every object goes in a constructor."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static int a = twice();
+          static int b = 7;
+
+          static int twice() {
+              return b * 2;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(a + " " + b);
+          }
+      }
+    options:
+      - "14 7"
+      - "0 7"
+      - "It does not compile: illegal forward reference"
+      - "0 0"
+    answer: 1
+    explain: "The initializer of `a` runs first and calls `twice` while `b` still holds its default value 0, so `a` becomes 0. Then `b` becomes 7. The read of `b` happens inside a method, not directly in the initializer, so the compiler accepts it."
+
+related: [static-variables, static-methods, initialization-order, object-creation, singleton-pattern]
+references:
+  - { label: "JLS §8.7 — Static initializers", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.7" }
+  - { label: "JLS §12.4 — Initialization of classes and interfaces", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.4" }
+  - { label: "JLS §8.3.3 — Restrictions on field references in initializers", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.3.3" }

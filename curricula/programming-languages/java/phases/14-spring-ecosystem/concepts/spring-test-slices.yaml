@@ -1,0 +1,16 @@
+id: "spring-test-slices"
+title: "Test slices: web, data and security"
+summary: "A slice loads only one layer. `@WebMvcTest` gives you controllers and `MockMvc` without a database; `@DataJpaTest` gives you repositories without the web layer. Tests start faster and fail closer to the cause."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Test a controller's mapping, validation and JSON with `@WebMvcTest` and `MockMvc`."
+  - "Test repository queries with `@DataJpaTest` against a real database engine."
+  - "Simulate an authenticated user to test authorization rules."
+  - "Keep the number of distinct context configurations small so that context caching works."
+prerequisites:
+  - "spring-boot-testing"
+covers:
+  - "r14.testing-spring-applications"

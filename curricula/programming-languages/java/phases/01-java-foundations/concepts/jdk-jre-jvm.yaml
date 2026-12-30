@@ -1,0 +1,368 @@
+id: jdk-jre-jvm
+title: "JDK, JRE and JVM"
+summary: "Three names that are easy to mix up and that nest inside one another. Build the picture layer by layer: the JVM that executes, the JRE that adds the libraries, and the JDK that adds the tools."
+classification: core
+difficulty: beginner
+minutes: 18
+status: interactive
+objectives:
+  - "Define the JVM, the JRE and the JDK and state how each contains the previous one."
+  - "Say which of the three you need to run a program and which to develop one."
+  - "Name the main parts of the JVM and the main memory areas it manages."
+  - "Explain why modern Java is distributed as a JDK with no separate JRE download."
+prerequisites: [compile-and-run, platform-independence]
+covers:
+  - r01.jdk-jre-and-jvm
+  - n02.jdk-vs-jre-vs-jvm
+  - n01.jvm-memory-areas-summary
+
+why: |
+  The first thing you do with Java is download something, and the download page speaks in abbreviations: JDK, JRE, JVM. They are not competing products. They are three layers of the same thing, each wrapped around the one before, and each answers a different question: what executes my code, what does my code need around it in order to run, and what do I need in order to write it?
+
+  Getting the layers straight tells you what to install, explains error messages such as "javac is not recognized" on a machine where `java` works, and is one of the most reliably asked interview questions about Java.
+
+analogy: |
+  Think of a restaurant kitchen. The **stove** is what actually cooks. A stove alone cannot produce a meal: it needs the **stocked kitchen** around it, with pans and ingredients ready to use. And to *invent* new dishes you need more again: the **chef's workshop**, with knives, scales and notebooks.
+
+  The JVM is the stove. The JRE is the stocked kitchen: the stove plus everything a finished recipe expects to find. The JDK is the whole workshop: the kitchen plus the tools for creating recipes.
+
+explain:
+  beginner: |
+    - **JVM — Java Virtual Machine.** The program that runs your compiled Java code. It reads bytecode and makes the computer carry it out.
+    - **JRE — Java Runtime Environment.** The JVM plus the **standard library**: the thousands of ready-made classes, such as `String` and `System`, that every program uses. A JRE is enough to *run* Java programs.
+    - **JDK — Java Development Kit.** The JRE plus the **development tools**: the compiler `javac`, and others for packaging, documenting and inspecting programs. You need a JDK to *write* Java programs.
+
+    Each one contains the previous one:
+
+    **JDK = JRE + development tools** and **JRE = JVM + standard library**.
+
+    As a learner you install one thing, a JDK, and you have all three.
+  intermediate: |
+    A closer look at each layer.
+
+    **The JVM** has three main parts. The **class loader** finds class files and brings them into memory. The **runtime data areas** are the memory the JVM manages while the program runs. The **execution engine** carries out bytecode: an interpreter, the JIT compiler, and the garbage collector that reclaims unused objects.
+
+    The runtime data areas are worth naming now, because later lessons return to them constantly.
+
+    - The **heap**: where all objects live. Shared by every thread; cleaned by the garbage collector.
+    - The **method area**: information about each loaded class — its bytecode, constants and static variables. Shared.
+    - A **Java stack per thread**: one frame for each method call in progress, holding its local variables.
+    - A **program counter per thread**: which instruction that thread is executing.
+    - **Native method stacks**: used when Java calls code written in C or C++.
+
+    **The JRE** adds the class library (packages such as `java.lang`, `java.util`, `java.io`, `java.time`) and the `java` launcher command that starts a JVM.
+
+    **The JDK** adds the tools in its `bin` directory: `javac` (compiler), `jar` (packaging), `javadoc` (documentation), `jshell` (interactive shell), `javap` (class-file viewer), `jdb` (debugger), `jcmd` and `jfr` (diagnostics), `jlink` and `jpackage` (building runtimes and installers).
+
+    Since Java 11, Oracle and OpenJDK publish only the JDK. There is no separate JRE to download from them, although some distributors still offer JRE-sized packages for servers. For a user who only runs programs, the modern approach is for the application to bring its own trimmed-down runtime.
+  advanced: |
+    "JVM" names two things: a **specification** (the JVMS, which defines class files and the behaviour of a conforming machine) and its **implementations**. HotSpot is the implementation in OpenJDK and in almost every distribution. Eclipse OpenJ9 is an independent one, and GraalVM pairs HotSpot with a different JIT compiler and adds ahead-of-time native images. Any of them runs the same class files.
+
+    The JVMS describes the runtime data areas abstractly, and implementations have freedom in how to realise them. In HotSpot the method area is **Metaspace**, allocated in native memory since Java 8, when it replaced the fixed-size permanent generation. Interned strings and static fields live on the heap. The heap itself is organised by the chosen garbage collector — G1 by default, with ZGC, Shenandoah, Parallel and Serial as alternatives.
+
+    Java 9 changed the physical layout. Before it, a JDK contained a `jre` directory and the library sat in one large file, `rt.jar`. The module system replaced that with about seventy modules (`java.base`, `java.sql`, `java.xml`, `jdk.compiler` …) stored in a single runtime image, `lib/modules`. The JRE stopped being a directory you can point to and became a subset: the modules without the development tools.
+
+    That is what makes **`jlink`** possible. It assembles a custom runtime containing only the modules an application needs — sometimes a quarter of the size of a full JDK — and `jpackage` wraps application plus runtime into a native installer. In containers this is the normal way to ship: a small image with a tailored runtime, not a general-purpose JRE.
+
+    Many JDK tools are themselves Java programs running on the JVM. `javac` is the module `jdk.compiler`, and a program can call it through the `javax.tools` API. The executables in `bin` are thin native launchers.
+
+walkthrough:
+  title: "Three boxes, one inside another"
+  intro: "Every piece stays on screen. Each step lights up one layer and draws its boundary."
+  steps:
+    - title: "At the centre: the JVM"
+      body: "The **Java Virtual Machine** is what executes bytecode. Its class loader brings classes into memory, and its execution engine — interpreter, JIT compiler and garbage collector — runs them. On its own it has nothing to load: no `String`, no `System`."
+      scene:
+        kind: flow
+        nodes:
+          - { id: javac, label: "javac", sub: "compiler", col: 0, row: 0, tone: amber, state: dim }
+          - { id: jar, label: "jar", sub: "packager", col: 1, row: 0, tone: amber, state: dim }
+          - { id: javadoc, label: "javadoc", sub: "documentation", col: 2, row: 0, tone: amber, state: dim }
+          - { id: jshell, label: "jshell", sub: "interactive shell", col: 3, row: 0, tone: amber, state: dim }
+          - { id: javap, label: "javap", sub: "class file viewer", col: 4, row: 0, tone: amber, state: dim }
+          - { id: corelib, label: "Core library", sub: "java.lang, java.util", col: 1, row: 1, tone: blue, state: dim }
+          - { id: morelib, label: "More library", sub: "java.sql, java.xml", col: 2, row: 1, tone: blue, state: dim }
+          - { id: launcher, label: "java launcher", sub: "starts a JVM", col: 3, row: 1, tone: blue, state: dim }
+          - { id: loader, label: "Class loader", sub: "finds and loads", col: 1.5, row: 2, tone: violet, state: active }
+          - { id: engine, label: "Execution engine", sub: "interpreter, JIT, GC", col: 2.5, row: 2, tone: violet, state: active }
+          - { id: debug, label: "jdb, jcmd, jfr", sub: "debug and diagnose", col: 0, row: 3, tone: amber, state: dim }
+          - { id: jlink, label: "jlink, jpackage", sub: "build runtimes", col: 4, row: 3, tone: amber, state: dim }
+        edges:
+          - { from: loader, to: engine, label: "classes" }
+        groups:
+          - { label: "JVM", nodes: [loader, engine], tone: violet }
+    - title: "Inside the JVM: managed memory"
+      body: "While a program runs, the JVM manages several memory areas: the **heap** for objects, the **method area** for class information, and for each thread a **stack** of method frames and a program counter. You will meet each of them properly later; for now, know that the JVM owns them."
+      metrics:
+        - { label: "Shared by all threads", value: "heap, method area" }
+        - { label: "One per thread", value: "stack, program counter" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: javac, label: "javac", sub: "compiler", col: 0, row: 0, tone: amber, state: dim }
+          - { id: jar, label: "jar", sub: "packager", col: 1, row: 0, tone: amber, state: dim }
+          - { id: javadoc, label: "javadoc", sub: "documentation", col: 2, row: 0, tone: amber, state: dim }
+          - { id: jshell, label: "jshell", sub: "interactive shell", col: 3, row: 0, tone: amber, state: dim }
+          - { id: javap, label: "javap", sub: "class file viewer", col: 4, row: 0, tone: amber, state: dim }
+          - { id: corelib, label: "Core library", sub: "java.lang, java.util", col: 1, row: 1, tone: blue, state: dim }
+          - { id: morelib, label: "More library", sub: "java.sql, java.xml", col: 2, row: 1, tone: blue, state: dim }
+          - { id: launcher, label: "java launcher", sub: "starts a JVM", col: 3, row: 1, tone: blue, state: dim }
+          - { id: loader, label: "Class loader", sub: "fills the method area", col: 1.5, row: 2, tone: violet, state: done }
+          - { id: engine, label: "Execution engine", sub: "uses heap and stacks", col: 2.5, row: 2, tone: violet, state: active }
+          - { id: debug, label: "jdb, jcmd, jfr", sub: "debug and diagnose", col: 0, row: 3, tone: amber, state: dim }
+          - { id: jlink, label: "jlink, jpackage", sub: "build runtimes", col: 4, row: 3, tone: amber, state: dim }
+        edges:
+          - { from: loader, to: engine, label: "classes", state: active }
+        groups:
+          - { label: "JVM", nodes: [loader, engine], tone: violet }
+    - title: "Add the library: that is a JRE"
+      body: "Wrap the JVM in the **standard class library** and the `java` launcher command, and you have a **Java Runtime Environment**. This is everything needed to run a finished program — and nothing for creating one."
+      callout: { kind: insight, text: "JRE = JVM + standard library. Enough to run, not enough to build." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: javac, label: "javac", sub: "compiler", col: 0, row: 0, tone: amber, state: dim }
+          - { id: jar, label: "jar", sub: "packager", col: 1, row: 0, tone: amber, state: dim }
+          - { id: javadoc, label: "javadoc", sub: "documentation", col: 2, row: 0, tone: amber, state: dim }
+          - { id: jshell, label: "jshell", sub: "interactive shell", col: 3, row: 0, tone: amber, state: dim }
+          - { id: javap, label: "javap", sub: "class file viewer", col: 4, row: 0, tone: amber, state: dim }
+          - { id: corelib, label: "Core library", sub: "java.lang, java.util", col: 1, row: 1, tone: blue, state: active }
+          - { id: morelib, label: "More library", sub: "java.sql, java.xml", col: 2, row: 1, tone: blue, state: active }
+          - { id: launcher, label: "java launcher", sub: "starts a JVM", col: 3, row: 1, tone: blue, state: active }
+          - { id: loader, label: "Class loader", sub: "finds and loads", col: 1.5, row: 2, tone: violet, state: done }
+          - { id: engine, label: "Execution engine", sub: "interpreter, JIT, GC", col: 2.5, row: 2, tone: violet, state: done }
+          - { id: debug, label: "jdb, jcmd, jfr", sub: "debug and diagnose", col: 0, row: 3, tone: amber, state: dim }
+          - { id: jlink, label: "jlink, jpackage", sub: "build runtimes", col: 4, row: 3, tone: amber, state: dim }
+        edges:
+          - { from: loader, to: engine, label: "classes" }
+        groups:
+          - { label: "JVM", nodes: [loader, engine], tone: violet }
+          - { label: "JRE", nodes: [corelib, morelib, launcher, loader, engine], tone: blue }
+    - title: "Add the tools: that is a JDK"
+      body: "Around the JRE go the **development tools**: `javac` to compile, `jar` to package, `javadoc`, `jshell`, `javap`, the debugger and diagnostic tools, and `jlink` and `jpackage` for building runtimes. The whole set is the **Java Development Kit**."
+      callout: { kind: insight, text: "JDK = JRE + development tools. Install a JDK and you have all three layers." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: javac, label: "javac", sub: "compiler", col: 0, row: 0, tone: amber, state: active }
+          - { id: jar, label: "jar", sub: "packager", col: 1, row: 0, tone: amber, state: active }
+          - { id: javadoc, label: "javadoc", sub: "documentation", col: 2, row: 0, tone: amber, state: active }
+          - { id: jshell, label: "jshell", sub: "interactive shell", col: 3, row: 0, tone: amber, state: active }
+          - { id: javap, label: "javap", sub: "class file viewer", col: 4, row: 0, tone: amber, state: active }
+          - { id: corelib, label: "Core library", sub: "java.lang, java.util", col: 1, row: 1, tone: blue, state: done }
+          - { id: morelib, label: "More library", sub: "java.sql, java.xml", col: 2, row: 1, tone: blue, state: done }
+          - { id: launcher, label: "java launcher", sub: "starts a JVM", col: 3, row: 1, tone: blue, state: done }
+          - { id: loader, label: "Class loader", sub: "finds and loads", col: 1.5, row: 2, tone: violet, state: done }
+          - { id: engine, label: "Execution engine", sub: "interpreter, JIT, GC", col: 2.5, row: 2, tone: violet, state: done }
+          - { id: debug, label: "jdb, jcmd, jfr", sub: "debug and diagnose", col: 0, row: 3, tone: amber, state: active }
+          - { id: jlink, label: "jlink, jpackage", sub: "build runtimes", col: 4, row: 3, tone: amber, state: active }
+        edges:
+          - { from: loader, to: engine, label: "classes" }
+        groups:
+          - { label: "JVM", nodes: [loader, engine], tone: violet }
+          - { label: "JRE", nodes: [corelib, morelib, launcher, loader, engine], tone: blue }
+          - { label: "JDK", nodes: [javac, jar, javadoc, jshell, javap, corelib, morelib, launcher, loader, engine, debug, jlink], tone: amber }
+    - title: "Compiling uses the outer layer"
+      body: "`javac Main.java` uses a tool that exists only in the JDK. On a machine with just a runtime, this command does not exist — which is why \"`javac` is not recognized\" can appear even though `java` works."
+      scene:
+        kind: flow
+        nodes:
+          - { id: javac, label: "javac", sub: "compiler", col: 0, row: 0, tone: amber, state: active }
+          - { id: jar, label: "jar", sub: "packager", col: 1, row: 0, tone: amber, state: dim }
+          - { id: javadoc, label: "javadoc", sub: "documentation", col: 2, row: 0, tone: amber, state: dim }
+          - { id: jshell, label: "jshell", sub: "interactive shell", col: 3, row: 0, tone: amber, state: dim }
+          - { id: javap, label: "javap", sub: "class file viewer", col: 4, row: 0, tone: amber, state: dim }
+          - { id: corelib, label: "Core library", sub: "java.lang, java.util", col: 1, row: 1, tone: blue, state: dim }
+          - { id: morelib, label: "More library", sub: "java.sql, java.xml", col: 2, row: 1, tone: blue, state: dim }
+          - { id: launcher, label: "java launcher", sub: "starts a JVM", col: 3, row: 1, tone: blue, state: dim }
+          - { id: loader, label: "Class loader", sub: "finds and loads", col: 1.5, row: 2, tone: violet, state: dim }
+          - { id: engine, label: "Execution engine", sub: "interpreter, JIT, GC", col: 2.5, row: 2, tone: violet, state: dim }
+          - { id: debug, label: "jdb, jcmd, jfr", sub: "debug and diagnose", col: 0, row: 3, tone: amber, state: dim }
+          - { id: jlink, label: "jlink, jpackage", sub: "build runtimes", col: 4, row: 3, tone: amber, state: dim }
+        edges:
+          - { from: loader, to: engine, label: "classes" }
+        groups:
+          - { label: "JVM", nodes: [loader, engine], tone: violet }
+          - { label: "JRE", nodes: [corelib, morelib, launcher, loader, engine], tone: blue }
+          - { label: "JDK", nodes: [javac, jar, javadoc, jshell, javap, corelib, morelib, launcher, loader, engine, debug, jlink], tone: amber }
+    - title: "Running uses the inner two"
+      body: "`java Main` needs no development tool. The launcher starts a JVM, the class loader brings in `Main` together with the library classes it uses, such as `System` and `String`, and the execution engine runs it. A JRE is enough."
+      callout: { kind: tip, text: "To develop: JDK. To only run: a JRE, or a runtime bundled with the application." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: javac, label: "javac", sub: "compiler", col: 0, row: 0, tone: amber, state: dim }
+          - { id: jar, label: "jar", sub: "packager", col: 1, row: 0, tone: amber, state: dim }
+          - { id: javadoc, label: "javadoc", sub: "documentation", col: 2, row: 0, tone: amber, state: dim }
+          - { id: jshell, label: "jshell", sub: "interactive shell", col: 3, row: 0, tone: amber, state: dim }
+          - { id: javap, label: "javap", sub: "class file viewer", col: 4, row: 0, tone: amber, state: dim }
+          - { id: corelib, label: "Core library", sub: "java.lang, java.util", col: 1, row: 1, tone: blue, state: active }
+          - { id: morelib, label: "More library", sub: "java.sql, java.xml", col: 2, row: 1, tone: blue }
+          - { id: launcher, label: "java launcher", sub: "starts a JVM", col: 3, row: 1, tone: blue, state: active }
+          - { id: loader, label: "Class loader", sub: "finds and loads", col: 1.5, row: 2, tone: violet, state: active }
+          - { id: engine, label: "Execution engine", sub: "interpreter, JIT, GC", col: 2.5, row: 2, tone: violet, state: active }
+          - { id: debug, label: "jdb, jcmd, jfr", sub: "debug and diagnose", col: 0, row: 3, tone: amber, state: dim }
+          - { id: jlink, label: "jlink, jpackage", sub: "build runtimes", col: 4, row: 3, tone: amber, state: dim }
+        edges:
+          - { from: launcher, to: engine, label: "starts", state: flow }
+          - { from: corelib, to: loader, label: "String, System", state: flow }
+          - { from: loader, to: engine, label: "classes", state: flow }
+        groups:
+          - { label: "JVM", nodes: [loader, engine], tone: violet }
+          - { label: "JRE", nodes: [corelib, morelib, launcher, loader, engine], tone: blue }
+          - { label: "JDK", nodes: [javac, jar, javadoc, jshell, javap, corelib, morelib, launcher, loader, engine, debug, jlink], tone: amber }
+
+examples:
+  - title: "Ask the runtime to describe itself"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("JVM: " + System.getProperty("java.vm.name"));
+              System.out.println("Vendor: " + System.getProperty("java.vendor"));
+              System.out.println("Java version: " + System.getProperty("java.version"));
+              System.out.println("Installed in: " + System.getProperty("java.home"));
+          }
+      }
+    notes:
+      - { lines: "3", text: "The name of the JVM implementation that is running this program, for example `OpenJDK 64-Bit Server VM`, which is HotSpot." }
+      - { lines: "6", text: "The directory of the runtime in use. If you have several Java versions installed, this tells you which one actually ran." }
+      - { lines: "3-6", text: "The answers depend on the installation, so no output is shown." }
+  - title: "Is a compiler present? Telling a JDK from a bare runtime"
+    runnable: true
+    code: |
+      import javax.tools.ToolProvider;
+
+      public class Main {
+          public static void main(String[] args) {
+              boolean hasCompiler = ToolProvider.getSystemJavaCompiler() != null;
+              if (hasCompiler) {
+                  System.out.println("This is a JDK: the compiler is available.");
+              } else {
+                  System.out.println("Runtime only: there is no compiler here.");
+              }
+          }
+      }
+    notes:
+      - { lines: "5", text: "`javac` is itself Java code inside the JDK. This call returns the compiler when the JDK's compiler module is present and `null` on a runtime without it." }
+      - { lines: "6-10", text: "Which line is printed depends on what the program is run with, so no output is shown. In the Coding Lab and on your own JDK you will see the first message." }
+  - title: "Looking inside a JDK installation (terminal session, not Java)"
+    runnable: false
+    code: |
+      $ ls "$JAVA_HOME"
+      bin  conf  include  legal  lib  release  ...
+
+      $ ls "$JAVA_HOME/bin"
+      jar  java  javac  javadoc  javap  jcmd  jdb  jfr  jlink  jpackage  jshell  ...
+
+      $ ls "$JAVA_HOME/lib"
+      modules  ...
+    notes:
+      - { lines: "2", text: "The top level of a modern JDK. There is no `jre` directory: since Java 9 the runtime is not a separate folder." }
+      - { lines: "5", text: "The tools. `java` is the launcher that belongs to the runtime; most of the others exist only in a JDK." }
+      - { lines: "8", text: "`modules` is one file holding the entire standard library in an optimised format. It replaced `rt.jar`." }
+
+useCases:
+  - "Setting up a development machine: install a JDK."
+  - "Building a container image for a service: ship the application with a JRE-sized or `jlink`-built runtime, not a full JDK."
+  - "Diagnosing \"command not found\" for `javac`, `jar` or `jshell` on a server that only has a runtime."
+  - "Choosing a JVM implementation or garbage collector for a workload."
+
+mistakes:
+  - title: "Installing a JRE and expecting to compile"
+    detail: "A runtime has `java` but not `javac`. The symptom is that programs run but `javac` is reported as an unknown command."
+    fix: "Install a JDK. It contains everything a JRE does."
+  - title: "Using the three terms interchangeably"
+    detail: "Saying \"the JDK runs my program\" or \"install the JVM\" hides which layer you mean, and in an interview it reads as not knowing the difference."
+    fix: "JVM executes. JRE = JVM + library. JDK = JRE + tools."
+  - title: "Looking for a JRE download for a current Java version"
+    detail: "Oracle and OpenJDK stopped publishing a separate JRE with Java 11. Old instructions that say to download the JRE for end users no longer match reality."
+    fix: "Install a JDK, or bundle a runtime with your application using `jlink` or `jpackage`."
+  - title: "Thinking the JVM and HotSpot are the same thing"
+    detail: "The JVM is defined by a specification. HotSpot is the most common implementation of it, not the only one."
+    fix: "Say HotSpot when you mean that implementation's specific behaviour, such as its JIT compilers or its flags."
+
+bestPractices:
+  - "Install a JDK from an OpenJDK distribution on any machine where you write code."
+  - "Check which installation you are using with `java -version` and, when in doubt, the `java.home` property."
+  - "For deployment, ship only what the application needs: a slim runtime instead of a full JDK."
+  - "Learn the names of the tools in the JDK's `bin` directory; most problems have a tool made for them."
+
+comparison:
+  title: "JVM, JRE and JDK"
+  columns: ["Aspect", "JVM", "JRE", "JDK"]
+  rows:
+    - ["Stands for", "Java Virtual Machine", "Java Runtime Environment", "Java Development Kit"]
+    - ["Contains", "Class loader, memory areas, execution engine", "JVM + standard library + launcher", "JRE + development tools"]
+    - ["Lets you", "Execute bytecode", "Run Java programs", "Write, compile, package and run them"]
+    - ["Has `java`", "It is what `java` starts", "Yes", "Yes"]
+    - ["Has `javac`", "No", "No", "Yes"]
+    - ["Who needs it", "Nobody on its own", "People who only run programs", "Developers"]
+
+interview:
+  - q: "What is the difference between JDK, JRE and JVM?"
+    a: "The JVM executes bytecode. The JRE is the JVM plus the standard class library and launcher — everything needed to run Java programs. The JDK is the JRE plus development tools such as `javac`, `jar`, `javadoc` and `jshell` — everything needed to develop them. JDK contains JRE contains JVM."
+  - q: "Is the JVM platform independent?"
+    a: "No. Each operating system and processor architecture has its own JVM build. The bytecode the JVM runs is what is platform independent."
+  - q: "What are the main components of the JVM?"
+    a: "The class loader subsystem, which loads, links and initialises classes; the runtime data areas — heap, method area, a Java stack and program counter per thread, and native method stacks; and the execution engine, consisting of the interpreter, the JIT compiler and the garbage collector."
+  - q: "Which memory areas of the JVM are shared between threads?"
+    a: "The heap, which holds all objects, and the method area, which holds per-class data. Each thread has its own Java stack, program counter and native method stack."
+  - q: "Why is there no JRE download for recent Java versions?"
+    a: "Since Java 9 the platform is modular, and since Java 11 Oracle and OpenJDK ship only the JDK. Applications are expected to bundle a runtime tailored with `jlink` instead of relying on a shared system-wide JRE. Some vendors still publish JRE packages for convenience."
+
+exercise:
+  title: "Complete the two equations"
+  prompt: |
+    The program prints three lines describing the layers, but the right-hand sides are missing. Replace each `?` so that the output matches the expected output exactly.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("JVM = ?");
+            System.out.println("JRE = JVM + ?");
+            System.out.println("JDK = JRE + ?");
+        }
+    }
+  expectedOutput: |
+    JVM = the machine that runs bytecode
+    JRE = JVM + standard library
+    JDK = JRE + development tools
+  hints:
+    - "Work from the inside out: what executes, what it needs in order to run a program, what you need in order to write one."
+    - "Only the text inside the quotation marks changes."
+
+checkpoint:
+  - type: mcq
+    prompt: "A server has a JRE installed and nothing else. Which command will not work there?"
+    options:
+      - "`java Main`"
+      - "`java -version`"
+      - "`javac Main.java`"
+      - "`java -jar app.jar`"
+    answer: 2
+    explain: "`javac` is a development tool and exists only in a JDK. The `java` launcher belongs to the runtime, so the other three commands work."
+  - type: mcq
+    prompt: "Which statement describes the relationship correctly?"
+    options:
+      - "The JVM contains the JRE, which contains the JDK"
+      - "The JDK contains the JRE, which contains the JVM"
+      - "The JRE and the JDK are separate; you need both"
+      - "The JDK contains the JVM but not the standard library"
+    answer: 1
+    explain: "The layers nest from the outside in: JDK, then JRE, then JVM. Installing a JDK therefore gives you everything; you never need a JRE as well."
+  - type: mcq
+    prompt: "Where do the objects a program creates live while it runs?"
+    options:
+      - "In the method area"
+      - "On the heap"
+      - "In the program counter"
+      - "In the class file"
+    answer: 1
+    explain: "All objects are allocated on the heap, which the garbage collector manages. The method area holds information about classes, and the program counter only records which instruction a thread is executing."
+
+related: [compile-and-run, platform-independence, installing-java, bytecode]
+references:
+  - { label: "JVMS Chapter 2: The Structure of the Java Virtual Machine", url: "https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-2.html" }
+  - { label: "JDK 25 tool specifications", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/index.html" }
+  - { label: "JEP 220: Modular Run-Time Images", url: "https://openjdk.org/jeps/220" }
+  - { label: "jlink — assemble a custom runtime image", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/jlink.html" }

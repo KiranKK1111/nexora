@@ -1,0 +1,19 @@
+id: "blocking-queues"
+title: "BlockingQueue, BlockingDeque and TransferQueue"
+summary: "A blocking queue is the producer–consumer pattern as a ready-made class: `put` waits while the queue is full and `take` waits while it is empty. Compare the array, linked, priority, delay and synchronous variants, and the hand-off of a `TransferQueue`."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Rewrite a wait-and-notify bounded buffer with an `ArrayBlockingQueue`."
+  - "Choose among the four families of methods: throw, return a special value, block, time out."
+  - "Compare `ArrayBlockingQueue`, `LinkedBlockingQueue`, `PriorityBlockingQueue`, `DelayQueue` and `SynchronousQueue`."
+  - "Explain how `LinkedTransferQueue.transfer` waits until a consumer has taken the element."
+  - "Shut down consumers cleanly with a poison-pill element."
+prerequisites:
+  - "producer-consumer"
+  - "concurrent-collections"
+covers:
+  - "n15.queue-hierarchy-overview"
+  - "n15.deque-and-blockingdeque"

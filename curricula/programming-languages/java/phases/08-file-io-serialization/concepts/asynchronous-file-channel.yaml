@@ -1,0 +1,16 @@
+id: "asynchronous-file-channel"
+title: "Asynchronous file operations"
+summary: "`AsynchronousFileChannel` starts a read or write and returns immediately. The result arrives later, through a `Future` you can poll or a `CompletionHandler` the JVM calls back on another thread."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 25
+status: "outline"
+objectives:
+  - "Start an asynchronous read and collect its result from the returned `Future`."
+  - "Receive the result in a `CompletionHandler` with its `completed` and `failed` callbacks."
+  - "Explain which thread runs the handler and why it must not block."
+  - "Judge when asynchronous file I/O is worth its complexity compared with ordinary blocking I/O on a worker or virtual thread."
+prerequisites:
+  - "nio-channels"
+covers:
+  - "r08.asynchronous-file-operations"

@@ -1,0 +1,498 @@
+id: java-modules
+title: "The Java module system (JPMS)"
+summary: "Describe a program as modules that state what they need and what they offer, and watch the compiler and the JVM refuse access to a package that was not exported — even to a public class, even through reflection."
+classification: modern
+difficulty: intermediate
+minutes: 40
+status: interactive
+objectives:
+  - "Write a `module-info.java` with `requires`, `exports`, `opens`, `provides` and `uses`."
+  - "Explain strong encapsulation and how it differs from `public`."
+  - "Predict whether code in one module can use, or reflect on, a type in another."
+  - "Describe the unnamed module and automatic modules."
+prerequisites: [access-across-packages, jar-files]
+covers:
+  - r05.java-modules
+  - r05.jpms
+
+why: |
+  Packages give you four access levels, but the widest one is very wide: a `public` class can be used by every class in every JAR on the classpath. A library that needs a helper class in two of its own packages has to make it public, and from that moment the whole world can depend on it. The JDK itself suffered from this for twenty years — applications reached into classes such as `sun.misc.Unsafe` that were never meant to be an API, and every such use made the platform harder to change.
+
+  The classpath has a second weakness: it is a flat list of JARs with no record of which one needs which. A missing library is discovered only when the first class from it fails to load, possibly hours into a run.
+
+  The **Java Platform Module System** (JPMS, since Java 9) adds a level above packages. A **module** is a named group of packages with a short declaration that says which other modules it needs and which of its packages outsiders may use. Everything else is sealed, and missing modules are reported at start-up.
+
+analogy: |
+  Picture an office building shared by several companies. Each company has many rooms, but only its reception is listed on the board in the lobby. A door marked "open to all staff" inside a back office means all staff *of that company* — a visitor from another floor never gets that far.
+
+  The company is a module and its rooms are packages. The lobby board is the list of `exports`. The visitor pass that names the companies you deal with is `requires`. `public` is the "open to all staff" sign: it matters only once you are allowed onto the floor. `opens` is a master key handed to an inspector — a framework that works by reflection — for one named room, without putting that room on the board.
+
+explain:
+  beginner: |
+    A module is a set of packages with a name and a declaration file called `module-info.java`, placed at the top of the module's source tree.
+
+    The declaration answers two questions.
+
+    - **What do I need?** `requires com.acme.orders;` says this module uses the module `com.acme.orders`.
+    - **What do I offer?** `exports com.acme.orders.api;` says other modules may use the public types of that one package.
+
+    A package that is not exported is private to the module. Its classes can be `public` and the rest of the module uses them freely, but code in another module cannot import them. So a type is usable from another module only when three things are all true: the type is `public`, its package is exported, and the other module `requires` this one.
+
+    Every module automatically requires `java.base`, the module that holds `java.lang`, `java.util`, `java.io` and the other everyday packages.
+  intermediate: |
+    The directives of a module declaration:
+
+    - `requires M;` — this module **reads** `M`. Missing at compile time or at launch, it is an error straight away.
+    - `requires transitive M;` — as above, and every module that requires this one reads `M` too. Use it when types from `M` appear in your exported API, so callers can use what your methods return.
+    - `requires static M;` — needed to compile, optional at run time.
+    - `exports p;` — public types of package `p` are accessible to all modules, at compile time and at run time. `exports p to A, B;` limits that to the named modules.
+    - `opens p;` — allows **deep reflection** on package `p` at run time: frameworks may call `setAccessible(true)` and reach even private members. It grants nothing at compile time. `opens p to A;` limits it, and `open module M { … }` opens every package.
+    - `uses S;` and `provides S with Impl;` — the service mechanism. One module says it looks up implementations of interface `S` with `ServiceLoader`; another says it supplies one. The consumer never names the implementation.
+
+    Exports are per package and do not include sub-packages: exporting `com.acme.orders.api` says nothing about `com.acme.orders.api.dto`.
+
+    Code that is not in any module still works. Everything on the classpath belongs to the **unnamed module**, which reads every other module and exports all of its packages, so classpath code behaves as it always did. A plain JAR placed on the module path becomes an **automatic module**: it gets a name, exports all its packages and can be named in `requires`. These two exist so that a code base can migrate one piece at a time.
+  advanced: |
+    At start-up the JVM **resolves** the module graph: starting from the root module it follows every `requires`, checks that each module is present exactly once, that no two modules in the graph contain the same package (a **split package**) and that there is no dependency cycle. A failure stops the launch before `main` runs — this is the *reliable configuration* half of the design. The resolved set forms the boot `ModuleLayer`; containers and plug-in systems can create further layers at run time.
+
+    Accessibility is enforced twice. `javac` rejects a reference to a type in a non-exported package, and the JVM enforces the same rule at link time and in reflection: `Method.invoke` on a public member of a non-exported package throws `IllegalAccessException`, and `setAccessible(true)` on anything in a package that is not open to the caller throws `InaccessibleObjectException`. Before Java 9, `setAccessible` succeeded on any member of any class.
+
+    The JDK was itself split into about seventy modules (`java.base`, `java.sql`, `java.net.http`, `jdk.compiler`…). Its internal packages were sealed in steps to give libraries time: illegal reflective access from the classpath was permitted with a warning from Java 9, denied by default in Java 16 (JEP 396), and the switch to relax it was removed in Java 17 (JEP 403). The remaining escape hatches are explicit per-package launcher options, `--add-exports` and `--add-opens`.
+
+    An automatic module's name comes from the `Automatic-Module-Name` entry of its manifest, or failing that is derived from the JAR file name. It reads every module including the unnamed one. A named module, in contrast, **cannot** read the unnamed module, so a modular application cannot depend on a JAR left on the classpath.
+
+    Because a module graph states exactly what a program needs, `jlink` can assemble a runtime image that contains only those modules of the JDK. In practice many applications still run entirely on the classpath, while well-maintained libraries ship a module descriptor so that they work in both worlds.
+
+walkthrough:
+  runnable: false
+  title: "Who can reach what across a module boundary"
+  intro: "Module `com.acme.app` uses module `com.acme.orders`, which has two packages: `com.acme.orders.api` and `com.acme.orders.internal`. `PriceRules` is a public class in the internal package."
+  code: |
+    // File: orders/module-info.java
+    module com.acme.orders {
+        exports com.acme.orders.api;
+    }
+
+    // File: app/module-info.java
+    module com.acme.app {
+        requires com.acme.orders;
+    }
+
+    // File: app/com/acme/app/App.java
+    package com.acme.app;
+
+    import com.acme.orders.api.OrderService;
+    // import com.acme.orders.internal.PriceRules;   does not compile
+
+    public class App {
+        public static void main(String[] args) throws Exception {
+            System.out.println(new OrderService().total(3, 250));
+
+            Class<?> rules = Class.forName("com.acme.orders.internal.PriceRules");
+            var field = rules.getDeclaredField("discountPercent");
+            field.setAccessible(true);
+        }
+    }
+  steps:
+    - title: "Two modules and the platform"
+      body: "Each module has a `module-info.java` at the root of its sources that gives it a name. `com.acme.orders` contains two packages. `java.base` is the JDK module that holds `java.lang` and `java.util`; every module requires it without saying so."
+      lines: [2, 7]
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "com.acme.app", sub: "module", col: 0, row: 1, tone: blue, state: active }
+          - { id: api, label: "orders.api", sub: "package", col: 2, row: 0 }
+          - { id: internal, label: "orders.internal", sub: "package", col: 2, row: 2 }
+          - { id: base, label: "java.base", sub: "java.lang, java.util", col: 4, row: 1, tone: violet }
+        edges:
+          - { from: api, to: internal, label: "uses" }
+          - { from: api, to: base }
+          - { from: internal, to: base }
+        groups:
+          - { label: "module com.acme.orders", nodes: [api, internal], tone: cyan }
+    - title: "requires: the app reads orders"
+      body: "Line 8 declares the dependency. If `com.acme.orders` is missing when the program is compiled or launched, the failure is reported immediately, not when the first class from it happens to be needed."
+      lines: [8]
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "com.acme.app", sub: "module", col: 0, row: 1, tone: blue, state: active }
+          - { id: api, label: "orders.api", sub: "package", col: 2, row: 0 }
+          - { id: internal, label: "orders.internal", sub: "package", col: 2, row: 2 }
+          - { id: base, label: "java.base", sub: "java.lang, java.util", col: 4, row: 1, tone: violet }
+        edges:
+          - { from: app, to: api, label: "requires", state: active }
+          - { from: api, to: internal, label: "uses" }
+          - { from: api, to: base }
+          - { from: internal, to: base }
+        groups:
+          - { label: "module com.acme.orders", nodes: [api, internal], tone: cyan }
+    - title: "exports: one package is offered"
+      body: "Reading a module is not enough to see inside it. Line 3 exports `com.acme.orders.api` and nothing else, so `com.acme.orders.internal` stays private to the module."
+      lines: [3]
+      callout: { kind: insight, text: "Readable and exported are two separate conditions. `requires` is stated by the user of a module, `exports` by its author, and access needs both." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "com.acme.app", sub: "module", col: 0, row: 1, tone: blue, state: done }
+          - { id: api, label: "orders.api", sub: "exported package", col: 2, row: 0, tone: green, state: active }
+          - { id: internal, label: "orders.internal", sub: "not exported", col: 2, row: 2, tone: amber, state: dim }
+          - { id: base, label: "java.base", sub: "java.lang, java.util", col: 4, row: 1, tone: violet }
+        edges:
+          - { from: app, to: api, label: "requires", state: done }
+          - { from: api, to: internal, label: "uses" }
+          - { from: api, to: base }
+          - { from: internal, to: base }
+        groups:
+          - { label: "module com.acme.orders", nodes: [api, internal], tone: cyan }
+    - title: "Allowed: a public type, exported"
+      body: "`OrderService` is public, its package is exported and the app reads the module, so the import on line 14 compiles and line 19 runs. Inside its own module, `OrderService` uses `PriceRules` freely: module boundaries do not separate packages of the same module."
+      lines: [14, 19]
+      output: "675"
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "com.acme.app", sub: "module", col: 0, row: 1, tone: blue, state: active }
+          - { id: api, label: "orders.api", sub: "exported package", col: 2, row: 0, tone: green, state: active }
+          - { id: internal, label: "orders.internal", sub: "not exported", col: 2, row: 2, tone: amber }
+          - { id: base, label: "java.base", sub: "java.lang, java.util", col: 4, row: 1, tone: violet }
+        edges:
+          - { from: app, to: api, label: "import", state: flow }
+          - { from: api, to: internal, label: "uses", state: flow }
+          - { from: api, to: base }
+          - { from: internal, to: base }
+        groups:
+          - { label: "module com.acme.orders", nodes: [api, internal], tone: cyan }
+    - title: "Blocked by the compiler"
+      body: "Remove the comment marks from line 15 and `javac` stops: `package com.acme.orders.internal is not visible`. `PriceRules` is declared `public`, but that only makes it available to the other packages of its own module."
+      lines: [15]
+      output: "675"
+      callout: { kind: warn, text: "Across a module boundary, `public` means public only if the package is exported. This is strong encapsulation." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "com.acme.app", sub: "module", col: 0, row: 1, tone: blue, state: active }
+          - { id: api, label: "orders.api", sub: "exported package", col: 2, row: 0, tone: green, state: done }
+          - { id: internal, label: "orders.internal", sub: "not exported", col: 2, row: 2, tone: rose, state: error }
+          - { id: base, label: "java.base", sub: "java.lang, java.util", col: 4, row: 1, tone: violet }
+        edges:
+          - { from: app, to: api, label: "import", state: done }
+          - { from: app, to: internal, label: "import", state: error }
+          - { from: api, to: internal, label: "uses" }
+          - { from: api, to: base }
+          - { from: internal, to: base }
+        groups:
+          - { label: "module com.acme.orders", nodes: [api, internal], tone: cyan }
+    - title: "Blocked at run time too"
+      body: "Reflection was the classic way round access rules. Line 21 finds the class and line 22 finds its private field, but line 23 throws `InaccessibleObjectException`: the module does not open that package to `com.acme.app`. On the classpath, the same three lines would have succeeded."
+      lines: [21, 22, 23]
+      output: "675"
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "com.acme.app", sub: "module", col: 0, row: 1, tone: blue, state: active }
+          - { id: api, label: "orders.api", sub: "exported package", col: 2, row: 0, tone: green, state: done }
+          - { id: internal, label: "orders.internal", sub: "not open", col: 2, row: 2, tone: rose, state: error }
+          - { id: base, label: "java.base", sub: "java.lang, java.util", col: 4, row: 1, tone: violet }
+        edges:
+          - { from: app, to: api, label: "import", state: done }
+          - { from: app, to: internal, label: "setAccessible", state: error }
+          - { from: api, to: internal, label: "uses" }
+          - { from: api, to: base }
+          - { from: internal, to: base }
+        groups:
+          - { label: "module com.acme.orders", nodes: [api, internal], tone: cyan }
+    - title: "opens permits reflection only"
+      body: "If the orders module added `opens com.acme.orders.internal;`, line 23 would succeed and the field could be read. The import on line 15 would still be rejected: `opens` works at run time, for reflection, and gives the compiler nothing. That is what frameworks for dependency injection, JSON and persistence need."
+      lines: [23]
+      output: "675"
+      callout: { kind: tip, text: "Prefer the qualified form, `opens com.acme.orders.internal to some.framework;`, so that only the framework gets the key." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "com.acme.app", sub: "module", col: 0, row: 1, tone: blue, state: active }
+          - { id: api, label: "orders.api", sub: "exported package", col: 2, row: 0, tone: green, state: done }
+          - { id: internal, label: "orders.internal", sub: "opened package", col: 2, row: 2, tone: amber, state: active }
+          - { id: base, label: "java.base", sub: "java.lang, java.util", col: 4, row: 1, tone: violet }
+        edges:
+          - { from: app, to: api, label: "import", state: done }
+          - { from: app, to: internal, label: "reflection only", state: active, dashed: true }
+          - { from: api, to: internal, label: "uses" }
+          - { from: api, to: base }
+          - { from: internal, to: base }
+        groups:
+          - { label: "module com.acme.orders", nodes: [api, internal], tone: cyan }
+    - title: "The JDK plays by the same rules"
+      body: "`java.base` exports `java.lang` and `java.util` and keeps packages such as `jdk.internal.misc` to itself. Since Java 17 your code can no longer reflect its way into them, which is what lets the JDK change its internals between releases without breaking applications."
+      output: "675"
+      scene:
+        kind: flow
+        nodes:
+          - { id: app, label: "com.acme.app", sub: "module", col: 0, row: 1, tone: blue, state: dim }
+          - { id: api, label: "orders.api", sub: "exported package", col: 2, row: 0, tone: green, state: done }
+          - { id: internal, label: "orders.internal", sub: "not exported", col: 2, row: 2, tone: amber, state: dim }
+          - { id: base, label: "java.base", sub: "java.lang, java.util", col: 4, row: 1, tone: violet, state: active }
+        edges:
+          - { from: app, to: api, label: "import", state: done }
+          - { from: api, to: internal, label: "uses" }
+          - { from: api, to: base, label: "requires", state: active }
+          - { from: internal, to: base, label: "requires", state: active }
+        groups:
+          - { label: "module com.acme.orders", nodes: [api, internal], tone: cyan }
+
+examples:
+  - title: "Two modules, complete"
+    runnable: false
+    code: |
+      // File: orders/module-info.java
+      module com.acme.orders {
+          exports com.acme.orders.api;
+      }
+
+      // File: orders/com/acme/orders/api/OrderService.java
+      package com.acme.orders.api;
+
+      import com.acme.orders.internal.PriceRules;
+
+      public class OrderService {
+          public int total(int quantity, int unitPrice) {
+              return new PriceRules().applyDiscount(quantity * unitPrice);
+          }
+      }
+
+      // File: orders/com/acme/orders/internal/PriceRules.java
+      package com.acme.orders.internal;
+
+      public class PriceRules {
+          private int discountPercent = 10;
+
+          public int applyDiscount(int amount) {
+              return amount - amount * discountPercent / 100;
+          }
+      }
+
+      // File: app/module-info.java
+      module com.acme.app {
+          requires com.acme.orders;
+      }
+
+      // File: app/com/acme/app/App.java
+      package com.acme.app;
+
+      import com.acme.orders.api.OrderService;
+
+      public class App {
+          public static void main(String[] args) {
+              System.out.println(new OrderService().total(3, 250));
+          }
+      }
+
+      // Commands, typed in the directory that contains orders and app:
+      //   javac -d out/com.acme.orders orders/module-info.java orders/com/acme/orders/api/OrderService.java orders/com/acme/orders/internal/PriceRules.java
+      //   javac -d out/com.acme.app --module-path out app/module-info.java app/com/acme/app/App.java
+      //   java --module-path out --module com.acme.app/com.acme.app.App
+    notes:
+      - { lines: "2-4", text: "The whole declaration of the orders module. It needs nothing beyond `java.base` and offers one package." }
+      - { lines: "9", text: "Inside the module, the API package imports the internal one as usual. Module rules apply only at the boundary." }
+      - { lines: "20", text: "`PriceRules` has to be public so that another package of the same module can use it. Without modules that would expose it to everyone." }
+      - { lines: "29-31", text: "The app states its dependency by module name, not by JAR file name." }
+      - { lines: "45-46", text: "Each module is compiled into its own directory below `out`. The second command finds the first module through `--module-path`." }
+      - { lines: "47", text: "A modular launch names the module and the main class as `module/class`. It prints `675`: 3 × 250 less 10 per cent." }
+  - title: "Services: provides and uses"
+    runnable: false
+    code: |
+      // File: orders/module-info.java
+      module com.acme.orders {
+          exports com.acme.orders.api;
+          uses com.acme.orders.api.TaxPolicy;
+      }
+
+      // File: tax/module-info.java
+      module com.acme.tax {
+          requires com.acme.orders;
+          provides com.acme.orders.api.TaxPolicy with com.acme.tax.FlatTax;
+      }
+
+      // Inside com.acme.orders, at run time:
+      //   ServiceLoader<TaxPolicy> policies = ServiceLoader.load(TaxPolicy.class);
+    notes:
+      - { lines: "4", text: "`uses` announces that this module looks up implementations of the `TaxPolicy` interface." }
+      - { lines: "10", text: "`provides … with` registers an implementation. The package `com.acme.tax` is not exported, so `FlatTax` itself stays hidden." }
+      - { lines: "14", text: "`ServiceLoader` finds every provider in the module graph. The orders module never requires the tax module; both depend only on the interface." }
+  - title: "Asking a class which module it is in"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Module mine = Main.class.getModule();
+              Module base = String.class.getModule();
+
+              System.out.println(mine.isNamed());
+              System.out.println(base.getName());
+              System.out.println(base.isExported("java.util"));
+              System.out.println(base.isExported("jdk.internal.misc"));
+              System.out.println(base.isOpen("java.lang", mine));
+          }
+      }
+    notes:
+      - { lines: "3", text: "Every class belongs to a module, represented at run time by a `java.lang.Module` object." }
+      - { lines: "6", text: "This program has no `module-info.java` and runs from the classpath, so it is in the unnamed module." }
+      - { lines: "8-9", text: "`java.util` is exported to everyone. `jdk.internal.misc` is an internal package of the same module and is not." }
+      - { lines: "10", text: "`java.lang` is exported but not opened: you can call `String`'s public methods, but you cannot use reflection to reach its private fields." }
+    output: |
+      false
+      java.base
+      true
+      false
+      false
+
+useCases:
+  - "Libraries that want a small public API and the freedom to change everything behind it."
+  - "Large code bases that enforce their architecture: a module graph cannot contain a cycle or an undeclared dependency."
+  - "Building a small custom runtime with `jlink` that contains only the JDK modules the application uses."
+  - "Understanding `InaccessibleObjectException` and `--add-opens` when an older library reflects into the JDK."
+  - "Plug-in designs where implementations are discovered with `ServiceLoader`."
+
+mistakes:
+  - title: "Assuming public still means visible to everyone"
+    detail: "A public class in a package that is not exported cannot be imported from another module. The compiler reports that the package is not visible."
+    fix: "Export the package if it is part of the API. If it is not, the error is the module system doing its job: use the API instead."
+  - title: "Exporting a package when a framework needed it opened"
+    detail: "A JSON or persistence library reads private fields by reflection. `exports` allows access to public members only, so the library fails with `InaccessibleObjectException`."
+    fix: "Add `opens the.package to the.framework.module;`. Export it as well only if other modules also compile against it."
+  - title: "Expecting requires to pass through"
+    detail: "Module A requires B, and B's exported methods return types from module C. Code in A that touches those types fails to compile, because A does not read C."
+    fix: "In B, declare `requires transitive C;` when C's types appear in B's API."
+  - title: "The same package in two modules"
+    detail: "Two modules that both contain `com.acme.util` form a split package. The launch fails during resolution, even if neither exports it."
+    fix: "Give every module its own package names, normally by starting each package with the module name."
+
+bestPractices:
+  - "Export only the packages that are your API and keep everything else in unexported packages such as `…internal`."
+  - "Name a module after its root package, in reverse-domain form: module `com.acme.orders` holds packages that start with `com.acme.orders`."
+  - "Use `requires transitive` only for modules whose types appear in your exported signatures."
+  - "Open packages to named frameworks with `opens … to` instead of declaring the whole module `open`."
+  - "If you publish a library and cannot add a module descriptor yet, set `Automatic-Module-Name` in the manifest so its module name is stable."
+  - "Treat `--add-opens` and `--add-exports` as temporary repairs and record why each one is there."
+
+security: |
+  Strong encapsulation shrinks the surface an attacker can reach. Before modules, any code in the JVM could call `setAccessible(true)` and read or change private state anywhere, including inside the JDK's own security-sensitive classes. With modules that works only for packages their owner has opened. Each `--add-opens` on a command line removes that protection for one package, so review them the way you would review any other loosened permission.
+
+comparison:
+  title: "exports, opens and neither"
+  columns: ["What another module can do with package p", "`exports p`", "`opens p`", "Neither"]
+  rows:
+    - ["Compile against its public types", "Yes", "No", "No"]
+    - ["Call public members at run time", "Yes", "Yes, through reflection", "No"]
+    - ["Reach private members with `setAccessible(true)`", "No", "Yes", "No"]
+    - ["Who it is for", "Callers of your API", "Frameworks that work by reflection", "Nobody outside the module"]
+
+interview:
+  - q: "What problems does the module system solve that packages and the classpath do not?"
+    a: "Two. Strong encapsulation: a module decides which packages are visible outside it, so `public` no longer means public to every JAR, and reflection cannot break in either. Reliable configuration: every module declares what it requires, so a missing or duplicated dependency is detected when the program starts instead of when a class fails to load. As a consequence the JDK itself could be split into modules and trimmed with `jlink`."
+  - q: "What is the difference between `exports` and `opens`?"
+    a: "`exports` makes the public types and members of a package accessible to other modules at compile time and run time. `opens` makes the package available for deep reflection at run time only, including private members through `setAccessible(true)`, and gives no compile-time access. APIs are exported; packages that frameworks must reflect on are opened."
+  - q: "What are the unnamed module and automatic modules?"
+    a: "The unnamed module is where all classpath code lives; it reads every module and exports all its packages, which keeps pre-module code working. An automatic module is a JAR without a module descriptor placed on the module path: it gets a name from `Automatic-Module-Name` or its file name, exports and opens all its packages and reads everything. A named module can require an automatic module but can never read the unnamed module."
+  - q: "A public class is in module B. Module A requires B but cannot use the class. Why?"
+    a: "Its package is not exported by B, or is exported only to other named modules. Accessibility across modules needs three things: A reads B, B exports the package to A, and the type is public."
+
+exercise:
+  title: "Write the access check"
+  prompt: |
+    The program describes two modules as data: what each requires and which packages each exports. Complete `canAccess` so that it answers the question the compiler asks: may code in module `fromModule` use a public type in package `targetPackage`?
+
+    - Inside the package's own module the answer is always yes.
+    - Otherwise the using module must require the owning module, **and** the owning module must export the package.
+  starter: |
+    import java.util.Map;
+    import java.util.Set;
+
+    public class Main {
+        record ModuleInfo(Set<String> requires, Set<String> exports) {}
+
+        static final Map<String, ModuleInfo> MODULES = Map.of(
+            "com.acme.app", new ModuleInfo(Set.of("com.acme.orders"), Set.of()),
+            "com.acme.orders", new ModuleInfo(Set.of(), Set.of("com.acme.orders.api")));
+
+        static final Map<String, String> PACKAGE_OWNER = Map.of(
+            "com.acme.app", "com.acme.app",
+            "com.acme.orders.api", "com.acme.orders",
+            "com.acme.orders.internal", "com.acme.orders");
+
+        public static void main(String[] args) {
+            System.out.println(canAccess("com.acme.app", "com.acme.orders.api"));
+            System.out.println(canAccess("com.acme.app", "com.acme.orders.internal"));
+            System.out.println(canAccess("com.acme.orders", "com.acme.orders.internal"));
+            System.out.println(canAccess("com.acme.orders", "com.acme.app"));
+        }
+
+        static boolean canAccess(String fromModule, String targetPackage) {
+            // Find the module that owns targetPackage, then apply the two rules.
+            return false;
+        }
+    }
+  expectedOutput: |
+    true
+    false
+    true
+    false
+  hints:
+    - "`PACKAGE_OWNER.get(targetPackage)` gives the owning module's name."
+    - "If the owner equals `fromModule`, return true at once."
+    - "Otherwise both `MODULES.get(fromModule).requires().contains(owner)` and `MODULES.get(owner).exports().contains(targetPackage)` must hold."
+
+checkpoint:
+  - type: mcq
+    prompt: "Module `shop` requires module `billing`. `billing` contains the public class `billing.impl.Ledger` and its declaration is `module billing { exports billing.api; }`. Can code in `shop` write `new Ledger()`?"
+    options:
+      - "Yes — the class is public and `shop` requires `billing`"
+      - "No — the package `billing.impl` is not exported"
+      - "Yes, but only with an explicit import"
+      - "Only if `Ledger` has a public constructor"
+    answer: 1
+    explain: "Access across modules needs a public type **and** an exported package **and** readability. `billing.impl` is not exported, so the compiler reports that the package is not visible. An import is exactly the thing that fails; it cannot repair the problem."
+  - type: mcq
+    prompt: "A dependency-injection framework fails with `InaccessibleObjectException` when it tries to set a private field of your class in package `com.acme.web`. Which line in your `module-info.java` fixes it most narrowly?"
+    options:
+      - "`exports com.acme.web;`"
+      - "`requires transitive com.acme.web;`"
+      - "`opens com.acme.web to the.framework;`"
+      - "`uses com.acme.web;`"
+    answer: 2
+    explain: "Setting a private field needs deep reflection, which only `opens` grants, and the qualified form limits it to the framework. `exports` covers public members only, so the private field would still be out of reach."
+  - type: mcq
+    prompt: "A library JAR has no `module-info.class`. You put it on the module path. What is it?"
+    options:
+      - "An error: only modular JARs may be on the module path"
+      - "Part of the unnamed module"
+      - "An automatic module that exports all of its packages"
+      - "A module that exports nothing until you add `--add-exports`"
+    answer: 2
+    explain: "A plain JAR on the module path becomes an automatic module, named from its manifest or its file name, with every package exported and opened. The unnamed module is for the classpath, not the module path."
+  - type: predict
+    prompt: "This file has no `module-info.java` and is run from the classpath with `java Main`. What does it print?"
+    code: |
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Main.class.getModule().isNamed());
+              System.out.println(List.class.getModule().getName());
+          }
+      }
+    options:
+      - "true then java.util"
+      - "false then java.base"
+      - "false then java.util"
+      - "true then java.base"
+    answer: 1
+    explain: "Classpath code is in the unnamed module, so `isNamed()` is false. `java.util` is a package, not a module; it belongs to the module `java.base`."
+
+related: [access-across-packages, module-path, jar-files, application-packaging]
+references:
+  - { label: "JEP 261: Module System", url: "https://openjdk.org/jeps/261" }
+  - { label: "JEP 403: Strongly Encapsulate JDK Internals", url: "https://openjdk.org/jeps/403" }
+  - { label: "The Java Language Specification, chapter 7: Packages and Modules", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-7.html" }
+  - { label: "java.lang.Module — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Module.html" }
+  - { label: "Modules — dev.java", url: "https://dev.java/learn/modules/" }

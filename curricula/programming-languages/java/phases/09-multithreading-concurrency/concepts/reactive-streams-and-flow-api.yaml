@@ -1,0 +1,18 @@
+id: "reactive-streams-and-flow-api"
+title: "Reactive programming foundations"
+summary: "A reactive stream pushes items to its subscriber as they become available, and the subscriber says how many it can take — back-pressure. Learn the four interfaces of `java.util.concurrent.Flow` (Java 9), the rules they obey, and how this model relates to libraries such as Reactor and to virtual threads."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Describe the roles of Publisher, Subscriber, Subscription and Processor."
+  - "Trace the signals `onSubscribe`, `onNext`, `onError` and `onComplete`, and the `request(n)` calls that drive them."
+  - "Explain back-pressure and what happens to a fast producer without it."
+  - "Publish items with `SubmissionPublisher` to a simple subscriber."
+  - "Weigh reactive pipelines against blocking code on virtual threads."
+prerequisites:
+  - "completable-future"
+  - "blocking-queues"
+covers:
+  - "r09.reactive-programming-foundations"

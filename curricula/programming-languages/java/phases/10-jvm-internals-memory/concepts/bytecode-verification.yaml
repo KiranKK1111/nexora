@@ -1,0 +1,17 @@
+id: "bytecode-verification"
+title: "Bytecode verification"
+summary: "Understand what the verifier proves before any method runs — consistent types, a balanced operand stack, jumps that land on instructions — and why that proof is the foundation of Java's memory safety."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 20
+status: "outline"
+objectives:
+  - "List the kinds of property the verifier checks and the error it throws when a check fails."
+  - "Explain how StackMapTable frames let the verifier type-check a method in one pass."
+  - "Explain why verification makes forged pointers and buffer overruns impossible in pure Java code."
+  - "State what verification does not protect against."
+prerequisites:
+  - "linking"
+  - "class-file-structure"
+covers:
+  - "r10.bytecode-verification"

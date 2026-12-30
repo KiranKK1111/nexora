@@ -1,0 +1,16 @@
+id: "java-on-gcp"
+title: "Java on Google Cloud"
+summary: "Google Cloud's options for Java: serverless containers that scale to zero, managed Kubernetes, and managed databases, messaging and storage. Deploy a container to a serverless runtime and see how request-based scaling interacts with JVM startup time."
+classification: "specialized"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Choose between serverless containers and managed Kubernetes for a Java service."
+  - "Identify the managed relational, messaging and storage services and when each fits."
+  - "Grant a service access through a service account instead of an exported key file."
+  - "Explain how scale-to-zero and concurrency settings affect a JVM workload."
+prerequisites:
+  - "kubernetes-for-java-services"
+covers:
+  - "r15.gcp"

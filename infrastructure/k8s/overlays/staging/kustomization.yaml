@@ -1,0 +1,84 @@
+# Staging overlay: the same manifests with a different host, Let's Encrypt's
+# STAGING issuer (untrusted certificates, no rate-limit worries) and a smaller
+# footprint.
+#
+# It uses the same namespace names as production, so it is meant for a
+# SEPARATE cluster (for example one small VPS), not for the production cluster.
+# The pipeline does not deploy it; apply by hand:
+#
+#   kubectl apply -k infrastructure/k8s/overlays/staging
+#
+# Placeholders to replace are the same three as in overlays/production.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+components:
+  - ../../components/ghcr-pull-secret
+
+images:
+  - name: nexora-web
+    newName: ghcr.io/OWNER/nexora-web # REPLACE
+    newTag: latest
+  - name: nexora-sandbox-gateway
+    newName: ghcr.io/OWNER/nexora-sandbox-gateway # REPLACE
+    newTag: latest
+
+configMapGenerator:
+  - name: sandbox-gateway-config
+    namespace: nexora
+    behavior: merge
+    literals:
+      - ALLOWED_ORIGINS=https://staging.nexora.example.com # REPLACE
+      - LOG_LEVEL=debug
+
+patches:
+  - target:
+      kind: Ingress
+    patch: |-
+      - op: replace
+        path: /spec/rules/0/host
+        value: staging.nexora.example.com   # REPLACE
+
+  - target:
+      kind: Ingress
+      labelSelector: nexora/tls=true
+    patch: |-
+      - op: replace
+        path: /spec/tls/0/hosts/0
+        value: staging.nexora.example.com   # REPLACE
+
+  - target:
+      kind: Ingress
+      name: nexora-web
+    patch: |-
+      - op: replace
+        path: /metadata/annotations/cert-manager.io~1cluster-issuer
+        value: letsencrypt-staging
+
+  - target:
+      kind: NetworkPolicy
+      name: allow-sandbox-gateway-egress
+      namespace: nexora
+    patch: |-
+      - op: replace
+        path: /spec/egress/0/to/0/ipBlock/cidr
+        value: 203.0.113.10/32   # REPLACE with <API server IP>/32
+
+  # Smaller ceilings: staging is for checking that things work, not for load.
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: web
+    patch: |-
+      - op: replace
+        path: /spec/maxReplicas
+        value: 3
+  - target:
+      kind: HorizontalPodAutoscaler
+      name: sandbox-gateway
+    patch: |-
+      - op: replace
+        path: /spec/maxReplicas
+        value: 2

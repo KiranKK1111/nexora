@@ -1,0 +1,322 @@
+id: throw-statement
+title: "The throw statement"
+summary: "Raise an exception yourself with `throw` to reject bad input or report a state your method cannot work with, and see exactly where execution goes next."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Create and throw an exception with a useful message."
+  - "Explain what happens to the statements after a `throw`."
+  - "Validate method arguments and object state with the standard unchecked exceptions."
+  - "Explain the compile errors a wrong `throw` produces."
+prerequisites: [try-catch]
+covers:
+  - r06.throw
+  - n07.throw-statement
+
+why: |
+  So far every exception came from the JVM or from a library method: a division by zero, a bad array index, text that is not a number. Your own methods run into situations that are just as wrong but that the JVM knows nothing about. A withdrawal larger than the balance is perfectly legal arithmetic. An age of -3 is a perfectly legal `int`.
+
+  Without `throw`, a method has two poor ways to report such a problem. It can return a special value such as `-1` or `null`, which every caller must remember to test and which can be mistaken for a real result. Or it can carry on with the bad value and fail somewhere else, far from the cause. `throw` gives your method the same tool the JVM uses: stop here, and hand the caller an object that says what went wrong.
+
+analogy: |
+  A cashier who is handed a torn banknote does not put it in the till and hope. They stop the sale, hand the note back and say why. Whatever they were about to do next — give change, print a receipt — does not happen.
+
+  The torn note is the bad argument, handing it back with a reason is `throw new IllegalArgumentException("...")`, and the customer who must now decide what to do is the calling method.
+
+explain:
+  beginner: |
+    `throw` is a statement that takes one exception object and raises it:
+
+    `throw new IllegalArgumentException("age is negative");`
+
+    Two things happen in that line. `new IllegalArgumentException(...)` creates an ordinary object, with the text you give it as its message. `throw` then stops the current method at once. Nothing after it in the method runs, and no value is returned. The JVM looks for a `catch` block that matches, first around the `throw` itself and then in the methods that called this one, exactly as it does for an exception it raised itself.
+
+    The usual place for a `throw` is at the top of a method, inside an `if` that tests for input the method cannot accept. The message should say what was wrong and include the offending value, because that message is what someone will read in a log later.
+  intermediate: |
+    The rules of the statement:
+
+    - The expression after `throw` must have type `Throwable` or a subclass. `throw "bad input";` does not compile: a `String` is not a `Throwable`.
+    - It is usually `new SomeException(...)`, but any expression of the right type works, including a variable that holds an exception caught earlier.
+    - A statement directly after a `throw` in the same block can never run, and the compiler rejects it with `unreachable statement`.
+    - Because the method cannot continue past a `throw`, the compiler does not ask for a `return` on that path. A method whose every path ends in `return` or `throw` is complete.
+    - `throw null;` compiles, because `null` fits any reference type. At run time there is no object to throw, so the JVM throws a `NullPointerException` instead.
+    - If the exception is a **checked** one, the method must also either catch it or declare it. The next two lessons cover that; the examples here use unchecked exceptions, which need neither.
+
+    The standard library has an exception for each common complaint, and callers recognise them:
+
+    - `IllegalArgumentException` — an argument has a value this method does not accept.
+    - `NullPointerException` — an argument is `null` where an object is required. `Objects.requireNonNull(value, "message")` tests and throws in one call.
+    - `IllegalStateException` — the arguments are fine, but the object is not in a condition to do this now.
+    - `IndexOutOfBoundsException` — a position is outside the valid range. `Objects.checkIndex(index, length)` does the test.
+    - `UnsupportedOperationException` — this object does not offer the operation at all.
+
+    `throw` may also stand where a value is expected in two places: as the body of a lambda and as an arm of a switch expression, as in `default -> throw new IllegalArgumentException("unknown code: " + code);`.
+  advanced: |
+    The stack trace is recorded when the exception object is **constructed**, not when it is thrown: the `Throwable` constructor calls `fillInStackTrace()`. Create the exception on the line that throws it. An exception built in a field initialiser or reused from a constant reports the place it was created, which sends whoever reads the trace to the wrong code.
+
+    A helper that only builds or throws exceptions needs care. If `fail(message)` has return type `void` and always throws, the compiler does not know that, and still demands a `return` after the call in a method that returns a value. The idiom is to make the helper **return** the exception and write `throw invalid(message);` at the call site, so the compiler sees the `throw`.
+
+    In bytecode `throw` is the single instruction `athrow`. The JVM then consults the method's **exception table**, a list of ranges of instructions with the type each range handles and the address of the handler. If no row covers the current instruction with a matching type, the frame is discarded and the search continues in the caller. Entering a `try` block therefore costs nothing; all the cost is paid when an exception is actually thrown.
+
+    That cost is mostly the stack walk in `fillInStackTrace`, which grows with the depth of the call stack. This is one reason exceptions are for exceptional conditions and not for reporting an expected outcome thousands of times per second. A subclass of `Throwable` can switch the trace off through the protected four-argument constructor (`writableStackTrace = false`), a technique reserved for the rare exception used as a signal on a hot path.
+
+examples:
+  - title: "Rejecting an argument"
+    runnable: true
+    code: |
+      public class Main {
+          static int percentOf(int part, int whole) {
+              if (whole <= 0) {
+                  throw new IllegalArgumentException("whole must be positive, got " + whole);
+              }
+              return part * 100 / whole;
+          }
+
+          public static void main(String[] args) {
+              System.out.println(percentOf(30, 120));
+              try {
+                  System.out.println(percentOf(30, 0));
+              } catch (IllegalArgumentException e) {
+                  System.out.println("Rejected: " + e.getMessage());
+              }
+              System.out.println("Done");
+          }
+      }
+    notes:
+      - { lines: "3-5", text: "A guard at the top of the method. The message names the rule and shows the value that broke it." }
+      - { lines: "6", text: "Reached only when the guard did not throw, so the division is always safe. No `else` is needed." }
+      - { lines: "12", text: "`percentOf` ends at its `throw`. It returns nothing, so this `println` has nothing to print and is abandoned too." }
+      - { lines: "13-14", text: "The caller decides what the failure means for the program. `getMessage()` returns the text passed to the constructor." }
+    output: |
+      25
+      Rejected: whole must be positive, got 0
+      Done
+  - title: "Bad argument, bad state and null"
+    runnable: true
+    code: |
+      import java.util.Objects;
+
+      public class Main {
+          public static void main(String[] args) {
+              Account account = new Account("Asha", 100);
+              account.withdraw(40);
+              System.out.println(account.owner() + " has " + account.balance());
+
+              try {
+                  account.withdraw(500);
+              } catch (IllegalStateException e) {
+                  System.out.println(e.getMessage());
+              }
+              System.out.println(account.owner() + " has " + account.balance());
+
+              try {
+                  new Account(null, 10);
+              } catch (NullPointerException e) {
+                  System.out.println(e.getMessage());
+              }
+          }
+      }
+
+      class Account {
+          private final String owner;
+          private int balance;
+
+          Account(String owner, int balance) {
+              this.owner = Objects.requireNonNull(owner, "owner must not be null");
+              this.balance = balance;
+          }
+
+          void withdraw(int amount) {
+              if (amount <= 0) {
+                  throw new IllegalArgumentException("amount must be positive: " + amount);
+              }
+              if (amount > balance) {
+                  throw new IllegalStateException("insufficient funds: balance " + balance + ", requested " + amount);
+              }
+              balance -= amount;
+          }
+
+          String owner() {
+              return owner;
+          }
+
+          int balance() {
+              return balance;
+          }
+      }
+    notes:
+      - { lines: "29", text: "`requireNonNull` returns its argument when it is not null and throws `NullPointerException` with the given message when it is. A constructor may throw; the object is then never handed to the caller." }
+      - { lines: "34-36", text: "The value itself is unacceptable whatever the account holds: `IllegalArgumentException`." }
+      - { lines: "37-39", text: "500 is a sensible amount in general; it is this account that cannot serve it now: `IllegalStateException`." }
+      - { lines: "40", text: "Both checks come before the change. When the method throws, the balance has not been touched, as line 14 shows." }
+    output: |
+      Asha has 60
+      insufficient funds: balance 60, requested 500
+      Asha has 60
+      owner must not be null
+  - title: "What the compiler says about a wrong throw"
+    runnable: false
+    code: |
+      public class Main {
+          static void check(int age) {
+              if (age < 0) {
+                  throw new IllegalArgumentException("age is negative");
+                  System.out.println("checked");
+              }
+          }
+
+          static void fail() {
+              throw "something went wrong";
+          }
+
+          static void odd() {
+              throw null;
+          }
+      }
+    notes:
+      - { lines: "5", text: "`error: unreachable statement`. Nothing directly after a `throw` in the same block can ever run." }
+      - { lines: "10", text: "`error: incompatible types: String cannot be converted to Throwable`. Only objects of `Throwable` and its subclasses can be thrown." }
+      - { lines: "14", text: "This compiles. When it runs there is no object to throw, and the JVM raises a `NullPointerException` in its place." }
+
+useCases:
+  - "Guard clauses at the top of public methods and constructors that reject arguments the method cannot work with."
+  - "Protecting an object's rules: refusing an operation that would leave it in an invalid state."
+  - "Reporting a `default` branch that should be impossible, so an unexpected value is noticed at once."
+  - "Marking a method that is not implemented yet with `throw new UnsupportedOperationException(\"not implemented\")`."
+
+mistakes:
+  - title: "Creating the exception and forgetting to throw it"
+    detail: "`new IllegalArgumentException(\"bad\");` on its own line compiles and does nothing. An exception is an ordinary object until `throw` raises it, so the method continues with the bad value."
+    fix: "Write `throw new ...`. Many IDEs and static-analysis tools flag an exception that is created and discarded."
+  - title: "Returning a special value instead of throwing"
+    detail: "Returning `-1` or `null` for bad input moves the check to every caller. One caller that forgets uses `-1` as if it were a result, or fails later with a `NullPointerException` that points at the wrong line."
+    fix: "Throw at the point where the problem is detected. Reserve special return values for outcomes that are normal, such as `indexOf` not finding a match."
+  - title: "A message that says nothing"
+    detail: "`throw new IllegalArgumentException();` or a message like `\"invalid\"` tells the reader of a log that something was wrong but not what or with which value."
+    fix: "State the rule and include the value: `\"quantity must be between 1 and 99, got \" + quantity`. Leave secrets such as passwords out of messages."
+  - title: "Throwing after the damage is done"
+    detail: "A method that updates two fields and then discovers the third argument is invalid throws from a half-changed object. The caller catches the exception and keeps using an object that is now inconsistent."
+    fix: "Validate everything first, change state afterwards."
+
+bestPractices:
+  - "Check arguments at the top of the method, before any work and before any change to state."
+  - "Use the standard exception that fits: `IllegalArgumentException`, `IllegalStateException`, `NullPointerException` through `Objects.requireNonNull`, `IndexOutOfBoundsException`."
+  - "Put the rule and the offending value in the message."
+  - "Create the exception on the line that throws it, so the stack trace points at the right place."
+  - "Throw the most specific type that describes the problem, not a bare `Exception` or `RuntimeException`."
+  - "Document what a public method throws and when, with `@throws` in its documentation comment."
+
+performance: |
+  A `throw` that never executes costs nothing: a guard is one comparison. A `throw` that does execute is far more expensive than a normal return, mainly because constructing the exception records the whole call stack. That is irrelevant for genuine errors, which are rare by definition, and a good reason not to use exceptions to report an outcome that happens on every other call.
+
+interview:
+  - q: "What does the `throw` statement do?"
+    a: "It raises the given exception object. The current statement and the rest of the method are abandoned, and the JVM searches for a matching `catch`, first in the enclosing `try` blocks of the current method and then in each caller up the stack, running `finally` blocks on the way. If nothing matches, the thread's default handler reports the exception and the thread ends."
+  - q: "What happens if you write `throw null`?"
+    a: "It compiles, because `null` is assignable to `Throwable`. At run time the JVM finds no object to throw and throws a `NullPointerException` instead."
+  - q: "Why is code directly after a `throw` a compile error?"
+    a: "The language specification requires every statement to be reachable. A `throw` can never complete normally, so a statement that follows it in the same block could never run, and the compiler reports `unreachable statement`. For the same reason no `return` is needed after a `throw`."
+  - q: "When would you throw `IllegalArgumentException` and when `IllegalStateException`?"
+    a: "`IllegalArgumentException` when the value passed in is unacceptable in itself, whatever the object's condition. `IllegalStateException` when the call would be valid at another time but the object is currently not in a condition to perform it — an iterator with no current element, a connection that is already closed."
+
+exercise:
+  title: "Refuse an impossible age"
+  prompt: |
+    `describe` returns `adult` or `minor`, and at the moment it happily classifies an age of -3 or 200.
+
+    Add a guard at the top of `describe`: when `age` is below 0 or above 150, throw an `IllegalArgumentException` whose message is `age out of range: ` followed by the value. Do not change `main` or `report`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            report(25);
+            report(-3);
+            report(200);
+        }
+
+        static void report(int age) {
+            try {
+                System.out.println(describe(age));
+            } catch (IllegalArgumentException e) {
+                System.out.println("Invalid: " + e.getMessage());
+            }
+        }
+
+        static String describe(int age) {
+            // Reject ages below 0 or above 150 here.
+            return age >= 18 ? "adult" : "minor";
+        }
+    }
+  expectedOutput: |
+    adult
+    Invalid: age out of range: -3
+    Invalid: age out of range: 200
+  hints:
+    - "The guard is an `if` with two conditions joined by `||`."
+    - "`throw new IllegalArgumentException(\"age out of range: \" + age);`"
+    - "No `else` is needed: the line after the `if` runs only when nothing was thrown."
+
+checkpoint:
+  - type: mcq
+    prompt: "A method executes `throw new IllegalStateException(\"closed\");` and has no `try` around it. What happens to the remaining statements of that method?"
+    options:
+      - "They run, and the exception is raised when the method returns"
+      - "They are skipped; the method ends at once without returning a value"
+      - "They run only if they do not use the object that is closed"
+      - "The method returns its default value, such as 0 or null"
+    answer: 1
+    explain: "`throw` ends the method abruptly at that statement. There is no return value at all — the caller's statement that was waiting for one is abandoned as well, unless a `catch` takes over."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static int half(int n) {
+              if (n % 2 != 0) {
+                  throw new IllegalArgumentException("odd: " + n);
+              }
+              return n / 2;
+          }
+
+          public static void main(String[] args) {
+              try {
+                  System.out.println(half(8));
+                  System.out.println(half(7));
+                  System.out.println(half(6));
+              } catch (IllegalArgumentException e) {
+                  System.out.println(e.getMessage());
+              }
+          }
+      }
+    options:
+      - "4, then odd: 7, then 3"
+      - "4, then odd: 7"
+      - "4, then 3, then 3"
+      - "odd: 7"
+    answer: 1
+    explain: "`half(8)` prints 4. `half(7)` throws, which leaves the `try` block for the `catch`, where the message is printed. Control never returns into the `try`, so `half(6)` is not called."
+  - type: mcq
+    prompt: "Which of these lines does **not** compile?"
+    options:
+      - "`throw null;`"
+      - "`throw new ArithmeticException();`"
+      - "`throw \"negative amount\";`"
+      - "`throw new IllegalArgumentException(\"negative amount\");`"
+    answer: 2
+    explain: "Only a `Throwable` can be thrown, and a `String` is not one. `throw null` does compile; it fails at run time with a `NullPointerException`."
+  - type: mcq
+    prompt: "`reader.nextLine()` is called after `reader.close()`. Which exception best describes the problem?"
+    options:
+      - "`IllegalArgumentException`"
+      - "`IllegalStateException`"
+      - "`ArithmeticException`"
+      - "`IndexOutOfBoundsException`"
+    answer: 1
+    explain: "No argument is wrong; the call would have been fine a moment earlier. The object is in the wrong state for the operation, which is what `IllegalStateException` says. `IllegalArgumentException` would blame a value the caller passed."
+
+related: [try-catch, checked-vs-unchecked, throws-clause, custom-exceptions]
+references:
+  - { label: "The throw statement — Java Language Specification §14.18", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.18" }
+  - { label: "Throwable — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Throwable.html" }
+  - { label: "Objects — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Objects.html" }
+  - { label: "Throwing exceptions — dev.java", url: "https://dev.java/learn/exceptions/throwing/" }

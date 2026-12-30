@@ -1,0 +1,15 @@
+id: "file-attributes-and-permissions"
+title: "File attributes, permissions and links"
+summary: "A file is more than its content: size, timestamps, owner, permissions, and whether it is a symbolic link. Read them in bulk with `Files.readAttributes`, change POSIX permissions, and create temporary files that clean up after themselves."
+classification: "specialized"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Read size, timestamps and type in one call as `BasicFileAttributes`."
+  - "Read and set POSIX permissions, and explain why that fails on a file system that does not support them."
+  - "Tell a symbolic link from its target and decide whether an operation should follow it."
+  - "Create temporary files and directories with `Files.createTempFile` and `createTempDirectory`."
+prerequisites:
+  - "nio2-path-and-files"
+covers: []

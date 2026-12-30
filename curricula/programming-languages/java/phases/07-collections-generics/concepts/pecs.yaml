@@ -1,0 +1,16 @@
+id: "pecs"
+title: "PECS: producer extends, consumer super"
+summary: "One rule decides which wildcard a parameter needs. If the method only takes values out of the collection, it is a producer: use `extends`. If it only puts values in, it is a consumer: use `super`. Apply it to read real signatures such as `Collections.copy` and `Comparator<? super T>`."
+classification: "core"
+difficulty: "advanced"
+minutes: 25
+status: "outline"
+objectives:
+  - "Classify a parameter as a producer, a consumer or both, and pick the wildcard accordingly."
+  - "Explain the signature `copy(List<? super T> dest, List<? extends T> src)`."
+  - "Explain why a comparator parameter is declared `Comparator<? super T>`."
+  - "Make an over-strict method signature more flexible without losing type safety."
+prerequisites:
+  - "generics-wildcards"
+covers:
+  - "r07.pecs"

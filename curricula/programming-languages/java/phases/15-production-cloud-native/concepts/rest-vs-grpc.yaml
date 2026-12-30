@@ -1,0 +1,16 @@
+id: "rest-vs-grpc"
+title: "REST vs gRPC"
+summary: "REST sends human-readable JSON over plain HTTP semantics; gRPC sends compact Protocol Buffers over HTTP/2 from a strict contract, with generated clients and streaming. Compare them on performance, tooling, browser support and evolution, and pick one for a given link."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Define a service in a `.proto` file and describe what is generated from it."
+  - "Compare request-response, server-streaming, client-streaming and bidirectional calls."
+  - "Evolve a Protocol Buffers message without breaking existing clients."
+  - "Choose REST or gRPC for a public API and for an internal service-to-service call."
+prerequisites:
+  - "microservices-architecture"
+covers:
+  - "r15.rest-vs-grpc"

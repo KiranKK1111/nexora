@@ -1,0 +1,15 @@
+id: "strategy-pattern"
+title: "Strategy pattern"
+summary: "Pull an algorithm out of the class that uses it and pass it in as an object, so the behaviour can be swapped without touching the caller. In modern Java a strategy is very often a lambda, as with `Comparator`."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Extract a varying calculation into a strategy interface with several implementations."
+  - "Supply a strategy as a lambda or method reference when the interface is functional."
+  - "Choose between a strategy, an enum with behaviour and a `switch` for a given case."
+prerequisites:
+  - "design-patterns-overview"
+covers:
+  - "r12.strategy"

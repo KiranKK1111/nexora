@@ -1,0 +1,18 @@
+id: "deque-and-arraydeque"
+title: "Deque and ArrayDeque"
+summary: "A deque can add and remove at both ends, so one structure serves as a queue and as a stack. See the circular array inside `ArrayDeque`, where head and tail chase each other around a ring, and why it is the stack and queue to use by default."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Use a Deque as a stack (`push`, `pop`, `peek`) and as a queue (`offer`, `poll`, `peek`)."
+  - "Trace head and tail indexes wrapping around the circular array as elements are added and removed."
+  - "Explain why ArrayDeque rejects `null` elements."
+  - "Choose between ArrayDeque and LinkedList, and name the blocking variant `LinkedBlockingDeque`."
+prerequisites:
+  - "queue-interface"
+  - "linkedlist"
+covers:
+  - "r07.deque"
+  - "n15.deque-and-blockingdeque"

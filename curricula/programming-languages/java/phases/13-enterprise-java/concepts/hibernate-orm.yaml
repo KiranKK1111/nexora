@@ -1,0 +1,16 @@
+id: "hibernate-orm"
+title: "Hibernate"
+summary: "Hibernate is the most widely used JPA provider and offers more than the standard requires. See how it turns entity changes into SQL through dialects, how to log and read that SQL, and which native features are worth knowing."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Relate Hibernate's `Session` and `SessionFactory` to JPA's `EntityManager` and `EntityManagerFactory`."
+  - "Turn on SQL logging with bound parameters and match each statement to the code that caused it."
+  - "Explain what a dialect does and why automatic schema generation is for development only."
+  - "Name Hibernate features beyond the standard, such as natural ids and batch fetching."
+prerequisites:
+  - "jakarta-persistence"
+covers:
+  - "r13.hibernate"

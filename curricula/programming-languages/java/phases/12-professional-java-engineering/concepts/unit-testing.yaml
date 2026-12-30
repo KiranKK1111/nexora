@@ -1,0 +1,16 @@
+id: "unit-testing"
+title: "Unit testing"
+summary: "A unit test runs one small piece of behaviour in isolation, in milliseconds, and fails for one reason. Learn the arrange-act-assert shape, what makes code testable, and where unit tests sit among integration and end-to-end tests."
+classification: "core"
+difficulty: "beginner"
+minutes: 25
+status: "outline"
+objectives:
+  - "Structure a test as arrange, act, assert and name it after the behaviour it proves."
+  - "Pick test cases from boundaries, error paths and equivalence classes, not only the happy path."
+  - "Identify the properties of a good unit test: fast, isolated, repeatable and self-checking."
+  - "Explain what line coverage does and does not tell you."
+prerequisites:
+  - "dependency-injection"
+covers:
+  - "r12.unit-testing"

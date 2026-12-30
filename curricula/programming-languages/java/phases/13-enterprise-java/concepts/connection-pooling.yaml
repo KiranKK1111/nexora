@@ -1,0 +1,16 @@
+id: "connection-pooling"
+title: "Connection pooling with HikariCP"
+summary: "Opening a connection per request wastes most of the request on handshakes. A pool keeps a fixed set of open connections and lends them out; `close()` returns one to the pool. Size a HikariCP pool, set its timeouts and find a connection leak."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Describe what happens on `getConnection()` and `close()` when the `DataSource` is a pool."
+  - "Choose a pool size from database capacity and workload, and explain why bigger is often slower."
+  - "Configure connection timeout, maximum lifetime and leak detection."
+  - "Diagnose pool exhaustion from its symptoms: threads blocked waiting and timeout exceptions."
+prerequisites:
+  - "transactions-in-jdbc"
+covers:
+  - "r13.connection-pooling"

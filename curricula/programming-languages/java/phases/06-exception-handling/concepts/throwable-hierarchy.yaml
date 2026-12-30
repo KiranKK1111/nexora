@@ -1,0 +1,473 @@
+id: throwable-hierarchy
+title: "The Throwable hierarchy: errors and exceptions"
+summary: "Build the family tree of everything that can be thrown, branch by branch, and see why an `Error` and an `Exception` call for opposite reactions."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Draw the hierarchy from `Throwable` through `Error`, `Exception` and `RuntimeException` to their common subclasses."
+  - "Explain the difference between an `Error` and an `Exception`, with examples of each."
+  - "Predict which throwables a handler for a given class will catch."
+  - "Say which parts of the tree application code should catch and which it should leave alone."
+prerequisites: [what-is-an-exception]
+covers:
+  - r06.throwable-hierarchy
+  - r06.errors-vs-exceptions
+  - n07.exception-hierarchy
+
+why: |
+  Java has hundreds of exception classes, and libraries add thousands more. Learned as a flat list they are impossible to remember. They are not a flat list: every one of them sits in a single inheritance tree, and its position in that tree answers the questions that matter. Is this a bug in my code or a condition I should plan for? Does the compiler make me deal with it? Will a handler I wrote for a general class also catch this one?
+
+  The tree has only three levels worth memorising. Once you know them, an exception you have never seen before tells you most of what you need from its superclass alone.
+
+analogy: |
+  A hospital sorts incoming cases before anyone treats them. One group is "the building is on fire": no treatment plan helps, the right response is to get out safely. Everything else is a patient, and patients are sorted again: conditions that every clinic is required to have a procedure for, and injuries that should not have happened at all and point to a mistake somewhere.
+
+  `Error` is the fire. `Exception` is the patient. Checked exceptions are the conditions with a mandatory procedure, and `RuntimeException` is the avoidable injury that sends you looking for the mistake.
+
+explain:
+  beginner: |
+    Everything that can be thrown in Java is an object of class **`Throwable`** or one of its subclasses. `Throwable` has two direct subclasses, and they mean very different things.
+
+    - **`Error`** — something is wrong with the environment the program runs in: memory is exhausted, the call stack is full, a class file is missing or damaged. The program did not ask for this and usually cannot fix it. You normally do **not** catch errors.
+    - **`Exception`** — something went wrong that a program can reasonably be expected to deal with or to avoid.
+
+    `Exception` has one especially important subclass, **`RuntimeException`**. Exceptions in that branch almost always mean a **bug in the code**: using a `null` reference, an index outside an array, a bad argument. The fix is to correct the code.
+
+    The remaining exceptions — `IOException` for failed input and output, `SQLException` for database problems and many others — describe trouble **outside** the program that correct code can still run into, such as a missing file. For those, the fix is to plan a response.
+  intermediate: |
+    The tree, with the classes you will meet most often:
+
+    - `Throwable`
+    - `Error` → `VirtualMachineError` (→ `OutOfMemoryError`, `StackOverflowError`), `LinkageError` (→ `NoClassDefFoundError`, `ExceptionInInitializerError`), `AssertionError`
+    - `Exception` → `IOException` (→ `FileNotFoundException`), `SQLException`, `InterruptedException`, `ClassNotFoundException`, `CloneNotSupportedException`
+    - `Exception` → `RuntimeException` → `NullPointerException`, `ArithmeticException`, `ClassCastException`, `IllegalStateException`, `IllegalArgumentException` (→ `NumberFormatException`), `IndexOutOfBoundsException` (→ `ArrayIndexOutOfBoundsException`)
+
+    Two consequences follow from this being ordinary inheritance.
+
+    **A handler catches a class and all of its subclasses.** A handler for `IllegalArgumentException` also catches a `NumberFormatException`. A handler for `Exception` catches every checked exception and every `RuntimeException` — but not an `Error`, because `Error` is on the other branch. Only a handler for `Throwable` catches everything.
+
+    **The compiler treats the branches differently.** `RuntimeException` and `Error`, with all their subclasses, are **unchecked**: the compiler does not ask you to do anything about them. Every other `Throwable` is **checked**: code that might throw one must either handle it or say so in its signature. A later lesson covers that rule in full; for now, note that the dividing line is drawn by position in this tree.
+
+    What all throwables share comes from `Throwable` itself: a message, an optional cause, the recorded stack trace and a list of suppressed exceptions.
+  advanced: |
+    Only instances of `Throwable` can be thrown or caught: the `throw` statement, the `catch` parameter and the JVM's `athrow` instruction all require it, and a generic class may not extend `Throwable`, because a handler has to be chosen by run-time class and type arguments do not exist at run time.
+
+    The line between `Error` and `Exception` is about **who is expected to respond**, not about severity. `AssertionError` and `StackOverflowError` are nearly always programmer mistakes, yet they are errors, because no caller should be written to carry on after them. An `OutOfMemoryError` can be thrown for one oversized allocation while the heap is otherwise healthy, but the thread that received it may have been interrupted halfway through updating shared state, so the process can no longer be trusted. Production services therefore prefer to capture evidence and restart: `-XX:+HeapDumpOnOutOfMemoryError` and `-XX:+ExitOnOutOfMemoryError`.
+
+    There are legitimate places to catch `Throwable`: the outermost loop of a worker thread, a request dispatcher or a test runner, where the job is to record the failure and keep the *rest* of the system running. Such code logs and then either rethrows errors or lets the thread end; it does not pretend the failure did not happen.
+
+    Errors bypass handlers that most code relies on. A method that guards itself with `catch (Exception e)` gives no protection against `NoClassDefFoundError` from a broken deployment, which is why that error so often surfaces as a dead thread and nothing else. `ExceptionInInitializerError` deserves attention for the same reason: it wraps an exception thrown by a static initialiser, and every later use of that class fails with `NoClassDefFoundError`.
+
+walkthrough:
+  title: "Building the family tree"
+  intro: "Each arrow points from a class to one of its subclasses."
+  steps:
+    - title: "Everything thrown is a Throwable"
+      body: "`Throwable` is the root. It supplies what every exception has: a message, a cause and the recorded stack trace. Only objects of this class or a subclass can be thrown."
+      scene:
+        kind: flow
+        nodes:
+          - { id: thr, label: "Throwable", sub: "root of the tree", col: 2.5, row: 0, tone: blue, state: active }
+          - { id: err, label: "Error", col: 0.5, row: 1 }
+          - { id: exc, label: "Exception", col: 3.5, row: 1 }
+          - { id: oom, label: "OutOfMemoryError", col: 0, row: 2 }
+          - { id: soe, label: "StackOverflowError", col: 1, row: 2 }
+          - { id: io, label: "IOException", col: 2.5, row: 2 }
+          - { id: rte, label: "RuntimeException", col: 4.5, row: 2 }
+          - { id: npe, label: "NullPointerExc.", sub: "NullPointerException", col: 3.5, row: 3 }
+          - { id: ari, label: "ArithmeticExc.", sub: "ArithmeticException", col: 4.5, row: 3 }
+          - { id: cce, label: "ClassCastException", col: 5.5, row: 3 }
+        edges:
+          - { from: thr, to: err }
+          - { from: thr, to: exc }
+          - { from: err, to: oom }
+          - { from: err, to: soe }
+          - { from: exc, to: io }
+          - { from: exc, to: rte }
+          - { from: rte, to: npe }
+          - { from: rte, to: ari }
+          - { from: rte, to: cce }
+    - title: "Two branches"
+      body: "`Throwable` has two direct subclasses. Which branch a class is on decides how you react to it, so this split is the first thing to check for any unfamiliar exception."
+      scene:
+        kind: flow
+        nodes:
+          - { id: thr, label: "Throwable", sub: "root of the tree", col: 2.5, row: 0, tone: blue, state: done }
+          - { id: err, label: "Error", col: 0.5, row: 1, tone: rose, state: active }
+          - { id: exc, label: "Exception", col: 3.5, row: 1, tone: amber, state: active }
+          - { id: oom, label: "OutOfMemoryError", col: 0, row: 2 }
+          - { id: soe, label: "StackOverflowError", col: 1, row: 2 }
+          - { id: io, label: "IOException", col: 2.5, row: 2 }
+          - { id: rte, label: "RuntimeException", col: 4.5, row: 2 }
+          - { id: npe, label: "NullPointerExc.", sub: "NullPointerException", col: 3.5, row: 3 }
+          - { id: ari, label: "ArithmeticExc.", sub: "ArithmeticException", col: 4.5, row: 3 }
+          - { id: cce, label: "ClassCastException", col: 5.5, row: 3 }
+        edges:
+          - { from: thr, to: err, state: active }
+          - { from: thr, to: exc, state: active }
+          - { from: err, to: oom }
+          - { from: err, to: soe }
+          - { from: exc, to: io }
+          - { from: exc, to: rte }
+          - { from: rte, to: npe }
+          - { from: rte, to: ari }
+          - { from: rte, to: cce }
+    - title: "Error: the platform is in trouble"
+      body: "An `Error` reports a problem in the environment the program depends on: the heap is full, the call stack has overflowed, a class cannot be loaded. Both examples here extend `VirtualMachineError`, a subclass of `Error`. The program cannot repair these, so it normally does not catch them."
+      callout: { kind: warn, text: "After an `Error` the program's own state may be half-updated. Reporting and stopping is safer than carrying on." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: thr, label: "Throwable", sub: "root of the tree", col: 2.5, row: 0, tone: blue, state: done }
+          - { id: err, label: "Error", sub: "do not catch", col: 0.5, row: 1, tone: rose, state: active }
+          - { id: exc, label: "Exception", col: 3.5, row: 1, tone: amber }
+          - { id: oom, label: "OutOfMemoryError", sub: "heap exhausted", col: 0, row: 2, tone: rose, state: active }
+          - { id: soe, label: "StackOverflowError", sub: "recursion too deep", col: 1, row: 2, tone: rose, state: active }
+          - { id: io, label: "IOException", col: 2.5, row: 2 }
+          - { id: rte, label: "RuntimeException", col: 4.5, row: 2 }
+          - { id: npe, label: "NullPointerExc.", sub: "NullPointerException", col: 3.5, row: 3 }
+          - { id: ari, label: "ArithmeticExc.", sub: "ArithmeticException", col: 4.5, row: 3 }
+          - { id: cce, label: "ClassCastException", col: 5.5, row: 3 }
+        edges:
+          - { from: thr, to: err, state: done }
+          - { from: thr, to: exc }
+          - { from: err, to: oom, state: active }
+          - { from: err, to: soe, state: active }
+          - { from: exc, to: io }
+          - { from: exc, to: rte }
+          - { from: rte, to: npe }
+          - { from: rte, to: ari }
+          - { from: rte, to: cce }
+    - title: "Exception: conditions to plan for"
+      body: "Directly under `Exception` are failures that come from **outside** the program: a file is missing, a network connection drops, a database refuses a statement. Correct code still meets them, so it needs a planned response."
+      scene:
+        kind: flow
+        nodes:
+          - { id: thr, label: "Throwable", sub: "root of the tree", col: 2.5, row: 0, tone: blue, state: done }
+          - { id: err, label: "Error", sub: "do not catch", col: 0.5, row: 1, tone: rose, state: dim }
+          - { id: exc, label: "Exception", sub: "plan a response", col: 3.5, row: 1, tone: amber, state: active }
+          - { id: oom, label: "OutOfMemoryError", sub: "heap exhausted", col: 0, row: 2, tone: rose, state: dim }
+          - { id: soe, label: "StackOverflowError", sub: "recursion too deep", col: 1, row: 2, tone: rose, state: dim }
+          - { id: io, label: "IOException", sub: "input or output failed", col: 2.5, row: 2, tone: amber, state: active }
+          - { id: rte, label: "RuntimeException", col: 4.5, row: 2 }
+          - { id: npe, label: "NullPointerExc.", sub: "NullPointerException", col: 3.5, row: 3 }
+          - { id: ari, label: "ArithmeticExc.", sub: "ArithmeticException", col: 4.5, row: 3 }
+          - { id: cce, label: "ClassCastException", col: 5.5, row: 3 }
+        edges:
+          - { from: thr, to: err, state: done }
+          - { from: thr, to: exc, state: done }
+          - { from: err, to: oom }
+          - { from: err, to: soe }
+          - { from: exc, to: io, state: active }
+          - { from: exc, to: rte }
+          - { from: rte, to: npe }
+          - { from: rte, to: ari }
+          - { from: rte, to: cce }
+    - title: "RuntimeException: bugs in the code"
+      body: "One subclass of `Exception` starts a branch of its own. A `RuntimeException` nearly always means the code is wrong: it used a `null` reference, divided an integer by zero, or cast an object to a class it does not belong to. The cure is to fix the code."
+      scene:
+        kind: flow
+        nodes:
+          - { id: thr, label: "Throwable", sub: "root of the tree", col: 2.5, row: 0, tone: blue, state: done }
+          - { id: err, label: "Error", sub: "do not catch", col: 0.5, row: 1, tone: rose, state: dim }
+          - { id: exc, label: "Exception", sub: "plan a response", col: 3.5, row: 1, tone: amber, state: done }
+          - { id: oom, label: "OutOfMemoryError", sub: "heap exhausted", col: 0, row: 2, tone: rose, state: dim }
+          - { id: soe, label: "StackOverflowError", sub: "recursion too deep", col: 1, row: 2, tone: rose, state: dim }
+          - { id: io, label: "IOException", sub: "input or output failed", col: 2.5, row: 2, tone: amber, state: done }
+          - { id: rte, label: "RuntimeException", sub: "fix the code", col: 4.5, row: 2, tone: violet, state: active }
+          - { id: npe, label: "NullPointerExc.", sub: "NullPointerException", col: 3.5, row: 3, tone: violet, state: active }
+          - { id: ari, label: "ArithmeticExc.", sub: "ArithmeticException", col: 4.5, row: 3, tone: violet, state: active }
+          - { id: cce, label: "ClassCastException", sub: "wrong cast", col: 5.5, row: 3, tone: violet, state: active }
+        edges:
+          - { from: thr, to: err, state: done }
+          - { from: thr, to: exc, state: done }
+          - { from: err, to: oom }
+          - { from: err, to: soe }
+          - { from: exc, to: io, state: done }
+          - { from: exc, to: rte, state: active }
+          - { from: rte, to: npe, state: active }
+          - { from: rte, to: ari, state: active }
+          - { from: rte, to: cce, state: active }
+    - title: "The compiler watches one part"
+      body: "`Error` and `RuntimeException`, with everything below them, are **unchecked**: the compiler stays silent about them. Every other throwable is **checked**: the compiler refuses code that could throw one without handling it or declaring it."
+      callout: { kind: insight, text: "Checked or unchecked is not a property you look up. It follows from where the class sits in this tree." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: thr, label: "Throwable", sub: "checked", col: 2.5, row: 0, tone: amber, state: done }
+          - { id: err, label: "Error", sub: "unchecked", col: 0.5, row: 1, tone: rose, state: done }
+          - { id: exc, label: "Exception", sub: "checked", col: 3.5, row: 1, tone: amber, state: active }
+          - { id: oom, label: "OutOfMemoryError", sub: "unchecked", col: 0, row: 2, tone: rose, state: done }
+          - { id: soe, label: "StackOverflowError", sub: "unchecked", col: 1, row: 2, tone: rose, state: done }
+          - { id: io, label: "IOException", sub: "checked", col: 2.5, row: 2, tone: amber, state: active }
+          - { id: rte, label: "RuntimeException", sub: "unchecked", col: 4.5, row: 2, tone: violet, state: done }
+          - { id: npe, label: "NullPointerExc.", sub: "unchecked", col: 3.5, row: 3, tone: violet, state: done }
+          - { id: ari, label: "ArithmeticExc.", sub: "unchecked", col: 4.5, row: 3, tone: violet, state: done }
+          - { id: cce, label: "ClassCastException", sub: "unchecked", col: 5.5, row: 3, tone: violet, state: done }
+        edges:
+          - { from: thr, to: err, state: done }
+          - { from: thr, to: exc, state: done }
+          - { from: err, to: oom, state: done }
+          - { from: err, to: soe, state: done }
+          - { from: exc, to: io, state: active }
+          - { from: exc, to: rte, state: done }
+          - { from: rte, to: npe, state: done }
+          - { from: rte, to: ari, state: done }
+          - { from: rte, to: cce, state: done }
+        groups:
+          - { label: "Unchecked", nodes: [err, oom, soe], tone: rose }
+          - { label: "Unchecked", nodes: [rte, npe, ari, cce], tone: violet }
+    - title: "A handler covers a whole subtree"
+      body: "A handler written for a class also catches every subclass. A handler for `Exception` therefore catches `IOException`, `RuntimeException` and everything under them — and not one `Error`, because errors are on the other branch."
+      scene:
+        kind: flow
+        nodes:
+          - { id: thr, label: "Throwable", sub: "not caught", col: 2.5, row: 0, tone: blue, state: dim }
+          - { id: err, label: "Error", sub: "not caught", col: 0.5, row: 1, tone: rose, state: dim }
+          - { id: exc, label: "Exception", sub: "handler written here", col: 3.5, row: 1, tone: green, state: active }
+          - { id: oom, label: "OutOfMemoryError", sub: "not caught", col: 0, row: 2, tone: rose, state: dim }
+          - { id: soe, label: "StackOverflowError", sub: "not caught", col: 1, row: 2, tone: rose, state: dim }
+          - { id: io, label: "IOException", sub: "caught", col: 2.5, row: 2, tone: green, state: active }
+          - { id: rte, label: "RuntimeException", sub: "caught", col: 4.5, row: 2, tone: green, state: active }
+          - { id: npe, label: "NullPointerExc.", sub: "caught", col: 3.5, row: 3, tone: green, state: active }
+          - { id: ari, label: "ArithmeticExc.", sub: "caught", col: 4.5, row: 3, tone: green, state: active }
+          - { id: cce, label: "ClassCastException", sub: "caught", col: 5.5, row: 3, tone: green, state: active }
+        edges:
+          - { from: thr, to: err }
+          - { from: thr, to: exc }
+          - { from: err, to: oom }
+          - { from: err, to: soe }
+          - { from: exc, to: io, state: active }
+          - { from: exc, to: rte, state: active }
+          - { from: rte, to: npe, state: active }
+          - { from: rte, to: ari, state: active }
+          - { from: rte, to: cce, state: active }
+    - title: "Catch narrowly"
+      body: "Because a general handler sweeps up a whole subtree, it also sweeps up bugs you never meant to hide. Write handlers for the most specific class you can act on — here `IOException` — and let the rest travel on."
+      callout: { kind: tip, text: "Plan for checked exceptions, fix the cause of runtime exceptions, and leave errors alone." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: thr, label: "Throwable", sub: "root of the tree", col: 2.5, row: 0, tone: blue, state: dim }
+          - { id: err, label: "Error", sub: "leave alone", col: 0.5, row: 1, tone: rose, state: dim }
+          - { id: exc, label: "Exception", sub: "too broad", col: 3.5, row: 1, tone: amber, state: dim }
+          - { id: oom, label: "OutOfMemoryError", sub: "leave alone", col: 0, row: 2, tone: rose, state: dim }
+          - { id: soe, label: "StackOverflowError", sub: "leave alone", col: 1, row: 2, tone: rose, state: dim }
+          - { id: io, label: "IOException", sub: "handler written here", col: 2.5, row: 2, tone: green, state: active }
+          - { id: rte, label: "RuntimeException", sub: "fix the code", col: 4.5, row: 2, tone: violet, state: dim }
+          - { id: npe, label: "NullPointerExc.", sub: "fix the code", col: 3.5, row: 3, tone: violet, state: dim }
+          - { id: ari, label: "ArithmeticExc.", sub: "fix the code", col: 4.5, row: 3, tone: violet, state: dim }
+          - { id: cce, label: "ClassCastException", sub: "fix the code", col: 5.5, row: 3, tone: violet, state: dim }
+        edges:
+          - { from: thr, to: err }
+          - { from: thr, to: exc }
+          - { from: err, to: oom }
+          - { from: err, to: soe }
+          - { from: exc, to: io, state: done }
+          - { from: exc, to: rte }
+          - { from: rte, to: npe }
+          - { from: rte, to: ari }
+          - { from: rte, to: cce }
+
+examples:
+  - title: "Walking up the tree from two classes"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              printAncestors(NumberFormatException.class);
+              System.out.println("---");
+              printAncestors(StackOverflowError.class);
+          }
+
+          static void printAncestors(Class<?> type) {
+              for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+                  System.out.println(c.getName());
+              }
+          }
+      }
+    notes:
+      - { lines: "9", text: "`getSuperclass()` returns the class this one extends, and `null` for `Object`. The loop therefore climbs from the class to the root." }
+      - { lines: "3", text: "A `NumberFormatException` is an `IllegalArgumentException`, which is a `RuntimeException`: a handler for any of the three catches it." }
+      - { lines: "5", text: "This one reaches `Throwable` through `Error`. No `Exception` appears in its ancestry, so a handler for `Exception` does not catch it." }
+    output: |
+      java.lang.NumberFormatException
+      java.lang.IllegalArgumentException
+      java.lang.RuntimeException
+      java.lang.Exception
+      java.lang.Throwable
+      java.lang.Object
+      ---
+      java.lang.StackOverflowError
+      java.lang.VirtualMachineError
+      java.lang.Error
+      java.lang.Throwable
+      java.lang.Object
+  - title: "Which branch is it on?"
+    runnable: true
+    code: |
+      import java.io.IOException;
+
+      public class Main {
+          public static void main(String[] args) {
+              describe(new ArithmeticException("/ by zero"));
+              describe(new IOException("disk full"));
+              describe(new OutOfMemoryError("Java heap space"));
+          }
+
+          static void describe(Throwable problem) {
+              String branch;
+              if (problem instanceof Error) {
+                  branch = "Error: report and stop";
+              } else if (problem instanceof RuntimeException) {
+                  branch = "RuntimeException: fix the code";
+              } else {
+                  branch = "checked Exception: plan a response";
+              }
+              System.out.println(problem.getClass().getSimpleName() + " -> " + branch);
+          }
+      }
+    notes:
+      - { lines: "5-7", text: "Exceptions are ordinary objects. Creating one does not throw it; these three are only passed to a method." }
+      - { lines: "12", text: "The order of the tests follows the tree: first the `Error` branch, then the `RuntimeException` sub-branch, and whatever remains is a checked exception." }
+      - { lines: "14", text: "`RuntimeException` must be tested before the general case, because every `RuntimeException` is also an `Exception`." }
+    output: |
+      ArithmeticException -> RuntimeException: fix the code
+      IOException -> checked Exception: plan a response
+      OutOfMemoryError -> Error: report and stop
+
+useCases:
+  - "Meeting an unfamiliar exception: its superclass tells you whether to fix code, plan a response or leave it alone."
+  - "Choosing which class a handler should name so that it catches what you intend and nothing more."
+  - "Choosing the superclass for an exception class of your own."
+  - "Explaining why a `catch (Exception e)` did not stop a `NoClassDefFoundError` or an `OutOfMemoryError`."
+
+mistakes:
+  - title: "Catching Exception to deal with one specific failure"
+    detail: "A handler for `Exception` also catches every `RuntimeException`. The `NullPointerException` from a typo two lines earlier is now treated as “file not found”, and the real bug is hidden."
+    fix: "Name the most specific class you can act on, such as `FileNotFoundException` or `NumberFormatException`."
+  - title: "Catching Throwable or Error to keep the program alive"
+    detail: "After an `OutOfMemoryError` or a `StackOverflowError` the thread may have stopped halfway through an update. Continuing as if nothing happened works on corrupted state."
+    fix: "Leave errors alone in ordinary code. At the top of a thread or request, log them and let the thread or the process end."
+  - title: "Assuming RuntimeException is not an Exception"
+    detail: "The name suggests a separate family, but `RuntimeException` extends `Exception`. Putting a handler for `Exception` before one for `RuntimeException` does not compile, because the second could never be reached."
+    fix: "Remember the nesting: `Throwable` → `Exception` → `RuntimeException`."
+  - title: "Reading “Error” as “more serious exception”"
+    detail: "The split is about who should respond. A `RuntimeException` in a payment calculation is far more serious for the business than many errors, yet it is still an exception."
+    fix: "Ask whether a caller could sensibly be written to respond. If no caller should, it belongs with the errors."
+
+bestPractices:
+  - "Catch the most specific class you can do something about."
+  - "Treat a `RuntimeException` as a bug report: find and fix the cause instead of catching it."
+  - "Do not catch `Error` or `Throwable` in ordinary application code."
+  - "When you meet an unknown exception, look at its superclasses before anything else."
+  - "Never extend `Throwable` or `Error` directly for your own exception classes; extend `Exception` or `RuntimeException`."
+
+comparison:
+  title: "Error and Exception"
+  columns: ["Aspect", "Error", "Exception"]
+  rows:
+    - ["What it reports", "A problem in the platform or environment the program runs on", "A condition a program can anticipate, or a bug in its own code"]
+    - ["Typical causes", "Heap exhausted, stack overflow, missing or broken class file", "Missing file, bad input, null reference, invalid argument"]
+    - ["Examples", "`OutOfMemoryError`, `StackOverflowError`, `NoClassDefFoundError`", "`IOException`, `SQLException`, `NullPointerException`"]
+    - ["Checked by the compiler", "No", "Yes, except the `RuntimeException` branch"]
+    - ["Should code catch it?", "Normally not", "Yes, where it can respond; bugs are fixed, not caught"]
+    - ["Usual response", "Record evidence, let the thread or process end", "Recover, retry, substitute, or report to the caller"]
+
+interview:
+  - q: "What is the difference between an Error and an Exception?"
+    a: "Both extend `Throwable`. An `Error` signals a serious problem in the JVM or its environment — out of memory, stack overflow, a class that cannot be linked — that an application is not expected to catch or recover from. An `Exception` signals a condition an application might want to handle. Errors and the `RuntimeException` branch are unchecked; all other exceptions are checked."
+  - q: "Describe the exception hierarchy in Java."
+    a: "`Throwable` is the root, with two subclasses: `Error` and `Exception`. Under `Error` are `VirtualMachineError` (`OutOfMemoryError`, `StackOverflowError`), `LinkageError` and `AssertionError`. Under `Exception` are the checked exceptions such as `IOException` and `SQLException`, and `RuntimeException`, whose subclasses — `NullPointerException`, `IllegalArgumentException`, `IndexOutOfBoundsException`, `ClassCastException`, `ArithmeticException` — are unchecked."
+  - q: "Can you catch an Error? Should you?"
+    a: "You can: an `Error` is a `Throwable`, so `catch (StackOverflowError e)` or `catch (Throwable t)` compiles and works. You normally should not, because the program cannot repair the condition and its state may be inconsistent. The accepted exception is boundary code such as a thread's top-level loop, which catches it only to log and shut down cleanly."
+  - q: "Does catch (Exception e) catch everything?"
+    a: "No. It catches every checked exception and every `RuntimeException`, but no `Error`, because `Error` is not a subclass of `Exception`. Only `catch (Throwable t)` catches everything."
+
+exercise:
+  title: "Sort throwables into families"
+  prompt: |
+    Complete `family` so that it returns `error` for anything on the `Error` branch, `unchecked exception` for anything on the `RuntimeException` branch and `checked exception` for every other exception.
+
+    Use `instanceof`, and think about the order of your tests.
+  starter: |
+    import java.io.IOException;
+
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println(family(new IllegalStateException("closed")));
+            System.out.println(family(new IOException("disk full")));
+            System.out.println(family(new StackOverflowError()));
+            System.out.println(family(new Exception("generic")));
+        }
+
+        static String family(Throwable problem) {
+            // Return "error", "unchecked exception" or "checked exception".
+            return "?";
+        }
+    }
+  expectedOutput: |
+    unchecked exception
+    checked exception
+    error
+    checked exception
+  hints:
+    - "`problem instanceof Error` is true for every class on the `Error` branch."
+    - "Test for `RuntimeException` before falling back to the general case: a `RuntimeException` is also an `Exception`."
+    - "`Exception` itself is checked."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which class is the direct superclass of `RuntimeException`?"
+    options:
+      - "`Throwable`"
+      - "`Error`"
+      - "`Exception`"
+      - "`Object`"
+    answer: 2
+    explain: "`RuntimeException` extends `Exception`, which extends `Throwable`. It is a sub-branch of the exceptions, not a third branch beside `Error` and `Exception`."
+  - type: mcq
+    prompt: "A program runs out of heap memory. Which statement is true of the throwable the JVM creates?"
+    options:
+      - "It is a checked exception, so the compiler forced the program to handle it"
+      - "It is an `Error`; ordinary code is not expected to catch it"
+      - "It is a `RuntimeException` and indicates a bad argument"
+      - "It cannot be caught by any handler"
+    answer: 1
+    explain: "`OutOfMemoryError` is on the `Error` branch: unchecked, and not something ordinary code should catch. It *can* be caught — it is a `Throwable` — which is why the last option is wrong, but catching it rarely leaves the program in a usable state."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Throwable problem = new NumberFormatException("x");
+              System.out.println(problem instanceof IllegalArgumentException);
+              System.out.println(problem instanceof Exception);
+              System.out.println(problem instanceof Error);
+          }
+      }
+    options:
+      - "true, true, false"
+      - "false, true, false"
+      - "true, false, false"
+      - "true, true, true"
+    answer: 0
+    explain: "`NumberFormatException` extends `IllegalArgumentException`, which extends `RuntimeException`, which extends `Exception` — so the first two tests are true. `Error` is the other branch of `Throwable`, so the third is false."
+  - type: mcq
+    prompt: "A handler is written for `IOException`. Which of these does it catch?"
+    options:
+      - "`FileNotFoundException`, a subclass of `IOException`"
+      - "`NullPointerException`"
+      - "Any `Exception`"
+      - "`OutOfMemoryError`"
+    answer: 0
+    explain: "A handler catches its class and every subclass, and nothing above or beside it. `NullPointerException` is on the `RuntimeException` branch, `Exception` is a superclass of `IOException`, and `OutOfMemoryError` is an `Error`."
+
+related: [what-is-an-exception, checked-vs-unchecked, multiple-catch-blocks, common-exceptions]
+references:
+  - { label: "Throwable — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Throwable.html" }
+  - { label: "Error — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Error.html" }
+  - { label: "JLS 11.1: The kinds and causes of exceptions", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html#jls-11.1" }
+  - { label: "Exceptions — dev.java", url: "https://dev.java/learn/exceptions/" }

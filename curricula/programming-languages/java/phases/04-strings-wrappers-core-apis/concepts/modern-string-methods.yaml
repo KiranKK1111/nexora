@@ -1,0 +1,322 @@
+id: modern-string-methods
+title: "Modern String methods and text blocks"
+summary: "The String additions from Java 11 to 21 that replace hand-written helpers — `isBlank`, `strip`, `lines`, `repeat`, `formatted` — and text blocks, which let you paste multi-line text into code without a forest of `\\n` and `+`."
+classification: modern
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Use `isBlank`, `strip`, `lines` and `repeat` in place of older idioms."
+  - "Explain how `strip` differs from `trim`."
+  - "Write a text block and predict exactly which spaces and line breaks end up in the string."
+  - "Fill placeholders in a text block with `formatted`."
+prerequisites: [string-methods]
+covers:
+  - n11.string-methods
+
+why: |
+  For twenty years Java programmers carried the same small utilities from project to project: "is this string empty or only spaces?", "repeat this character forty times", "split this text into lines". Every codebase had its own `StringUtils`, or pulled in a library for it.
+
+  Multi-line text was worse. A piece of JSON, SQL or HTML embedded in Java became a column of quoted fragments joined by `+`, with `\n` at the end of each line and every inner quote escaped. It was hard to write, harder to read and impossible to paste back into another tool.
+
+  Java 11 put the missing helpers on `String` itself, and Java 15 added **text blocks**. Code written for Java 21 should use them.
+
+explain:
+  beginner: |
+    Four methods arrived in Java 11.
+
+    - `isBlank()` — `true` if the string is empty or contains only whitespace. Compare `isEmpty()`, which is `true` only when the length is 0.
+    - `strip()` — a copy without whitespace at the two ends. `stripLeading()` and `stripTrailing()` do one end only.
+    - `repeat(n)` — the string written `n` times in a row.
+    - `lines()` — the string cut into its lines.
+
+    A **text block** (Java 15) is a string literal that spans several lines. It starts with three double quotes followed by a line break, and ends with three double quotes:
+
+    - what you see between them is what you get, line breaks included;
+    - double quotes inside need no backslash;
+    - the indentation that merely lines the block up with your code is removed for you.
+  intermediate: |
+    **`strip` versus `trim`.** `trim()` removes characters with code `U+0020` or lower. `strip()` removes everything `Character.isWhitespace` recognises, which includes Unicode spaces such as the em space `U+2003`. Prefer `strip`; `trim` stays for old code.
+
+    **`lines()`** returns a `Stream<String>` — a sequence you can count, loop over with `toList()`, or process further. It splits on `\n`, `\r` and `\r\n`, drops the terminators, and does not produce an empty final line when the text ends with a line break.
+
+    **Indentation of a text block.** The compiler looks at every non-blank content line *and* the line holding the closing delimiter, finds the smallest indentation among them, and removes that many leading spaces from each line. So the position of the closing `"""` is a tool: put it level with the content to remove all the indentation, or further left to keep some. Trailing spaces on every line are removed as well.
+
+    **The final line break.** If the closing delimiter is on its own line, the string ends with `\n`. If it follows the last content line directly, it does not.
+
+    Two escapes exist only for text blocks: a backslash at the very end of a line joins it to the next line without a line break, and `\s` is a space that survives the removal of trailing whitespace.
+
+    `formatted(args)` (Java 15) is `String.format` called on the format string itself, which reads naturally after a text block.
+  advanced: |
+    A text block is not a new type. After the compiler has normalised line terminators to `\n` (whatever the source file uses), removed incidental whitespace and interpreted escapes — in that order — the result is an ordinary `String` constant. It is pooled like any literal, can be used in constant expressions, and `"""` blocks with the same content are the same object as the equivalent one-line literal.
+
+    The order of processing explains two details. Because escapes are interpreted last, a `\n` written inside a block is not subject to indentation stripping, and a space placed just before a line-joining backslash is not "trailing", so it is kept. Inside a block a lone or double quote needs no escape; only a run of three does, written `\"""`.
+
+    The runtime equivalents of the compiler's work are `stripIndent()` and `translateEscapes()` (Java 15), useful for text loaded from elsewhere. `indent(n)` (Java 12) adds or removes leading spaces on every line and normalises line endings, always ending the result with `\n`. `transform(f)` (Java 12) applies a function to the string so that a custom step can sit inside a method chain.
+
+    More recent additions follow the same direction: `chars()` and `codePoints()` (Java 8) expose the content as an `IntStream`; `String.join` (Java 8); `describeConstable` (Java 12); and in Java 21 `indexOf(ch, beginIndex, endIndex)`, `splitWithDelimiters`, and `repeat` on `StringBuilder`.
+
+    String templates, previewed in Java 21 and 22 as a way to embed expressions in strings, were **withdrawn** and are not part of Java. Use `formatted`, `String.format` or concatenation.
+
+examples:
+  - title: "isBlank and strip"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String onlySpaces = " \t ";
+              System.out.println(onlySpaces.isEmpty());
+              System.out.println(onlySpaces.isBlank());
+              System.out.println("".isBlank());
+
+              String padded = "\u2003 report \u2003";
+              System.out.println(padded.trim().length());
+              System.out.println(padded.strip().length());
+              System.out.println("[" + "  left".stripLeading() + "]");
+              System.out.println("[" + "right  ".stripTrailing() + "]");
+          }
+      }
+    notes:
+      - { lines: "4-5", text: "Three characters, so not empty — but all of them are whitespace, so blank." }
+      - { lines: "8", text: "`\\u2003` is an em space, the kind of character that arrives when text is pasted from a document." }
+      - { lines: "9", text: "`trim` does not recognise the em space, so it removes nothing: all 10 characters remain." }
+      - { lines: "10", text: "`strip` removes every kind of Unicode whitespace from both ends, leaving the 6 letters of `report`." }
+    output: |
+      false
+      true
+      true
+      10
+      6
+      [left]
+      [right]
+  - title: "repeat and lines"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("=".repeat(12));
+              System.out.println("ab".repeat(3));
+              System.out.println("[" + "x".repeat(0) + "]");
+
+              String notes = "first line\nsecond line\n\nfourth line\n";
+              System.out.println(notes.lines().count());
+              for (String line : notes.lines().toList()) {
+                  if (!line.isBlank()) {
+                      System.out.println("> " + line);
+                  }
+              }
+          }
+      }
+    notes:
+      - { lines: "5", text: "Repeating zero times gives the empty string. A negative count throws `IllegalArgumentException`." }
+      - { lines: "8", text: "Four lines: the third is empty, and the final `\\n` does not create a fifth." }
+      - { lines: "9", text: "`lines()` gives a stream; `toList()` turns it into a list that a for-each loop can walk." }
+    output: |
+      ============
+      ababab
+      []
+      4
+      > first line
+      > second line
+      > fourth line
+  - title: "A text block and what the compiler removes"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String json = """
+                  {
+                    "name": "Asha",
+                    "active": true
+                  }
+                  """;
+              System.out.print(json);
+              System.out.println(json.lines().count());
+
+              String query = """
+                  SELECT id, name \
+                  FROM users \
+                  WHERE active = true""";
+              System.out.println(query);
+          }
+      }
+    notes:
+      - { lines: "3", text: "The opening `\"\"\"` must be followed by a line break. The content starts on the next line." }
+      - { lines: "4-7", text: "The braces are indented 12 spaces in the source and the closing delimiter is level with them, so 12 spaces are removed from every line. The two inner lines keep their extra 2." }
+      - { lines: "8", text: "The closing delimiter is on its own line, so the string ends with a line break — which is why `print`, not `println`, is used on the next line." }
+      - { lines: "13-14", text: "A backslash at the end of a line joins it to the next one. The space before the backslash is kept." }
+      - { lines: "15", text: "Closing delimiter right after the text: no final line break." }
+    output: |
+      {
+        "name": "Asha",
+        "active": true
+      }
+      4
+      SELECT id, name FROM users WHERE active = true
+  - title: "Filling a template with formatted, and indenting a block"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String card = """
+                  Name: %s
+                  Role: %s
+                  """.formatted("Asha", "admin");
+              System.out.print(card);
+
+              System.out.print("item\nsub-item".indent(4));
+          }
+      }
+    notes:
+      - { lines: "3-6", text: "`%s` is a placeholder; `formatted` replaces each one with the next argument, in order." }
+      - { lines: "9", text: "`indent(4)` puts four spaces in front of every line and makes sure the result ends with a line break." }
+    output: |
+      Name: Asha
+      Role: admin
+          item
+          sub-item
+
+useCases:
+  - "Validating form fields: `if (name == null || name.isBlank())`."
+  - "Embedding SQL, JSON, HTML or expected test output in code so that it reads like the real thing."
+  - "Drawing separators, padding and simple console layouts with `repeat`."
+  - "Processing a multi-line string line by line without a hand-written split."
+  - "Cleaning text copied from documents and web pages, where non-ASCII spaces are common."
+
+mistakes:
+  - title: "Using isEmpty when you mean isBlank"
+    detail: "`\"   \".isEmpty()` is `false`, so a field filled with spaces passes an `isEmpty` validation."
+    fix: "Use `isBlank()` to reject whitespace-only input."
+  - title: "Starting the text on the opening line"
+    detail: "`String s = \"\"\"hello\"\"\";` does not compile. A line break must follow the opening delimiter."
+    fix: "Put the content on the next line. For one-line text, use an ordinary string literal."
+  - title: "An unexpected line break at the end"
+    detail: "With the closing delimiter on its own line the string ends in `\\n`. Comparing it with `equals` to text that has no final line break fails, and `println` prints an extra empty line."
+    fix: "Put the closing `\"\"\"` directly after the last character when you do not want the final line break."
+  - title: "Expecting trailing spaces to be kept"
+    detail: "Spaces at the end of a line inside a text block are removed by the compiler, which breaks fixed-width layouts."
+    fix: "End the line with `\\s` to keep a space there."
+  - title: "Mixing tabs and spaces in the indentation"
+    detail: "The compiler counts each whitespace character as one, so a tab is one character of indentation and a line indented with a tab loses a different amount than a line indented with spaces."
+    fix: "Indent text blocks consistently; `javac -Xlint:text-blocks` warns about inconsistent whitespace."
+
+bestPractices:
+  - "Use `isBlank` for input validation and `strip` in place of `trim` in new code."
+  - "Use a text block whenever a string literal spans more than one line."
+  - "Keep the closing delimiter level with the content unless you deliberately want indentation in the result."
+  - "Combine text blocks with `formatted` for small templates; do not build SQL from user input this way — use parameterised queries."
+  - "Use `repeat` for padding and rules; do not loop to build them."
+
+performance: |
+  A text block costs nothing at run time: the compiler produces the final constant. `formatted` has the cost of `String.format` — it parses the format string on every call — so avoid it in tight loops.
+
+  `repeat` allocates the result once at its final size. `lines()` is lazy: it finds each line only when the stream asks for it, so counting or searching the first lines of a long text does not split all of it.
+
+security: |
+  A text block makes it easy to write a query or a script with placeholders, and `formatted` makes it easy to drop user input into them. That is string concatenation by another name and is just as open to SQL, HTML or shell injection. Use the escaping or parameter mechanism of the target language — `PreparedStatement` parameters for SQL — and keep `formatted` for values you control.
+
+comparison:
+  title: "Old idiom and modern replacement"
+  columns: ["Task", "Before", "Modern Java", "Since"]
+  rows:
+    - ["Empty or only whitespace?", "`s.trim().isEmpty()`", "`s.isBlank()`", "11"]
+    - ["Remove surrounding whitespace", "`s.trim()` (ASCII only)", "`s.strip()` (Unicode aware)", "11"]
+    - ["Repeat text", "A loop with `StringBuilder`", "`s.repeat(n)`", "11"]
+    - ["Split into lines", "`s.split(\"\\\\R\")`", "`s.lines()`", "11"]
+    - ["Multi-line literal", "`\"line1\\n\" + \"line2\\n\"`", "A text block", "15"]
+    - ["Fill a format string", "`String.format(fmt, args)`", "`fmt.formatted(args)`", "15"]
+
+interview:
+  - q: "What is the difference between isEmpty() and isBlank()?"
+    a: "`isEmpty()` is true only when the length is 0. `isBlank()` (Java 11) is true when the string is empty or contains only whitespace characters, as defined by `Character.isWhitespace`."
+  - q: "What is the difference between trim() and strip()?"
+    a: "`trim()` removes leading and trailing characters whose code is `U+0020` or lower. `strip()` (Java 11) removes all Unicode whitespace according to `Character.isWhitespace`, so it also handles characters such as the em space that `trim` leaves behind."
+  - q: "How does a text block decide how much indentation to remove?"
+    a: "The compiler takes the minimum indentation over all non-blank content lines and the line containing the closing delimiter, and removes that many leading whitespace characters from every line. Trailing whitespace on each line is removed too. Moving the closing delimiter left therefore keeps indentation in the string."
+  - q: "Is a text block a different type from String?"
+    a: "No. It is another syntax for a `String` literal. The compiler normalises line endings to `\\n`, strips incidental whitespace and processes escapes, and the result is an ordinary compile-time constant that is pooled like any other literal."
+
+exercise:
+  title: "Draw a box around a title"
+  prompt: |
+    The title arrives with spaces around it. Print it inside a box whose width fits the stripped title exactly: one space of padding on each side, `+` in the corners and `-` along the top and bottom.
+
+    Use `strip` and `repeat`; do not write a loop.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String title = "   Nexora  ";
+
+            // Build the border from the length of the stripped title, then print three lines.
+        }
+    }
+  expectedOutput: |
+    +--------+
+    | Nexora |
+    +--------+
+  hints:
+    - "`String clean = title.strip();` has length 6."
+    - "The border needs two more dashes than the title has characters: `\"-\".repeat(clean.length() + 2)`."
+    - "The middle line is `\"| \" + clean + \" |\"`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String s = "  ";
+              System.out.println(s.isEmpty() + " " + s.isBlank() + " " + s.strip().isEmpty());
+          }
+      }
+    options:
+      - "true true true"
+      - "false true true"
+      - "false false true"
+      - "false true false"
+    answer: 1
+    explain: "The string has two characters, so it is not empty. Both are whitespace, so it is blank. Stripping removes both, leaving the empty string."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String block = """
+                  one
+                    two
+                  """;
+              System.out.println(block.length());
+          }
+      }
+    options:
+      - "6"
+      - "8"
+      - "10"
+      - "11"
+    answer: 2
+    explain: "The common indentation is removed, leaving `one`, a line break, two spaces, `two`, and a final line break because the closing delimiter is on its own line: 3 + 1 + 2 + 3 + 1 = 10. Forgetting the final line break gives 9; forgetting the kept indentation gives 8."
+  - type: mcq
+    prompt: "A user pastes a name that ends with a no-break space (`U+00A0`). Which statement is true?"
+    options:
+      - "`trim()` removes it; `strip()` does not"
+      - "`strip()` removes it; `trim()` does not"
+      - "Both remove it"
+      - "Neither removes it"
+    answer: 3
+    explain: "`trim` ignores it because its code is above `U+0020`. `strip` relies on `Character.isWhitespace`, which deliberately excludes the no-break spaces (`U+00A0`, `U+2007`, `U+202F`). Other Unicode spaces, such as the em space, are removed by `strip` but not by `trim`."
+  - type: mcq
+    prompt: "What is `\"ab\".repeat(3).length()`?"
+    options:
+      - "3"
+      - "5"
+      - "6"
+      - "It does not compile"
+    answer: 2
+    explain: "`repeat(3)` produces `ababab`, six characters. The method has existed since Java 11."
+
+related: [string-methods, string-formatting, string-pool]
+references:
+  - { label: "String — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" }
+  - { label: "JEP 378: Text Blocks", url: "https://openjdk.org/jeps/378" }
+  - { label: "The Java Language Specification, §3.10.6: Text Blocks", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-3.html#jls-3.10.6" }
+  - { label: "Programmer's Guide to Text Blocks", url: "https://docs.oracle.com/en/java/javase/25/text-blocks/index.html" }

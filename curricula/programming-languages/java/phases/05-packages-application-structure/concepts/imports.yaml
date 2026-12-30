@@ -1,0 +1,423 @@
+id: imports
+title: "Imports and how names are resolved"
+summary: "Watch the compiler decide which class a short name like `Date` or `List` refers to, see where an ambiguity comes from and how to remove it, and learn why an import costs nothing when the program runs."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Write single-type and on-demand imports and say what each one makes available."
+  - "Trace the order in which the compiler looks up a simple type name."
+  - "Fix a name that is ambiguous between two imported packages."
+  - "Explain why imports have no effect on the compiled class or on run-time performance."
+prerequisites: [packages]
+covers:
+  - r05.imports
+  - n05.import-statement
+  - n05.explicit-vs-implicit-import
+  - n05.include-vs-import
+
+why: |
+  Fully qualified names are unambiguous but tiring. A method that declares a `java.util.Map<java.lang.String, java.util.List<java.time.LocalDate>>` is unreadable, and every use of every class would repeat its whole package.
+
+  An **import** lets you say once, at the top of the file, which class a short name stands for. After `import java.util.List;` you write `List` and the compiler knows what you mean. The price is that the meaning of a short name now depends on rules: when two packages both contain a `Date`, or your own package contains a class with the same name as a library class, you need to know which one the compiler will choose — or why it refuses to choose.
+
+analogy: |
+  At work, people are called by their first names. "Ask Priya" works because everyone in the room knows which Priya is meant. If a second Priya joins the team, "Priya" alone no longer identifies anyone and you start saying "Priya Nair" for at least one of them.
+
+  The first name is the simple name, the full name is the fully qualified name, and an import is the shared understanding of which person a first name refers to in this room — this source file. The people themselves do not change or move when you agree on a short name; an import does not copy or load anything either.
+
+explain:
+  beginner: |
+    An import statement goes after the package statement and before the class. There are two forms.
+
+    - **Single-type import** — names one class: `import java.util.ArrayList;`. After it, `ArrayList` means `java.util.ArrayList`.
+    - **On-demand import** — names a whole package with a star: `import java.util.*;`. After it, any public class of `java.util` may be written by its simple name, but only the ones you actually use are looked up.
+
+    Two groups of classes never need an import: everything in `java.lang` (such as `String` and `Math`) and every class in the **same package** as the file you are writing.
+
+    An import is only an abbreviation. `new java.util.ArrayList<String>()` with no import and `new ArrayList<String>()` with one compile to exactly the same program.
+  intermediate: |
+    When the compiler meets a simple type name it looks in a fixed order and stops at the first place that has it:
+
+    - **1. This file and single-type imports.** A class declared in the file, or named by `import a.b.Name;`.
+    - **2. The same package.** Any other class of the package this file belongs to.
+    - **3. On-demand imports**, including the implicit `java.lang.*`. All of these rank equally.
+
+    Two consequences follow. A single-type import always beats an on-demand one, so `import java.util.Date;` settles which `Date` you mean even if `java.sql.*` is also imported. And if a name is found **only** at level 3 and two on-demand packages both have it, the compiler does not pick one: it reports `reference to Date is ambiguous`. The error appears only where the name is used; importing two packages that share a name is harmless as long as you never write that name.
+
+    Other rules worth knowing:
+
+    - `import java.util.*;` covers the classes directly in `java.util`. It does **not** cover `java.util.function` or `java.util.concurrent`; those are different packages and need their own imports.
+    - Two single-type imports for the same simple name (`java.util.Date` and `java.sql.Date`) do not compile. Import one and write the other in full.
+    - Only `public` classes of another package can be imported.
+    - A nested class is imported through its outer class: `import java.util.Map.Entry;`.
+  advanced: |
+    Imports exist only in the compiler. The class file's constant pool holds the fully qualified binary name of every class the code refers to and no trace of the import list, so an unused import adds nothing to the class file and a wildcard import loads nothing. At run time each referenced class is loaded lazily, the first time the executing code needs it.
+
+    This is the opposite of C's `#include`, which pastes the full text of a header into the file before compilation. An include enlarges what the compiler must process and creates build-order dependencies between files; an import only changes how names are resolved.
+
+    The precise rules are in JLS §6.4.1 (shadowing) and §7.5. A single-type import that names the same simple name as a top-level class declared in the same file is an error. A class in the same package shadows an on-demand import, which is how adding a class to your own package can silently change the meaning of code that compiled before. The reverse hazard is real too: when Java 14 added `java.lang.Record`, programs that imported their own `Record` class with a wildcard stopped compiling, because the name had become ambiguous with the implicit `java.lang.*`. Single-type imports are immune to both.
+
+    A class in the unnamed package cannot be imported at all — there is no package name to write. Since Java 25, `import module java.sql;` imports on demand every package the module exports (JEP 511); module imports rank below ordinary on-demand imports, so `import java.util.*;` can settle an ambiguity between two module imports.
+
+walkthrough:
+  title: "Resolving four simple names"
+  intro: "The class uses four short names. For each one the compiler searches the same places in the same order."
+  code: |
+    package com.acme.report;
+
+    import java.sql.*;
+    import java.util.*;
+    import java.util.Date;
+
+    public class Report {
+        Date created = new Date();
+        List<String> lines = new ArrayList<>();
+        String title = "Q1";
+        Summary summary = new Summary();
+    }
+  steps:
+    - title: "Three levels to search"
+      body: "A simple name can be supplied by a single-type import, by the file's own package, or by an on-demand import. `java.lang` counts as an on-demand import that every file has. The compiler tries the levels from top to bottom."
+      lines: [1, 3, 4, 5]
+      scene:
+        kind: flow
+        nodes:
+          - { id: name, label: "A simple name", sub: "found in the code", col: 0, row: 1.5, tone: blue, state: active }
+          - { id: s1, label: "Single-type import", sub: "java.util.Date", col: 2, row: 0 }
+          - { id: s2, label: "Same package", sub: "com.acme.report", col: 2, row: 1 }
+          - { id: s3, label: "On-demand imports", sub: "java.sql.* java.util.*", col: 2, row: 2 }
+          - { id: s4, label: "java.lang.*", sub: "implicit, on demand", col: 2, row: 3 }
+          - { id: res, label: "Resolved to", sub: "nothing yet", col: 4, row: 1.5 }
+        edges:
+          - { from: name, to: s1, label: "1" }
+          - { from: name, to: s2, label: "2" }
+          - { from: name, to: s3, label: "3" }
+          - { from: name, to: s4, label: "3" }
+        groups:
+          - { label: "Same rank", nodes: [s3, s4], tone: neutral }
+    - title: "Date: the single-type import answers"
+      body: "Line 8 uses `Date`. Level 1 has an exact answer: line 5 imports `java.util.Date` by name. The search stops there, and `java.sql.Date` is never considered."
+      lines: [5, 8]
+      scene:
+        kind: flow
+        nodes:
+          - { id: name, label: "Date", sub: "line 8", col: 0, row: 1.5, tone: blue, state: active }
+          - { id: s1, label: "Single-type import", sub: "java.util.Date", col: 2, row: 0, tone: green, state: active }
+          - { id: s2, label: "Same package", sub: "com.acme.report", col: 2, row: 1, state: dim }
+          - { id: s3, label: "On-demand imports", sub: "java.sql.* java.util.*", col: 2, row: 2, state: dim }
+          - { id: s4, label: "java.lang.*", sub: "implicit, on demand", col: 2, row: 3, state: dim }
+          - { id: res, label: "Resolved to", sub: "java.util.Date", col: 4, row: 1.5, tone: green, state: done }
+        edges:
+          - { from: name, to: s1, label: "1", state: flow }
+          - { from: name, to: s2, label: "2" }
+          - { from: name, to: s3, label: "3" }
+          - { from: name, to: s4, label: "3" }
+          - { from: s1, to: res, state: active }
+        groups:
+          - { label: "Same rank", nodes: [s3, s4], tone: neutral }
+    - title: "Without line 5, Date is ambiguous"
+      body: "Delete line 5 and levels 1 and 2 have no `Date`. At level 3 both `java.sql` and `java.util` offer one. The compiler will not guess: `reference to Date is ambiguous`."
+      lines: [3, 4, 8]
+      callout: { kind: warn, text: "The two wildcard imports are legal together. The error is reported at the use of `Date` on line 8, not on the import lines." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: name, label: "Date", sub: "line 8", col: 0, row: 1.5, tone: blue, state: active }
+          - { id: s1, label: "Single-type import", sub: "none for Date", col: 2, row: 0, state: dim }
+          - { id: s2, label: "Same package", sub: "no Date here", col: 2, row: 1, state: dim }
+          - { id: s3, label: "On-demand imports", sub: "sql.Date and util.Date", col: 2, row: 2, tone: rose, state: error }
+          - { id: s4, label: "java.lang.*", sub: "implicit, on demand", col: 2, row: 3, state: dim }
+          - { id: res, label: "Compile error", sub: "Date is ambiguous", col: 4, row: 1.5, tone: rose, state: error }
+        edges:
+          - { from: name, to: s1, label: "1", state: done }
+          - { from: name, to: s2, label: "2", state: done }
+          - { from: name, to: s3, label: "3", state: error }
+          - { from: name, to: s4, label: "3" }
+          - { from: s3, to: res, state: error }
+        groups:
+          - { label: "Same rank", nodes: [s3, s4], tone: neutral }
+    - title: "List: found on demand, once"
+      body: "Line 9 uses `List` and `ArrayList`. No single-type import names them and the package has no such classes. At level 3 only `java.util` has a `List`, so there is exactly one candidate and the name resolves."
+      lines: [4, 9]
+      scene:
+        kind: flow
+        nodes:
+          - { id: name, label: "List", sub: "line 9", col: 0, row: 1.5, tone: blue, state: active }
+          - { id: s1, label: "Single-type import", sub: "none for List", col: 2, row: 0, state: dim }
+          - { id: s2, label: "Same package", sub: "no List here", col: 2, row: 1, state: dim }
+          - { id: s3, label: "On-demand imports", sub: "java.sql.* java.util.*", col: 2, row: 2, tone: green, state: active }
+          - { id: s4, label: "java.lang.*", sub: "implicit, on demand", col: 2, row: 3, state: dim }
+          - { id: res, label: "Resolved to", sub: "java.util.List", col: 4, row: 1.5, tone: green, state: done }
+        edges:
+          - { from: name, to: s1, label: "1", state: done }
+          - { from: name, to: s2, label: "2", state: done }
+          - { from: name, to: s3, label: "3", state: flow }
+          - { from: name, to: s4, label: "3" }
+          - { from: s3, to: res, state: active }
+        groups:
+          - { label: "Same rank", nodes: [s3, s4], tone: neutral }
+    - title: "String: java.lang is always there"
+      body: "Line 10 uses `String`. Nothing in the file imports it, and nothing has to: every source file behaves as if it began with `import java.lang.*;`."
+      lines: [10]
+      scene:
+        kind: flow
+        nodes:
+          - { id: name, label: "String", sub: "line 10", col: 0, row: 1.5, tone: blue, state: active }
+          - { id: s1, label: "Single-type import", sub: "none for String", col: 2, row: 0, state: dim }
+          - { id: s2, label: "Same package", sub: "no String here", col: 2, row: 1, state: dim }
+          - { id: s3, label: "On-demand imports", sub: "java.sql.* java.util.*", col: 2, row: 2, state: dim }
+          - { id: s4, label: "java.lang.*", sub: "implicit, on demand", col: 2, row: 3, tone: green, state: active }
+          - { id: res, label: "Resolved to", sub: "java.lang.String", col: 4, row: 1.5, tone: green, state: done }
+        edges:
+          - { from: name, to: s1, label: "1", state: done }
+          - { from: name, to: s2, label: "2", state: done }
+          - { from: name, to: s3, label: "3", state: done }
+          - { from: name, to: s4, label: "3", state: flow }
+          - { from: s4, to: res, state: active }
+        groups:
+          - { label: "Same rank", nodes: [s3, s4], tone: neutral }
+    - title: "Summary: the same package"
+      body: "Line 11 uses `Summary`, another class of `com.acme.report`. Classes of the file's own package are in scope without any import, and they are found at level 2 — before any wildcard import is consulted."
+      lines: [1, 11]
+      callout: { kind: insight, text: "A class in your own package outranks a wildcard import. If you add a class called `List` to this package, line 9 starts meaning your class." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: name, label: "Summary", sub: "line 11", col: 0, row: 1.5, tone: blue, state: active }
+          - { id: s1, label: "Single-type import", sub: "none for Summary", col: 2, row: 0, state: dim }
+          - { id: s2, label: "Same package", sub: "com.acme.report", col: 2, row: 1, tone: green, state: active }
+          - { id: s3, label: "On-demand imports", sub: "java.sql.* java.util.*", col: 2, row: 2, state: dim }
+          - { id: s4, label: "java.lang.*", sub: "implicit, on demand", col: 2, row: 3, state: dim }
+          - { id: res, label: "Resolved to", sub: "…report.Summary", col: 4, row: 1.5, tone: green, state: done }
+        edges:
+          - { from: name, to: s1, label: "1", state: done }
+          - { from: name, to: s2, label: "2", state: flow }
+          - { from: name, to: s3, label: "3" }
+          - { from: name, to: s4, label: "3" }
+          - { from: s2, to: res, state: active }
+        groups:
+          - { label: "Same rank", nodes: [s3, s4], tone: neutral }
+    - title: "The class file keeps full names only"
+      body: "With every name resolved, the compiler writes `Report.class`. Inside it the classes are recorded as `java/util/Date`, `java/util/List`, `java/lang/String` and `com/acme/report/Summary`. The import lines are gone, and `java.sql` is not mentioned at all because nothing from it was used."
+      lines: [3, 4, 5]
+      callout: { kind: insight, text: "Imports cost nothing at run time. A wildcard import does not load a package, and an unused import leaves no trace." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: name, label: "Four simple names", sub: "all resolved", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: s1, label: "Single-type import", sub: "java.util.Date", col: 2, row: 0, state: done }
+          - { id: s2, label: "Same package", sub: "com.acme.report", col: 2, row: 1, state: done }
+          - { id: s3, label: "On-demand imports", sub: "java.sql.* java.util.*", col: 2, row: 2, state: done }
+          - { id: s4, label: "java.lang.*", sub: "implicit, on demand", col: 2, row: 3, state: done }
+          - { id: res, label: "Report.class", sub: "full names only", col: 4, row: 1.5, tone: cyan, state: active }
+        edges:
+          - { from: s1, to: res, state: done }
+          - { from: s2, to: res, state: done }
+          - { from: s3, to: res, state: done }
+          - { from: s4, to: res, state: done }
+        groups:
+          - { label: "Same rank", nodes: [s3, s4], tone: neutral }
+
+examples:
+  - title: "Two classes named Date in one file"
+    runnable: true
+    code: |
+      import java.util.Date;
+
+      public class Main {
+          public static void main(String[] args) {
+              Date utilDate = new Date(0L);
+              java.sql.Date sqlDate = new java.sql.Date(0L);
+
+              System.out.println(utilDate.getClass().getName());
+              System.out.println(sqlDate.getClass().getName());
+              System.out.println(utilDate.getTime() == sqlDate.getTime());
+          }
+      }
+    notes:
+      - { lines: "1", text: "The short name `Date` is given to `java.util.Date`." }
+      - { lines: "6", text: "The other `Date` is written in full each time. A second import for the same simple name would not compile." }
+      - { lines: "8-9", text: "At run time each object reports its class by its fully qualified name." }
+    output: |
+      java.util.Date
+      java.sql.Date
+      true
+  - title: "An ambiguous name"
+    runnable: false
+    code: |
+      import java.sql.*;
+      import java.util.*;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> names = new ArrayList<>();
+              Date today = new Date();
+              System.out.println(names.size() + " " + today);
+          }
+      }
+    notes:
+      - { lines: "1-2", text: "Both packages contain a public class called `Date`. The imports themselves are accepted." }
+      - { lines: "6", text: "Compiles: only `java.util` has `List` and `ArrayList`." }
+      - { lines: "7", text: "Does not compile: `reference to Date is ambiguous` — both `java.util.Date` and `java.sql.Date` match. Adding `import java.util.Date;` fixes it." }
+  - title: "A wildcard does not reach into sub-packages"
+    runnable: true
+    code: |
+      import java.util.List;
+      import java.util.concurrent.TimeUnit;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<Integer> shifts = List.of(1, 2, 8);
+              for (int hours : shifts) {
+                  System.out.println(hours + " h = " + TimeUnit.HOURS.toMinutes(hours) + " min");
+              }
+          }
+      }
+    notes:
+      - { lines: "1", text: "`List` is directly in `java.util`." }
+      - { lines: "2", text: "`TimeUnit` is in `java.util.concurrent`, a separate package. `import java.util.*;` would not make it visible; it needs its own import." }
+    output: |
+      1 h = 60 min
+      2 h = 120 min
+      8 h = 480 min
+
+useCases:
+  - "Keeping declarations readable in any file that uses library classes."
+  - "Using two classes with the same simple name together, for example when converting between `java.util.Date` and `java.sql.Date` at a database boundary."
+  - "Reading the import block of an unfamiliar class as a summary of what it depends on."
+  - "Diagnosing a build that broke after a library or JDK upgrade introduced a new class with a familiar name."
+
+mistakes:
+  - title: "Expecting java.util.* to include java.util.function"
+    detail: "A wildcard import covers one package. Packages whose names merely start with the same words are separate, so `Function`, `TimeUnit` or `Collectors` remain unknown after `import java.util.*;`."
+    fix: "Import each package's classes separately: `import java.util.function.Function;`."
+  - title: "Two wildcard imports that share a class name"
+    detail: "`java.util.*` with `java.sql.*` (`Date`) or with `java.awt.*` (`List`) compiles until the shared name is used, then fails as ambiguous."
+    fix: "Add a single-type import for the one you mean and spell the other in full, or better, use single-type imports throughout."
+  - title: "Believing imports slow the program or enlarge the class file"
+    detail: "Removing imports “for performance” achieves nothing. The compiled class is identical whether a name was imported singly, on demand or written in full."
+    fix: "Choose import style for readability. Let the IDE remove unused imports for tidiness, not speed."
+  - title: "Importing two classes with the same simple name"
+    detail: "`import java.util.Date;` followed by `import java.sql.Date;` is a compile-time error: a simple name can stand for one class per file."
+    fix: "Import the one used most and write the other with its package."
+  - title: "Trying to import a class from the unnamed package"
+    detail: "A class with no package statement has no name that an import can mention, so classes in named packages can never refer to it."
+    fix: "Put every shared class in a named package."
+
+bestPractices:
+  - "Use single-type imports. The top of the file then lists exactly what the class depends on, and a library upgrade cannot change what a name means."
+  - "Let the IDE manage the import block: organise imports on save and delete unused ones."
+  - "When two same-named classes meet in one file, import the one used most and fully qualify the other at each use."
+  - "Do not name your own classes after common library classes such as `List`, `Date`, `Optional` or `Record`."
+  - "Follow your team's import order so that version-control diffs stay small; most teams let the formatter decide."
+
+performance: |
+  Imports have no run-time cost of any kind: the class file contains fully qualified names whether or not imports were used. At compile time an on-demand import makes the compiler consult one more package when resolving a name, which is not measurable in practice. The reason to prefer single-type imports is clarity and stability, not speed.
+
+comparison:
+  title: "Single-type and on-demand imports"
+  columns: ["Aspect", "`import java.util.List;`", "`import java.util.*;`"]
+  rows:
+    - ["Makes available", "One class", "Every public class directly in the package"]
+    - ["Sub-packages", "Not included", "Not included"]
+    - ["Priority when names clash", "Wins over same-package classes and wildcards", "Lowest: loses to both"]
+    - ["Two imports supply the same name", "Compile error at the import", "Compile error only where the name is used"]
+    - ["Reader can tell where a name comes from", "Yes, from the import line", "No, not without looking it up"]
+    - ["Cost at run time", "None", "None"]
+
+interview:
+  - q: "What is the difference between `import java.util.List;` and `import java.util.*;`?"
+    a: "The first is a single-type import: it makes exactly one class available by its simple name and takes precedence over everything else. The second is an on-demand import: it makes any public type of the package available if the name is used, has the lowest precedence, and can cause an ambiguity when another on-demand import supplies the same name. Neither includes sub-packages and neither has any run-time effect."
+  - q: "Does importing a package load its classes or make the class file bigger?"
+    a: "No. Imports are consumed by the compiler to resolve simple names. The class file stores fully qualified names and nothing about imports, and classes are loaded lazily at run time when the executing code first needs them."
+  - q: "In what order does the compiler resolve a simple type name?"
+    a: "Types declared in the compilation unit and single-type imports first, then other types of the same package, then on-demand imports together with the implicit `java.lang.*`. It stops at the first level that supplies the name; if that level is the on-demand one and two packages supply it, the reference is ambiguous."
+  - q: "How is Java's `import` different from C's `#include`?"
+    a: "`#include` is textual: the preprocessor copies the header's contents into the file before it is compiled. `import` copies nothing; it only tells the compiler how to expand simple names. The classes named are located on the classpath at compile time and loaded on demand at run time."
+  - q: "Which classes can you use without importing them?"
+    a: "Classes in `java.lang`, classes in the same package as the current file, and any class at all if you write its fully qualified name."
+
+exercise:
+  title: "Untangle the wildcards"
+  prompt: |
+    The starter does not compile: `Date` is ambiguous between two wildcard imports.
+
+    Replace both wildcard imports with single-type imports, so that `Date` means `java.util.Date` and every other name still resolves. Nothing from `java.sql` is needed. Do not change the body of `main`.
+  starter: |
+    import java.sql.*;
+    import java.util.*;
+
+    public class Main {
+        public static void main(String[] args) {
+            Date created = new Date(86_400_000L);
+            List<String> tags = new ArrayList<>();
+            tags.add("urgent");
+            tags.add("billing");
+
+            System.out.println(created.getTime() / 3_600_000L + " hours");
+            System.out.println(tags);
+        }
+    }
+  expectedOutput: |
+    24 hours
+    [urgent, billing]
+  hints:
+    - "Three classes from `java.util` are used: `Date`, `List` and `ArrayList`."
+    - "Delete the `java.sql` import entirely; an import you do not use only invites clashes."
+
+checkpoint:
+  - type: mcq
+    prompt: "A file contains `import java.util.*;` and nothing else is imported. Which class can it use by simple name?"
+    options:
+      - "`java.util.function.Predicate`"
+      - "`java.util.concurrent.ExecutorService`"
+      - "`java.util.Optional`"
+      - "`java.util.stream.Stream`"
+    answer: 2
+    explain: "Only classes directly in `java.util` are covered. `java.util.function`, `java.util.concurrent` and `java.util.stream` are separate packages despite the shared prefix."
+  - type: mcq
+    prompt: "A file has `import java.sql.*;` and `import java.util.*;` but never mentions `Date`. Does it compile?"
+    options:
+      - "No: the two imports conflict"
+      - "Yes: an ambiguity is an error only where the ambiguous name is used"
+      - "Yes, but `Date` would mean `java.sql.Date` because that import comes first"
+      - "No: wildcard imports may be used only once per file"
+    answer: 1
+    explain: "On-demand imports are looked at only when a name needs resolving. The order of import lines never decides anything."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.sql.*;
+      import java.util.Date;
+
+      public class Main {
+          public static void main(String[] args) {
+              Date date = new Date(0L);
+              System.out.println(date.getClass().getName());
+          }
+      }
+    options:
+      - "java.sql.Date"
+      - "java.util.Date"
+      - "Date"
+      - "It does not compile: reference to Date is ambiguous"
+    answer: 1
+    explain: "The single-type import on line 2 is found before the on-demand import is consulted, so `Date` is `java.util.Date` and there is no ambiguity. `getName()` returns the fully qualified name, never the simple one."
+  - type: mcq
+    prompt: "You remove ten unused imports from a class and recompile. What changes in the class file?"
+    options:
+      - "It gets smaller"
+      - "It loads faster"
+      - "Nothing: imports are not recorded in class files"
+      - "The removed classes are no longer loaded at start-up"
+    answer: 2
+    explain: "Imports only guide name resolution in the compiler. Classes that the code does not use were never referenced by the class file and never loaded."
+
+related: [packages, static-imports-in-practice, access-across-packages]
+references:
+  - { label: "Import Declarations — The Java Language Specification, §7.5", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-7.html#jls-7.5" }
+  - { label: "Shadowing — The Java Language Specification, §6.4.1", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html#jls-6.4.1" }
+  - { label: "Packages — dev.java", url: "https://dev.java/learn/packages/" }
+  - { label: "JEP 511: Module Import Declarations", url: "https://openjdk.org/jeps/511" }

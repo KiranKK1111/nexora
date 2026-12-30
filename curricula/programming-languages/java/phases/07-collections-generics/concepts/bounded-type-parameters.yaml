@@ -1,0 +1,18 @@
+id: "bounded-type-parameters"
+title: "Bounded type parameters"
+summary: "An unbounded `T` can only be treated as an Object. Add `extends` and the compiler lets you call the bound's methods: `<T extends Comparable<T>>` is what allows a generic `max` to call `compareTo`."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Restrict a type parameter with `extends` for both class and interface bounds."
+  - "Combine several bounds with `&`, with the class first."
+  - "Explain why `implements` and `super` are not allowed in a type parameter's bound."
+  - "Read a recursive bound such as `<T extends Comparable<T>>`."
+prerequisites:
+  - "generic-methods"
+  - "comparable"
+covers:
+  - "r07.bounded-type-parameters"
+  - "n16.bounded-types"

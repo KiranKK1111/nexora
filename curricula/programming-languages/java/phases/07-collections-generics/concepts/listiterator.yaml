@@ -1,0 +1,18 @@
+id: "listiterator"
+title: "ListIterator"
+summary: "Move through a list in both directions and change it as you go. A `ListIterator` sits between elements, so it can replace the element just returned, insert a new one at the cursor and report the index on either side."
+classification: "core"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Walk a list backwards with `hasPrevious` and `previous`."
+  - "Replace and insert elements during a traversal with `set` and `add`."
+  - "Picture the cursor as lying between two elements and predict `nextIndex` and `previousIndex`."
+  - "State when `set` and `remove` are illegal and throw `IllegalStateException`."
+prerequisites:
+  - "iterators"
+  - "list-interface"
+covers:
+  - "r07.listiterator"
+  - "n15.listiterator-cursor"

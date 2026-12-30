@@ -1,0 +1,18 @@
+id: "sortedmap-and-navigablemap"
+title: "SortedMap and NavigableMap"
+summary: "Maps that keep their keys in order can answer questions a hash map cannot: the first and last key, everything in a range, the nearest key below or above a value. Learn the navigation methods and the live range views they return."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Use `firstKey`, `lastKey`, `headMap`, `tailMap` and `subMap`, and say which bounds are inclusive."
+  - "Find neighbours with `floorKey`, `lowerKey`, `ceilingKey` and `higherKey` and their entry-returning forms."
+  - "Take entries from either end with `pollFirstEntry` and `pollLastEntry`, and reverse a map with `descendingMap`."
+  - "Explain that range views are backed by the map and reject keys outside their range."
+prerequisites:
+  - "map-interface"
+  - "comparator"
+covers:
+  - "n15.sortedmap"
+  - "n15.navigablemap"

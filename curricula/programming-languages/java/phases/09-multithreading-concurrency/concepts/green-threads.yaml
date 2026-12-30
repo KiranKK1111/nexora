@@ -1,0 +1,15 @@
+id: "green-threads"
+title: "Green threads"
+summary: "The first JVMs scheduled all their threads themselves, on a single operating-system thread, with no use of extra processors. These green threads gave way to native threads around Java 1.3. The idea returned in a far more capable form as virtual threads."
+classification: "legacy"
+difficulty: "intermediate"
+minutes: 10
+status: "outline"
+objectives:
+  - "Compare the green-thread model (many threads on one OS thread) with the native model (one OS thread each)."
+  - "Explain why green threads could not use more than one processor and stalled on a blocking system call."
+  - "Place green threads, platform threads and virtual threads on a timeline."
+prerequisites:
+  - "process-vs-thread"
+covers:
+  - "n08.green-threads"

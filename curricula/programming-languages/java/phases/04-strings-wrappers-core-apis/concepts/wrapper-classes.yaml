@@ -1,0 +1,333 @@
+id: wrapper-classes
+title: "Wrapper classes"
+summary: "Every primitive type has an object twin — `Integer` for `int`, `Double` for `double`, and so on. Learn why they exist and the handful of methods that convert between primitives, wrapper objects and strings."
+classification: core
+difficulty: beginner
+minutes: 25
+status: guide
+objectives:
+  - "Name the eight wrapper classes and say why objects are sometimes needed in place of primitives."
+  - "Convert between String, wrapper object and primitive with `parseXxx`, `valueOf`, `xxxValue` and `toString`."
+  - "Parse and print numbers in binary, octal and hexadecimal."
+  - "Explain why wrapper constructors are deprecated and what to call instead."
+prerequisites: [string-methods]
+covers:
+  - r04.wrapper-classes
+  - n11.java-lang-overview
+  - n11.wrapper-classes
+  - n11.wrapper-valueof
+  - n11.wrapper-xxxvalue
+  - n11.wrapper-parsexxx
+  - n11.wrapper-tostring
+  - n11.string-wrapper-primitive-conversions
+  - n11.java-lang-hierarchy-and-void
+
+why: |
+  Java's eight primitive types are fast and small, but they are not objects. They cannot be `null`, they have no methods, and they cannot be used where the language demands an object type — most importantly as the element type of a collection: `List<int>` does not compile.
+
+  Three everyday needs follow. A list of numbers needs an object for each number. "No value yet" needs something that can be `null`. And text typed by a user — `"42"` — has to be turned into a real `int` by code that has to live somewhere.
+
+  The **wrapper classes** in `java.lang` solve all three: each one is a small immutable object holding a single primitive value, and each carries the conversion and utility methods for its type.
+
+analogy: |
+  A coin is a primitive: just a value. A coin in a labelled display case is a wrapper: the same value, now something you can file in a catalogue, hand to anyone who expects "an exhibit", or leave out entirely (an empty slot). The plaque on the case also tells you things about coins in general — the largest denomination, how to convert between currencies.
+
+  The coin is the `int`, the case is the `Integer`, and the plaque is the set of static methods and constants on the class.
+
+explain:
+  beginner: |
+    Each primitive type has a wrapper class in `java.lang`, the package that is available in every file without an import:
+
+    - `byte` → `Byte`, `short` → `Short`, `int` → `Integer`, `long` → `Long`
+    - `float` → `Float`, `double` → `Double`
+    - `char` → `Character`, `boolean` → `Boolean`
+
+    Only two names are not simply the capitalised primitive: `Integer` and `Character`.
+
+    The methods you will use most:
+
+    - `Integer.parseInt("42")` — text to an `int`. `Double.parseDouble("3.5")`, `Long.parseLong(...)` and `Boolean.parseBoolean(...)` work the same way.
+    - `Integer.valueOf(42)` — an `int` to an `Integer` object.
+    - `number.intValue()` — an `Integer` object back to an `int`.
+    - `Integer.toString(42)` or `String.valueOf(42)` — a number to text.
+
+    If the text is not a valid number, `parseInt` throws `NumberFormatException`.
+  intermediate: |
+    The conversions form a small, regular system — the same four families on every numeric wrapper.
+
+    - **`parseXxx(String)`** returns a **primitive**. `Integer.parseInt("1010", 2)` takes a radix (number base) from 2 to 36.
+    - **`valueOf(...)`** returns a **wrapper object**, from a primitive, from a `String`, or from a `String` and a radix.
+    - **`xxxValue()`** returns a primitive from a wrapper. Every numeric wrapper has all six: `byteValue`, `shortValue`, `intValue`, `longValue`, `floatValue`, `doubleValue`. Converting to a smaller type cuts the value down exactly as a cast would. `Character` has `charValue()`, `Boolean` has `booleanValue()`.
+    - **`toString`** comes in an instance form (`n.toString()`), a static form (`Integer.toString(255)`), a radix form (`Integer.toString(255, 16)`) and the shortcuts `toBinaryString`, `toOctalString` and `toHexString`.
+
+    Parsing is strict. No surrounding spaces, no decimal point for integer types, no value outside the type's range: `" 42"`, `"42.0"`, `""` and `"2147483648"` all make `Integer.parseInt` throw. A leading `+` or `-` is accepted. `Boolean.parseBoolean` never throws: it returns `true` for the text `true` in any letter case and `false` for everything else, including `null`.
+
+    The numeric wrappers share the abstract parent class `Number`. `Character` and `Boolean` extend `Object` directly. All eight are `final` and **immutable**: a wrapper object's value never changes.
+
+    Wrappers used to be created with constructors — `new Integer(42)`. Those constructors have been deprecated since Java 9 and marked for removal since Java 16. Use `valueOf`, which may return a shared, cached object instead of allocating.
+  advanced: |
+    A wrapper is a real heap object: on 64-bit HotSpot an `Integer` occupies 16 bytes against 4 for an `int`, plus the reference that points at it, and using it costs a pointer dereference. A `List<Integer>` with a million elements therefore needs roughly five times the memory of an `int[]` and is slower to scan. For bulk numeric data prefer primitive arrays and the primitive stream types.
+
+    The wrappers are **value-based classes**: their identity carries no meaning, `valueOf` is free to return the same object for the same value, and code must not synchronise on them or compare them with `==`. Since Java 16 the compiler warns about synchronising on a wrapper (JEP 390). This is groundwork for a future in which such objects may have no identity at all.
+
+    Beyond conversion each class is a utility library. `Integer` and `Long` offer `MIN_VALUE`, `MAX_VALUE`, `SIZE` and `BYTES`; `compare`, `sum`, `max`, `min`; bit operations such as `bitCount`, `highestOneBit`, `numberOfLeadingZeros` and `reverse`; and unsigned arithmetic since Java 8 (`parseUnsignedInt`, `toUnsignedString`, `divideUnsigned`, `compareUnsigned`). `Character` classifies and converts characters (`isDigit`, `isLetter`, `isWhitespace`, `toUpperCase`, `getNumericValue`). `Double` and `Float` add `isNaN`, `isInfinite` and `compare`, which, unlike `==`, treats `NaN` as equal to itself.
+
+    Two constants have misleading names. `Double.MIN_VALUE` is the smallest **positive** double (about 4.9 × 10⁻³²⁴), not the most negative one; that is `-Double.MAX_VALUE`. And `Integer.getInteger("x")` does not parse the string `x`; it reads a JVM system property named `x`.
+
+    `java.lang.Void` rounds out the family. It cannot be instantiated and exists to hold the `Class` object for the keyword `void`, used in reflection and as a type argument meaning "no result", as in `Callable<Void>` or `CompletableFuture<Void>`.
+
+examples:
+  - title: "Text to number and number to text, in any base"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int parsed = Integer.parseInt("42");
+              Integer boxed = Integer.valueOf("42");
+              System.out.println(parsed + boxed);
+
+              System.out.println(Integer.parseInt("1010", 2));
+              System.out.println(Integer.valueOf("ff", 16));
+              System.out.println(Integer.toString(255, 2));
+              System.out.println(Integer.toBinaryString(10));
+              System.out.println(Integer.toOctalString(8));
+              System.out.println(Integer.toHexString(255));
+
+              System.out.println(Double.parseDouble("3.5") * 2);
+              System.out.println(Boolean.parseBoolean("TRUE") + " " + Boolean.parseBoolean("yes"));
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "`parseInt` returns a primitive `int`; `valueOf` returns an `Integer` object. Both read the same text." }
+      - { lines: "7-8", text: "The second argument is the base of the **input**: binary `1010` is 10, hexadecimal `ff` is 255." }
+      - { lines: "9-12", text: "The reverse direction: the same number written in base 2, 8 and 16." }
+      - { lines: "15", text: "Only the word `true`, in any case, parses to `true`. `yes` is simply `false` — no exception." }
+    output: |
+      84
+      10
+      255
+      11111111
+      1010
+      10
+      ff
+      7.0
+      true false
+  - title: "From wrapper to primitive: the xxxValue methods"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Integer big = Integer.valueOf(130);
+              System.out.println(big.intValue() + " " + big.byteValue() + " " + big.doubleValue());
+
+              Double price = Double.valueOf(9.99);
+              System.out.println(price.intValue());
+
+              Character letter = Character.valueOf('x');
+              Boolean flag = Boolean.valueOf("true");
+              System.out.println(letter.charValue() + " " + flag.booleanValue());
+          }
+      }
+    notes:
+      - { lines: "4", text: "A `byte` holds −128 to 127. 130 does not fit, so `byteValue()` wraps around to −126, exactly like the cast `(byte) 130`." }
+      - { lines: "7", text: "`intValue()` on a `Double` drops the fraction; it does not round." }
+      - { lines: "9-10", text: "`Character` and `Boolean` have one extraction method each." }
+    output: |
+      130 -126 130.0
+      9
+      x true
+  - title: "What parseInt accepts and rejects"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String[] inputs = {"42", " 42", "4 2", "42.0", "", "+7", "-0", "2147483648"};
+              for (String input : inputs) {
+                  try {
+                      System.out.println("[" + input + "] -> " + Integer.parseInt(input));
+                  } catch (NumberFormatException e) {
+                      System.out.println("[" + input + "] -> invalid");
+                  }
+              }
+          }
+      }
+    notes:
+      - { lines: "3", text: "Eight candidate inputs, some of which look harmless." }
+      - { lines: "6", text: "Succeeds only for an optional sign followed by digits, with a value inside the `int` range." }
+      - { lines: "7-8", text: "A space, a decimal point, an empty string and a value one above `Integer.MAX_VALUE` are all rejected." }
+    output: |
+      [42] -> 42
+      [ 42] -> invalid
+      [4 2] -> invalid
+      [42.0] -> invalid
+      [] -> invalid
+      [+7] -> 7
+      [-0] -> 0
+      [2147483648] -> invalid
+  - title: "Constants and helper methods"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Integer.MIN_VALUE + " " + Integer.MAX_VALUE);
+              System.out.println(Integer.SIZE + " " + Integer.BYTES);
+              System.out.println(Integer.compare(3, 7) + " " + Integer.max(3, 7) + " " + Integer.sum(3, 7));
+
+              System.out.println(Character.isDigit('7') + " " + Character.isLetter('7'));
+              System.out.println(Character.toUpperCase('q') + " " + Character.getNumericValue('7'));
+
+              double notANumber = 0.0 / 0.0;
+              System.out.println((notANumber == notANumber) + " " + Double.isNaN(notANumber));
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "The range of `int`, its size in bits and in bytes." }
+      - { lines: "5", text: "`compare` returns a negative number, zero or a positive number — the safe way to compare, with no subtraction that could overflow." }
+      - { lines: "7-8", text: "`Character` knows how to classify and convert characters." }
+      - { lines: "11", text: "`NaN` is not equal to anything, itself included. `Double.isNaN` is the only reliable test." }
+    output: |
+      -2147483648 2147483647
+      32 4
+      -1 7 10
+      true false
+      Q 7
+      false true
+
+useCases:
+  - "Collections and generics: `List<Integer>`, `Map<String, Double>`, `Optional<Long>`."
+  - "Converting user input, command-line arguments, configuration values and file contents from text to numbers."
+  - "Representing an optional value such as an unanswered survey question or a nullable database column."
+  - "Printing and parsing binary, octal and hexadecimal for bit masks, colours and protocols."
+  - "Range checks and bit manipulation through the constants and static helpers."
+
+mistakes:
+  - title: "Creating wrappers with new"
+    detail: "`new Integer(42)` always allocates a new object and is deprecated for removal; it produces a compiler warning today and will stop compiling in a future release."
+    fix: "`Integer.valueOf(42)`, or simply assign the primitive and let the compiler box it."
+  - title: "Not handling NumberFormatException"
+    detail: "`Integer.parseInt(userInput)` throws for an empty field, a stray space, a decimal point or a number that is too large. Unhandled, one bad input ends the program."
+    fix: "Strip the input first and catch `NumberFormatException` where the text comes from outside the program."
+  - title: "Using parseInt when valueOf was meant, or the reverse"
+    detail: "Both work thanks to automatic conversion, but `Integer.valueOf(s)` used in arithmetic creates an object only to unwrap it again."
+    fix: "`parseXxx` when you want a primitive, `valueOf` when you need the object."
+  - title: "Confusing the radix of the input with the radix of the output"
+    detail: "`Integer.parseInt(\"10\", 2)` is 2 — it reads binary. It does not convert ten to binary."
+    fix: "Parse with the base the text is written in; print with `toString(n, radix)` or `toBinaryString`."
+  - title: "Reading Double.MIN_VALUE as the most negative double"
+    detail: "It is the smallest positive value. Initialising a running maximum with it fails as soon as every input is negative."
+    fix: "Use `-Double.MAX_VALUE` or `Double.NEGATIVE_INFINITY`."
+
+bestPractices:
+  - "Use primitives for local variables, fields and arithmetic; use wrappers where an object is required or `null` is meaningful."
+  - "Never call a wrapper constructor; use `valueOf` or let the compiler box."
+  - "Validate and strip external text before parsing, and handle `NumberFormatException` at that boundary."
+  - "Compare numbers with `Integer.compare(a, b)` rather than `a - b`, which overflows."
+  - "Compare wrapper objects with `equals`, never `==`."
+  - "Prefer primitive arrays or primitive streams for large amounts of numeric data."
+
+performance: |
+  A wrapper costs an object header, an allocation and an indirection. In isolated use this is invisible; across millions of values it multiplies memory several times over and defeats the CPU cache. `valueOf` softens the cost for small values by returning cached objects. Parsing and formatting are linear in the number of digits.
+
+comparison:
+  title: "Which method for which conversion"
+  columns: ["From → to", "Method", "Example"]
+  rows:
+    - ["String → primitive", "`parseXxx(String)`", "`Integer.parseInt(\"42\")` → `42`"]
+    - ["String → wrapper", "`valueOf(String)`", "`Integer.valueOf(\"42\")` → `Integer` 42"]
+    - ["primitive → wrapper", "`valueOf(primitive)`", "`Integer.valueOf(42)`"]
+    - ["wrapper → primitive", "`xxxValue()`", "`boxed.intValue()` → `42`"]
+    - ["primitive → String", "`String.valueOf(x)` or `Xxx.toString(x)`", "`Integer.toString(42)` → `\"42\"`"]
+    - ["wrapper → String", "`toString()`", "`boxed.toString()` → `\"42\"`"]
+
+interview:
+  - q: "Why does Java have wrapper classes?"
+    a: "Primitives are not objects, so they cannot be used with generics and collections, cannot be `null`, and cannot carry methods. Each wrapper class provides an immutable object form of a primitive and hosts the type's utility methods and constants, such as parsing and range limits."
+  - q: "What is the difference between Integer.parseInt and Integer.valueOf?"
+    a: "`parseInt(String)` returns a primitive `int`. `valueOf` returns an `Integer` object, from a `String` or an `int`, and may return a cached instance for small values. Use `parseInt` for arithmetic and `valueOf` when an object is needed."
+  - q: "Why are the wrapper constructors deprecated?"
+    a: "A constructor must always create a new object, which wastes memory and encourages identity comparisons. `valueOf` can reuse cached instances and is the form autoboxing uses. The constructors were deprecated in Java 9 and marked for removal in Java 16 as the wrappers became value-based classes."
+  - q: "Are wrapper objects mutable?"
+    a: "No. All eight wrapper classes are final and immutable. An operation such as `count++` on an `Integer` variable does not change the object; it produces a different `Integer` and reassigns the variable."
+  - q: "What does Boolean.parseBoolean(\"yes\") return?"
+    a: "`false`. The method returns `true` only when the argument equals `true` ignoring case; any other text, and `null`, gives `false` without an exception."
+
+exercise:
+  title: "Add numbers written in three bases"
+  prompt: |
+    Three numbers arrive as text: one in decimal, one in binary and one in hexadecimal.
+
+    Print their sum in decimal on the first line and the same sum in hexadecimal on the second.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String decimal = "25";
+            String binary = "1010";
+            String hex = "1f";
+
+            // Parse each with the right radix, add them, print the sum twice.
+        }
+    }
+  expectedOutput: |
+    66
+    42
+  hints:
+    - "`Integer.parseInt(text, radix)` reads text written in the given base."
+    - "Binary is radix 2, hexadecimal is radix 16."
+    - "`Integer.toHexString(sum)` writes a number in base 16."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Integer.parseInt("12") + Integer.valueOf("12") + "12");
+          }
+      }
+    options:
+      - "121212"
+      - "2412"
+      - "36"
+      - "1224"
+    answer: 1
+    explain: "The first `+` adds an `int` and an `Integer` numerically: 24. The second `+` has a string on the right, so it concatenates: `2412`."
+  - type: mcq
+    prompt: "Which call throws `NumberFormatException`?"
+    options:
+      - "`Integer.parseInt(\"-12\")`"
+      - "`Integer.parseInt(\"12 \")`"
+      - "`Boolean.parseBoolean(\"maybe\")`"
+      - "`Integer.parseInt(\"+12\")`"
+    answer: 1
+    explain: "`parseInt` does not tolerate whitespace, so the trailing space is an error. Signs are allowed, and `parseBoolean` never throws — it returns `false` for anything that is not `true`."
+  - type: mcq
+    prompt: "What is `Integer.valueOf(300).byteValue()`?"
+    options:
+      - "300"
+      - "127"
+      - "44"
+      - "It throws an exception"
+    answer: 2
+    explain: "`byteValue()` keeps only the lowest 8 bits, as a cast to `byte` would. 300 − 256 = 44. It neither clamps to 127 nor throws."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Integer.parseInt("11", 2) + Integer.parseInt("11", 16));
+          }
+      }
+    options:
+      - "22"
+      - "20"
+      - "1111"
+      - "14"
+    answer: 1
+    explain: "`11` in binary is 3 and `11` in hexadecimal is 17. Their sum is 20. The radix describes how the text is written, not the form of the result."
+
+related: [autoboxing-and-unboxing, integer-cache, biginteger]
+references:
+  - { label: "Integer — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Integer.html" }
+  - { label: "Number — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Number.html" }
+  - { label: "JEP 390: Warnings for Value-Based Classes", url: "https://openjdk.org/jeps/390" }
+  - { label: "Numbers — dev.java", url: "https://dev.java/learn/numbers-strings/numbers/" }

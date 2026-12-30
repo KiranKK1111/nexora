@@ -1,0 +1,16 @@
+id: "kafka-fundamentals"
+title: "Kafka fundamentals"
+summary: "Kafka is a distributed, replicated, append-only log. Records are written to partitions of a topic and stay there; each consumer group tracks its own offset. Watch producers append, a group share partitions, and a rebalance when a consumer leaves."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 45
+status: "outline"
+objectives:
+  - "Explain topics, partitions, offsets, brokers and replication."
+  - "Show how the record key decides the partition and therefore the ordering guarantee."
+  - "Describe how a consumer group divides partitions and what a rebalance does."
+  - "Choose a partition count and retention policy for a use case."
+prerequisites:
+  - "messaging-fundamentals"
+covers:
+  - "r15.kafka"

@@ -1,0 +1,16 @@
+id: "rest-api-design"
+title: "REST API design"
+summary: "Model an API as resources with stable URLs, acted on through the standard HTTP methods and described by status codes. Design the endpoints for a small domain, including pagination, filtering, error bodies and versioning."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Name resources with nouns and map create, read, update and delete to HTTP methods."
+  - "Return precise status codes and a consistent error format."
+  - "Design pagination, sorting and filtering for a collection resource."
+  - "Evolve an API without breaking existing clients."
+prerequisites:
+  - "http-request-response-lifecycle"
+covers:
+  - "r13.restful-api-development"

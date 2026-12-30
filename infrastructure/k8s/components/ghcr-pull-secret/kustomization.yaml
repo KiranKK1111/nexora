@@ -1,0 +1,29 @@
+# Component: pull the two Nexora images from a private GitHub Container
+# Registry (GHCR packages are private by default).
+#
+# Adds `imagePullSecrets: [ghcr-pull]` to both Deployments. The Secret itself is
+# NOT in this repository - it holds a registry token. An admin creates it once:
+#
+#   kubectl -n nexora create secret docker-registry ghcr-pull \
+#     --docker-server=ghcr.io \
+#     --docker-username=<github user> \
+#     --docker-password=<personal access token (classic) with read:packages>
+#
+# If the Secret is missing but the images are public, pods still start (the
+# kubelet only logs a warning). If the images are private and the Secret is
+# missing or expired, pods sit in ImagePullBackOff.
+#
+# The sandbox runtime images (eclipse-temurin, python) are public and need no
+# secret, so the pre-puller DaemonSet and the sandbox namespace are untouched.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+patches:
+  - target:
+      kind: Deployment
+      namespace: nexora
+    patch: |-
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value:
+          - name: ghcr-pull

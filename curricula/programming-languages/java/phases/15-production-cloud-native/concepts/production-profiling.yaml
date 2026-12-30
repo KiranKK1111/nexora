@@ -1,0 +1,17 @@
+id: "production-profiling"
+title: "Profiling in production"
+summary: "Performance problems often appear only under real traffic. Keep JDK Flight Recorder running continuously at low overhead, take CPU, allocation and lock profiles on demand, and compare flame graphs from before and after a release."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Run a continuous flight recording and dump it when an alert fires."
+  - "Choose between CPU, wall-clock, allocation and lock profiles for a symptom."
+  - "Explain why a profiler's overhead and safepoint bias matter in production."
+  - "Find a regression by diffing two flame graphs."
+prerequisites:
+  - "production-debugging"
+covers:
+  - "r15.production-debugging"
+  - "r15.application-monitoring"

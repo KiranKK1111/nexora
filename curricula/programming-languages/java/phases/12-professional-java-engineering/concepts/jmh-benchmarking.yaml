@@ -1,0 +1,16 @@
+id: "jmh-benchmarking"
+title: "Benchmarking with JMH"
+summary: "A `System.nanoTime()` loop measures the JIT compiler warming up, not your code. JMH runs warm-up iterations in forked JVMs and stops the optimiser from deleting the work, so that two implementations can be compared honestly."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Explain how warm-up, dead-code elimination and constant folding ruin naive benchmarks."
+  - "Write a benchmark with `@Benchmark`, `@State`, `@Param` and `Blackhole`."
+  - "Choose a benchmark mode and read the score together with its error."
+  - "State the limits of a microbenchmark when predicting whole-application performance."
+prerequisites:
+  - "application-profiling"
+covers:
+  - "r12.benchmarking-with-jmh"

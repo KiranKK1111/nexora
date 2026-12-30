@@ -1,0 +1,17 @@
+id: "queue-interface"
+title: "The Queue interface"
+summary: "A queue holds elements that are waiting to be processed, normally first in, first out. Learn its two sets of methods — `add`, `remove`, `element` throw when they cannot proceed, while `offer`, `poll`, `peek` return a special value — and get a map of the queue types in the JDK."
+classification: "core"
+difficulty: "beginner"
+minutes: 15
+status: "outline"
+objectives:
+  - "Choose between the throwing and the value-returning method of each pair."
+  - "Predict what `poll`, `peek`, `remove` and `element` do on an empty queue."
+  - "Name the main queue families: plain queues, priority queues, deques, blocking queues and transfer queues."
+prerequisites:
+  - "collection-interface"
+covers:
+  - "r07.queue"
+  - "n15.queue-interface"
+  - "n15.queue-hierarchy-overview"

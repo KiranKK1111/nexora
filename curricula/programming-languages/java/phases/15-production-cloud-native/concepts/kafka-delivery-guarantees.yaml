@@ -1,0 +1,16 @@
+id: "kafka-delivery-guarantees"
+title: "Kafka delivery guarantees"
+summary: "Whether a record can be lost or duplicated depends on settings at both ends: producer acknowledgements and idempotence, replica counts, and when the consumer commits its offset relative to doing the work. Step through each failure and see what the outcome is."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Configure a producer and topic so that an acknowledged record survives a broker failure."
+  - "Explain how commit-before-processing and commit-after-processing lead to loss or duplication."
+  - "Describe what the idempotent producer and Kafka transactions do and do not guarantee."
+  - "Monitor consumer lag and interpret it."
+prerequisites:
+  - "kafka-fundamentals"
+covers:
+  - "r15.kafka"

@@ -1,0 +1,16 @@
+id: "modular-monolith"
+title: "Modular monolith"
+summary: "Keep a single deployable but divide it into modules with enforced boundaries: each owns its data, exposes a small API and hides the rest. Use packages, build modules or the Java module system to make an illegal dependency fail the build."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Define a module by its public API, its private internals and the data it owns."
+  - "Enforce module boundaries with build modules and architecture tests."
+  - "Let modules communicate through interfaces and in-process events instead of shared tables."
+  - "Explain how a well-modularised monolith makes later extraction of a service cheap."
+prerequisites:
+  - "monolithic-architecture"
+covers:
+  - "r15.modular-monolith"

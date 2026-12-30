@@ -1,0 +1,323 @@
+id: locale
+title: "Internationalization and Locale"
+summary: "One program for many regions. A `Locale` names a language and a country; hand it to formatters and they produce numbers, dates and text the way people there expect — without a single `if` in your code."
+classification: specialized
+difficulty: intermediate
+minutes: 20
+status: guide
+objectives:
+  - "Explain what internationalization is and which parts of a program depend on region and language."
+  - "Create `Locale` objects and read their language, country and display names."
+  - "Distinguish the JVM's default locale from a user's locale, and say why server code must not rely on the default."
+  - "Choose `Locale.ROOT` for machine-readable text and a user's locale for display."
+prerequisites: [string-formatting, date-time-formatting]
+covers:
+  - n19.i18n-introduction
+  - n19.locale
+  - n19.locale-methods
+
+why: |
+  Write `1,234.56` and a German reader sees a number just above one, with odd punctuation; they would write `1.234,56`. `01/02/2025` is January in one country and February in another. Prices, percentages, month names, the first day of the week, even how upper and lower case work differ between regions.
+
+  Hard-coding one convention makes software wrong for most of the world. Hard-coding several, with a chain of `if (country.equals(...))`, makes it unmaintainable. **Internationalization** — i18n, for the eighteen letters between the i and the n — means designing a program so that it can serve any region without code changes: the program asks the platform "how is this written *here*?" and "here" is a value you pass in. In Java that value is a `java.util.Locale`.
+
+analogy: |
+  A locale is like the country setting on a phone. The phone's software is identical everywhere; the setting only tells it which keyboard, which date order, which decimal mark and which language to use. Changing the setting changes none of the apps — each one simply looks it up.
+
+  The setting is the `Locale`. The apps are the formatters that consult it.
+
+explain:
+  beginner: |
+    A `Locale` identifies a language, and usually a country as well: English as used in the United States, French as used in Canada, Hindi as used in India. It is only a **label**. It contains no translations and no formatting rules; other classes use the label to look those up.
+
+    Ways to get one:
+
+    - a constant: `Locale.US`, `Locale.UK`, `Locale.FRANCE`, `Locale.GERMANY`, `Locale.JAPAN`, or language-only ones such as `Locale.ENGLISH`;
+    - from codes: `Locale.of("hi", "IN")` — language first, then country;
+    - from a standard tag: `Locale.forLanguageTag("fr-CA")`.
+
+    What you can ask it: `getLanguage()` returns `en`, `getCountry()` returns `US`, and `getDisplayCountry()` returns a readable name.
+
+    What you do with it: pass it to anything that formats for people — `String.format(locale, ...)`, `NumberFormat.getInstance(locale)`, `DateTimeFormatter.ofPattern(pattern, locale)`.
+  intermediate: |
+    **Codes.** The language is a lower-case ISO 639 code (`en`, `de`, `hi`), the country an upper-case ISO 3166 code (`US`, `DE`, `IN`). `toString()` joins them with an underscore (`en_US`); `toLanguageTag()` gives the IETF form used on the web and in HTTP headers (`en-US`). A locale may also carry a script (`sr-Latn-RS`) and a variant.
+
+    **Display names** are themselves localised: `Locale.FRANCE.getDisplayCountry(Locale.ENGLISH)` is `France`, and in German it is `Frankreich`. The one-argument-less versions use the default locale. `getDisplayLanguage`, `getDisplayCountry` and `getDisplayName` cover the language, the country and both together.
+
+    **The default locale** is taken from the operating system or the `-Duser.language` and `-Duser.country` options when the JVM starts. `Locale.getDefault()` reads it and `Locale.setDefault(locale)` replaces it — for the whole JVM, every thread and every library. Methods that do not take a `Locale`, such as `String.format(format, args)`, `toUpperCase()` and `NumberFormat.getInstance()`, use it silently.
+
+    On a desktop program the default locale is the user's, which is what you want. On a server it is the server's, which is nobody's: each request comes from a user with their own locale, typically taken from an `Accept-Language` header or a profile setting. Server code should pass that locale explicitly.
+
+    **`Locale.ROOT`** is the neutral locale: no language, no country. Use it whenever the output is for a machine — identifiers, file formats, log keys, test expectations — so that results do not depend on where the code runs.
+
+    Discovery methods: `Locale.getAvailableLocales()` lists the locales this JDK has data for; `Locale.getISOLanguages()` and `Locale.getISOCountries()` list all two-letter codes.
+  advanced: |
+    `Locale` is a final, immutable class that implements `Cloneable` and `Serializable`. Its public constructors were deprecated in Java 19 in favour of the `Locale.of` factories, which can return cached instances. `Locale.Builder` validates its input and is the way to construct locales with scripts and Unicode extensions; `forLanguageTag` never throws and silently drops parts it cannot parse.
+
+    Since Java 7 the default locale has two categories, `Locale.Category.FORMAT` (numbers, dates) and `Locale.Category.DISPLAY` (user-interface text), settable separately — a user may read English but want German number formats. `Locale.setDefault(locale)` sets both.
+
+    Locale data comes from the Unicode **CLDR** project, the default source since Java 9 (JEP 252). A new JDK brings a new CLDR version, and details change: a space becomes a narrow no-break space, a month abbreviation gains a full stop. Localised output is for human eyes; never parse it back, compare it in tests against hard-coded strings without care, or store it.
+
+    Unicode extensions in a tag adjust behaviour without changing language: `th-TH-u-nu-thai` selects Thai digits, `en-US-u-hc-h23` a 24-hour clock, `ar-u-ca-islamic` the Islamic calendar.
+
+    Translated text is the other half of internationalization. `ResourceBundle.getBundle("messages", locale)` loads `messages_fr.properties` for French and falls back through `messages.properties`; `MessageFormat` inserts values and handles plurals. Case conversion is locale-sensitive too: in Turkish, upper-case `I` lower-cases to a dotless `ı`, which is why keys and protocol text must be converted with `Locale.ROOT`.
+
+examples:
+  - title: "Creating locales and reading their parts"
+    runnable: true
+    code: |
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              Locale us = Locale.US;
+              Locale hindi = Locale.of("hi", "IN");
+              Locale french = Locale.forLanguageTag("fr-FR");
+
+              System.out.println(us + " " + us.getLanguage() + " " + us.getCountry());
+              System.out.println(hindi.toLanguageTag() + " " + french.toLanguageTag());
+              System.out.println(french.equals(Locale.FRANCE) + " " + Locale.ENGLISH.getCountry().isEmpty());
+              System.out.println(french.getDisplayLanguage(Locale.ENGLISH) + " / " + french.getDisplayCountry(Locale.ENGLISH));
+              System.out.println(Locale.GERMANY.getDisplayName(Locale.ENGLISH));
+              System.out.println(Locale.GERMANY.getDisplayCountry(Locale.GERMANY));
+          }
+      }
+    notes:
+      - { lines: "5-7", text: "Three ways to obtain a locale: a constant, the `of` factory (Java 19) and a language tag." }
+      - { lines: "9", text: "`toString` uses an underscore; the two getters return the ISO codes." }
+      - { lines: "11", text: "Locales are compared by value. `Locale.ENGLISH` has a language but no country." }
+      - { lines: "12-13", text: "Display names are produced in the locale you pass — here English." }
+      - { lines: "14", text: "The same country, named in its own language." }
+    output: |
+      en_US en US
+      hi-IN fr-FR
+      true true
+      French / France
+      German (Germany)
+      Deutschland
+  - title: "The same call, different locale, different text"
+    runnable: true
+    code: |
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              double amount = 1234567.891;
+              System.out.println(String.format(Locale.US, "%,.2f", amount));
+              System.out.println(String.format(Locale.GERMANY, "%,.2f", amount));
+
+              Locale turkish = Locale.forLanguageTag("tr");
+              System.out.println("TITLE".toLowerCase(Locale.ROOT));
+              System.out.println("TITLE".toLowerCase(turkish).equals("title"));
+              System.out.println("title".toUpperCase(turkish).equals("TITLE"));
+          }
+      }
+    notes:
+      - { lines: "6-7", text: "Grouping and decimal marks are swapped between the two conventions. The code is identical apart from the locale argument." }
+      - { lines: "10", text: "`Locale.ROOT` gives the language-neutral conversion." }
+      - { lines: "11-12", text: "Turkish has a dotted and a dotless i, so the conversions produce different letters and the comparisons fail. Text used as a key must not be converted with a user's locale." }
+    output: |
+      1,234,567.89
+      1.234.567,89
+      title
+      false
+      false
+  - title: "The default locale is global state"
+    runnable: true
+    code: |
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              Locale original = Locale.getDefault();
+
+              Locale.setDefault(Locale.GERMANY);
+              System.out.println(String.format("%.1f", 1.5));
+
+              Locale.setDefault(Locale.US);
+              System.out.println(String.format("%.1f", 1.5));
+
+              Locale.setDefault(original);
+          }
+      }
+    notes:
+      - { lines: "5", text: "Remember the default so that it can be restored." }
+      - { lines: "7-8", text: "`String.format` without a locale uses the default. After `setDefault`, every such call in the JVM changes behaviour." }
+      - { lines: "10-11", text: "The identical line of code now prints a different result. This is why code that must behave predictably passes a locale explicitly." }
+    output: |
+      1,5
+      1.5
+  - title: "What this JDK knows about"
+    runnable: true
+    code: |
+      import java.util.Arrays;
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Arrays.asList(Locale.getISOCountries()).contains("IN"));
+              System.out.println(Arrays.asList(Locale.getISOLanguages()).contains("hi"));
+              System.out.println(Locale.getAvailableLocales().length > 100);
+          }
+      }
+    notes:
+      - { lines: "6-7", text: "All two-letter ISO country and language codes, as arrays of strings." }
+      - { lines: "8", text: "Every locale for which this runtime has formatting data. The exact number changes between JDK releases, so only its size is checked." }
+    output: |
+      true
+      true
+      true
+
+useCases:
+  - "Applications used in more than one country or language."
+  - "Formatting numbers, currency amounts, percentages and dates for display."
+  - "Sorting and searching text according to a language's rules."
+  - "Selecting translated messages from resource bundles."
+  - "Producing stable, locale-independent output for files, protocols and tests with `Locale.ROOT`."
+
+mistakes:
+  - title: "Relying on the default locale on a server"
+    detail: "Code that calls `String.format(\"%.2f\", x)` or `NumberFormat.getInstance()` formats for the machine it runs on. All users get the server's conventions, and the output changes when the application is deployed in another region."
+    fix: "Determine each user's locale and pass it to every formatter."
+  - title: "Calling Locale.setDefault in application code"
+    detail: "It changes the locale for every thread and every library in the JVM. One request altering it corrupts the output of all the others."
+    fix: "Leave the default alone at run time; pass locales as arguments."
+  - title: "Upper- or lower-casing keys with the default locale"
+    detail: "`key.toUpperCase()` on a machine set to Turkish turns `id` into `İD`, and lookups that worked everywhere else fail."
+    fix: "`key.toUpperCase(Locale.ROOT)` for identifiers, keys and protocol text."
+  - title: "Swapping language and country, or using the wrong case"
+    detail: "`Locale.of(\"IN\", \"hi\")` compiles and runs, but the result is not Hindi in India: the first argument is taken as the language and the second as the country `HI`, which matches no locale data, so formatting silently falls back to defaults."
+    fix: "Language first, then country; or use `Locale.forLanguageTag(\"hi-IN\")` or `Locale.Builder`, which validates."
+  - title: "Thinking a Locale translates text"
+    detail: "A `Locale` is an identifier. Passing `Locale.FRANCE` to a formatter changes number and date conventions; it does not turn your English messages into French."
+    fix: "Provide translations yourself, in resource bundles selected by locale."
+  - title: "Parsing or testing localised output"
+    detail: "Locale data is updated with each JDK. Code that splits a formatted date or asserts an exact localised string breaks on upgrade."
+    fix: "Keep data in typed objects; format only at the point of display; test with `Locale.ROOT` or loosely."
+
+bestPractices:
+  - "Treat the locale as input: obtain it once per user or request and pass it down."
+  - "Use `Locale.ROOT` for everything a program reads; use the user's locale for everything a person reads."
+  - "Never change the default locale after start-up."
+  - "Create locales with `Locale.of`, `forLanguageTag` or the constants — not the deprecated constructors."
+  - "Store language tags (`en-IN`), not `toString()` forms, in profiles and databases."
+  - "Keep user-visible text out of the code, in resource bundles."
+
+performance: |
+  `Locale` objects are small, immutable and cached; creating or comparing them costs almost nothing. The expensive part is the formatter built for a locale, which loads locale data on first use. Reuse formatters where their thread-safety allows.
+
+security: |
+  A locale usually comes from the client — a header, a cookie, a URL segment — and is therefore untrusted. Do not use it to build file paths or resource names without validation; match it against the list of locales you support and fall back to a default.
+
+  Locale-dependent case conversion has caused real authorisation bugs: a comparison that lower-cases a role name or header with the default locale behaves differently on a Turkish system. Normalise security-relevant text with `Locale.ROOT`.
+
+comparison:
+  title: "Which locale to pass"
+  columns: ["Situation", "Locale", "Why"]
+  rows:
+    - ["Text shown to a user", "The user's locale", "They should see their own conventions"]
+    - ["File formats, protocols, log fields", "`Locale.ROOT`", "Output must be identical everywhere"]
+    - ["Keys, identifiers, case-insensitive matching", "`Locale.ROOT`", "Case rules must not vary by machine"]
+    - ["A desktop tool for one person", "The default locale", "It is that person's setting"]
+    - ["Tests with exact expected output", "An explicit locale such as `Locale.US`", "The build machine's settings must not matter"]
+
+interview:
+  - q: "What is internationalization, and what is a Locale?"
+    a: "Internationalization (i18n) is designing software so it can be adapted to different languages and regions without changing the code. A `Locale` is an identifier for a language and, optionally, a country, script and variant. Locale-sensitive classes — formatters, collators, resource bundles — use it to select the right rules and text."
+  - q: "How do you create a Locale?"
+    a: "With a predefined constant such as `Locale.US`, with `Locale.of(language, country)` (Java 19; the constructors are deprecated), with `Locale.forLanguageTag(\"en-IN\")`, or with `Locale.Builder` when validation is needed."
+  - q: "What is the default locale and why is it risky to depend on it?"
+    a: "It is a JVM-wide setting initialised from the host environment and read by every method that takes no `Locale` argument. On a server it reflects the machine, not the user, so output differs between deployments and is wrong for most users. Code should pass the intended locale explicitly."
+  - q: "What is Locale.ROOT for?"
+    a: "It is the neutral locale with no language or country. Passing it to formatting and case-conversion methods gives stable, culture-independent results, which is what machine-readable output, identifiers and tests need."
+  - q: "Does Locale.setDefault affect only the current thread?"
+    a: "No. It changes the default for the entire JVM, so it affects all threads and all libraries from that point on. It should be called, if at all, once during start-up."
+
+exercise:
+  title: "Greet by language, not by tag"
+  prompt: |
+    `greeting` receives a language tag such as `fr-CA` and should return `Bonjour` for any French locale, `Namaste` for any Hindi locale and `Hello` otherwise.
+
+    The starter compares the whole tag with a bare language code, so regional tags are never recognised. Fix it by turning the tag into a `Locale` and looking at its language.
+  starter: |
+    import java.util.Locale;
+
+    public class Main {
+        static String greeting(String tag) {
+            if (tag.equals("fr")) {
+                return "Bonjour";
+            }
+            if (tag.equals("hi")) {
+                return "Namaste";
+            }
+            return "Hello";
+        }
+
+        public static void main(String[] args) {
+            System.out.println(greeting("fr-CA"));
+            System.out.println(greeting("hi-IN"));
+            System.out.println(greeting("en-GB"));
+            System.out.println(greeting("de"));
+        }
+    }
+  expectedOutput: |
+    Bonjour
+    Namaste
+    Hello
+    Hello
+  hints:
+    - "`Locale.forLanguageTag(tag)` parses the tag."
+    - "`locale.getLanguage()` returns only the language code: `fr` for both `fr-CA` and `fr-FR`."
+
+checkpoint:
+  - type: mcq
+    prompt: "What does a `Locale` object contain?"
+    options:
+      - "Translations of common words for one language"
+      - "An identifier: language, and optionally country, script and variant"
+      - "The number and date formatting rules of a country"
+      - "The user's time zone"
+    answer: 1
+    explain: "A `Locale` is only a label. The rules and translations live in locale data and resource bundles, which other classes look up using the label. Time zones are a separate concept (`ZoneId`)."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              Locale locale = Locale.of("en", "IN");
+              System.out.println(locale + " " + locale.toLanguageTag() + " " + locale.getCountry());
+          }
+      }
+    options:
+      - "en-IN en_IN IN"
+      - "en_IN en-IN IN"
+      - "en_IN en-IN India"
+      - "IN_en IN-en en"
+    answer: 1
+    explain: "`toString()` joins language and country with an underscore, `toLanguageTag()` with a hyphen, and `getCountry()` returns the ISO code, not a display name."
+  - type: mcq
+    prompt: "A web server handles users from many countries. How should it format a price for display?"
+    options:
+      - "Call `Locale.setDefault(userLocale)` at the start of each request"
+      - "Use `NumberFormat.getCurrencyInstance()` with no argument"
+      - "Pass the user's locale to the formatter for that request"
+      - "Always format with `Locale.ROOT`"
+    answer: 2
+    explain: "`setDefault` is JVM-wide and would leak between concurrent requests. The no-argument factory uses the server's locale. `Locale.ROOT` is for machines, not for people. The user's locale must be passed explicitly."
+  - type: mcq
+    prompt: "Which locale should be used in `key.toLowerCase(...)` when `key` is a configuration property name?"
+    options:
+      - "`Locale.getDefault()`"
+      - "The user's locale"
+      - "`Locale.ROOT`"
+      - "`Locale.US`, because property names are English"
+    answer: 2
+    explain: "Property names are identifiers, not prose. `Locale.ROOT` guarantees the same result on every machine. `Locale.US` would also behave well here, but `ROOT` states the intent: no cultural rules at all."
+
+related: [numberformat, dateformat, string-formatting]
+references:
+  - { label: "Locale — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Locale.html" }
+  - { label: "JEP 252: Use CLDR Locale Data by Default", url: "https://openjdk.org/jeps/252" }
+  - { label: "Internationalization — The Java Tutorials", url: "https://docs.oracle.com/javase/tutorial/i18n/index.html" }

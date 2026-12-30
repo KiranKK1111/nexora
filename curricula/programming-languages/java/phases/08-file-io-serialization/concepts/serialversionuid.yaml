@@ -1,0 +1,16 @@
+id: "serialversionuid"
+title: "serialVersionUID and class versions"
+summary: "Each serialized object carries a version number of its class. If the class that reads it has a different number, deserialization stops with `InvalidClassException`. Learn why the number the JVM computes for you is fragile and how to declare your own."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Declare `private static final long serialVersionUID` correctly."
+  - "Explain how the default value is derived from the class's structure and why a harmless edit changes it."
+  - "Classify changes as compatible (adding a field) or incompatible (changing a field's type)."
+  - "Predict the value of a newly added field when an old stream is read."
+prerequisites:
+  - "serialization"
+covers:
+  - "n13.serialversionuid"

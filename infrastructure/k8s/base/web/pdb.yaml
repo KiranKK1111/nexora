@@ -1,0 +1,18 @@
+# During voluntary disruptions (node drain, k3s upgrade) take down at most one
+# web pod at a time. Expressed as maxUnavailable rather than minAvailable so it
+# never blocks a drain outright, whatever the current replica count.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-web
+    app.kubernetes.io/component: web
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nexora-web

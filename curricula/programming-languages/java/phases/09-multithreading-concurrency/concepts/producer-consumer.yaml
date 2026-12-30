@@ -1,0 +1,16 @@
+id: "producer-consumer"
+title: "The producer–consumer problem"
+summary: "One thread makes items, another uses them, and a bounded buffer sits between. The producer must wait when the buffer is full and the consumer when it is empty. Build it with `wait` and `notifyAll`, and meet the pattern behind every work queue."
+classification: "core"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Implement a bounded buffer with `synchronized`, `wait` and `notifyAll`."
+  - "Trace producer and consumer through full and empty buffer states."
+  - "Explain how a bounded buffer applies back-pressure to a fast producer."
+  - "Explain why `notifyAll` is the safe choice when producers and consumers wait on the same monitor."
+prerequisites:
+  - "wait-notify"
+covers:
+  - "n08.producer-consumer-problem"

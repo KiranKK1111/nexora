@@ -1,0 +1,16 @@
+id: "saga-pattern"
+title: "Saga pattern"
+summary: "Replace one distributed transaction with a sequence of local ones, each with a compensating action that undoes it. Follow an order saga through success and through a failed payment, coordinated first by events (choreography) and then by a central orchestrator."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 45
+status: "outline"
+objectives:
+  - "Design the steps and compensations of a saga for a multi-service operation."
+  - "Compare choreography with orchestration for visibility, coupling and complexity."
+  - "Handle a compensation that itself fails."
+  - "Explain the isolation anomalies a saga allows and how to contain them."
+prerequisites:
+  - "distributed-transactions"
+covers:
+  - "r15.saga-pattern"

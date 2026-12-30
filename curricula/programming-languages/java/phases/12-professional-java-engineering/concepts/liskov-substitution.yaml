@@ -1,0 +1,15 @@
+id: "liskov-substitution"
+title: "Liskov Substitution Principle"
+summary: "A subtype must be usable anywhere its supertype is expected without the caller noticing. The square-that-extends-rectangle example and an unmodifiable list that throws on `add` show what breaks when it is not."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "State the contract a subtype must keep: preconditions no stronger, postconditions no weaker, invariants preserved."
+  - "Spot a violation from symptoms such as `instanceof` checks and overridden methods that throw."
+  - "Repair a broken hierarchy by redesigning the abstraction instead of the subclass."
+prerequisites:
+  - "open-closed"
+covers:
+  - "r12.solid-principles"

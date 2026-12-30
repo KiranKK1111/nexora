@@ -1,0 +1,16 @@
+id: "spring-rest-controllers"
+title: "REST controllers"
+summary: "Build the endpoints of a resource with `@RestController`: map paths and methods, bind path variables, query parameters and JSON bodies, and return the right status with `ResponseEntity`. Keep entities out of the API by mapping to DTO records."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Map CRUD operations with `@GetMapping`, `@PostMapping`, `@PutMapping` and `@DeleteMapping`."
+  - "Bind input with `@PathVariable`, `@RequestParam` and `@RequestBody`."
+  - "Control the status code and headers of a response, including `201 Created` with a `Location` header."
+  - "Separate the API model from the persistence model."
+prerequisites:
+  - "spring-mvc"
+covers:
+  - "r14.rest-controllers"

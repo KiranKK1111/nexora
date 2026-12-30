@@ -1,0 +1,128 @@
+# Sandbox gateway: accepts "run this code" requests and turns each one into a
+# short-lived Job in the `nexora-sandbox` namespace. Stateless - a request can
+# land on any replica.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandbox-gateway
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-sandbox-gateway
+    app.kubernetes.io/component: sandbox-gateway
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  # `replicas` is intentionally absent: owned by the HPA (minimum 2).
+  revisionHistoryLimit: 5
+  minReadySeconds: 5
+  # Must exceed the time one old pod needs to drain (see
+  # terminationGracePeriodSeconds), or slow drains look like failed rollouts.
+  progressDeadlineSeconds: 420
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nexora-sandbox-gateway
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nexora-sandbox-gateway
+        app.kubernetes.io/component: sandbox-gateway
+        app.kubernetes.io/part-of: nexora
+        app.kubernetes.io/managed-by: kustomize
+    spec:
+      serviceAccountName: sandbox-gateway
+      # The one workload that needs to call the Kubernetes API.
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      priorityClassName: nexora-serving
+      # Shutdown budget: 10 s preStop (ingress stops routing here) + time for
+      # executions already running or queued to finish (queue wait 15 s + the
+      # per-run deadline). After this the kubelet sends SIGKILL.
+      terminationGracePeriodSeconds: 90
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # the `node` user of the official image
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: nexora-sandbox-gateway
+          matchLabelKeys:
+            - pod-template-hash
+      containers:
+        - name: gateway
+          image: nexora-sandbox-gateway
+          imagePullPolicy: IfNotPresent
+          # All configuration comes from the generated ConfigMap (see
+          # ../kustomization.yaml). Its name carries a content hash, so changing
+          # a value rolls the pods automatically.
+          envFrom:
+            - configMapRef:
+                name: sandbox-gateway-config
+          ports:
+            - name: http
+              containerPort: 8787
+              protocol: TCP
+          # Probe paths include BASE_PATH (/api/sandbox): the gateway serves
+          # everything under it so the ingress needs no path rewriting.
+          startupProbe:
+            httpGet:
+              path: /api/sandbox/healthz
+              port: http
+            periodSeconds: 1
+            failureThreshold: 30
+          # readyz: "can I take work right now" - fails when the gateway cannot
+          # reach the Kubernetes API or is shutting down.
+          readinessProbe:
+            httpGet:
+              path: /api/sandbox/readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          # healthz: "is the process alive" - deliberately not readyz, so an
+          # API-server hiccup takes pods out of rotation without restarting them.
+          livenessProbe:
+            httpGet:
+              path: /api/sandbox/healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sleep", "10"]
+          resources:
+            # The gateway mostly waits on Jobs; it needs little CPU itself.
+            requests:
+              cpu: 100m
+              memory: 128Mi
+              ephemeral-storage: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+              ephemeral-storage: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi

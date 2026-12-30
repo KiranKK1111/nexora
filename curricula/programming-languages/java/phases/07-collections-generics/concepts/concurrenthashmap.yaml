@@ -1,0 +1,21 @@
+id: "concurrenthashmap"
+title: "ConcurrentHashMap"
+summary: "A hash map many threads can use at once. Reads never block and a write locks only the one bucket it touches, so threads working on different buckets do not wait for each other. Its atomic methods replace check-then-act code, and it accepts neither `null` keys nor `null` values."
+classification: "core"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Explain how lock-free reads and per-bucket locking let independent updates proceed in parallel."
+  - "Use `putIfAbsent`, `remove(key, value)`, `replace(key, old, new)`, `computeIfAbsent` and `merge` as atomic operations."
+  - "Explain why `null` is forbidden and why `size()` is only an estimate while the map is changing."
+  - "Describe a weakly consistent iterator: it never throws `ConcurrentModificationException` and may or may not show later changes."
+  - "Compare ConcurrentHashMap, `Collections.synchronizedMap`, Hashtable and HashMap."
+prerequisites:
+  - "hashmap"
+  - "synchronized-wrappers"
+covers:
+  - "r07.concurrenthashmap"
+  - "n15.concurrentmap"
+  - "n15.concurrenthashmap"
+  - "n15.concurrenthashmap-comparison"

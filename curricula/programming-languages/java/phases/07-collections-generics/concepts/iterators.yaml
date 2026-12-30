@@ -1,0 +1,522 @@
+id: iterators
+title: "Iterable and Iterator"
+summary: "Find out what a for-each loop really does: it asks an `Iterable` for an `Iterator` and calls `hasNext` and `next` until the elements run out. Use the iterator directly when you need to remove elements while you walk."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Rewrite a for-each loop as explicit `iterator()`, `hasNext()` and `next()` calls."
+  - "Remove elements safely during a traversal with `Iterator.remove()`."
+  - "Explain the difference between `Iterable` (can be walked) and `Iterator` (one walk in progress)."
+  - "State the limits of an `Iterator`: forward only, one pass, no replace or add."
+prerequisites: [collection-interface]
+covers:
+  - r07.iterable
+  - r07.iterators
+  - n15.iterator-cursor
+
+why: |
+  A list has indexes, so you could visit its elements with `for (int i = 0; …)`. A set has no indexes. A linked list has them but reaching index *i* means walking *i* nodes. A tree stores its elements in branches. Each structure needs a different way of getting from one element to the next, and code that had to know all of them could never be written once for "any collection".
+
+  An **iterator** hides that difference. It is a small object that knows how to walk one particular collection and offers the same two questions for all of them: "is there another element?" and "give it to me". The for-each loop is built on it, and so is every method that accepts "anything that can be walked".
+
+analogy: |
+  A bookmark in a book. The book is the collection; the bookmark is the iterator. The bookmark does not contain the pages, it only remembers where you are. `hasNext()` asks "are there pages after the bookmark?", `next()` reads the next page and moves the bookmark past it, and `remove()` tears out the page you have just read.
+
+  Two readers can each keep their own bookmark in the same book, and a bookmark that has reached the end is finished: to read again you put in a new one at the front.
+
+explain:
+  beginner: |
+    Every collection can give you an **iterator**: `Iterator<String> it = names.iterator();`. It has three methods.
+
+    - `hasNext()` — `true` while there are elements you have not seen yet.
+    - `next()` — returns the next element and moves forward.
+    - `remove()` — removes the element that `next()` returned last.
+
+    The standard loop is:
+
+    `while (it.hasNext()) { String name = it.next(); … }`
+
+    A for-each loop, `for (String name : names)`, is this same loop written for you by the compiler. Use for-each when you only read. Write the iterator out when you need `remove()`, because removing through the collection itself in the middle of a loop is an error.
+  intermediate: |
+    Two interfaces work together.
+
+    - `Iterable<T>` (in `java.lang`) means "can be walked". It has one abstract method, `iterator()`, which returns a **new** iterator each time. Anything that implements `Iterable` can be the target of a for-each loop — every `Collection` does, and so can your own classes.
+    - `Iterator<E>` (in `java.util`) is one walk in progress. It holds a position and nothing else.
+
+    Think of the position as lying *between* elements. `next()` jumps over one element and returns it.
+
+    The rules of `Iterator`:
+
+    - `next()` when `hasNext()` is false throws `NoSuchElementException`.
+    - `remove()` may be called **once per `next()`**. Calling it before the first `next()`, or twice in a row, throws `IllegalStateException`.
+    - It moves **forward only**, and when it reaches the end it is used up. For another pass, call `iterator()` again.
+    - It cannot replace an element or add one. Lists offer a richer `ListIterator` for that.
+    - `remove()` is optional. Iterators of unmodifiable collections throw `UnsupportedOperationException`.
+
+    It is called the *universal* cursor because it works on every collection. The older `Enumeration` works only with the legacy classes and cannot remove.
+  advanced: |
+    **Desugaring.** For an `Iterable`, `for (T x : c) body` compiles to `for (Iterator<T> it = c.iterator(); it.hasNext(); ) { T x = it.next(); body }`. For an array the same syntax compiles to an index loop; arrays do not implement `Iterable`.
+
+    **Where iterators live.** Each collection implements its iterator as a private inner class that reads the collection's fields directly: `ArrayList.Itr` keeps an index `cursor` and `lastRet`, the index of the element returned last; `LinkedList`'s iterator keeps a node reference; `HashMap`'s walks the bucket array. That is how a single interface gives O(1) steps over every structure, and why iterating a `LinkedList` with an iterator is O(n) while a `get(i)` loop is O(n²).
+
+    **Why `Iterator.remove` is safe.** After removing, the iterator repairs its own position — `ArrayList.Itr` sets `cursor = lastRet` so the element that slid into the gap is not skipped — and it resynchronises its modification count with the collection's. A removal made behind the iterator's back does neither, which is what the fail-fast check detects.
+
+    **Default methods.** `Iterable.forEach(action)` and `Iterator.forEachRemaining(action)` (Java 8) pass each element to a lambda. `Iterable.spliterator()` is the splitting iterator that streams are built on. Because `Iterable` has a single abstract method, a lambda can implement it: `Iterable<Integer> twice = () -> List.of(1, 2).iterator();`.
+
+    **Laziness.** An iterator need not have a collection behind it at all. It can compute each element on demand, read lines from a file or produce an endless sequence; `hasNext()` simply keeps returning `true`.
+
+walkthrough:
+  title: "A cursor walks the list and removes as it goes"
+  intro: "The cursor is the index of the element that `next()` will return. It is drawn under the list."
+  code: |
+    import java.util.ArrayList;
+    import java.util.Iterator;
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<Integer> temps = new ArrayList<>(List.of(21, -3, 18, -7));
+            Iterator<Integer> it = temps.iterator();
+            while (it.hasNext()) {
+                int t = it.next();
+                if (t < 0) {
+                    it.remove();
+                }
+            }
+            System.out.println(temps);
+        }
+    }
+  steps:
+    - title: "A list of four readings"
+      body: "The task is to delete the negative readings while walking the list once."
+      lines: [7]
+      scene:
+        kind: cells
+        rows:
+          - label: "temps"
+            cells: ["21", "-3", "18", "-7"]
+    - title: "iterator() creates a cursor at the front"
+      body: "The iterator is a separate small object. It holds no elements, only a position: index 0, before the first element."
+      lines: [8]
+      metrics:
+        - { label: "cursor", value: "0" }
+        - { label: "size", value: "4" }
+      scene:
+        kind: cells
+        rows:
+          - label: "temps"
+            cells: ["21", "-3", "18", "-7"]
+            pointers: [{ at: 0, label: "cursor" }]
+    - title: "hasNext() compares cursor with size"
+      body: "The cursor is 0 and the list has 4 elements, so there is something left to return. `hasNext()` answers `true` and changes nothing; you can call it as often as you like."
+      lines: [9]
+      metrics:
+        - { label: "cursor", value: "0" }
+        - { label: "hasNext()", value: "true", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "temps"
+            cells: [{ v: "21", state: compare }, "-3", "18", "-7"]
+            pointers: [{ at: 0, label: "cursor" }]
+    - title: "next() returns an element and steps over it"
+      body: "`next()` hands back the element at the cursor, 21, and moves the cursor to index 1. The iterator also remembers that index 0 was the last element it returned."
+      lines: [10]
+      metrics:
+        - { label: "returned", value: "21" }
+        - { label: "cursor", value: "1", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "temps"
+            cells: [{ v: "21", state: active, sub: "last returned" }, "-3", "18", "-7"]
+            pointers: [{ at: 1, label: "cursor" }]
+    - title: "The second call returns -3"
+      body: "21 is not negative, so the loop goes round. `hasNext()` is true again and `next()` returns -3, moving the cursor to index 2."
+      lines: [9, 10, 11]
+      metrics:
+        - { label: "returned", value: "-3" }
+        - { label: "cursor", value: "2", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "temps"
+            cells: [{ v: "21", state: dim }, { v: "-3", state: active, sub: "last returned" }, "18", "-7"]
+            pointers: [{ at: 2, label: "cursor" }]
+    - title: "it.remove() deletes the last element returned"
+      body: "`remove()` takes no argument. It always removes the element that the most recent `next()` returned: -3, at index 1."
+      lines: [12]
+      scene:
+        kind: cells
+        rows:
+          - label: "temps"
+            cells: [{ v: "21", state: dim }, { v: "-3", state: removed }, "18", "-7"]
+            pointers: [{ at: 2, label: "cursor" }]
+    - title: "The iterator steps its cursor back"
+      body: "The list closes the gap, so 18 slides from index 2 to index 1. The iterator knows this happened, because it did the removing, and moves its cursor back to 1. Without that correction the next call would skip 18."
+      lines: [12]
+      callout: { kind: insight, text: "Removing through the iterator keeps the iterator and the list in step. Removing through the list does not." }
+      metrics:
+        - { label: "cursor", value: "2 → 1", tone: amber }
+        - { label: "size", value: "3" }
+      scene:
+        kind: cells
+        rows:
+          - label: "temps"
+            cells: [{ v: "21", state: dim }, { v: "18", state: moved }, { v: "-7", state: moved }]
+            pointers: [{ at: 1, label: "cursor" }]
+    - title: "18 is returned, not skipped"
+      body: "`next()` returns the element now at index 1, which is 18, and the cursor moves to 2. It is not negative, so it stays."
+      lines: [9, 10, 11]
+      metrics:
+        - { label: "returned", value: "18" }
+        - { label: "cursor", value: "2" }
+      scene:
+        kind: cells
+        rows:
+          - label: "temps"
+            cells: [{ v: "21", state: dim }, { v: "18", state: active, sub: "last returned" }, "-7"]
+            pointers: [{ at: 2, label: "cursor" }]
+    - title: "-7 is returned and removed"
+      body: "`next()` returns -7 and puts the cursor at 3. It is negative, so `remove()` deletes it. Nothing has to slide this time, and the cursor steps back to 2."
+      lines: [10, 11, 12]
+      metrics:
+        - { label: "returned", value: "-7" }
+        - { label: "cursor", value: "2" }
+        - { label: "size", value: "2" }
+      scene:
+        kind: cells
+        rows:
+          - label: "temps"
+            cells: [{ v: "21", state: dim }, { v: "18", state: dim }, { v: "-7", state: removed }]
+            pointers: [{ at: 2, label: "cursor" }]
+    - title: "hasNext() is false: the walk is over"
+      body: "The cursor is 2 and the size is 2. Nothing is left, `hasNext()` returns `false` and the loop ends. Calling `next()` now would throw `NoSuchElementException`."
+      lines: [9]
+      metrics:
+        - { label: "cursor", value: "2" }
+        - { label: "size", value: "2" }
+        - { label: "hasNext()", value: "false", tone: rose }
+      scene:
+        kind: cells
+        rows:
+          - label: "temps"
+            cells: [{ v: "21", state: dim }, { v: "18", state: dim }]
+            pointers: [{ at: 2, label: "cursor" }]
+    - title: "The list after one pass"
+      body: "Both negative readings are gone and every element was visited exactly once. This iterator is now used up. A second walk needs a new one from `temps.iterator()`, which starts at index 0 again."
+      lines: [15]
+      output: "[21, 18]"
+      scene:
+        kind: cells
+        rows:
+          - label: "temps"
+            cells: [{ v: "21", state: found }, { v: "18", state: found }]
+
+examples:
+  - title: "A for-each loop and the loop it stands for"
+    runnable: true
+    code: |
+      import java.util.Iterator;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> stops = List.of("Pune", "Goa", "Kochi");
+
+              for (String stop : stops) {
+                  System.out.print(stop + " ");
+              }
+              System.out.println();
+
+              Iterator<String> it = stops.iterator();
+              while (it.hasNext()) {
+                  String stop = it.next();
+                  System.out.print(stop + " ");
+              }
+              System.out.println();
+          }
+      }
+    notes:
+      - { lines: "8-10", text: "The compiler turns this loop into the one below it." }
+      - { lines: "13", text: "Ask the collection for an iterator. Each call to `iterator()` starts a fresh walk from the beginning." }
+      - { lines: "14-15", text: "Check, then take. `next()` both returns the element and advances." }
+    output: |
+      Pune Goa Kochi
+      Pune Goa Kochi
+  - title: "The same loop on a set and on a queue"
+    runnable: true
+    code: |
+      import java.util.ArrayDeque;
+      import java.util.Collection;
+      import java.util.Iterator;
+      import java.util.List;
+      import java.util.TreeSet;
+
+      public class Main {
+          static void dropShort(Collection<String> words) {
+              Iterator<String> it = words.iterator();
+              while (it.hasNext()) {
+                  if (it.next().length() < 3) {
+                      it.remove();
+                  }
+              }
+          }
+
+          public static void main(String[] args) {
+              Collection<String> set = new TreeSet<>(List.of("ox", "yak", "emu", "a"));
+              Collection<String> queue = new ArrayDeque<>(List.of("to", "the", "sea"));
+              dropShort(set);
+              dropShort(queue);
+              System.out.println(set);
+              System.out.println(queue);
+          }
+      }
+    notes:
+      - { lines: "8", text: "Neither a set nor a queue has `get(index)`. The iterator is the one way of walking that every collection supports." }
+      - { lines: "11-12", text: "`next()` must be called before `remove()`; here it is called inside the condition." }
+    output: |
+      [emu, yak]
+      [the, sea]
+  - title: "Making your own class work in a for-each loop"
+    runnable: true
+    code: |
+      import java.util.Iterator;
+      import java.util.NoSuchElementException;
+
+      public class Main {
+          static class Countdown implements Iterable<Integer> {
+              private final int from;
+
+              Countdown(int from) {
+                  this.from = from;
+              }
+
+              @Override
+              public Iterator<Integer> iterator() {
+                  return new Iterator<>() {
+                      private int current = from;
+
+                      @Override
+                      public boolean hasNext() {
+                          return current > 0;
+                      }
+
+                      @Override
+                      public Integer next() {
+                          if (current <= 0) {
+                              throw new NoSuchElementException();
+                          }
+                          return current--;
+                      }
+                  };
+              }
+          }
+
+          public static void main(String[] args) {
+              Countdown countdown = new Countdown(3);
+              for (int n : countdown) {
+                  System.out.print(n + " ");
+              }
+              for (int n : countdown) {
+                  System.out.print(n + " ");
+              }
+              System.out.println();
+          }
+      }
+    notes:
+      - { lines: "5", text: "`Iterable` is the only thing for-each requires. There is no collection inside this class; the values are computed." }
+      - { lines: "13-14", text: "A new iterator object per call, each with its own position. That is why the second loop starts from 3 again." }
+      - { lines: "24-26", text: "A correct `next()` throws `NoSuchElementException` when there is nothing left instead of returning a made-up value." }
+    output: |
+      3 2 1 3 2 1
+  - title: "The three ways to misuse an iterator"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.Iterator;
+      import java.util.List;
+      import java.util.NoSuchElementException;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> letters = new ArrayList<>(List.of("a", "b"));
+              Iterator<String> it = letters.iterator();
+
+              try {
+                  it.remove();
+              } catch (IllegalStateException e) {
+                  System.out.println("remove before next: IllegalStateException");
+              }
+
+              it.next();
+              it.remove();
+              try {
+                  it.remove();
+              } catch (IllegalStateException e) {
+                  System.out.println("remove twice: IllegalStateException");
+              }
+
+              it.next();
+              try {
+                  it.next();
+              } catch (NoSuchElementException e) {
+                  System.out.println("next past the end: NoSuchElementException");
+              }
+              System.out.println(letters);
+          }
+      }
+    notes:
+      - { lines: "12", text: "Nothing has been returned yet, so there is nothing for `remove()` to remove." }
+      - { lines: "17-20", text: "One `next()` buys one `remove()`. The second `remove()` has no element to refer to." }
+      - { lines: "25-27", text: "The first `next()` returns `\"b\"`, the last element. The second has nothing to return." }
+    output: |
+      remove before next: IllegalStateException
+      remove twice: IllegalStateException
+      next past the end: NoSuchElementException
+      [b]
+
+useCases:
+  - "Filtering a collection in place when the condition is too involved for a single `removeIf` lambda."
+  - "Writing helper methods that accept any `Iterable` or `Collection`, whatever its internal structure."
+  - "Exposing the contents of your own class to for-each without revealing how they are stored."
+  - "Producing values lazily: lines of a large file, pages of a remote result, generated sequences."
+
+mistakes:
+  - title: "Calling next() twice per loop pass"
+    detail: "`if (it.next() > 0) total += it.next();` consumes two elements each time round. Half the elements are skipped, and with an odd count the last call throws `NoSuchElementException`."
+    fix: "Call `next()` once at the top of the loop body and store the result in a variable."
+  - title: "Removing through the collection instead of the iterator"
+    detail: "Calling `list.remove(x)` inside a loop over `list` changes the list behind the iterator's back; the next call to `next()` throws `ConcurrentModificationException`."
+    fix: "Call `it.remove()`, or replace the whole loop with `list.removeIf(...)`."
+  - title: "Calling remove() without a preceding next()"
+    detail: "`remove()` refers to the element last returned. Before the first `next()`, or straight after another `remove()`, there is none and the call throws `IllegalStateException`."
+    fix: "Exactly one `remove()` after each `next()` whose element you want gone."
+  - title: "Reusing a finished iterator"
+    detail: "After the loop, `hasNext()` stays `false` for ever. A second loop over the same iterator object does nothing, silently."
+    fix: "Ask the collection for a new iterator. Keep the `Iterable`, not the `Iterator`, when something needs to be walked more than once."
+
+bestPractices:
+  - "Use for-each for reading; write out the iterator only when you need `remove()`."
+  - "Prefer `removeIf` for simple conditions: it is shorter and, for `ArrayList`, faster than removing one element at a time."
+  - "Accept `Iterable<T>` in a parameter when a method only needs to walk the elements."
+  - "In your own `next()`, throw `NoSuchElementException` when the elements are exhausted."
+  - "Never keep an iterator in a field across changes to its collection; create it where the loop is."
+
+performance: |
+  `hasNext()` and `next()` are O(1) for every JDK collection, so one full pass is O(n) regardless of the structure. That matters most for `LinkedList`: a for-each loop walks from node to node, while `for (int i …) list.get(i)` restarts from an end for each index and is O(n²).
+
+  `Iterator.remove()` costs what a removal costs in that structure: O(1) for a `LinkedList` or a hash-based collection, O(n) for an `ArrayList` because the tail has to shift. Removing many elements from a large `ArrayList` one at a time is therefore O(n²); `removeIf` does it in a single O(n) pass.
+
+comparison:
+  title: "Iterable and Iterator"
+  columns: ["Aspect", "Iterable", "Iterator"]
+  rows:
+    - ["Meaning", "Something that can be walked", "One walk in progress"]
+    - ["Package", "`java.lang`", "`java.util`"]
+    - ["Key method", "`iterator()`", "`hasNext()`, `next()`, `remove()`"]
+    - ["Holds a position", "No", "Yes"]
+    - ["Can be used again", "Yes: each call gives a new iterator", "No: one forward pass"]
+    - ["Used by", "The for-each loop", "The code the for-each loop compiles to"]
+
+interview:
+  - q: "What is the difference between Iterable and Iterator?"
+    a: "`Iterable` represents a sequence that can be walked; its `iterator()` method returns a fresh `Iterator` each time, and implementing it makes a class usable in for-each. `Iterator` is the cursor for a single pass: it has state, moves forward with `next()` and is exhausted at the end."
+  - q: "How does a for-each loop work on a collection?"
+    a: "The compiler rewrites it to obtain an iterator with `iterator()` and then loop `while (it.hasNext())`, assigning `it.next()` to the loop variable. On an array it compiles to an index loop instead."
+  - q: "How do you remove elements from a collection while iterating over it?"
+    a: "Through the iterator: call `it.remove()` after `it.next()`. It removes the element just returned and keeps the iterator consistent. For a simple condition use `collection.removeIf(predicate)`. Calling the collection's own `remove` during the loop causes `ConcurrentModificationException`."
+  - q: "What are the limitations of Iterator?"
+    a: "It moves in one direction only, cannot be reset, and can remove but not replace or insert elements. `ListIterator`, available for lists, adds backward movement, `set`, `add` and index queries."
+  - q: "How does Iterator differ from Enumeration?"
+    a: "`Enumeration` is the Java 1.0 cursor of `Vector` and `Hashtable`: `hasMoreElements()` and `nextElement()`, read-only. `Iterator` replaced it in 1.2 with shorter names, a `remove()` method, support in every collection and fail-fast behaviour."
+
+exercise:
+  title: "Remove the even numbers"
+  prompt: |
+    Walk the list with an explicit `Iterator`. Remove every even number and count how many you removed in `removed`.
+
+    Use `it.remove()`; do not use `removeIf` and do not create a second list.
+  starter: |
+    import java.util.ArrayList;
+    import java.util.Iterator;
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<Integer> numbers = new ArrayList<>(List.of(4, 7, 10, 3, 8, 5));
+            int removed = 0;
+
+            Iterator<Integer> it = numbers.iterator();
+            // Walk the list, remove every even number and count the removals.
+
+            System.out.println(numbers + " removed=" + removed);
+        }
+    }
+  expectedOutput: |
+    [7, 3, 5] removed=3
+  hints:
+    - "The loop condition is `it.hasNext()`."
+    - "Store `it.next()` in a variable; call it only once per pass."
+    - "A number is even when `n % 2 == 0`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.ArrayList;
+      import java.util.Iterator;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> list = new ArrayList<>(List.of("a", "b", "c"));
+              Iterator<String> it = list.iterator();
+              it.next();
+              it.next();
+              it.remove();
+              System.out.println(list + " " + it.next());
+          }
+      }
+    options:
+      - "[a, c] c"
+      - "[b, c] c"
+      - "[a, b] c"
+      - "It throws `IllegalStateException`"
+    answer: 0
+    explain: "`remove()` deletes the element returned by the most recent `next()`, which is `\"b\"`. The iterator then steps back so that the following `next()` returns `\"c\"`, the element that slid into the gap. `remove()` is legal here because a `next()` came immediately before it."
+  - type: mcq
+    prompt: "What makes a class usable on the right-hand side of a for-each loop?"
+    options:
+      - "It extends `ArrayList`"
+      - "It implements `Iterator`"
+      - "It implements `Iterable` (or is an array)"
+      - "It has a `size()` method and a `get(int)` method"
+    answer: 2
+    explain: "For-each needs something it can ask for an iterator, and that is exactly what `Iterable.iterator()` provides. An `Iterator` itself cannot be used in for-each; it is the object the loop obtains from the `Iterable`."
+  - type: mcq
+    prompt: "An iterator has just been created for a non-empty list and `remove()` is called immediately. What happens?"
+    options:
+      - "The first element is removed"
+      - "Nothing happens"
+      - "`IllegalStateException` is thrown"
+      - "`NoSuchElementException` is thrown"
+    answer: 2
+    explain: "`remove()` deletes the element last returned by `next()`, and no element has been returned yet. `NoSuchElementException` is what `next()` throws when the elements have run out."
+  - type: mcq
+    prompt: "A loop over an `Iterator` has finished. The same iterator variable is used in a second `while (it.hasNext())` loop. What does the second loop do?"
+    options:
+      - "Walks the collection again from the start"
+      - "Walks the collection backwards"
+      - "Nothing: `hasNext()` is already false"
+      - "Throws `ConcurrentModificationException`"
+    answer: 2
+    explain: "An iterator is a single forward pass with no reset. To walk again, call `iterator()` on the collection to get a new one."
+
+related: [listiterator, fail-fast-iterators, enumeration, enhanced-for-loop, collection-interface, custom-collection-implementation]
+references:
+  - { label: "Iterator — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Iterator.html" }
+  - { label: "Iterable — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Iterable.html" }
+  - { label: "JLS §14.14.2 The enhanced for statement", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.14.2" }

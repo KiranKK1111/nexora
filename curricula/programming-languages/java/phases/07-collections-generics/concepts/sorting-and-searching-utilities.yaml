@@ -1,0 +1,22 @@
+id: "sorting-and-searching-utilities"
+title: "Sorting and binary search for lists and arrays"
+summary: "Sort lists with `List.sort` and `Collections.sort` and arrays with `Arrays.sort`, then find elements in sorted data with binary search and read its negative results. Learn which sorts are stable and why `reverse` and `reverseOrder` are different tools."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Sort a list or an array by natural order and by a Comparator."
+  - "Decode the result of `binarySearch`: an index when found, `-(insertion point) - 1` when not."
+  - "Explain why binary search needs data sorted by the same ordering that is used for the search."
+  - "Distinguish `Collections.reverse` (reorders a list) from `Collections.reverseOrder` (returns a comparator)."
+  - "State which algorithm sorts objects (a stable merge sort) and which sorts primitives (a dual-pivot quicksort)."
+prerequisites:
+  - "comparator"
+  - "list-interface"
+covers:
+  - "n15.collections-sort"
+  - "n15.collections-binarysearch"
+  - "n15.collections-reverse"
+  - "n15.arrays-sort"
+  - "n15.arrays-binarysearch"

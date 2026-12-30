@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: sandbox-gateway
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-sandbox-gateway
+    app.kubernetes.io/component: sandbox-gateway
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+  annotations:
+    # Traefik: use the ServersTransport `sandbox-gateway` (namespace `nexora`)
+    # for connections to this Service - that is where the upstream timeouts
+    # live (../ingress/middlewares.yaml). Format: <namespace>-<name>@kubernetescrd.
+    # Other ingress controllers ignore this annotation.
+    traefik.ingress.kubernetes.io/service.serverstransport: nexora-sandbox-gateway@kubernetescrd
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: nexora-sandbox-gateway
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

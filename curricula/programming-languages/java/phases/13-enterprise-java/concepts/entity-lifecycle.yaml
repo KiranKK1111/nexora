@@ -1,0 +1,16 @@
+id: "entity-lifecycle"
+title: "Entity lifecycle and the persistence context"
+summary: "An entity instance is new, managed, detached or removed. Only managed entities are watched: change a field and Hibernate writes the `UPDATE` at flush time without being asked. Follow one object through all four states."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Name the four entity states and the operations that move an entity between them."
+  - "Explain dirty checking and when a flush happens."
+  - "Predict the SQL issued, and when, for a sequence of `persist`, modify and `remove` calls."
+  - "Reattach a detached entity with `merge` and explain why the returned instance is the managed one."
+prerequisites:
+  - "hibernate-orm"
+covers:
+  - "r13.entity-lifecycle"

@@ -1,0 +1,24 @@
+id: "treeset"
+title: "TreeSet, SortedSet and NavigableSet"
+summary: "A set that keeps its elements sorted, backed by a TreeMap. Ask it for the first and last element, a range, or the nearest element below or above a value — and learn that it decides duplicates with `compareTo`, not `equals`."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Use `first`, `last`, `headSet`, `tailSet` and `subSet` from SortedSet."
+  - "Use `floor`, `lower`, `ceiling`, `higher`, `pollFirst`, `pollLast` and `descendingSet` from NavigableSet."
+  - "Explain why elements that compare as 0 are treated as duplicates even when `equals` says otherwise."
+  - "Explain why adding elements that cannot be compared with each other throws `ClassCastException`, and why `null` is rejected."
+  - "Compare HashSet, LinkedHashSet and TreeSet by ordering, cost and requirements on the elements."
+prerequisites:
+  - "set-interface"
+  - "treemap"
+covers:
+  - "r07.treeset"
+  - "r07.sortedset"
+  - "r07.navigableset"
+  - "n15.sortedset"
+  - "n15.treeset"
+  - "n15.navigableset"
+  - "n15.set-implementations-comparison"

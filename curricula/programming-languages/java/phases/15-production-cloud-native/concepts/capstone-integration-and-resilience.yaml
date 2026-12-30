@@ -1,0 +1,18 @@
+id: "capstone-integration-and-resilience"
+title: "Capstone 3: messaging, consistency and resilience"
+summary: "Connect the parts. Publish domain events through an outbox, consume them idempotently, coordinate a multi-step order flow as a saga, and protect every remote call with timeouts, retries and a circuit breaker. Prove it by killing a dependency during a test."
+classification: "core"
+difficulty: "advanced"
+minutes: 120
+status: "outline"
+objectives:
+  - "Publish events reliably with a transactional outbox."
+  - "Implement an idempotent consumer and a saga with compensation."
+  - "Apply resilience policies to outbound calls and verify them with failure-injection tests."
+  - "Test the integrated flow against real infrastructure in containers."
+prerequisites:
+  - "capstone-core-services"
+  - "resilience-patterns"
+  - "cqrs"
+covers:
+  - "r15.enterprise-project-development"

@@ -1,0 +1,94 @@
+id: 03-object-oriented-programming
+number: 3
+title: "Object-Oriented Programming"
+summary: "Model a problem as objects that own their data and behaviour. By the end of this phase you can design small class hierarchies, protect state behind a deliberate interface, explain exactly what happens in memory when an object is created, copied or compared, and choose between classes, interfaces, enums, records and nested classes on purpose."
+outcomes:
+  - "Model a small domain with classes that protect their own state."
+  - "Trace object creation step by step: allocation, default values, initializers, constructors and the order they run in across a class hierarchy."
+  - "Predict which method runs for any call by separating compile-time overload selection from run-time dynamic dispatch."
+  - "Design with interfaces and abstract classes, and decide between inheritance and composition."
+  - "Write correct `equals`, `hashCode` and `toString`, and build immutable value types by hand, as records and as enums."
+  - "Pick the right kind of nested class and say what it costs in memory."
+modules:
+  - id: classes-and-objects
+    title: "Classes and objects"
+    summary: "Why programs are built from objects, what a class and an object are in memory, and how a new object is brought to life."
+    concepts:
+      - structured-vs-object-oriented
+      - classes-and-objects
+      - fields-and-methods
+      - object-references
+      - this-keyword
+      - constructors
+      - object-creation
+      - constructor-chaining
+  - id: static-members
+    title: "Static members"
+    summary: "State and behaviour that belong to the class itself instead of to any one object, and when the class sets them up."
+    concepts:
+      - static-variables
+      - static-methods
+      - static-blocks
+      - static-imports
+  - id: encapsulation-and-access
+    title: "Encapsulation and access control"
+    summary: "Hide the data, expose the behaviour, and use access modifiers and `final` to make the boundary enforceable."
+    concepts:
+      - encapsulation
+      - access-modifiers
+      - final-keyword
+  - id: inheritance-and-polymorphism
+    title: "Inheritance and polymorphism"
+    summary: "Build a class on top of another, and learn precisely how Java decides which method a call runs."
+    concepts:
+      - inheritance
+      - super-keyword
+      - initialization-order
+      - method-overloading
+      - method-overriding
+      - runtime-polymorphism
+      - method-and-variable-hiding
+      - object-type-casting
+  - id: abstraction-and-interfaces
+    title: "Abstraction and interfaces"
+    summary: "Separate what a type promises from how it is carried out, using abstract classes and interfaces."
+    concepts:
+      - abstraction
+      - abstract-classes
+      - interfaces
+      - interface-default-methods
+      - marker-interfaces-and-adapter-classes
+      - interface-vs-abstract-class
+      - non-access-modifiers
+  - id: object-relationships
+    title: "Relationships between objects"
+    summary: "How objects use, contain and depend on one another, and how to keep those dependencies loose."
+    concepts:
+      - is-a-and-has-a
+      - association-aggregation-composition
+      - coupling-and-cohesion
+      - dependency-injection-fundamentals
+  - id: object-class-and-creation
+    title: "The Object class, value semantics and creation patterns"
+    summary: "The methods every object inherits, what makes two objects equal, objects that never change, copies, and controlled ways of creating instances."
+    concepts:
+      - object-class-methods
+      - equals-and-hashcode
+      - immutable-objects
+      - object-cloning
+      - static-factory-methods
+      - singleton-pattern
+  - id: enums-and-records
+    title: "Enums and records"
+    summary: "Two purpose-built kinds of class: a fixed set of named instances, and a transparent carrier of immutable data."
+    concepts:
+      - enums
+      - enum-fields-and-methods
+      - records
+  - id: nested-and-inner-classes
+    title: "Nested and inner classes"
+    summary: "Classes declared inside other classes: the four kinds, what each can see, what each costs and when each is the right tool."
+    concepts:
+      - static-nested-classes
+      - inner-classes
+      - local-and-anonymous-classes

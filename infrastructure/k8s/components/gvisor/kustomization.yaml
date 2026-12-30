@@ -1,0 +1,29 @@
+# Component: run sandbox Jobs under gVisor on dedicated nodes. Use this OR
+# components/sandbox-node-pool, not both.
+#
+# Why: with the standard runtime (runc) a sandbox process talks to the host's
+# Linux kernel directly; a kernel bug is a path out of the container. gVisor
+# puts a user-space kernel in between, so learner code never makes a system
+# call on the real kernel. The price is slower start-up and system calls.
+#
+# Prerequisites, done once by an admin (docs/deployment.md, "gVisor"):
+#   1. install gVisor (runsc + containerd-shim-runsc-v1) on the sandbox nodes
+#      and register the `runsc` handler with k3s's containerd;
+#   2. label and taint those nodes with nexora/pool=sandbox;
+#   3. kubectl apply -f infrastructure/k8s/cluster-addons/runtime-classes/gvisor.yaml
+#
+# If the handler is not installed on the node a pod lands on, the pod fails
+# with "no runtime for runsc is configured" and every run errors.
+#
+# Depends on the gateway honouring RUNTIME_CLASS by setting runtimeClassName.
+# NOT TESTED in this repository's pipeline - verify on your cluster before
+# sending real traffic through it.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+configMapGenerator:
+  - name: sandbox-gateway-config
+    namespace: nexora
+    behavior: merge
+    literals:
+      - RUNTIME_CLASS=gvisor

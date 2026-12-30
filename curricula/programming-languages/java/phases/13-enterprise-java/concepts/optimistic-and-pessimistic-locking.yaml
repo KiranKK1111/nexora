@@ -1,0 +1,16 @@
+id: "optimistic-and-pessimistic-locking"
+title: "Optimistic and pessimistic locking"
+summary: "Two users edit the same record and the second save silently overwrites the first. Optimistic locking adds a `@Version` column and rejects the stale write; pessimistic locking makes the second user wait with `SELECT ... FOR UPDATE`."
+classification: "core"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Show a lost update and prevent it with a `@Version` attribute."
+  - "Handle an `OptimisticLockException` by retrying or by reporting the conflict to the user."
+  - "Acquire a pessimistic lock with a `LockModeType` and set a lock timeout."
+  - "Choose a strategy from the expected contention and the cost of a retry."
+prerequisites:
+  - "transaction-isolation-levels"
+covers:
+  - "r13.optimistic-and-pessimistic-locking"

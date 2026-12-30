@@ -1,0 +1,17 @@
+id: "spring-webclient"
+title: "WebClient"
+summary: "`WebClient` is Spring's non-blocking HTTP client. Call several services concurrently and combine the results, stream a large response, and apply timeouts, retries and filters. It can also be used from a blocking MVC application."
+classification: "modern"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Issue requests with `retrieve` and map error statuses to exceptions."
+  - "Run independent calls in parallel and merge their results."
+  - "Add a response timeout and a bounded retry with back-off."
+  - "Choose between `WebClient` and `RestClient` for a given application."
+prerequisites:
+  - "project-reactor"
+  - "spring-rest-client"
+covers:
+  - "r14.webclient"

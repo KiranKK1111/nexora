@@ -1,0 +1,302 @@
+id: java-8-overview
+title: "Java 8: the functional turn"
+summary: "Place Java 8 (March 2014) on the timeline and see why it is the dividing line of the language: lambdas, method references, default methods, streams, `Optional` and `java.time` all arrived together, each depending on the others."
+classification: modern
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "List the headline features of Java 8 and say what problem each addressed."
+  - "Explain how lambdas, functional interfaces, default methods and streams depend on one another."
+  - "Describe what functional-style code looks like next to the imperative loop it replaces."
+  - "Place Java 8 on the release timeline and say what changed about releases after it."
+prerequisites: []
+covers:
+  - n03.java8-overview
+
+why: |
+  For its first eighteen years Java had one way to describe work: statements that run one after another and change variables. To hand a piece of behaviour to other code — a sort order, a filter, a task for a thread — you wrapped it in an object, usually an anonymous class. Processing a collection meant a loop with a result list, an `if` and an `add`. Dates meant `Date` and `Calendar`, and "no value" meant `null`.
+
+  Java 8, released on 18 March 2014, changed all four at once. It let you pass behaviour as a value, describe collection processing as a pipeline of steps, represent a missing value as a type, and work with dates through an API designed to be hard to misuse. Almost every library written since assumes these features, so code from before and after Java 8 reads like two dialects. This lesson is the map; the lessons that follow cover each feature in turn.
+
+analogy: |
+  Compare giving directions turn by turn with handing someone an address. Turn by turn — *go 200 metres, turn left, count three doors* — is **imperative**: you control every step, and the listener cannot do anything smarter than follow. An address is **declarative**: you say what you want, and the driver chooses the route, avoids the closed road and can even send two cars.
+
+  A `for` loop with an `if` and an `add` is turn-by-turn. `filter(...)`, `map(...)`, `toList()` is the address: the library owns the traversal, which is exactly what allows it to be lazy, to stop early and to run in parallel.
+
+explain:
+  beginner: |
+    Java 8 added a group of features that work together. These are the ones you will meet in almost every modern code base.
+
+    - **Lambda expressions** — a short way to write a piece of code as a value: `name -> name.length()`.
+    - **Functional interfaces** — interfaces with one abstract method. They are the types lambdas have. The package `java.util.function` supplies ready-made ones such as `Predicate` and `Function`.
+    - **Method references** — a shorter lambda for when the code only calls an existing method: `String::length`.
+    - **Default and static methods in interfaces** — interfaces may now contain methods with bodies.
+    - **The Stream API** — process the elements of a collection by chaining steps such as `filter`, `map` and `collect`.
+    - **`Optional`** — a small container that either holds a value or is empty, used instead of returning `null`.
+    - **The Date and Time API** — the package `java.time`, with immutable types such as `LocalDate`, replacing `Date` and `Calendar`.
+
+    The style these features enable is called **functional style**: you describe *what* result you want by combining small functions, instead of writing out *how* to loop and update variables.
+  intermediate: |
+    The features were not chosen independently. Each one needs the others.
+
+    - A **lambda** has no type of its own, so it needs a target: a **functional interface**. Existing one-method interfaces — `Runnable`, `Comparator`, `Callable` — qualified immediately, and `java.util.function` added general-purpose shapes so that APIs would not each invent their own.
+    - **Streams** are only pleasant because the function passed to each step can be a lambda. With anonymous classes, a three-step pipeline would be thirty lines.
+    - To start a pipeline, every collection needed a `stream()` method. Adding an abstract method to `Collection` would have broken every implementation ever written outside the JDK. **Default methods** exist to solve precisely this: `stream()`, `forEach`, `removeIf` and `List.sort` were added with bodies, so old classes inherited them.
+    - Stream operations such as `findFirst` or `max` may have no answer. **`Optional`** is their return type.
+    - **Method references** are a shorthand for the commonest lambdas, the ones that only pass their arguments on.
+
+    Java 8 also brought changes that are less visible in everyday code:
+
+    - `CompletableFuture`, for composing asynchronous steps.
+    - New methods on existing types: `Map.computeIfAbsent`, `getOrDefault` and `merge`, `String.join`, `Comparator.comparing`.
+    - `Base64`, `StringJoiner`, `Arrays.parallelSort`, `LongAdder` and `StampedLock`.
+    - Repeating annotations and annotations on type uses.
+    - The Nashorn JavaScript engine, which was later deprecated (Java 11) and removed (Java 15).
+    - In HotSpot, the permanent generation was removed; class metadata moved to **Metaspace** in native memory.
+  advanced: |
+    **Java did not become a functional language.** There are no function types: a lambda is always an instance of a nominal interface, and `Function<String, Integer>` is an ordinary generic interface whose method happens to be called `apply`. That design — target typing onto single-method interfaces — is what let two decades of existing libraries accept lambdas without changing. The cost is the family of primitive specialisations (`IntFunction`, `ToIntFunction`, `IntPredicate`…), needed because generics cannot take primitive type arguments.
+
+    **The machinery came from Java 7.** `invokedynamic` was added to the JVM in 2011 for dynamic languages. Java 8 was the first time `javac` used it for the Java language itself: a lambda compiles to a private method plus an `invokedynamic` call site, not to an inner class.
+
+    **The timeline.** Java 5 (2004) brought generics, enums, annotations and the enhanced `for`. Java 6 (2006) and 7 (2011) changed the language little. Lambdas were at one stage planned for Java 7 and deferred; the module system was planned for Java 8 and deferred to Java 9 (2017). After Java 9 the platform moved to a release every six months, with long-term-support releases at 11, 17, 21 and 25. Java 8 itself stayed in service unusually long, which is why "does it run on 8?" was a real question for years and why so much documentation still shows Java 8 spellings such as `collect(Collectors.toList())`.
+
+    **What the functional style buys you in practice.** A pipeline whose functions have no side effects can be reordered, fused into one pass, stopped early or split across threads by the library, because nothing outside can observe the difference. A loop that updates outside variables fixes the order of every step. This is the reason the stream documentation insists on stateless, non-interfering functions — it is not a matter of taste.
+
+examples:
+  - title: "The same task, before and after Java 8"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.Collections;
+      import java.util.Comparator;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> cities = List.of("Pune", "Oslo", "Lima", "Cairo", "Quito");
+
+              List<String> before = new ArrayList<>();
+              for (String city : cities) {
+                  if (city.length() == 4) {
+                      before.add(city.toUpperCase());
+                  }
+              }
+              Collections.sort(before, new Comparator<String>() {
+                  @Override
+                  public int compare(String a, String b) {
+                      return a.compareTo(b);
+                  }
+              });
+              System.out.println(before);
+
+              List<String> after = cities.stream()
+                      .filter(city -> city.length() == 4)
+                      .map(String::toUpperCase)
+                      .sorted()
+                      .toList();
+              System.out.println(after);
+          }
+      }
+    notes:
+      - { lines: "10-15", text: "Imperative style: a result list declared up front, a loop, a test and an `add`. The reader has to run the loop mentally to learn what it is for." }
+      - { lines: "16-21", text: "Passing behaviour before Java 8: an anonymous class of six lines whose only content is `a.compareTo(b)`." }
+      - { lines: "24-28", text: "Functional style: each line names one step. `city -> city.length() == 4` is a lambda, `String::toUpperCase` is a method reference, and `stream()` is a default method that `Collection` gained in Java 8." }
+      - { lines: "8", text: "`List.of` (Java 9) and `toList()` on line 28 (Java 16) are later conveniences. In Java 8 itself these were `Arrays.asList(...)` and `collect(Collectors.toList())`." }
+    output: |
+      [LIMA, OSLO, PUNE]
+      [LIMA, OSLO, PUNE]
+  - title: "Six Java 8 features in one short program"
+    runnable: true
+    code: |
+      import java.time.LocalDate;
+      import java.util.ArrayList;
+      import java.util.List;
+      import java.util.Optional;
+
+      public class Main {
+          interface Greeter {
+              String name();
+
+              default String greet() {
+                  return "Hello, " + name();
+              }
+          }
+
+          public static void main(String[] args) {
+              Greeter greeter = () -> "Java 8";
+              System.out.println(greeter.greet());
+
+              List<Integer> years = new ArrayList<>(List.of(2011, 2004, 2014, 2006));
+              years.sort(Integer::compare);
+              System.out.println(years);
+
+              Optional<Integer> firstAfter2010 = years.stream()
+                      .filter(year -> year > 2010)
+                      .findFirst();
+              System.out.println(firstAfter2010.map(year -> "first after 2010: " + year).orElse("none"));
+
+              LocalDate release = LocalDate.of(2014, 3, 18);
+              System.out.println(release.getDayOfWeek() + ", ten years on: " + release.plusYears(10));
+          }
+      }
+    notes:
+      - { lines: "7-13", text: "`Greeter` has one abstract method, so it is a **functional interface**. `greet` is a **default method**: an interface method with a body." }
+      - { lines: "16", text: "A **lambda** implements `name()`. The default method `greet` comes along for free." }
+      - { lines: "20", text: "`List.sort` is itself a default method added in Java 8. `Integer::compare` is a **method reference** standing for `(a, b) -> Integer.compare(a, b)`." }
+      - { lines: "23-26", text: "A **stream** pipeline. `findFirst` returns an **`Optional`** because there might be no year after 2010; `map` and `orElse` deal with both cases without a `null` check." }
+      - { lines: "28-29", text: "**`java.time`**: `LocalDate` is immutable, months are numbered from 1, and `plusYears` returns a new date." }
+    output: |
+      Hello, Java 8
+      [2004, 2006, 2011, 2014]
+      first after 2010: 2011
+      TUESDAY, ten years on: 2024-03-18
+
+useCases:
+  - "Reading any modern Java code base: Spring, Jakarta EE, testing libraries and the JDK itself expose APIs built on lambdas, streams and `Optional`."
+  - "Maintaining or migrating a Java 6 or 7 code base, where knowing which idiom replaced which tells you what to modernise first."
+  - "Answering the standard interview opener: what changed in Java 8, and why did those changes come together?"
+  - "Judging a version requirement: a library that needs Java 8 needs lambdas and default methods in its callers; nothing older can use it."
+
+mistakes:
+  - title: "Believing Java became a functional language"
+    detail: "Java has no function types. A lambda is an object that implements an interface, generics still cannot hold primitives, and nothing stops a lambda from changing a field. Code written as if the compiler enforced purity will be surprised."
+    fix: "Think of Java 8 as adding a functional *style* to an object-oriented language. Keeping functions free of side effects is your discipline, not the compiler's."
+  - title: "Rewriting every loop as a stream"
+    detail: "A stream is clearer when the work is a chain of select, transform and collect steps. A loop that needs `break` on a complex condition, updates several variables or throws checked exceptions usually becomes harder to read as a pipeline."
+    fix: "Use a stream when it reads as a description of the result. Keep the loop when the pipeline needs contortions."
+  - title: "Confusing java.util.stream with java.io streams"
+    detail: "`InputStream` and `OutputStream` move bytes to and from files and sockets. `java.util.stream.Stream` processes a sequence of objects. They share a word and nothing else."
+    fix: "Read `Stream<T>` as *a pipeline over elements*, never as a source of bytes."
+  - title: "Continuing to use Date and Calendar in new code"
+    detail: "`java.util.Date` is mutable, counts months from zero through `Calendar` and has no notion of a date without a time. Every one of these has caused production bugs."
+    fix: "Use `java.time` — `LocalDate`, `LocalDateTime`, `Instant`, `ZonedDateTime` — and convert at the boundary when an old API demands a `Date`."
+  - title: "Treating Java 8 as the current version"
+    detail: "Java 8 is more than a decade old. Tutorials that stop there miss `var`, records, switch expressions, text blocks, sealed types, pattern matching and virtual threads, and they teach spellings such as `collect(Collectors.toList())` that newer releases shortened."
+    fix: "Learn the Java 8 features as the foundation, then the changes since. Check which release your project compiles for before copying an idiom."
+
+bestPractices:
+  - "Learn lambdas and functional interfaces before streams; a pipeline is unreadable until the functions passed to it are familiar."
+  - "Prefer the standard interfaces in `java.util.function` over declaring your own one-method interface."
+  - "Return `Optional` from a method that may have no result; do not use it for fields or parameters."
+  - "Use `java.time` for every new date or time value."
+  - "Keep the functions you pass to streams free of side effects, so the library is free to be lazy or parallel."
+  - "When you read old code, recognise the pre-Java 8 idiom and what replaced it: anonymous class, lambda; loop with a result list, stream; `null` return, `Optional`; `Date`, `java.time`."
+
+comparison:
+  title: "Imperative style and functional style"
+  columns: ["Aspect", "Imperative (loops)", "Functional style (Java 8)"]
+  rows:
+    - ["You write", "How to traverse and what to update", "What result you want, as a chain of steps"]
+    - ["Behaviour is passed as", "An anonymous class", "A lambda or a method reference"]
+    - ["State", "Variables that change as the loop runs", "Values that flow from one step to the next"]
+    - ["Who controls iteration", "Your code", "The library"]
+    - ["Stopping early", "break", "A short-circuiting operation such as findFirst or limit"]
+    - ["Going parallel", "Threads and locks written by hand", "One call, if the functions have no side effects"]
+    - ["Still the better choice when", "Complex control flow, checked exceptions, several results at once", "Select, transform and collect"]
+
+interview:
+  - q: "What are the main features introduced in Java 8?"
+    a: "Lambda expressions, functional interfaces with the `java.util.function` package, method and constructor references, default and static methods in interfaces, the Stream API, `Optional`, and the `java.time` Date and Time API. Also `CompletableFuture`, new collection methods such as `Map.computeIfAbsent` and `forEach`, repeating and type annotations, the Nashorn JavaScript engine (since removed) and the replacement of PermGen by Metaspace."
+  - q: "Why were default methods added in the same release as lambdas and streams?"
+    a: "Streams needed new methods on existing interfaces — `Collection.stream()`, `Iterable.forEach`. Adding abstract methods would have broken every class outside the JDK that implemented those interfaces. A default method carries a body, so existing implementations inherit it and keep compiling and running."
+  - q: "Is Java a functional programming language since Java 8?"
+    a: "No. It is an object-oriented language that supports a functional style. Lambdas are instances of functional interfaces rather than values of a function type, mutation is unrestricted, and purity is not enforced. What Java 8 added is the ability to pass behaviour concisely and library APIs designed around it."
+  - q: "What is the difference between imperative and functional style?"
+    a: "Imperative code states how to compute a result step by step, with loops and variables that change. Functional-style code states what the result is as a composition of functions — filter, map, reduce — over values that are not modified, and leaves the iteration to the library."
+  - q: "What happened to PermGen in Java 8?"
+    a: "HotSpot's permanent generation, a fixed-size heap region for class metadata, was removed. Class metadata now lives in Metaspace, which is allocated from native memory and grows on demand, limited by `-XX:MaxMetaspaceSize` if set. The `-XX:MaxPermSize` flag no longer has any effect."
+
+exercise:
+  title: "Modernise one loop"
+  prompt: |
+    The program builds a list with a pre-Java 8 loop.
+
+    - Replace the loop and the `ArrayList` with one stream pipeline that produces the same list.
+    - Add a second line of output: the number of features whose name contains a space or a dot, computed with a stream that ends in `count()`.
+
+    When you are done, `main` should contain no `for` and no `if`.
+  starter: |
+    import java.util.ArrayList;
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<String> features = List.of("lambdas", "streams", "Optional", "java.time", "default methods");
+
+            List<String> shortNames = new ArrayList<>();
+            for (String feature : features) {
+                if (feature.length() <= 8) {
+                    shortNames.add(feature.toUpperCase());
+                }
+            }
+            System.out.println(shortNames);
+        }
+    }
+  expectedOutput: |
+    [LAMBDAS, STREAMS, OPTIONAL]
+    2
+  hints:
+    - "The `if` becomes `filter(feature -> feature.length() <= 8)` and the body of the loop becomes `map(String::toUpperCase)`."
+    - "End the first pipeline with `.toList()` and assign the result to `shortNames`."
+    - "For the count, the test is `feature.contains(\" \") || feature.contains(\".\")`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which of these was **not** introduced in Java 8?"
+    options:
+      - "Lambda expressions"
+      - "The `var` keyword for local variables"
+      - "The Stream API"
+      - "Default methods in interfaces"
+    answer: 1
+    explain: "`var` arrived in Java 10. The other three are Java 8 features, and they depend on each other: streams take lambdas, and `Collection.stream()` is a default method."
+  - type: mcq
+    prompt: "Why could `stream()` be added to the `Collection` interface in Java 8 without breaking existing classes that implement it?"
+    options:
+      - "Because it is a default method: it has a body in the interface, so existing implementations inherit it"
+      - "Because every collection class in the world was recompiled for Java 8"
+      - "Because it is a static method and is called as `Collection.stream(list)`"
+      - "Because lambdas implement it automatically"
+    answer: 0
+    explain: "A default method supplies an implementation in the interface itself. A class compiled years earlier inherits it without change. `stream()` is an instance method, called as `list.stream()`, so the static-method option is wrong."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<Integer> numbers = List.of(5, 12, 8, 20);
+              int total = numbers.stream()
+                      .filter(n -> n > 6)
+                      .mapToInt(n -> n * 2)
+                      .sum();
+              System.out.println(total);
+          }
+      }
+    options:
+      - "45"
+      - "90"
+      - "80"
+      - "40"
+    answer: 2
+    explain: "`filter` keeps 12, 8 and 20. Each is doubled to 24, 16 and 40, and the sum is 80. The answer 90 doubles all four numbers, forgetting the filter; 40 forgets the doubling."
+  - type: mcq
+    prompt: "A method may or may not find a matching customer. Which return type did Java 8 introduce for this situation?"
+    options:
+      - "`Customer`, returning `null` when nothing is found"
+      - "`Optional<Customer>`"
+      - "`Stream<Customer>`"
+      - "`Supplier<Customer>`"
+    answer: 1
+    explain: "`Optional<Customer>` states in the signature that the result may be absent and gives the caller `map`, `orElse` and `ifPresent` to handle both cases. Returning `null` is the practice it was designed to replace."
+
+related: [lambda-expressions, functional-interfaces, stream-pipeline, interface-default-and-static-methods, optional, java-8-date-time-evolution]
+references:
+  - { label: "JDK 8 — features and JEPs", url: "https://openjdk.org/projects/jdk8/features" }
+  - { label: "JEP 126 — Lambda Expressions and Virtual Extension Methods", url: "https://openjdk.org/jeps/126" }
+  - { label: "JEP 107 — Bulk Data Operations for Collections", url: "https://openjdk.org/jeps/107" }
+  - { label: "JEP 150 — Date and Time API", url: "https://openjdk.org/jeps/150" }
+  - { label: "JEP 122 — Remove the Permanent Generation", url: "https://openjdk.org/jeps/122" }
+  - { label: "Lambda expressions — dev.java", url: "https://dev.java/learn/lambdas/" }

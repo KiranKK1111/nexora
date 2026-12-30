@@ -1,0 +1,17 @@
+id: "spring-scheduling"
+title: "Scheduling and asynchronous execution"
+summary: "Run a method every minute with `@Scheduled`, or hand a slow call to another thread with `@Async`. Understand the executors behind both, what happens when a run overlaps the next, and why a scheduled job fires once per instance when the service is scaled out."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Schedule work with a fixed rate, a fixed delay and a cron expression, and explain how they differ."
+  - "Configure the scheduler and async executors instead of relying on defaults."
+  - "Handle exceptions and return values from `@Async` methods."
+  - "Prevent a job from running on every replica at once with a distributed lock."
+prerequisites:
+  - "spring-aop"
+  - "spring-boot-externalized-configuration"
+covers:
+  - "r14.scheduling"

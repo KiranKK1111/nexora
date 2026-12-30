@@ -1,0 +1,17 @@
+id: "records-in-depth"
+title: "Records in depth"
+summary: "Use records as transparent carriers of immutable data — final in Java 16 after previews in 14 and 15 — and go beyond the basics: compact constructors for validation, static factories, nested and local records, and their role in pattern matching."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "List what the compiler generates for a record and what a record may not declare."
+  - "Validate and normalise components in a compact canonical constructor."
+  - "Explain why records are shallowly immutable and how to defend against a mutable component."
+  - "Decide when a record is the right model and when a class is."
+  - "Implement interfaces with records and use local records as intermediate results in a stream."
+prerequisites: []
+covers:
+  - "r11.java-14-records-and-switch-evolution"
+  - "r11.java-15-16-records-and-pattern-matching-evolution"

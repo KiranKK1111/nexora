@@ -1,0 +1,18 @@
+id: "completable-future"
+title: "CompletableFuture"
+summary: "A `Future` can only be waited for. A `CompletableFuture` (Java 8) can be told what to do next: transform the result, chain another asynchronous call, combine two results, recover from a failure — all without blocking a thread."
+classification: "modern"
+difficulty: "advanced"
+minutes: 45
+status: "outline"
+objectives:
+  - "Start asynchronous work with `supplyAsync` and attach `thenApply`, `thenAccept` and `thenCompose` stages."
+  - "Combine independent results with `thenCombine`, `allOf` and `anyOf`."
+  - "Handle failures with `exceptionally`, `handle` and `whenComplete`, and explain how an exception travels down a chain."
+  - "Tell which thread runs a stage, and what the `Async` variants and an explicit executor change."
+  - "Add timeouts with `orTimeout` and `completeOnTimeout` (Java 9)."
+prerequisites:
+  - "callable-and-future"
+  - "thread-pools"
+covers:
+  - "r09.completablefuture"

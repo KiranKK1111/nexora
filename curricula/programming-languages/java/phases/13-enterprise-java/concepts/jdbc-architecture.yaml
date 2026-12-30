@@ -1,0 +1,14 @@
+id: "jdbc-architecture"
+title: "JDBC architecture"
+summary: "JDBC is a set of interfaces in `java.sql` and `javax.sql`; the database vendor supplies the classes behind them. Follow one query from your code through `DriverManager` or a `DataSource`, the driver and the network to the database and back."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Name the main JDBC interfaces and say which side, the JDK or the driver, provides each."
+  - "Trace the objects involved in running one query: `Connection`, `Statement`, `ResultSet`."
+  - "Explain why application code compiled against JDBC runs unchanged on a different database driver."
+prerequisites: []
+covers:
+  - "r13.jdbc-architecture"

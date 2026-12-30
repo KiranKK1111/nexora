@@ -1,0 +1,18 @@
+id: "java-8-date-time-evolution"
+title: "java.time: how Java fixed dates and times"
+summary: "Understand the Java 8 Date and Time API as an evolution story: what was wrong with `Date` and `Calendar`, how the Joda-Time-inspired `java.time` separates local, zoned and machine time into immutable types, and how to move between old and new."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Name the design faults of `java.util.Date` and `Calendar` that `java.time` corrects."
+  - "Choose between `LocalDate`, `LocalTime`, `LocalDateTime`, `ZonedDateTime` and `Instant`."
+  - "Create values with `of` and `now`, read their fields and do arithmetic with `plus` and `minus`."
+  - "Measure a date-based amount with `Period` and test a leap year with `Year.isLeap`."
+  - "Attach a zone with `ZoneId` and convert legacy `Date` values with `toInstant`."
+prerequisites: []
+covers:
+  - "r11.date-and-time-api"
+  - "n03.date-time-api"
+  - "n03.period-year-zone"

@@ -1,0 +1,17 @@
+id: "integration-testing"
+title: "Integration testing"
+summary: "Unit tests prove the pieces; integration tests prove they work together and with the real database, file system or HTTP endpoint. Decide what to cover at this level, keep the tests independent of each other, and run them in a separate build step."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Explain which defects only an integration test can catch, such as wrong SQL, mapping and configuration."
+  - "Balance unit, integration and end-to-end tests for feedback speed and confidence."
+  - "Separate integration tests from unit tests in Maven (Failsafe) and Gradle (a dedicated test suite)."
+  - "Isolate test data so that tests pass in any order."
+prerequisites:
+  - "mockito"
+  - "maven-lifecycle-and-plugins"
+covers:
+  - "r12.integration-testing"

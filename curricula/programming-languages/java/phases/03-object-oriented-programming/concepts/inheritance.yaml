@@ -1,0 +1,517 @@
+id: inheritance
+title: "Inheritance"
+summary: "Build a new class on top of an existing one with `extends`. See that a child object carries its parent's fields inside it, and what a parent-typed reference lets you do with it."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Declare a subclass with `extends` and say which members it gains."
+  - "Explain why a subclass object contains the fields of every class above it."
+  - "Predict what a parent-typed reference to a child object can and cannot call."
+  - "Explain why a Java class has exactly one direct superclass."
+  - "Recognise the declarations the compiler rejects: cycles, two superclasses, extending a final class."
+prerequisites: [classes-and-objects, fields-and-methods, constructors, access-modifiers]
+covers:
+  - r03.inheritance
+  - n06.is-a-relationship
+  - n06.multiple-inheritance
+  - n06.cyclic-inheritance
+
+why: |
+  A payroll program has employees. Then it needs managers, who are employees with a team. Without inheritance you copy the `Employee` class, rename it `Manager` and add a field. Now every fix to the name or salary logic must be made twice, and a method written to accept an `Employee` refuses a `Manager` even though a manager plainly is one.
+
+  Inheritance lets `Manager` say "I am an `Employee`, plus this". The shared code exists once, and anything that works with an `Employee` works with a `Manager` without being changed.
+
+analogy: |
+  A general job contract lists the terms every employee has: name, salary, notice period. A manager's contract does not repeat those pages. It says "everything in the general contract applies, and in addition: a team and a budget".
+
+  The general contract is the **superclass**, the manager's addendum is the **subclass**, and the signed bundle one manager holds is the **object**: one bundle, containing both sets of terms.
+
+explain:
+  beginner: |
+    `class Manager extends Employee` creates a new class from an existing one.
+
+    - `Employee` is the **superclass** (also called parent or base class).
+    - `Manager` is the **subclass** (child or derived class).
+
+    A `Manager` object has every field and method that `Employee` declares, plus whatever `Manager` adds. You write only the difference.
+
+    The test for using `extends` is the phrase **IS-A**: a manager *is an* employee, a truck *is a* vehicle. If the sentence sounds wrong ("a car is an engine"), inheritance is the wrong tool.
+
+    Because a manager is an employee, an `Employee` variable may hold a `Manager` object: `Employee e = new Manager();`. Through `e` you can use only what `Employee` declares, because that is all the compiler can promise about an arbitrary employee.
+  intermediate: |
+    What a subclass gets from its superclass:
+
+    - **Fields and methods** that are `public`, `protected`, or package-private when both classes share a package. They can be used as if declared in the subclass.
+    - **Private members** are not accessible by name from the subclass. The private *fields* still exist inside every subclass object, and the inherited methods that use them keep working.
+    - **Constructors are not inherited.** Each class declares its own, and a subclass constructor must call a superclass constructor — the next lesson covers how.
+
+    A class has **exactly one** direct superclass. Write no `extends` and the superclass is `java.lang.Object`, so every class sits somewhere under `Object`. Chains may be as long as you like (`Puppy extends Dog extends Animal`: multilevel), and one class may have many subclasses (hierarchical).
+
+    `class C extends A, B` does not compile. If `A` and `B` both declared a field `id` or a method `start()` with a body, a `C` object would have two conflicting versions and no rule for choosing — the **diamond problem**. Java avoids it by allowing one superclass only. A class can still take on many *types* by implementing interfaces, covered later in this phase.
+
+    The compiler also rejects:
+
+    - **Cyclic inheritance** — `class A extends A`, or `A extends B` with `B extends A`.
+    - Extending a **`final` class** such as `String`.
+
+    A superclass reference can hold a subclass object, never the reverse: `Manager m = new Employee();` is a compile error, because that object has no `teamSize`.
+  advanced: |
+    The Java Language Specification says private members are "not inherited", meaning the subclass cannot name them. Physically, the layout of a subclass instance is the superclass layout followed by the subclass's own fields, private ones included. That prefix property is what makes a parent-typed reference to a child object safe: code compiled against `Employee` finds `name` at the same offset in a `Manager`.
+
+    Inheritance is the tightest coupling Java offers. A subclass depends on the superclass's implementation, not only on its public behaviour: if `addAll` in the parent is implemented by calling `add`, a subclass that overrides both counts every element twice, and a later release that changes that internal call breaks the subclass without any signature changing. This is the **fragile base class** problem, and the reason for the advice "design and document for inheritance, or else prohibit it" (`final`) and "prefer composition to inheritance" when you only want to reuse code.
+
+    Between "open to everyone" and `final` there is a middle setting: a **sealed** class (since Java 17) names the subclasses it permits. A later phase covers it.
+
+    Static members are inherited too, in the sense that `Manager.someStaticOfEmployee` compiles, but they stay a single shared copy that belongs to the superclass.
+
+walkthrough:
+  title: "One hierarchy, one object"
+  code: |
+    class Employee {
+        String name;
+        int salary;
+
+        void describe() {
+            System.out.println(name + " earns " + salary);
+        }
+    }
+
+    class Manager extends Employee {
+        int teamSize;
+
+        void report() {
+            System.out.println(name + " leads " + teamSize + " people");
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Manager m = new Manager();
+            m.name = "Asha";
+            m.salary = 9000;
+            m.teamSize = 4;
+            m.describe();
+            m.report();
+            Employee e = m;
+            e.describe();
+        }
+    }
+  steps:
+    - title: "Employee already has a parent"
+      body: "`Employee` names no superclass, so the compiler gives it one: `Object`. Every class you write is part of a single tree whose root is `Object`."
+      lines: [1, 2, 3, 4, 5, 6, 7, 8]
+      scene:
+        kind: flow
+        nodes:
+          - { id: object, label: "Object", sub: "root of every class", col: 1, row: 0, tone: neutral }
+          - { id: employee, label: "Employee", sub: "name, salary", col: 1, row: 1, tone: blue, state: active }
+        edges:
+          - { from: employee, to: object, label: "extends" }
+    - title: "Manager extends Employee"
+      body: "`extends Employee` hangs `Manager` under `Employee`. The class body lists only what is new: one field and one method. Everything above it in the chain comes along."
+      lines: [10, 11, 12, 13, 14, 15, 16]
+      callout: { kind: insight, text: "Read the arrow as IS-A. A Manager is an Employee, and an Employee is an Object, so a Manager is an Object too." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: object, label: "Object", sub: "root of every class", col: 1, row: 0, tone: neutral, state: dim }
+          - { id: employee, label: "Employee", sub: "name, salary", col: 1, row: 1, tone: blue, state: done }
+          - { id: manager, label: "Manager", sub: "adds teamSize", col: 1, row: 2, tone: green, state: active }
+        edges:
+          - { from: employee, to: object, label: "extends" }
+          - { from: manager, to: employee, label: "extends", state: active }
+    - title: "new Manager() makes ONE object"
+      body: "There is no separate `Employee` object hidden somewhere. The single `Manager` object has room for the fields declared in `Employee` and the field declared in `Manager`, all at their default values."
+      lines: [20]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: m, type: Manager, ref: mgr, state: new }
+        heap:
+          - id: mgr
+            type: Manager
+            state: new
+            note: "name, salary: declared in Employee · teamSize: declared in Manager"
+            fields:
+              - { name: name, type: String, value: "null" }
+              - { name: salary, type: int, value: "0" }
+              - { name: teamSize, type: int, value: "0" }
+    - title: "Inherited fields are used like its own"
+      body: "`m.name` and `m.salary` compile even though `Manager` never declares them. The inherited fields and the new one are set in exactly the same way."
+      lines: [21, 22, 23]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: m, type: Manager, ref: mgr }
+        heap:
+          - id: mgr
+            type: Manager
+            state: changed
+            note: "name, salary: declared in Employee · teamSize: declared in Manager"
+            fields:
+              - { name: name, type: String, ref: s1, state: changed }
+              - { name: salary, type: int, value: "9000", state: changed }
+              - { name: teamSize, type: int, value: "4", state: changed }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "An inherited method runs on this object"
+      body: "`describe()` is written in `Employee`, but it is called on the `Manager` object, so `this` is that object and `name` and `salary` are read from it."
+      lines: [24, 5, 6]
+      output: "Asha earns 9000"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: m, type: Manager, ref: mgr }
+          - frame: "describe()"
+            state: active
+            vars:
+              - { name: this, type: Employee, ref: mgr, state: active }
+        heap:
+          - id: mgr
+            type: Manager
+            state: active
+            note: "name, salary: declared in Employee · teamSize: declared in Manager"
+            fields:
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+              - { name: teamSize, type: int, value: "4" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "Its own method sees both layers"
+      body: "`report()` is declared in `Manager`. It reads `name`, which came from the parent, and `teamSize`, which is its own, with no difference in syntax."
+      lines: [25, 13, 14]
+      output: "Asha earns 9000\nAsha leads 4 people"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: m, type: Manager, ref: mgr }
+          - frame: "report()"
+            state: active
+            vars:
+              - { name: this, type: Manager, ref: mgr, state: active }
+        heap:
+          - id: mgr
+            type: Manager
+            state: active
+            note: "name, salary: declared in Employee · teamSize: declared in Manager"
+            fields:
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+              - { name: teamSize, type: int, value: "4" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "A parent-typed reference, same object"
+      body: "A manager is an employee, so the assignment needs no conversion. Nothing is copied and nothing is cut off: `e` and `m` point at the same `Manager` object."
+      lines: [26]
+      output: "Asha earns 9000\nAsha leads 4 people"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: m, type: Manager, ref: mgr }
+              - { name: e, type: Employee, ref: mgr, state: new }
+        heap:
+          - id: mgr
+            type: Manager
+            note: "name, salary: declared in Employee · teamSize: declared in Manager"
+            fields:
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+              - { name: teamSize, type: int, value: "4" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "The reference type limits the view"
+      body: "`e.describe()` works because `Employee` declares it. The object still has `teamSize` and `report()`, but they cannot be reached through `e`: the compiler only knows that `e` is some employee."
+      lines: [27]
+      output: "Asha earns 9000\nAsha leads 4 people\nAsha earns 9000"
+      callout: { kind: warn, text: "`e.report()` and `e.teamSize` do not compile. The type of the variable decides what you may ask for; the object decides what happens." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: m, type: Manager, ref: mgr, state: dim }
+              - { name: e, type: Employee, ref: mgr, state: active }
+        heap:
+          - id: mgr
+            type: Manager
+            state: active
+            note: "name, salary: declared in Employee · teamSize: declared in Manager"
+            fields:
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+              - { name: teamSize, type: int, value: "4", state: dim }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+
+examples:
+  - title: "One parent, two children"
+    runnable: true
+    code: |
+      class Vehicle {
+          String plate;
+          int wheels;
+
+          void describe() {
+              System.out.println(plate + " has " + wheels + " wheels");
+          }
+      }
+
+      class Car extends Vehicle {
+          int seats;
+      }
+
+      class Truck extends Vehicle {
+          int loadKg;
+
+          void load() {
+              System.out.println(plate + " carries " + loadKg + " kg");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Car car = new Car();
+              car.plate = "KA-01";
+              car.wheels = 4;
+              car.seats = 5;
+
+              Truck truck = new Truck();
+              truck.plate = "MH-12";
+              truck.wheels = 6;
+              truck.loadKg = 8000;
+
+              car.describe();
+              truck.describe();
+              truck.load();
+          }
+      }
+    notes:
+      - { lines: "10-12", text: "`Car` adds one field. `plate`, `wheels` and `describe()` come from `Vehicle`." }
+      - { lines: "14", text: "A second subclass of the same parent. `Car` and `Truck` are siblings: neither inherits anything from the other." }
+      - { lines: "34-35", text: "`describe()` is written once and works for both kinds of vehicle. Fix it in `Vehicle` and both are fixed." }
+    output: |
+      KA-01 has 4 wheels
+      MH-12 has 6 wheels
+      MH-12 carries 8000 kg
+  - title: "Three references, one object"
+    runnable: true
+    code: |
+      class Account {
+          int balance;
+
+          void deposit(int amount) {
+              balance = balance + amount;
+          }
+      }
+
+      class SavingsAccount extends Account {
+          int ratePercent = 4;
+
+          void addInterest() {
+              balance = balance + balance * ratePercent / 100;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              SavingsAccount savings = new SavingsAccount();
+              savings.deposit(1000);
+              savings.addInterest();
+
+              Account account = savings;
+              account.deposit(500);
+              System.out.println(account.balance);
+              System.out.println(savings.balance);
+              Object anything = savings;
+              System.out.println(anything == account);
+          }
+      }
+    notes:
+      - { lines: "13", text: "The subclass's method updates a field declared in the superclass." }
+      - { lines: "23-24", text: "`account` is typed `Account` but refers to the savings object, so the deposit changes the one balance. `account.addInterest()` would not compile." }
+      - { lines: "27-28", text: "Every class descends from `Object`, so an `Object` variable can hold anything. `==` confirms both variables refer to the same object." }
+    output: |
+      1540
+      1540
+      true
+  - title: "Declarations the compiler rejects"
+    runnable: false
+    code: |
+      class A extends B { }
+      class B extends A { }
+
+      final class Token { }
+      class SpecialToken extends Token { }
+
+      class Printer { }
+      class Scanner { }
+      class Copier extends Printer, Scanner { }
+
+      class Employee { }
+      class Manager extends Employee { }
+      class Payroll {
+          Manager boss = new Employee();
+      }
+    notes:
+      - { lines: "1-2", text: "Cyclic inheritance: each class would have to exist before the other. `javac` reports `cyclic inheritance involving A`." }
+      - { lines: "5", text: "`Token` is `final`, so nothing may extend it: `cannot inherit from final Token`." }
+      - { lines: "9", text: "A class has one direct superclass. A comma after `extends Printer` is a syntax error." }
+      - { lines: "14", text: "A plain `Employee` is not a `Manager`: `incompatible types`. Only the child-to-parent direction is automatic." }
+
+useCases:
+  - "Framework base classes: you extend a class the framework provides and it calls your object as one of its own."
+  - "The exception hierarchy: every error type extends `Throwable`, so one handler can accept a whole family."
+  - "Domain variants that truly are a kind of the general thing: `SavingsAccount` and `CurrentAccount` under `Account`."
+  - "Shared test fixtures: a base test class that sets up what several test classes need."
+
+mistakes:
+  - title: "Using extends only to reuse code"
+    detail: "`class Stack extends ArrayList` gets the storage for free, but also every list method, so callers can insert into the middle of your stack. A stack is not a list; it only needs one."
+    fix: "Use inheritance for IS-A. For reuse, hold the other object in a field and call it (composition, covered later in this phase)."
+  - title: "Expecting constructors to be inherited"
+    detail: "`Employee` has a constructor `Employee(String name)`, yet `new Manager(\"Asha\")` does not compile. Constructors belong to the class that declares them."
+    fix: "Declare the constructor in `Manager` and pass the value up with `super(name)`."
+  - title: "Assuming private fields are gone in the subclass"
+    detail: "A private field of the parent cannot be named in the child, so it looks as if it was not inherited. It is still inside every child object and the parent's methods still use it."
+    fix: "Reach it through the parent's public or protected methods. Do not redeclare a field with the same name."
+  - title: "Assigning a parent object to a child variable"
+    detail: "`Manager m = new Employee();` fails to compile: the object has no `teamSize` and no `report()`."
+    fix: "Assign child objects to parent-typed variables, not the other way round."
+
+bestPractices:
+  - "Say the sentence aloud: \"a Manager is an Employee\". If it is false or only sometimes true, do not use `extends`."
+  - "Keep hierarchies shallow. Two or three levels are easy to hold in your head; six are not."
+  - "Put what is common in the superclass and only the difference in the subclass."
+  - "Keep superclass fields private and offer methods; a subclass that touches parent fields directly breaks when the parent changes."
+  - "Mark a class `final` unless you have designed and documented it to be extended."
+  - "Declare variables and parameters with the most general type that offers the methods you need."
+
+comparison:
+  title: "Shapes of inheritance in Java"
+  columns: ["Shape", "Example", "Allowed for classes?"]
+  rows:
+    - ["Single", "`Manager extends Employee`", "Yes"]
+    - ["Multilevel", "`Puppy extends Dog`, `Dog extends Animal`", "Yes, to any depth"]
+    - ["Hierarchical", "`Car` and `Truck` both extend `Vehicle`", "Yes"]
+    - ["Multiple", "`Copier extends Printer, Scanner`", "No — one superclass only; use interfaces for several types"]
+    - ["Cyclic", "`A extends B`, `B extends A`", "No — compile error"]
+
+interview:
+  - q: "Why does Java not support multiple inheritance of classes?"
+    a: "Two superclasses could each supply a field or a method body with the same name, and the subclass would have two conflicting versions with no rule for choosing between them (the diamond problem). Java allows one superclass, which keeps object layout and method lookup simple, and offers interfaces for taking on several types."
+  - q: "Are private members inherited?"
+    a: "By the language specification's definition no: a subclass cannot access them by name. The private fields are nevertheless part of every subclass object, and inherited non-private methods that use them work normally."
+  - q: "Are constructors inherited?"
+    a: "No. A subclass declares its own constructors, and each of them calls a superclass constructor first, explicitly with `super(...)` or implicitly with a compiler-inserted `super()`."
+  - q: "What is the superclass of a class declared without extends?"
+    a: "`java.lang.Object`. It is the root of the class hierarchy, which is why methods such as `toString` and `equals` exist on every object."
+  - q: "What can you call through a superclass reference that points at a subclass object?"
+    a: "Only the members the superclass type declares; the compiler checks calls against the reference's type. The object itself is unchanged, and overridden methods still run the subclass's version."
+  - q: "What is the fragile base class problem?"
+    a: "A subclass depends on implementation details of its superclass, such as which of its own methods the superclass calls internally. A change to the superclass that keeps every signature can therefore still break subclasses."
+
+exercise:
+  title: "A Student is a Person"
+  prompt: |
+    `Person` is written for you. Add a class `Student` that extends it, with an `int` field `year` and a method `study()` that prints the student's name and year in the format shown.
+
+    In `main`, create a `Student` named `Ravi` in year 2 and call `greet()` and then `study()` on it. Do not copy `greet()` into `Student`.
+  starter: |
+    class Person {
+        String name;
+
+        void greet() {
+            System.out.println("Hi, I am " + name);
+        }
+    }
+
+    // Add class Student here.
+
+    public class Main {
+        public static void main(String[] args) {
+            // Create the student, set name and year, call greet() and study().
+        }
+    }
+  expectedOutput: |
+    Hi, I am Ravi
+    Ravi studies in year 2
+  hints:
+    - "The class header is `class Student extends Person`."
+    - "`name` is inherited, so `study()` can use it directly."
+    - "Declare the variable as `Student`, not `Person`, or `study()` will not be visible."
+
+checkpoint:
+  - type: mcq
+    prompt: "`class C extends B` and `class B extends A`. Each class declares one instance field. What does `new C()` create?"
+    options:
+      - "Three linked objects, one per class"
+      - "One object containing only C's field; the others are looked up in B and A when needed"
+      - "One object containing all three fields"
+      - "One C object and one shared A object used by all instances"
+    answer: 2
+    explain: "An object holds the instance fields of its own class and of every superclass. There is one object per `new`, not one per class in the chain."
+  - type: predict
+    prompt: "What happens when this program is compiled and run?"
+    code: |
+      class Animal {
+          void eat() {
+              System.out.println("eating");
+          }
+      }
+
+      class Cat extends Animal {
+          void purr() {
+              System.out.println("purring");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Animal a = new Cat();
+              a.eat();
+              a.purr();
+          }
+      }
+    options:
+      - "It prints eating, then purring"
+      - "It prints eating, then fails at run time"
+      - "It does not compile"
+      - "It prints purring only"
+    answer: 2
+    explain: "The compiler checks `a.purr()` against the declared type `Animal`, which has no `purr`. That the object happens to be a `Cat` is not something the compiler relies on, so nothing runs at all."
+  - type: mcq
+    prompt: "Why does `class Copier extends Printer, Scanner` not compile?"
+    options:
+      - "Because a class may extend only `final` classes"
+      - "Because a class has exactly one direct superclass, which avoids conflicting inherited state and method bodies"
+      - "Because `Printer` and `Scanner` are not in the same file"
+      - "Because the superclasses must be listed in alphabetical order"
+    answer: 1
+    explain: "Java permits a single superclass so that an object never inherits two competing versions of the same field or method body. Several interfaces can be implemented instead."
+  - type: mcq
+    prompt: "`Employee` declares `private int salary` and a public method `raise(int amount)` that adds to it. `Manager extends Employee`. Which statement is true?"
+    options:
+      - "A Manager object has no salary field"
+      - "Code in Manager can write `salary = 0;`"
+      - "A Manager object contains the salary field, and calling `raise` on it changes that field"
+      - "Manager must redeclare `salary` to use `raise`"
+    answer: 2
+    explain: "Private limits who may *name* the field, not where it exists. The field is inside every Manager object and the inherited `raise` method updates it; Manager's own code just cannot refer to it directly."
+
+related: [super-keyword, method-overriding, runtime-polymorphism, is-a-and-has-a, final-keyword, interfaces]
+references:
+  - { label: "JLS §8.1.4 — Superclasses and subclasses", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.1.4" }
+  - { label: "JLS §8.2 — Class members and inheritance", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.2" }
+  - { label: "Inheritance — dev.java", url: "https://dev.java/learn/inheritance/" }
+  - { label: "JEP 409: Sealed Classes", url: "https://openjdk.org/jeps/409" }

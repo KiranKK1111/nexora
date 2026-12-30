@@ -1,0 +1,315 @@
+id: final-finally-finalize
+title: "final, finally and finalize"
+summary: "Three similar words with unrelated jobs: a modifier that forbids change, a block that always runs, and a deprecated method of `Object` that you should recognise but never write."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "State what `final`, `finally` and `finalize` each do and where each may appear."
+  - "Explain why `finalize` cannot be relied on and why it is deprecated for removal."
+  - "Name what replaces `finalize` in current code."
+prerequisites: [finally-block, try-with-resources]
+covers:
+  - n07.final-finally-finalize
+
+why: |
+  `final`, `finally` and `finalize` differ by a few letters and have nothing else in common. Because they look related, they are routinely confused, and asking for the difference is one of the most common Java interview questions.
+
+  There is a practical reason to get them straight as well. Two of the three are tools you use every day. The third, `finalize`, is a trap: code that relies on it to release a resource appears to work and then leaks under load. You need to be able to recognise it in old code and know what to put in its place.
+
+explain:
+  beginner: |
+    - **`final`** is a modifier. A `final` variable can be assigned only once. A `final` method cannot be overridden. A `final` class cannot be extended.
+    - **`finally`** is a block that belongs to a `try` statement. Its code runs when the `try` statement is left, whether the `try` block finished normally, returned or threw an exception. It holds cleanup code.
+    - **`finalize`** is a method that every object inherits from `Object`. The garbage collector was allowed to call it before reclaiming an object's memory. It is deprecated. Do not write it and do not call it.
+
+    The first is about **what may change**, the second about **what always runs**, the third was about **what happens when an object dies**.
+  intermediate: |
+    **`final`** is checked by the compiler. A `final` field must be assigned exactly once by the time the constructor finishes; a `final` local variable before it is used. `final` freezes the *variable*, not the object: a `final List` can still have elements added. A variable that is never reassigned is *effectively final* even without the keyword, which is what lambdas and try-with-resources require.
+
+    **`finally`** is executed at run time, after the `try` block and any `catch` block, and before control leaves the statement — including when the `try` block executes `return`. It does not run if the JVM stops first, for example through `System.exit`. For closing resources, try-with-resources has largely replaced it.
+
+    **`finalize`** has the signature `protected void finalize() throws Throwable`. The garbage collector calls it at most once per object, at some unspecified time after the object becomes unreachable. That time may be seconds later, minutes later or **never**: a program can exit, or simply never run short of memory, without a single finalizer running. A file or socket released in `finalize` therefore stays open indefinitely. Exceptions thrown inside it are silently ignored.
+
+    `finalize` has been deprecated since Java 9 and **deprecated for removal** since Java 18. Its replacements are try-with-resources with `AutoCloseable` for cleanup at a known moment, and `java.lang.ref.Cleaner` (Java 9) as a last-resort safety net.
+  advanced: |
+    `final` has run-time meaning in two places. The Java Memory Model (JLS §17.5) guarantees that once a constructor has finished without leaking `this`, every thread sees the correctly initialised values of the object's `final` fields without synchronisation — the basis of thread-safe immutable objects. And a `static final` primitive or `String` initialised with a constant expression is a compile-time constant: `javac` copies its value into every class that uses it, so changing the constant requires recompiling those classes.
+
+    `finally` has no dedicated bytecode today. The compiler copies the body of the `finally` block onto every path out of the `try` statement — normal completion, each `return`, each `catch` — and adds a catch-all entry to the method's exception table that runs the copy and rethrows.
+
+    Finalization is costly as well as unreliable. An object whose class overrides `finalize` is registered with the JVM when it is created; when it becomes unreachable it is queued for a finalizer thread, and its memory can be reclaimed only by a later collection, after the method has run. The method can store `this` somewhere reachable and so bring the object back to life, and a subclass's finalizer can obtain a reference to a partially constructed object whose constructor threw — a known attack on security-sensitive classes. JEP 421 added the launcher option `--finalization=disabled` so applications can check that they still work without it.
+
+    A `Cleaner` registers an object together with a cleanup action; the action runs after the object becomes unreachable, or earlier when `clean()` is called explicitly. The action must not hold a reference to the object, or the object can never become unreachable. The established pattern is a class that implements `AutoCloseable`, whose `close()` invokes the cleaning action, with the `Cleaner` only catching the cases where a caller forgot.
+
+examples:
+  - title: "final on a constant, a field, a method and a local variable"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          static final int MAX_ITEMS = 3;
+
+          static class Basket {
+              private final List<String> items = new ArrayList<>();
+
+              final boolean add(String item) {
+                  if (items.size() == MAX_ITEMS) {
+                      return false;
+                  }
+                  items.add(item);
+                  return true;
+              }
+
+              int size() {
+                  return items.size();
+              }
+          }
+
+          public static void main(String[] args) {
+              final Basket basket = new Basket();
+              basket.add("tea");
+              basket.add("rice");
+              System.out.println(basket.size());
+              System.out.println(basket.add("salt"));
+              System.out.println(basket.add("oil"));
+          }
+      }
+    notes:
+      - { lines: "5", text: "`static final` with a constant value: a named constant." }
+      - { lines: "8", text: "The field always refers to the same list. The list itself is not frozen — line 14 adds to it." }
+      - { lines: "10", text: "A `final` method: a subclass of `Basket` could not override `add` to bypass the limit." }
+      - { lines: "24", text: "A `final` local variable. Writing `basket = new Basket();` later in the method would not compile." }
+    output: |
+      2
+      true
+      false
+  - title: "finally runs on both ways out"
+    runnable: true
+    code: |
+      public class Main {
+          static int parse(String text) {
+              try {
+                  System.out.println("parsing " + text);
+                  return Integer.parseInt(text);
+              } catch (NumberFormatException e) {
+                  System.out.println("not a number");
+                  return -1;
+              } finally {
+                  System.out.println("done with " + text);
+              }
+          }
+
+          public static void main(String[] args) {
+              System.out.println(parse("42"));
+              System.out.println(parse("4x"));
+          }
+      }
+    notes:
+      - { lines: "5", text: "The value to return is computed, then `finally` runs, then the method returns." }
+      - { lines: "9-11", text: "The same block runs after the `catch` on the failing call. It is written once and executed on every path." }
+    output: |
+      parsing 42
+      done with 42
+      42
+      parsing 4x
+      not a number
+      done with 4x
+      -1
+  - title: "Legacy: cleanup in finalize"
+    runnable: false
+    code: |
+      // Legacy style. Do not write this in new code.
+      class TempFile {
+          private final String path;
+
+          TempFile(String path) {
+              this.path = path;
+          }
+
+          @Override
+          protected void finalize() throws Throwable {
+              try {
+                  System.out.println("deleting " + path);
+              } finally {
+                  super.finalize();
+              }
+          }
+      }
+    notes:
+      - { lines: "10", text: "Called by the garbage collector some time after the object becomes unreachable — or not at all. Since Java 18 the compiler reports this override as deprecated for removal." }
+      - { lines: "11-15", text: "The old convention: call `super.finalize()` from a `finally` block. All three words appear in this one class, each doing its own unrelated job." }
+  - title: "The replacement: AutoCloseable and try-with-resources"
+    runnable: true
+    code: |
+      public class Main {
+          static class TempFile implements AutoCloseable {
+              private final String path;
+
+              TempFile(String path) {
+                  this.path = path;
+                  System.out.println("created " + path);
+              }
+
+              @Override
+              public void close() {
+                  System.out.println("deleted " + path);
+              }
+          }
+
+          public static void main(String[] args) {
+              try (TempFile file = new TempFile("report.tmp")) {
+                  System.out.println("writing report");
+              }
+              System.out.println("finished");
+          }
+      }
+    notes:
+      - { lines: "11", text: "Cleanup moves from `finalize` to `close`." }
+      - { lines: "17-19", text: "`close` runs at the closing brace, at a moment you can point to, whether the block succeeds or throws. The garbage collector is not involved." }
+    output: |
+      created report.tmp
+      writing report
+      deleted report.tmp
+      finished
+
+useCases:
+  - "`final`: constants, fields of immutable objects, variables captured by lambdas, classes and methods that must not be altered by inheritance."
+  - "`finally`: releasing a lock, restoring a setting, any cleanup that is not a simple `close()`."
+  - "`finalize`: none in new code. You meet it when reading or migrating older libraries, where it should be replaced by `AutoCloseable` and, if needed, a `Cleaner`."
+
+mistakes:
+  - title: "Expecting final to make an object immutable"
+    detail: "`final List<String> names` only stops `names` from being pointed at another list. `names.add(...)` and `names.clear()` still work."
+    fix: "For an unchangeable collection use `List.of(...)` or `List.copyOf(...)`; for your own classes make every field `final` and never expose mutable internals."
+  - title: "Releasing a resource in finalize"
+    detail: "There is no guarantee when the garbage collector runs a finalizer, or that it ever does. Under load the program runs out of file handles or connections long before it runs out of memory."
+    fix: "Implement `AutoCloseable` and open the object in a try-with-resources."
+  - title: "Calling System.gc() to make finalizers run"
+    detail: "`System.gc()` is a request the JVM may ignore, and even a completed collection does not promise that finalizers have run."
+    fix: "Never make correctness depend on garbage collection. Close things explicitly."
+  - title: "Calling finalize() directly"
+    detail: "`object.finalize()` is an ordinary method call. It does not destroy the object or free its memory, and the garbage collector may call the method again later."
+    fix: "Call a real cleanup method such as `close()`."
+
+bestPractices:
+  - "Make fields `final` unless they genuinely have to change."
+  - "Use try-with-resources for anything closeable, and `finally` for the cleanup that remains."
+  - "Never override `finalize`, and never call it."
+  - "When migrating a class that has a finalizer, make it `AutoCloseable` first; add a `Cleaner` only if a forgotten `close()` would leak something outside the Java heap."
+  - "Run old applications with `--finalization=disabled` in testing to find out whether they depend on finalizers."
+
+comparison:
+  title: "The three at a glance"
+  columns: ["Aspect", "`final`", "`finally`", "`finalize`"]
+  rows:
+    - ["What it is", "A modifier keyword", "A block of the `try` statement", "A method of `java.lang.Object`"]
+    - ["Used with", "Variables, methods, classes", "`try`, with or without `catch`", "Objects about to be garbage collected"]
+    - ["Purpose", "Forbid reassignment, overriding or extension", "Run code on every way out of `try`", "Cleanup before an object's memory is reclaimed"]
+    - ["When it acts", "Compile time", "Run time, when the `try` statement is left", "Unspecified; possibly never"]
+    - ["Status", "In everyday use", "In everyday use", "Deprecated for removal since Java 18"]
+
+interview:
+  - q: "What is the difference between final, finally and finalize?"
+    a: "`final` is a modifier: a final variable cannot be reassigned, a final method cannot be overridden and a final class cannot be extended. `finally` is a block attached to `try` whose code runs however the `try` statement is left, and is used for cleanup. `finalize` is a method of `Object` that the garbage collector may call before reclaiming an object; it is unreliable and deprecated for removal."
+  - q: "Why is finalize deprecated?"
+    a: "The JVM gives no guarantee about when a finalizer runs or whether it runs at all, so resources released there can stay open indefinitely. Finalizable objects also cost more to allocate and to collect, exceptions thrown in `finalize` are ignored, and the mechanism allows object resurrection and attacks on partially constructed objects. It was deprecated in Java 9 and deprecated for removal in Java 18 by JEP 421."
+  - q: "What should be used instead of finalize?"
+    a: "Deterministic cleanup: implement `AutoCloseable` and use try-with-resources, so `close()` runs at a known point. Where a safety net for a forgotten `close()` is really needed, typically for native resources, register a cleanup action with `java.lang.ref.Cleaner`."
+  - q: "Does declaring a reference variable final make the object immutable?"
+    a: "No. `final` prevents the variable from being assigned a different reference. The object it refers to can still be modified through its methods unless the class itself is immutable."
+
+exercise:
+  title: "Release on every path"
+  prompt: |
+    `divide` counts a handle as open, does its work and counts it as closed again. When the division throws, the line `open--` is skipped and the program reports a handle that is still open.
+
+    Use `finally` so that `open--` runs on every path out of `divide`. Do not change `main`.
+  starter: |
+    public class Main {
+        static int open = 0;
+
+        static int divide(int a, int b) {
+            open++;
+            int result = a / b;
+            open--;
+            return result;
+        }
+
+        public static void main(String[] args) {
+            System.out.println(divide(10, 2));
+            try {
+                System.out.println(divide(1, 0));
+            } catch (ArithmeticException e) {
+                System.out.println("failed: " + e.getMessage());
+            }
+            System.out.println("still open: " + open);
+        }
+    }
+  expectedOutput: |
+    5
+    failed: / by zero
+    still open: 0
+  hints:
+    - "Wrap the division and the `return` in a `try` block."
+    - "A `try` may be followed directly by `finally`; no `catch` is needed, so the exception still reaches `main`."
+    - "`open++` stays before the `try`: only undo what has actually been done."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which of the three is a method inherited from `java.lang.Object`?"
+    options:
+      - "`final`"
+      - "`finally`"
+      - "`finalize`"
+      - "All three"
+    answer: 2
+    explain: "`finalize()` is a protected method of `Object`. `final` and `finally` are keywords of the language: one is a modifier, the other introduces a block of the `try` statement."
+  - type: predict
+    prompt: "What does this program do?"
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              final List<String> names = new ArrayList<>();
+              names.add("Asha");
+              names.add("Ben");
+              System.out.println(names.size());
+          }
+      }
+    options:
+      - "It prints 2"
+      - "It prints 0"
+      - "It does not compile, because `names` is final"
+      - "It throws UnsupportedOperationException"
+    answer: 0
+    explain: "`final` fixes which list the variable refers to; it does not freeze the list. Only `names = ...` would be rejected by the compiler. An `UnsupportedOperationException` would come from an unmodifiable list such as `List.of()`, which is a property of the object, not of the variable."
+  - type: mcq
+    prompt: "Why is `finalize` unsuitable for closing a file?"
+    options:
+      - "It runs too early, while the file is still in use"
+      - "There is no guarantee when it runs, or that it runs at all"
+      - "It cannot access the object's fields"
+      - "It runs on every garbage collection, closing the file repeatedly"
+    answer: 1
+    explain: "A finalizer runs, if ever, at some unspecified time after the object becomes unreachable, so the file may stay open until the program ends. It is called at most once per object, and it can read the fields — timing is the problem."
+  - type: mcq
+    prompt: "What is the status of `Object.finalize()` in Java 21 and Java 25?"
+    options:
+      - "It is the recommended way to release native resources"
+      - "It has been removed; overriding it is a compile error"
+      - "It still exists but is deprecated for removal; use try-with-resources or `Cleaner` instead"
+      - "It was renamed to `close()`"
+    answer: 2
+    explain: "JEP 421 deprecated finalization for removal in Java 18. The method is still present and finalizers still run by default, but the compiler warns, and a future release will remove the mechanism."
+
+related: [finally-block, try-with-resources, suppressed-exceptions]
+references:
+  - { label: "JEP 421: Deprecate Finalization for Removal", url: "https://openjdk.org/jeps/421" }
+  - { label: "Object.finalize — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" }
+  - { label: "Cleaner — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ref/Cleaner.html" }
+  - { label: "final field semantics — Java Language Specification §17.5", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.5" }

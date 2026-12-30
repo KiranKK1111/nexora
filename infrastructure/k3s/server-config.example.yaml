@@ -1,0 +1,58 @@
+# Example k3s SERVER configuration.
+#
+# Copy to /etc/rancher/k3s/config.yaml on the server BEFORE installing k3s
+# (the installer reads it), adjust the REPLACE lines, then:
+#
+#   curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL=stable sh -
+#
+# Changing it later: edit the file, then `sudo systemctl restart k3s`.
+# Every key here is a k3s command-line flag without the leading dashes.
+
+# The admin kubeconfig (/etc/rancher/k3s/k3s.yaml) is readable by root only.
+write-kubeconfig-mode: "0600"
+
+# Extra names/addresses the API server certificate is valid for. The node's own
+# addresses are included automatically; add the DNS name (if any) that GitHub
+# Actions will use to reach https://<name>:6443.
+tls-san:
+  - k8s.nexora.example.com # REPLACE, or delete this block and use the IP
+
+# Encrypt Kubernetes Secrets (TLS key, registry credential) in the datastore.
+secrets-encryption: true
+
+# NetworkPolicy enforcement is ON by default in k3s (embedded kube-router
+# controller). It is listed here, commented, as a warning: never enable this
+# flag - the sandbox's network isolation depends on that controller.
+# disable-network-policy: true
+
+kubelet-arg:
+  # Fork-bomb protection: no pod may have more than this many processes and
+  # threads. Kubernetes has no per-pod setting for this; it is node-wide.
+  # 1024 is plenty for Traefik, CoreDNS, nginx and a JVM, and far below what it
+  # takes to exhaust the node.
+  - pod-max-pids=1024
+  # Keep CPU and memory back for the operating system and for k3s itself, so
+  # pods cannot starve the machine they run on.
+  - system-reserved=cpu=250m,memory=512Mi
+  - kube-reserved=cpu=250m,memory=512Mi
+  # Start evicting pods (lowest priority first - sandbox Jobs before the site)
+  # while there is still room to do it cleanly.
+  - "eviction-hard=memory.available<256Mi,nodefs.available<10%,imagefs.available<10%"
+  # Reclaim disk from unused images before it becomes an eviction.
+  - image-gc-high-threshold=75
+  - image-gc-low-threshold=60
+
+# ---- More than one node, connected over the public internet ---------------
+# By default pod-to-pod traffic between nodes travels in plain VXLAN. That is
+# fine on a private network. Hostinger VPSs normally reach each other over
+# their PUBLIC addresses, so encrypt node-to-node traffic with WireGuard.
+# Set this on the server at install time (agents pick it up); changing it later
+# means restarting k3s on every node. Needs UDP 51820 open between the nodes.
+# flannel-backend: wireguard-native
+
+# ---- Growing beyond one server -------------------------------------------
+# A single server stores cluster state in SQLite. That is fine for one control
+# plane node. For a highly-available control plane (3 servers) start the FIRST
+# server with embedded etcd instead - this must be decided at install time or
+# migrated later with `--cluster-init`:
+# cluster-init: true

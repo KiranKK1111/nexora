@@ -1,0 +1,17 @@
+id: "linkedlist"
+title: "LinkedList"
+summary: "Watch a doubly linked list at work: each element sits in its own node with links to its neighbours, so adding at either end is one step and reaching the middle is a walk. See why `ArrayList` or `ArrayDeque` is usually the better choice anyway."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Trace the link changes when a node is added or removed at the head, the tail and the middle."
+  - "Explain why `get(i)` is O(n) and which end the search starts from."
+  - "Use `addFirst`, `addLast`, `removeFirst`, `removeLast`, `getFirst` and `getLast`."
+  - "Compare the memory layout and iteration speed of LinkedList with ArrayList."
+prerequisites:
+  - "arraylist"
+covers:
+  - "r07.linkedlist"
+  - "n15.linkedlist"

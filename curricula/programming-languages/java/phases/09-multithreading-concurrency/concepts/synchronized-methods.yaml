@@ -1,0 +1,17 @@
+id: "synchronized-methods"
+title: "Synchronized methods"
+summary: "Put `synchronized` on a method and its whole body becomes a critical section. An instance method locks `this`; a static method locks the `Class` object — two different locks that do not exclude one another."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Make a class thread-safe by synchronising every method that touches its state."
+  - "Predict which pairs of methods can run at the same time: two instance methods on one object, on two objects, an instance and a static method."
+  - "Explain the class-level lock taken by a static synchronized method."
+  - "Explain why `synchronized` is not part of a method's signature and is not inherited by an overriding method."
+prerequisites:
+  - "intrinsic-locks"
+covers:
+  - "r09.synchronized-methods"
+  - "n08.class-level-lock"

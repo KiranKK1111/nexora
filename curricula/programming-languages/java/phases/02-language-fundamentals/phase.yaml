@@ -1,0 +1,45 @@
+id: 02-language-fundamentals
+number: 2
+title: "Language Fundamentals"
+summary: "The vocabulary and grammar of Java: names, types, values, operators, decisions, loops and arrays. After this phase you can read any small Java program line by line, say what each variable holds at every moment, and write programs that compute, decide, repeat and work through a list of data."
+outcomes:
+  - "Read a Java source file the way the compiler does: tokens, names, keywords, expressions and statements."
+  - "Choose the right primitive type for a value and predict overflow, rounding and the result of every conversion or cast."
+  - "Explain the difference between a variable that holds a value and one that holds a reference, and draw both in memory."
+  - "Evaluate any expression by hand using precedence, associativity and left-to-right operand evaluation."
+  - "Control a program with if/else, classic switch statements, modern switch expressions, loops, break and continue."
+  - "Create and traverse one- and two-dimensional arrays, and trace what happens when an array is passed to a method."
+  - "Write the basic array algorithms from memory: sum, average, counting, minimum and maximum, linear search, swap and reverse."
+modules:
+  - id: code-structure
+    title: "How Java code is put together"
+    summary: "What the compiler sees in a source file: tokens, names, reserved words, variables, and the difference between an expression and a statement."
+    concepts: [lexical-structure, identifiers-and-keywords, variables, expressions-and-statements]
+  - id: types
+    title: "Primitive and reference types"
+    summary: "The eight primitive types in detail — their sizes, ranges and traps — and how a reference to an object differs from a plain value."
+    concepts: [primitive-data-types, integer-types, floating-point-types, char-and-boolean, reference-types]
+  - id: literals-and-conversions
+    title: "Literals and conversions"
+    summary: "How to write values in source code, and what happens to a value when it moves from one type to another."
+    concepts: [literals, type-conversion, type-casting]
+  - id: operators
+    title: "Operators"
+    summary: "Every operator family, what type each one produces, and the precedence and evaluation-order rules that decide what an expression means."
+    concepts: [arithmetic-operators, increment-and-decrement, assignment-operators, comparison-operators, logical-operators, bitwise-and-shift-operators, operator-precedence]
+  - id: decisions
+    title: "Making decisions"
+    summary: "Choosing which code runs: if/else and the conditional operator, the classic switch statement, and modern switch expressions."
+    concepts: [if-else, switch-statement, switch-expressions]
+  - id: loops
+    title: "Loops"
+    summary: "Repeating work with while, do-while and for, steering a loop with break and continue, and nesting loops to print patterns."
+    concepts: [while-and-do-while-loops, for-loop, break-and-continue, pattern-programming]
+  - id: working-with-arrays
+    title: "Arrays"
+    summary: "Many values under one name: how arrays are created on the heap, walked with loops, shared between variables and nested into grids."
+    concepts: [arrays, enhanced-for-loop, array-variables-and-aliasing, multidimensional-arrays]
+  - id: methods-and-algorithms
+    title: "Methods and first algorithms"
+    summary: "Passing values and arrays to a method, variable-length argument lists, and the handful of array algorithms every later topic builds on."
+    concepts: [method-calls-and-pass-by-value, varargs, array-traversal-algorithms, search-swap-and-reverse]

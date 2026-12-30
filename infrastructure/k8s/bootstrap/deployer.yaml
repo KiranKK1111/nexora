@@ -1,0 +1,178 @@
+# The identity GitHub Actions deploys with.
+#
+# Why this exists: the kubeconfig k3s writes (/etc/rancher/k3s/k3s.yaml) is
+# cluster-admin. Storing that in GitHub means a leaked secret or a compromised
+# workflow owns the whole server. This ServiceAccount can only manage Nexora's
+# own objects inside the two Nexora namespaces.
+#
+# What it can NOT do: read or write Secrets (so not the TLS key, not the
+# registry credential), exec into pods, touch any other namespace, or create
+# anything cluster-scoped (namespaces, nodes, ClusterRoles, CRDs, ClusterIssuers,
+# RuntimeClasses, PriorityClasses). Those are applied by an admin from
+# bootstrap/ and cluster-addons/.
+#
+# Honest limit: it can change Deployments in `nexora`, so whoever holds this
+# token can run arbitrary (restricted, non-root) pods there, including pods
+# that use the gateway's ServiceAccount. It is a deploy credential, not a
+# harmless one - protect the KUBE_CONFIG secret and require approval on the
+# `production` GitHub environment.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: nexora-deployer
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-deployer
+    app.kubernetes.io/component: ci-deploy
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+automountServiceAccountToken: false
+---
+# A long-lived token for that ServiceAccount. Kubernetes fills in `data.token`
+# and `data.ca.crt`. Deleting this Secret revokes the token immediately - that
+# is how the CI credential is rotated (see docs/deployment.md, "Rotating the
+# deploy credential").
+apiVersion: v1
+kind: Secret
+metadata:
+  name: nexora-deployer-token
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-deployer
+    app.kubernetes.io/component: ci-deploy
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+  annotations:
+    kubernetes.io/service-account.name: nexora-deployer
+type: kubernetes.io/service-account-token
+---
+# ---- What the deployer may do in `nexora` -----------------------------------
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nexora-deployer
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-deployer
+    app.kubernetes.io/component: ci-deploy
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+rules:
+  # Everything `kubectl apply -k overlays/production` creates in this namespace.
+  - apiGroups: [""]
+    resources: ["services", "configmaps", "serviceaccounts"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "daemonsets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["autoscaling"]
+    resources: ["horizontalpodautoscalers"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["policy"]
+    resources: ["poddisruptionbudgets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses", "networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["traefik.io"]
+    resources: ["middlewares", "serverstransports"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Read-only: `kubectl rollout status|undo` and the failure diagnostics.
+  - apiGroups: ["apps"]
+    resources: ["replicasets", "controllerrevisions"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nexora-deployer
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-deployer
+    app.kubernetes.io/component: ci-deploy
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: nexora-deployer
+subjects:
+  - kind: ServiceAccount
+    name: nexora-deployer
+    namespace: nexora
+---
+# ---- What the deployer may do in `nexora-sandbox` ---------------------------
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nexora-deployer
+  namespace: nexora-sandbox
+  labels:
+    app.kubernetes.io/name: nexora-deployer
+    app.kubernetes.io/component: ci-deploy
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+rules:
+  # The sandbox guard rails are part of the production overlay, so the pipeline
+  # keeps them in sync with the repository.
+  - apiGroups: [""]
+    resources: ["resourcequotas", "limitranges"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["roles", "rolebindings"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  # The next four rules MIRROR the gateway's Role
+  # (base/sandbox/gateway-rbac.yaml). Kubernetes refuses to let anyone create a
+  # Role that grants more than they hold themselves ("privilege escalation
+  # prevention"), so the deployer must hold these to be able to apply that
+  # Role. The same mechanism stops it from granting anything beyond them.
+  # If you add a verb to the gateway's Role, add it here too and re-apply
+  # bootstrap/ as an admin - otherwise the next deploy fails with "forbidden:
+  # attempting to grant RBAC permissions not currently held".
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create", "get", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+
+  # Read-only, for diagnostics.
+  - apiGroups: ["", "events.k8s.io"]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nexora-deployer
+  namespace: nexora-sandbox
+  labels:
+    app.kubernetes.io/name: nexora-deployer
+    app.kubernetes.io/component: ci-deploy
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: nexora-deployer
+subjects:
+  - kind: ServiceAccount
+    name: nexora-deployer
+    namespace: nexora

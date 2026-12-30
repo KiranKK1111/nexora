@@ -1,0 +1,18 @@
+id: "sequenced-collections"
+title: "Sequenced collections"
+summary: "Java 21 gave every collection with a defined order the same vocabulary. `SequencedCollection`, `SequencedSet` and `SequencedMap` add `getFirst`, `getLast`, `addFirst`, `addLast`, `removeFirst`, `removeLast` and `reversed` to lists, deques, linked hash collections and sorted collections."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Get the first and last element of a List, a LinkedHashSet and a TreeSet with the same method names."
+  - "Iterate any ordered collection backwards through its `reversed()` view."
+  - "Use `firstEntry`, `lastEntry`, `putFirst` and `putLast` on a LinkedHashMap."
+  - "Place the three sequenced interfaces in the collections hierarchy and say which classes implement them."
+prerequisites:
+  - "deque-and-arraydeque"
+  - "linkedhashmap"
+  - "linkedhashset"
+  - "treeset"
+covers: []

@@ -1,0 +1,350 @@
+id: method-and-variable-hiding
+title: "Method hiding and variable hiding"
+summary: "Static methods and fields look as if they can be overridden, but they are only hidden. See why the same object gives different answers through different reference types, and how to keep that out of your code."
+classification: core
+difficulty: intermediate
+minutes: 20
+status: guide
+objectives:
+  - "Explain why a static method redeclared in a subclass hides the parent's method instead of overriding it."
+  - "Predict the result of a static call or a field access from the declared type of the reference."
+  - "State why fields are never overridden, and how to reach a hidden field."
+  - "Recognise the illegal mixes of static and instance methods with the same signature."
+  - "Apply the habits that make hiding a non-issue."
+prerequisites: [runtime-polymorphism, static-methods]
+covers:
+  - n06.static-methods-and-method-hiding
+  - n06.variable-hiding
+
+why: |
+  After the last lesson the rule seems simple: the object decides. Then a program prints the *parent's* value through a parent-typed variable that points at a child object, and the rule appears broken. It is not; it only ever applied to instance methods.
+
+  Static methods and fields follow the other rule: the declared type decides, at compile time. A subclass can declare a member with the same name, and the result looks like an override but behaves differently. Interview questions and real bugs both live in that gap, so it is worth seeing exactly where the line runs.
+
+analogy: |
+  An office has a nameplate on the door and a person at the desk. A new manager moves in. Ask the person a question and you get the new manager's answer: who is actually there decides. But the plate on the door still shows whatever was written on it; it does not change with the occupant.
+
+  The person answering is an **instance method**, chosen by the real object. The nameplate is a **field** or a **static method**, read off the declared type. A new occupant can hang a second plate inside the room, but the one on the door is still there, merely hidden from those inside.
+
+explain:
+  beginner: |
+    Only **instance methods** are chosen by the object at run time. Two kinds of member are not:
+
+    - **Static methods** belong to a class, not to an object. A call is tied to a class when the code is compiled.
+    - **Fields**, both static and instance, are picked from the type of the variable you access them through.
+
+    If a subclass declares a static method or a field with the same name as one in its parent, the parent's member is not replaced. Both exist. The subclass's member **hides** the parent's when you go through the subclass type, and the parent's is what you get through the parent type.
+
+    So with `Parent p = new Child();`:
+
+    - `p.role()` (an overridden instance method) runs `Child`'s version
+    - `p.name` (a field) reads `Parent`'s field
+    - `p.kind()` (a static method) runs `Parent`'s version
+  intermediate: |
+    **Method hiding.** A static method in a subclass with the same signature as a static method in the parent hides it. `Parent.kind()` and `Child.kind()` are two separate methods, and a call written through a reference is compiled as a call on the reference's **declared class**; the object is not consulted. This is why calling a static method through a reference is misleading, and why the compiler warns about it. Always write the class name.
+
+    Hiding obeys the same signature checks as overriding (compatible return type, access not narrower), and two mixes are compile errors:
+
+    - an **instance** method in the subclass with the signature of a parent's **static** method: `reset() in Child cannot override reset() in Parent; overridden method is static`
+    - a **static** method in the subclass with the signature of a parent's **instance** method: `start() in Child cannot override start() in Parent; overriding method is static`
+
+    `@Override` cannot be placed on a static method.
+
+    **Variable hiding.** A field declared in a subclass with the name of an inherited field hides it, whether either one is static or not, and whatever their types. A subclass object then contains **both** instance fields. `ref.field` is resolved from the declared type of `ref`. Inside the subclass, the plain name means the subclass's field; the parent's is reached with `super.field`, or from outside by viewing the object through a parent-typed reference, with an assignment or a cast (casting is the next lesson).
+
+    Methods inherited from the parent keep using the parent's field, since they were compiled against it. That is how one object can report two different values.
+  advanced: |
+    The bytecode shows the difference directly. An instance method call is `invokevirtual`, which selects by the receiver's class. A static call is `invokestatic` with the class fixed in the instruction; when written as `ref.kind()` the compiler evaluates `ref`, discards the value and emits the same instruction, so the call works even when `ref` is `null`. Field access is `getfield`/`putfield` naming the class in which the compiler found the field; there is no field table to consult and no dispatch.
+
+    Because a hidden instance field is a real second slot in the object, hiding doubles the storage for that name and splits the state: parent methods update one copy and subclass methods the other.
+
+    Java defines related name clashes that are not hiding. **Shadowing** is a local variable or parameter with the same name as a field (resolved with `this.name`). **Obscuring** is a variable name that coincides with a type or package name. Interfaces add one more rule: a static method of an interface is not inherited by implementing classes at all, so it can be neither hidden nor called through them.
+
+    Static factory methods are commonly hidden on purpose, for example a `of(...)` method on each class of a hierarchy. That is harmless because they are always called with the class name.
+
+examples:
+  - title: "Three members, three different rules of thumb"
+    runnable: true
+    code: |
+      class Parent {
+          String name = "parent field";
+
+          static String kind() {
+              return "parent static";
+          }
+
+          String role() {
+              return "parent instance";
+          }
+      }
+
+      class Child extends Parent {
+          String name = "child field";
+
+          static String kind() {
+              return "child static";
+          }
+
+          @Override
+          String role() {
+              return "child instance";
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Child child = new Child();
+              Parent sameObject = child;
+
+              System.out.println(sameObject.role());
+              System.out.println(sameObject.name);
+              System.out.println(sameObject.kind());
+              System.out.println(child.name);
+              System.out.println(child.kind());
+          }
+      }
+    notes:
+      - { lines: "28-29", text: "One object, two references. Only the declared types differ: `Child` and `Parent`." }
+      - { lines: "31", text: "An overridden instance method: the object is a `Child`, so `Child`'s version runs." }
+      - { lines: "32", text: "A field: the declared type is `Parent`, so `Parent`'s `name` is read, from the very same object." }
+      - { lines: "33", text: "A static method through a reference: compiled as `Parent.kind()`. The compiler warns about this style." }
+      - { lines: "34-35", text: "Through the `Child` type the child's members hide the parent's." }
+    output: |
+      child instance
+      parent field
+      parent static
+      child field
+      child static
+  - title: "A method fixes what a field cannot"
+    runnable: true
+    code: |
+      class Device {
+          int ports = 2;
+
+          int ports() {
+              return ports;
+          }
+      }
+
+      class Hub extends Device {
+          int ports = 8;
+
+          @Override
+          int ports() {
+              return ports;
+          }
+
+          void compare() {
+              System.out.println("own " + ports + ", inherited " + super.ports);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Device device = new Hub();
+              System.out.println(device.ports);
+              System.out.println(device.ports());
+              new Hub().compare();
+          }
+      }
+    notes:
+      - { lines: "10", text: "A second field named `ports`. Every `Hub` object now has two: this one and the one declared in `Device`." }
+      - { lines: "18", text: "Inside `Hub`, `ports` is its own field and `super.ports` is the hidden one." }
+      - { lines: "25", text: "Field access through a `Device` reference: 2." }
+      - { lines: "26", text: "Method call through the same reference: the override runs and returns `Hub`'s field, 8. Access through methods behaves consistently; direct field access does not." }
+    output: |
+      2
+      8
+      own 8, inherited 2
+  - title: "Static and instance cannot replace each other"
+    runnable: false
+    code: |
+      class Parent {
+          static void reset() { }
+          void start() { }
+          static void stop() { }
+      }
+
+      class Child extends Parent {
+          void reset() { }
+          static void start() { }
+
+          @Override
+          static void stop() { }
+      }
+    notes:
+      - { lines: "8", text: "An instance method with the signature of an inherited static method. Compile error: the overridden method is static." }
+      - { lines: "9", text: "A static method with the signature of an inherited instance method. Compile error: the overriding method is static." }
+      - { lines: "11-12", text: "Redeclaring `stop()` as static is legal hiding, but `@Override` is not allowed on a static method, because nothing is being overridden." }
+
+useCases:
+  - "Reading legacy code or exam questions that call static methods through object references."
+  - "Explaining a bug where a subclass 'changed' a field and the parent's methods kept using the old value."
+  - "Per-class static factory methods with the same name across a hierarchy, always called through the class name."
+
+mistakes:
+  - title: "Redeclaring a parent's field to change its value"
+    detail: "`class Hub extends Device { int ports = 8; }` does not change the inherited field; it adds a second one. Inherited methods and code holding a `Device` reference still see 2."
+    fix: "Assign the inherited field in the subclass constructor, or better, pass the value to the parent with `super(8)`. Do not declare a field whose name already exists in a superclass."
+  - title: "Calling a static method through an instance"
+    detail: "`account.nextId()` reads as if it depends on `account`. It does not; the compiler replaces the reference with its declared class, so the result can differ from what the object's class would give."
+    fix: "Write `Account.nextId()`. Treat the compiler's warning about static access through an instance as an error."
+  - title: "Expecting a static method to be polymorphic"
+    detail: "A subclass redeclares a static method and the developer expects calls through the parent type to reach it, as an override would."
+    fix: "If the behaviour must vary with the object, make it an instance method and override it."
+  - title: "Reading public fields through parent-typed references"
+    detail: "With public fields and a hidden name, the value you read depends on the type of the variable in your hand, which changes silently when someone refactors a declaration."
+    fix: "Make fields private and expose them through methods, which are dispatched on the object."
+
+bestPractices:
+  - "Never give a subclass a field with the same name as a field of any superclass."
+  - "Keep fields private; access through methods cannot be affected by hiding."
+  - "Call static methods with the class name, never through a reference."
+  - "Put `@Override` on every intended override; it refuses to compile on a static method or a non-matching signature."
+  - "When a method must behave differently per subclass, it should not be static."
+
+comparison:
+  title: "Overriding and hiding"
+  columns: ["Aspect", "Overriding", "Hiding"]
+  rows:
+    - ["Applies to", "Instance methods", "Static methods; all fields"]
+    - ["Which member is used", "The one in the object's class", "The one in the reference's declared type"]
+    - ["Decided", "At run time", "At compile time"]
+    - ["Parent's version still reachable", "Only as `super.method()` from inside the subclass", "Yes: `Parent.method()`, `super.field`, or a parent-typed reference"]
+    - ["`@Override`", "Allowed and recommended", "Not allowed"]
+    - ["Polymorphic", "Yes", "No"]
+
+interview:
+  - q: "Can a static method be overridden?"
+    a: "No. A subclass may declare a static method with the same signature, but that hides the parent's method. Calls are bound at compile time to the class named in the call, or to the declared type of the reference, so there is no run-time dispatch."
+  - q: "What is the difference between method overriding and method hiding?"
+    a: "Overriding applies to instance methods and is resolved at run time from the object's class. Hiding applies to static methods and is resolved at compile time from the declared type. With `Parent p = new Child()`, an overridden method runs the child's version while a hidden static method runs the parent's."
+  - q: "Are fields overridden in Java?"
+    a: "No. A field declared in a subclass with the same name hides the inherited one. The object contains both, and an access expression picks the field from the declared type of the reference. Inside the subclass the parent's field is reached with `super.name`."
+  - q: "What happens when a static method is called on a null reference?"
+    a: "It runs normally. The compiler binds the call to the reference's declared class and the reference value is not used, so no `NullPointerException` occurs. This is one more reason to write the class name instead."
+  - q: "Can an instance method override a static method, or the reverse?"
+    a: "Neither. Both are compile errors. A method keeps its static or instance nature throughout a hierarchy."
+
+exercise:
+  title: "One price, not two"
+  prompt: |
+    Run the starter first: it prints `Field: 100` and `Method: 100`, although the product is supposed to be discounted to 80. The subclass's field hides the parent's instead of changing it.
+
+    Fix `DiscountedProduct` so that both lines report 80. The object must end up with a single `price` field. Do not change `Product` or `main`.
+  starter: |
+    class Product {
+        int price = 100;
+
+        int price() {
+            return price;
+        }
+    }
+
+    class DiscountedProduct extends Product {
+        int price = 80;
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Product item = new DiscountedProduct();
+            System.out.println("Field: " + item.price);
+            System.out.println("Method: " + item.price());
+        }
+    }
+  expectedOutput: |
+    Field: 80
+    Method: 80
+  hints:
+    - "Delete the field declaration in `DiscountedProduct`; it creates a second field."
+    - "Give `DiscountedProduct` a constructor that assigns the inherited field: `price = 80;`."
+    - "With one field, it no longer matters through which type it is read."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Base {
+          static String id() {
+              return "Base";
+          }
+
+          String tag() {
+              return "base";
+          }
+      }
+
+      class Derived extends Base {
+          static String id() {
+              return "Derived";
+          }
+
+          @Override
+          String tag() {
+              return "derived";
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Base b = new Derived();
+              System.out.println(b.id() + " " + b.tag());
+          }
+      }
+    options:
+      - "Derived derived"
+      - "Base base"
+      - "Base derived"
+      - "Derived base"
+    answer: 2
+    explain: "`id()` is static, so `b.id()` is compiled as `Base.id()` from the declared type. `tag()` is an overridden instance method, so the object's class, `Derived`, decides. The answer `Derived derived` applies the override rule to a static method."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class A {
+          int x = 1;
+      }
+
+      class B extends A {
+          int x = 2;
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              B b = new B();
+              A a = b;
+              System.out.println(a.x + " " + b.x);
+          }
+      }
+    options:
+      - "2 2"
+      - "1 2"
+      - "1 1"
+      - "It does not compile: x is declared twice"
+    answer: 1
+    explain: "The single `B` object holds two fields named `x`. Field access goes by the declared type: `a` is an `A`, so `a.x` is 1; `b` is a `B`, so `b.x` is 2. Declaring the same field name in a subclass is legal."
+  - type: mcq
+    prompt: "Inside a method of `Child`, which expression reads a field `count` declared in `Parent` that `Child` has hidden with its own `count`?"
+    options:
+      - "`this.count`"
+      - "`super.count`"
+      - "`Parent.count`, whether or not the field is static"
+      - "It cannot be read; a hidden field is gone"
+    answer: 1
+    explain: "`super.count` looks the name up starting from the parent class. `this.count` is the child's field, and `Parent.count` works only for a static field. A hidden field still exists in the object."
+  - type: mcq
+    prompt: "`Parent` declares `static void reset()`. What happens if `Child extends Parent` declares `void reset()` (not static)?"
+    options:
+      - "It overrides the parent's method"
+      - "It hides the parent's method"
+      - "It is a compile error"
+      - "It is an overload"
+    answer: 2
+    explain: "An instance method may not have the same signature as an inherited static method. Hiding requires both to be static, overriding requires both to be instance methods, and it is not an overload because the parameter lists are identical."
+
+related: [method-overriding, runtime-polymorphism, static-methods, static-variables, super-keyword, object-type-casting]
+references:
+  - { label: "JLS §8.4.8.2 — Hiding (by class methods)", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.8.2" }
+  - { label: "JLS §8.3 — Field declarations and hiding", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.3" }
+  - { label: "JLS §15.11 — Field access expressions", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.11" }
+  - { label: "JLS §6.4 — Shadowing and obscuring", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html#jls-6.4" }

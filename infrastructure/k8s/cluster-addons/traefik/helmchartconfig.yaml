@@ -1,0 +1,46 @@
+# Settings for the Traefik that k3s bundles.
+#
+# k3s installs Traefik from a Helm chart and re-creates its own manifest on
+# every start, so the supported way to change it is this HelmChartConfig: k3s
+# merges `valuesContent` into the chart's values and re-deploys Traefik.
+#
+# Applied by an admin (it lives in kube-system):
+#   kubectl apply -f infrastructure/k8s/cluster-addons/traefik/helmchartconfig.yaml
+#   kubectl -n kube-system rollout status deployment/traefik
+#
+# Value names follow the Traefik Helm chart shipped with current k3s
+# (chart v40, Traefik v3). If a k3s upgrade moves a key, the old one is
+# silently ignored - re-check after upgrades with:
+#   kubectl -n kube-system get svc traefik -o jsonpath='{.spec.externalTrafficPolicy}'
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    service:
+      spec:
+        # Keep the visitor's real IP address. With the default ("Cluster"),
+        # traffic is source-NATed on its way to Traefik and every visitor
+        # appears to come from an internal address - which makes the per-IP
+        # rate limits (ingress and gateway) treat all visitors as one.
+        # Trade-off: only nodes that run a Traefik pod accept traffic. On a
+        # single node that is a non-issue; with several nodes, also enable the
+        # DaemonSet block below (or point DNS only at nodes running Traefik).
+        # k3s caveat: do not set `node-external-ip` on nodes when using Local.
+        externalTrafficPolicy: Local
+
+    # ---- Several nodes: one Traefik per node instead of a single pod --------
+    # deployment:
+    #   kind: DaemonSet
+
+    # ---- Behind Cloudflare: trust X-Forwarded-For from Cloudflare only ------
+    # Without this Traefik discards the incoming X-Forwarded-For (correctly:
+    # anyone could forge it) and the gateway sees Cloudflare's address as the
+    # client. With it, Traefik passes on the chain Cloudflare supplies.
+    # The list is Cloudflare's published ranges; re-check it against
+    # https://www.cloudflare.com/ips/ when you enable this.
+    # additionalArguments:
+    #   - "--entryPoints.web.forwardedHeaders.trustedIPs=173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32"
+    #   - "--entryPoints.websecure.forwardedHeaders.trustedIPs=173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32"

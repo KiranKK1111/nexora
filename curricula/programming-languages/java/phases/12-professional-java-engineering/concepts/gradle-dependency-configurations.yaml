@@ -1,0 +1,18 @@
+id: "gradle-dependency-configurations"
+title: "Gradle dependency configurations and resolution"
+summary: "`implementation`, `api`, `compileOnly`, `runtimeOnly` and `testImplementation` decide who sees a dependency and when. See how Gradle resolves a version conflict differently from Maven, and how platforms, constraints and lock files make the result repeatable."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Choose the right configuration and explain what `api` leaks to consumers that `implementation` does not."
+  - "Contrast Gradle's highest-version conflict resolution with Maven's nearest-definition rule."
+  - "Investigate a resolved version with the `dependencies` and `dependencyInsight` tasks."
+  - "Import a BOM as a platform and pin transitive versions with constraints."
+prerequisites:
+  - "gradle-kotlin-dsl"
+  - "maven-dependency-management"
+covers:
+  - "r12.gradle"
+  - "r12.dependency-resolution"

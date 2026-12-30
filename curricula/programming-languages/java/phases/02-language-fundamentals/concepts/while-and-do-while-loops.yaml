@@ -1,0 +1,641 @@
+id: while-and-do-while-loops
+title: "while and do-while loops"
+summary: "Repeat a block of code for as long as a condition holds. Step around the loop — test, body, back to the test — and see why do-while always runs once and why the compiler rejects code that can never be reached."
+classification: core
+difficulty: beginner
+minutes: 30
+status: interactive
+objectives:
+  - "Trace a while loop: say how many times the body runs and what each variable holds after every pass."
+  - "Explain the difference between while and do-while and choose the right one."
+  - "Recognise the three usual causes of an infinite loop."
+  - "Predict when the compiler reports an unreachable statement around a loop with a constant condition."
+prerequisites: [if-else, comparison-operators, increment-and-decrement]
+covers:
+  - r02.loops
+  - n04.while-loop
+  - n04.do-while-loop
+  - n04.unreachable-statements-in-loops
+
+why: |
+  Everything you have written so far runs each statement at most once. Printing the numbers 1 to 3 takes three `println` lines; printing 1 to 1000 would take a thousand. Worse, many jobs have no fixed length at all: keep halving a number until it reaches 1, keep reading input until the user types "quit", keep retrying until the server answers. You cannot write those by copying lines, because you do not know how many copies you need.
+
+  A loop lets you write the work once and state **when to stop**. `while` is the most direct form of that idea — "as long as this is true, do that" — and every other loop in Java is a convenience built on the same cycle.
+
+analogy: |
+  You are filling a bucket from a tap with a cup. Before each trip you look at the bucket: **is there still room?** If yes, you carry one cup of water and pour it in. Then you look again. The moment the answer is no, you stop and get on with the rest of your day.
+
+  Looking at the bucket is the **condition**. One trip with the cup is the **body**. Pouring the water in is what changes the answer next time — without it you would walk back and forth forever. A `do-while` is the version where you carry the first cup before looking at all.
+
+explain:
+  beginner: |
+    A `while` loop has a condition in parentheses and a body in braces:
+
+    `while (n > 0) { System.out.println(n); n--; }`
+
+    Java runs it like this:
+
+    - Check the condition. If it is `false`, skip the body and carry on after the loop.
+    - If it is `true`, run the body from top to bottom.
+    - Go back and check the condition again.
+
+    Each run of the body is called an **iteration** (or a pass). Because the check comes first, the body may run zero times.
+
+    Something inside the body must eventually make the condition false — here `n--` counts `n` down towards 0. If nothing does, the loop never ends.
+
+    A `do-while` loop turns the order around: the body is written first and the check comes at the bottom, so the body always runs **at least once**:
+
+    `do { … } while (n > 0);`
+
+    Note the semicolon at the very end. It is required.
+  intermediate: |
+    **The condition must be a `boolean`.** `while (1)` and `while (n)` do not compile in Java; write the comparison out, as in `while (n != 0)`.
+
+    **Choosing between them.** Use `while` when it is possible that there is nothing to do. Use `do-while` when the body has to run before the condition even makes sense — you must ask for input before you can test whether it was valid, or process the first digit of a number before asking whether more digits remain.
+
+    **Braces.** The body is a single statement. A block in braces counts as one statement, which is how a body gets several lines. Without braces only the next statement belongs to the loop, whatever the indentation suggests. A lone declaration such as `while (x < 3) int y = 0;` is rejected ("variable declaration not allowed here"), because the variable would be created and discarded on every pass with no way to use it.
+
+    **The stray semicolon.** `while (x < 5);` is a complete loop whose body is the empty statement `;`. If `x < 5` is true it spins forever, and the block written underneath is not part of it.
+
+    **Unreachable statements.** The compiler refuses code that can never run. For a loop it looks at the condition only if the condition is a **compile-time constant**:
+
+    - `while (true) { … }` with no way out, followed by another statement: that statement is an "unreachable statement" error.
+    - `while (false) { … }`: the body is unreachable — also an error.
+    - A `final boolean` initialised with `true` or `false` is a constant too, so it behaves exactly like the literal.
+    - An ordinary, non-final variable is not a constant. The compiler does not track its value, the code compiles, and a loop on a variable that stays `true` simply never ends at run time.
+
+    A `while (true)` loop becomes legitimate as soon as its body contains a way out — `break`, which leaves the loop immediately and is covered in the lesson on break and continue.
+  advanced: |
+    Reachability is defined by fixed rules in the language specification (JLS §14.22), not by the compiler being clever. A `while` statement "can complete normally" unless its condition is a constant expression with the value `true` and it contains no reachable `break` that targets it. A statement that follows something which cannot complete normally is unreachable, and that is an error rather than a warning. The analysis never evaluates variables, which is why `boolean on = true; while (on) { }` compiles although a person can see that it never ends.
+
+    `if` is deliberately exempt: `if (false) { … }` compiles. The exemption exists so that a constant flag — `static final boolean DEBUG = false;` — can switch blocks of code on and off without making the program illegal. The compiler then leaves the dead block out of the class file.
+
+    The same rules feed definite assignment. After `while (true) { x = read(); if (x > 0) break; }` the compiler knows the only exit is the `break`, so it accepts a use of `x` after the loop.
+
+    In bytecode a loop is nothing more than a conditional jump and a backward `goto`. `javac` usually places the test at the bottom of the loop and jumps to it first, so each pass executes one branch instead of two — in effect every `while` is compiled as a guarded `do-while`.
+
+    The backward jump is also what the JVM counts. HotSpot keeps a counter of back edges per loop; when it gets hot the method is compiled, and through **on-stack replacement** the running interpreted frame is swapped for the compiled one in the middle of the loop. That is why a long loop written directly in `main` still speeds up after a moment, even though `main` is only ever called once.
+
+walkthrough:
+  title: "Once around the loop"
+  intro: "Two loops in one program. The first is a `while` that counts down from 2. The second is a `do-while` whose condition is false from the start."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int n = 2;
+            while (n > 0) {
+                System.out.println(n);
+                n--;
+            }
+            System.out.println("Liftoff");
+
+            int k = 10;
+            do {
+                System.out.println("k is " + k);
+                k++;
+            } while (k < 5);
+        }
+    }
+  steps:
+    - title: "A variable the loop depends on"
+      body: "`n` starts at 2. The loop that follows will keep running for as long as `n` is greater than 0, so this variable is what decides how long it lasts."
+      lines: [3]
+      metrics:
+        - { label: "n", value: "2", tone: blue }
+        - { label: "passes", value: "0" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int n = 2", col: 0, row: 0, tone: blue, state: active }
+          - { id: cond, label: "n > 0 ?", sub: "condition", col: 1, row: 0 }
+          - { id: after, label: 'print "Liftoff"', sub: "after the loop", col: 2, row: 0 }
+          - { id: print, label: "println(n)", sub: "body", col: 1, row: 1 }
+          - { id: dec, label: "n--", sub: "body", col: 2, row: 1 }
+        edges:
+          - { from: init, to: cond }
+          - { from: cond, to: print, label: "true" }
+          - { from: print, to: dec }
+          - { from: dec, to: cond, label: "again" }
+          - { from: cond, to: after, label: "false" }
+    - title: "The test comes first"
+      body: "Before the body is allowed to run even once, the condition is evaluated: is 2 greater than 0? It is, so the answer is `true`."
+      lines: [4]
+      metrics:
+        - { label: "n", value: "2" }
+        - { label: "n > 0", value: "true", tone: green }
+        - { label: "passes", value: "0" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int n = 2", col: 0, row: 0, tone: blue, state: done }
+          - { id: cond, label: "n > 0 ?", sub: "condition", col: 1, row: 0, tone: amber, state: active }
+          - { id: after, label: 'print "Liftoff"', sub: "after the loop", col: 2, row: 0 }
+          - { id: print, label: "println(n)", sub: "body", col: 1, row: 1 }
+          - { id: dec, label: "n--", sub: "body", col: 2, row: 1 }
+        edges:
+          - { from: init, to: cond, state: flow }
+          - { from: cond, to: print, label: "true" }
+          - { from: print, to: dec }
+          - { from: dec, to: cond, label: "again" }
+          - { from: cond, to: after, label: "false" }
+    - title: "True: enter the body"
+      body: "Because the condition was true, execution moves into the braces. The first statement of the body prints the current value of `n`."
+      lines: [5]
+      output: "2"
+      metrics:
+        - { label: "n", value: "2" }
+        - { label: "passes", value: "1", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int n = 2", col: 0, row: 0, tone: blue, state: done }
+          - { id: cond, label: "n > 0 ?", sub: "condition", col: 1, row: 0, tone: amber, state: done }
+          - { id: after, label: 'print "Liftoff"', sub: "after the loop", col: 2, row: 0 }
+          - { id: print, label: "println(n)", sub: "body", col: 1, row: 1, tone: violet, state: active }
+          - { id: dec, label: "n--", sub: "body", col: 2, row: 1 }
+        edges:
+          - { from: init, to: cond, state: done }
+          - { from: cond, to: print, label: "true", state: flow }
+          - { from: print, to: dec }
+          - { from: dec, to: cond, label: "again" }
+          - { from: cond, to: after, label: "false" }
+    - title: "The body moves n towards the exit"
+      body: "`n--` lowers `n` from 2 to 1. This is the statement that makes progress: each pass brings the condition one step closer to being false."
+      lines: [6]
+      output: "2"
+      callout: { kind: insight, text: "Every loop needs something in its body that changes what the condition looks at. Find that statement first when you read a loop — and write it first when you create one." }
+      metrics:
+        - { label: "n", value: "1", tone: amber }
+        - { label: "passes", value: "1" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int n = 2", col: 0, row: 0, tone: blue, state: done }
+          - { id: cond, label: "n > 0 ?", sub: "condition", col: 1, row: 0, tone: amber, state: done }
+          - { id: after, label: 'print "Liftoff"', sub: "after the loop", col: 2, row: 0 }
+          - { id: print, label: "println(n)", sub: "body", col: 1, row: 1, tone: violet, state: done }
+          - { id: dec, label: "n--", sub: "body", col: 2, row: 1, tone: violet, state: active }
+        edges:
+          - { from: init, to: cond, state: done }
+          - { from: cond, to: print, label: "true", state: done }
+          - { from: print, to: dec, state: flow }
+          - { from: dec, to: cond, label: "again" }
+          - { from: cond, to: after, label: "false" }
+    - title: "Back to the test"
+      body: "At the closing brace of the body, execution does not continue downwards. It jumps back to line 4 and evaluates the condition afresh with the new value: is 1 greater than 0? Still true."
+      lines: [4, 7]
+      output: "2"
+      metrics:
+        - { label: "n", value: "1" }
+        - { label: "n > 0", value: "true", tone: green }
+        - { label: "passes", value: "1" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int n = 2", col: 0, row: 0, tone: blue, state: done }
+          - { id: cond, label: "n > 0 ?", sub: "condition", col: 1, row: 0, tone: amber, state: active }
+          - { id: after, label: 'print "Liftoff"', sub: "after the loop", col: 2, row: 0 }
+          - { id: print, label: "println(n)", sub: "body", col: 1, row: 1, tone: violet, state: done }
+          - { id: dec, label: "n--", sub: "body", col: 2, row: 1, tone: violet, state: done }
+        edges:
+          - { from: init, to: cond, state: done }
+          - { from: cond, to: print, label: "true" }
+          - { from: print, to: dec, state: done }
+          - { from: dec, to: cond, label: "again", state: flow }
+          - { from: cond, to: after, label: "false" }
+    - title: "Second pass: print 1"
+      body: "The body runs again from its first line. It is the same code as before; only the value of `n` is different."
+      lines: [5]
+      output: "2\n1"
+      metrics:
+        - { label: "n", value: "1" }
+        - { label: "passes", value: "2", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int n = 2", col: 0, row: 0, tone: blue, state: done }
+          - { id: cond, label: "n > 0 ?", sub: "condition", col: 1, row: 0, tone: amber, state: done }
+          - { id: after, label: 'print "Liftoff"', sub: "after the loop", col: 2, row: 0 }
+          - { id: print, label: "println(n)", sub: "body", col: 1, row: 1, tone: violet, state: active }
+          - { id: dec, label: "n--", sub: "body", col: 2, row: 1 }
+        edges:
+          - { from: init, to: cond, state: done }
+          - { from: cond, to: print, label: "true", state: flow }
+          - { from: print, to: dec }
+          - { from: dec, to: cond, label: "again", state: done }
+          - { from: cond, to: after, label: "false" }
+    - title: "n drops to 0"
+      body: "`n--` runs for the second time and `n` becomes 0. Nothing stops here: the loop only ever ends at the test, never in the middle of the body."
+      lines: [6]
+      output: "2\n1"
+      metrics:
+        - { label: "n", value: "0", tone: amber }
+        - { label: "passes", value: "2" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int n = 2", col: 0, row: 0, tone: blue, state: done }
+          - { id: cond, label: "n > 0 ?", sub: "condition", col: 1, row: 0, tone: amber, state: done }
+          - { id: after, label: 'print "Liftoff"', sub: "after the loop", col: 2, row: 0 }
+          - { id: print, label: "println(n)", sub: "body", col: 1, row: 1, tone: violet, state: done }
+          - { id: dec, label: "n--", sub: "body", col: 2, row: 1, tone: violet, state: active }
+        edges:
+          - { from: init, to: cond, state: done }
+          - { from: cond, to: print, label: "true", state: done }
+          - { from: print, to: dec, state: flow }
+          - { from: dec, to: cond, label: "again", state: done }
+          - { from: cond, to: after, label: "false" }
+    - title: "False: the loop is over"
+      body: "Back at the test: is 0 greater than 0? No. The condition is `false`, so the body is skipped and execution takes the other way out. The condition was evaluated three times for two passes."
+      lines: [4]
+      output: "2\n1"
+      metrics:
+        - { label: "n", value: "0" }
+        - { label: "n > 0", value: "false", tone: rose }
+        - { label: "passes", value: "2" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int n = 2", col: 0, row: 0, tone: blue, state: done }
+          - { id: cond, label: "n > 0 ?", sub: "condition", col: 1, row: 0, tone: rose, state: active }
+          - { id: after, label: 'print "Liftoff"', sub: "after the loop", col: 2, row: 0 }
+          - { id: print, label: "println(n)", sub: "body", col: 1, row: 1, state: dim }
+          - { id: dec, label: "n--", sub: "body", col: 2, row: 1, state: dim }
+        edges:
+          - { from: init, to: cond, state: done }
+          - { from: cond, to: print, label: "true" }
+          - { from: print, to: dec }
+          - { from: dec, to: cond, label: "again", state: flow }
+          - { from: cond, to: after, label: "false" }
+    - title: "Execution continues below the loop"
+      body: "The first statement after the closing brace runs next. After a `while` loop you know one fact for certain: its condition is now false. Here that means `n` is not greater than 0."
+      lines: [8]
+      output: "2\n1\nLiftoff"
+      metrics:
+        - { label: "n", value: "0" }
+        - { label: "passes", value: "2" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int n = 2", col: 0, row: 0, tone: blue, state: done }
+          - { id: cond, label: "n > 0 ?", sub: "condition", col: 1, row: 0, tone: rose, state: done }
+          - { id: after, label: 'print "Liftoff"', sub: "after the loop", col: 2, row: 0, tone: green, state: active }
+          - { id: print, label: "println(n)", sub: "body", col: 1, row: 1, state: dim }
+          - { id: dec, label: "n--", sub: "body", col: 2, row: 1, state: dim }
+        edges:
+          - { from: init, to: cond, state: done }
+          - { from: cond, to: print, label: "true" }
+          - { from: print, to: dec }
+          - { from: dec, to: cond, label: "again" }
+          - { from: cond, to: after, label: "false", state: flow }
+    - title: "do-while: nothing stands before the body"
+      body: "Now the second loop. `k` starts at 10, and the condition `k < 5` is on line 14, **below** the body. Look at the picture: no test guards the entrance."
+      lines: [10, 11, 14]
+      output: "2\n1\nLiftoff"
+      metrics:
+        - { label: "k", value: "10", tone: blue }
+        - { label: "passes", value: "0" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init2, label: "int k = 10", col: 0, row: 0, tone: blue, state: active }
+          - { id: dprint, label: "println(k)", sub: "body", col: 1, row: 0 }
+          - { id: dinc, label: "k++", sub: "body", col: 2, row: 0 }
+          - { id: dcond, label: "k < 5 ?", sub: "condition", col: 2, row: 1 }
+          - { id: dend, label: "end of main", col: 3, row: 1 }
+        edges:
+          - { from: init2, to: dprint }
+          - { from: dprint, to: dinc }
+          - { from: dinc, to: dcond }
+          - { from: dcond, to: dprint, label: "true" }
+          - { from: dcond, to: dend, label: "false" }
+    - title: "The body runs before any test"
+      body: "Execution goes straight into the body and prints `k is 10`. Nobody has asked yet whether 10 is less than 5."
+      lines: [12]
+      output: "2\n1\nLiftoff\nk is 10"
+      metrics:
+        - { label: "k", value: "10" }
+        - { label: "passes", value: "1", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init2, label: "int k = 10", col: 0, row: 0, tone: blue, state: done }
+          - { id: dprint, label: "println(k)", sub: "body", col: 1, row: 0, tone: violet, state: active }
+          - { id: dinc, label: "k++", sub: "body", col: 2, row: 0 }
+          - { id: dcond, label: "k < 5 ?", sub: "condition", col: 2, row: 1 }
+          - { id: dend, label: "end of main", col: 3, row: 1 }
+        edges:
+          - { from: init2, to: dprint, state: flow }
+          - { from: dprint, to: dinc }
+          - { from: dinc, to: dcond }
+          - { from: dcond, to: dprint, label: "true" }
+          - { from: dcond, to: dend, label: "false" }
+    - title: "k becomes 11"
+      body: "The rest of the body runs as usual: `k++` raises `k` to 11."
+      lines: [13]
+      output: "2\n1\nLiftoff\nk is 10"
+      metrics:
+        - { label: "k", value: "11", tone: amber }
+        - { label: "passes", value: "1" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init2, label: "int k = 10", col: 0, row: 0, tone: blue, state: done }
+          - { id: dprint, label: "println(k)", sub: "body", col: 1, row: 0, tone: violet, state: done }
+          - { id: dinc, label: "k++", sub: "body", col: 2, row: 0, tone: violet, state: active }
+          - { id: dcond, label: "k < 5 ?", sub: "condition", col: 2, row: 1 }
+          - { id: dend, label: "end of main", col: 3, row: 1 }
+        edges:
+          - { from: init2, to: dprint, state: done }
+          - { from: dprint, to: dinc, state: flow }
+          - { from: dinc, to: dcond }
+          - { from: dcond, to: dprint, label: "true" }
+          - { from: dcond, to: dend, label: "false" }
+    - title: "The test comes last"
+      body: "Only now is the condition evaluated: is 11 less than 5? No, so the loop ends after exactly one pass. The condition decides whether there is a **second** pass, never whether there is a first."
+      lines: [14]
+      output: "2\n1\nLiftoff\nk is 10"
+      callout: { kind: insight, text: "Written as `while (k < 5) { … }`, this loop would have printed nothing at all. Same condition, same body — the only difference is where the test stands." }
+      metrics:
+        - { label: "k", value: "11" }
+        - { label: "k < 5", value: "false", tone: rose }
+        - { label: "passes", value: "1" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init2, label: "int k = 10", col: 0, row: 0, tone: blue, state: done }
+          - { id: dprint, label: "println(k)", sub: "body", col: 1, row: 0, tone: violet, state: done }
+          - { id: dinc, label: "k++", sub: "body", col: 2, row: 0, tone: violet, state: done }
+          - { id: dcond, label: "k < 5 ?", sub: "condition", col: 2, row: 1, tone: rose, state: active }
+          - { id: dend, label: "end of main", col: 3, row: 1, tone: green, state: active }
+        edges:
+          - { from: init2, to: dprint, state: done }
+          - { from: dprint, to: dinc, state: done }
+          - { from: dinc, to: dcond, state: done }
+          - { from: dcond, to: dprint, label: "true" }
+          - { from: dcond, to: dend, label: "false", state: flow }
+
+examples:
+  - title: "A loop whose length nobody knows in advance"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int value = 100;
+              int steps = 0;
+              while (value > 1) {
+                  value = value / 2;
+                  steps++;
+              }
+              System.out.println("Halved " + steps + " times");
+          }
+      }
+    notes:
+      - { lines: "5", text: "The loop does not count to a fixed number. It runs until the data says stop, which is the typical job for `while`." }
+      - { lines: "6", text: "Integer division: 100, 50, 25, 12, 6, 3, 1. Each pass makes `value` smaller, so the condition must become false eventually." }
+      - { lines: "7", text: "A counter that records how many passes there were." }
+    output: |
+      Halved 6 times
+  - title: "Taking a number apart digit by digit"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int number = 4096;
+              int sum = 0;
+              while (number > 0) {
+                  sum += number % 10;
+                  number /= 10;
+              }
+              System.out.println("Digit sum: " + sum);
+          }
+      }
+    notes:
+      - { lines: "6", text: "`number % 10` is the last digit: 6, then 9, then 0, then 4." }
+      - { lines: "7", text: "Dividing by 10 drops the last digit: 4096, 409, 40, 4, 0. When nothing is left the condition is false." }
+    output: |
+      Digit sum: 19
+  - title: "When the body has to run first: do-while"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int number = 0;
+              int digits = 0;
+              do {
+                  digits++;
+                  number /= 10;
+              } while (number != 0);
+              System.out.println("Digits: " + digits);
+          }
+      }
+    notes:
+      - { lines: "3", text: "The number 0 has one digit. A `while (number != 0)` loop would never run for it and would report 0 digits." }
+      - { lines: "5-8", text: "Counting the first digit before testing gives the right answer for every number, including 0." }
+      - { lines: "8", text: "The semicolon after the condition is part of the syntax. Leaving it out is a compile error." }
+    output: |
+      Digits: 1
+  - title: "Loop bodies without braces"
+    runnable: false
+    code: |
+      int x = 0;
+      while (x < 3)
+          x++;                    // fine: the body is this one statement
+
+      while (x < 6)
+          int y = x++;            // error: variable declaration not allowed here
+
+      while (x < 6);              // compiles: the body is the empty statement ";"
+      {                           // this block is NOT part of the loop,
+          x++;                    // so x never changes and the loop never ends
+      }
+    notes:
+      - { lines: "2-3", text: "Legal, but the next person to add a second line to the body will forget the braces. Write them always." }
+      - { lines: "5-6", text: "A declaration cannot be the whole body: the variable would vanish at the end of each pass without ever being used." }
+      - { lines: "8-11", text: "One stray semicolon after the parentheses ends the loop statement. The program hangs on line 8." }
+  - title: "Unreachable statements"
+    runnable: false
+    code: |
+      while (true) {
+          System.out.println("again");
+      }
+      System.out.println("after");        // error: unreachable statement
+
+      while (false) {                     // error: unreachable statement
+          System.out.println("never");
+      }
+
+      final boolean RUNNING = true;
+      while (RUNNING) {
+      }
+      System.out.println("after");        // error: unreachable statement
+
+      boolean running = true;
+      while (running) {
+      }
+      System.out.println("after");        // compiles, but is never reached
+
+      if (false) {                        // allowed: if is exempt
+          System.out.println("debug");
+      }
+    notes:
+      - { lines: "1-4", text: "The condition is the constant `true` and the body has no way out, so the compiler can prove that line 4 never runs." }
+      - { lines: "6-8", text: "With the constant `false` it is the body that can never run." }
+      - { lines: "10-13", text: "A `final` variable initialised with a constant is itself a constant. The compiler treats `RUNNING` exactly like `true`." }
+      - { lines: "15-18", text: "`running` could in principle be changed, so the compiler does not reason about its value. The code compiles and loops forever." }
+      - { lines: "20-22", text: "`if` with a constant condition is permitted on purpose, so that a constant flag can switch code on and off." }
+
+useCases:
+  - "Reading until there is no more: lines of a file, rows of a result, messages in a queue."
+  - "Repeating until a goal is reached: retrying a failed connection, refining an estimate until it is precise enough."
+  - "Menus and prompts: ask at least once, and ask again while the answer is not acceptable — the classic use of do-while."
+  - "Service main loops: `while (running)` handling one request per pass until the program is told to stop."
+
+mistakes:
+  - title: "Nothing in the body changes the condition"
+    detail: "`int i = 0; while (i < 5) { System.out.println(i); }` prints 0 forever, because `i` never grows. The program has to be stopped from outside."
+    fix: "Before writing the body, decide which statement moves the loop towards its end, and make sure every path through the body reaches it."
+  - title: "A semicolon straight after the condition"
+    detail: "`while (i < 5);` is a loop with an empty body. If the condition is true it never ends; the block underneath is ordinary code that is never reached."
+    fix: "Put the opening brace on the same line as `while` — `while (i < 5) {` — so that a stray semicolon has nowhere to hide."
+  - title: "Forgetting the semicolon after do-while"
+    detail: "`do { … } while (i < 5)` without the final `;` does not compile. It is the one loop that ends with a semicolon."
+    fix: "Write `} while (condition);`."
+  - title: "Assigning instead of comparing"
+    detail: "`while (done = false)` assigns `false` to `done` and then uses that value as the condition, so the loop never runs. With a non-boolean variable (`while (n = 5)`) the compiler catches it, with a boolean it cannot."
+    fix: "Test booleans directly: `while (!done)`."
+  - title: "Using while when the body must run once"
+    detail: "Copying the body above the loop so that it runs a first time duplicates code, and the two copies drift apart."
+    fix: "Use `do-while` whenever the first pass is unconditional."
+  - title: "Expecting the loop to stop the instant the condition changes"
+    detail: "The condition is checked only at the test, between passes. If the body makes it false on its first line, the remaining lines of that pass still run."
+    fix: "Order the body so that the statement which changes the condition comes last, or guard the rest with an `if`."
+
+bestPractices:
+  - "Always put braces around a loop body, even when it is a single statement."
+  - "Use `while` when the number of passes is not known beforehand; use `for` (next lesson) when you are counting."
+  - "Choose `do-while` only when the body really must run before the test. It is rare, and readers expect the condition at the top."
+  - "Keep the condition simple enough to read at a glance; give a complicated test a name by storing it in a `boolean` variable."
+  - "When you write `while (true)`, make the way out easy to find."
+  - "After the loop, use the fact that the condition is now false. It tells you what state the variables are in."
+
+performance: |
+  A loop costs what its body costs, multiplied by the number of passes; the test and the jump back are a few machine instructions. What matters is how the number of passes grows with the input. Halving a value takes about 7 passes for 100 and about 30 for a billion; counting down from a billion takes a billion. When a loop is slow, look first at how many times it runs, and only then at what one pass does.
+
+comparison:
+  title: "while and do-while"
+  columns: ["Aspect", "while", "do-while"]
+  rows:
+    - ["Where the test is", "Before the body", "After the body"]
+    - ["Fewest passes", "0", "1"]
+    - ["Syntax", "`while (cond) { … }`", "`do { … } while (cond);` — ends with a semicolon"]
+    - ["Typical use", "Process while something remains", "Do it, then decide whether to repeat"]
+    - ["Constant `false` condition", "Compile error: the body is unreachable", "Legal: the body runs exactly once"]
+
+interview:
+  - q: "What is the difference between while and do-while?"
+    a: "`while` tests its condition before each pass, so the body may run zero times. `do-while` tests after each pass, so the body always runs at least once. `do-while` also ends with a semicolon after the condition."
+  - q: "Why does a statement after while (true) { } fail to compile?"
+    a: "The condition is a constant `true` and the body contains no `break`, so by the language's reachability rules the loop cannot complete normally. Any statement after it can never execute, and Java treats an unreachable statement as a compile-time error."
+  - q: "boolean flag = true; while (flag) { } followed by a println — does that compile?"
+    a: "Yes. `flag` is not a constant variable, so the compiler does not use its value when it checks reachability. The program compiles and then loops forever at run time. Declare `flag` as `final` and it becomes a constant, and the `println` becomes an unreachable-statement error."
+  - q: "Why is while (false) { … } an error when if (false) { … } is not?"
+    a: "For loops the specification says the body is unreachable when the condition is the constant `false`, and unreachable code is an error. `if` is explicitly excluded from that rule so that constant flags can be used to compile code in or out."
+  - q: "How do you end up with an infinite loop by accident?"
+    a: "The body never changes what the condition tests; a semicolon directly after the condition makes the body empty; or the change moves the wrong way or steps over the stopping value, for example counting up while testing `!= 0`."
+
+exercise:
+  title: "Double until it passes 1000"
+  prompt: |
+    `value` starts at 3. Keep doubling it for as long as it is less than or equal to 1000. Count how many doublings that takes.
+
+    Print the count and the final value in the format shown in the expected output. Use a `while` loop: you do not know the number of passes in advance, the loop finds it out.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int value = 3;
+            int doublings = 0;
+
+            // Double value while it is at most 1000, counting the doublings.
+
+            System.out.println("Doublings: " + doublings);
+            System.out.println("Final value: " + value);
+        }
+    }
+  expectedOutput: |
+    Doublings: 9
+    Final value: 1536
+  hints:
+    - "The condition describes when to keep going: `value <= 1000`."
+    - "The body needs two statements: one that doubles `value`, one that adds 1 to `doublings`."
+    - "Check by hand: 3, 6, 12, 24, 48, 96, 192, 384, 768, 1536."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int i = 5;
+              while (i < 5) {
+                  System.out.print("W");
+                  i++;
+              }
+              do {
+                  System.out.print("D");
+                  i++;
+              } while (i < 5);
+              System.out.println(i);
+          }
+      }
+    options:
+      - "6"
+      - "D6"
+      - "WD7"
+      - "5"
+    answer: 1
+    explain: "`5 < 5` is false, so the `while` body never runs and `i` stays 5. The `do-while` body runs once regardless: it prints D and raises `i` to 6, and only then is `6 < 5` tested and found false. The final line prints 6."
+  - type: mcq
+    prompt: "Which fragment fails to compile?"
+    options:
+      - "`int n = 0; while (n < 3) { n++; } System.out.println(n);`"
+      - "`boolean go = true; while (go) { } System.out.println(\"x\");`"
+      - "`while (true) { } System.out.println(\"x\");`"
+      - "`int n = 0; do { n++; } while (false); System.out.println(n);`"
+    answer: 2
+    explain: "With the constant `true` and no `break`, the statement after the loop is unreachable, which is an error. The version with the variable `go` compiles (and never ends), because the compiler does not track the value of a non-final variable. `do { } while (false)` is legal and runs its body once."
+  - type: predict
+    prompt: "What happens when this program runs?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int x = 0;
+              while (x < 3);
+              {
+                  x++;
+              }
+              System.out.println(x);
+          }
+      }
+    options:
+      - "It prints 3"
+      - "It prints 1"
+      - "It prints nothing and never ends"
+      - "It does not compile"
+    answer: 2
+    explain: "The semicolon after `while (x < 3)` is the loop's entire body. `x` stays 0, the condition stays true, and the loop spins forever; the block below is never reached. It compiles because `x < 3` is not a constant expression."
+  - type: mcq
+    prompt: "A program must show a menu, read the user's choice, and show the menu again whenever the choice was invalid. Which loop fits best?"
+    options:
+      - "`while`, because the number of passes is unknown"
+      - "`do-while`, because the menu has to be shown once before there is anything to test"
+      - "Neither: an `if` is enough"
+      - "`while (false)`, so that the body runs once"
+    answer: 1
+    explain: "There is no choice to test until the menu has been shown and answered once, so the body must come before the condition. A plain `while` would need the body duplicated above the loop. `while (false)` does not compile."
+
+related: [for-loop, break-and-continue, if-else, enhanced-for-loop]
+references:
+  - { label: "The while and do statements — Java Language Specification §14.12–14.13", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html" }
+  - { label: "Unreachable statements — Java Language Specification §14.22", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.22" }
+  - { label: "Control flow statements — dev.java", url: "https://dev.java/learn/language-basics/controlling-flow/" }

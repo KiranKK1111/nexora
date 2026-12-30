@@ -1,0 +1,460 @@
+id: classpath-basics
+title: "Classpath basics"
+summary: "Watch the launcher search a list of directories and JAR files for each class a program needs. Learn the three ways to set that list, why PATH is something else entirely, and how to read the errors a wrong classpath produces."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Explain what the classpath is and when the compiler and the JVM consult it."
+  - "Trace how a class name is turned into a file looked up in each classpath entry in order."
+  - "Set the classpath with `-cp`, and explain why that is preferred to the CLASSPATH variable."
+  - "Distinguish PATH from the classpath."
+  - "Diagnose `Could not find or load main class`, `ClassNotFoundException` and `NoClassDefFoundError`."
+prerequisites: [javac-and-java-commands, environment-variables]
+covers:
+  - r01.classpath
+  - n02.classpath
+  - n02.path-vs-classpath
+  - n02.ext-directory-shortcut
+
+why: |
+  When you type `java Main`, you give the JVM a name, not a file. Your code in turn mentions other classes — your own, and those of any library you use — again only by name. Something has to turn each name into an actual `.class` file on disk, and the JVM will not go hunting across your whole computer for it.
+
+  It looks in a specific list of places that you provide: the **classpath**. While all your classes sit in one folder you never notice it, because the default happens to work. The moment you compile into an output folder, or use a library, the classpath becomes your responsibility, and getting it wrong produces the most common run-time errors in Java.
+
+analogy: |
+  A librarian is asked for a book by its catalogue name. They do not search the city. They have a short list of shelves they are allowed to check, in a fixed order, and they bring back the **first** copy they find. If the book is on none of those shelves, the answer is "we do not have it" — even if a copy is lying on a table by the door.
+
+  The classpath is the list of shelves. A directory is an open shelf; a JAR file is a sealed box of books that counts as one shelf.
+
+explain:
+  beginner: |
+    The **classpath** is a list of places where Java looks for compiled classes. Each place is either a **folder** or a **JAR file** (a single file that packs many classes together).
+
+    Both tools use it. `javac` uses it to find classes your code refers to. `java` uses it to find the class you asked it to run and every class that one uses.
+
+    If you say nothing, the classpath is just **the current folder**. That is why `java Main` works when `Main.class` is in the folder you are standing in.
+
+    To choose the places yourself, use the option `-cp` (short for classpath):
+
+    `java -cp out Main` — look in the folder `out`.
+
+    To give several places, join them with a separator — a **colon** on macOS and Linux, a **semicolon** on Windows:
+
+    `java -cp out:lib/greet.jar Main` or, on Windows, `java -cp out;lib\greet.jar Main`
+
+    Java searches the places from left to right and uses the first match.
+
+    Do not confuse this with **PATH**. PATH is how your *terminal* finds the `java` program. The classpath is how *Java* finds your classes.
+  intermediate: |
+    **How a name becomes a file.** A class's full name maps to a relative path: dots become directory separators and `.class` is added. `com.nexora.util.Text` becomes `com/nexora/util/Text.class`. For each classpath entry in turn, Java checks whether that relative path exists inside it — inside the directory, or inside the JAR. A classpath entry must therefore be the **root** of the package tree (the folder that contains `com`), never a folder inside it.
+
+    **Three ways to set it**, in order of precedence:
+
+    - The **`-cp` option** (also `-classpath` and `--class-path`) on the `javac` or `java` command. It applies to that one command and overrides the others. This is the way to use.
+    - The **`CLASSPATH` environment variable**. It applies to every Java command in that environment, which is exactly why it causes trouble: a value set for one project silently breaks another.
+    - The **default**: the current directory, written `.`.
+
+    These do not add up. Whichever one is in effect **replaces** the ones below it. If you write `-cp lib/greet.jar`, the current directory is no longer searched unless you include it: `-cp .:lib/greet.jar`.
+
+    **`java -jar app.jar` is a special case**: the JAR itself becomes the classpath, together with any JARs its manifest lists, and both `-cp` and `CLASSPATH` are ignored.
+
+    **Wildcards.** An entry ending in `/*` means every JAR file in that directory: `-cp "lib/*"`. It does not include the directory's loose class files and does not descend into subdirectories. Quote it so the shell does not expand the star itself.
+
+    **The JDK's own classes are not on the classpath.** `String`, `System` and `ArrayList` are loaded from the runtime itself, which is why they are found whatever you set.
+
+    **Three errors, three meanings.** `Could not find or load main class X` — the class named on the command line is not on the classpath (or the name is misspelt). `NoClassDefFoundError` — a class your code was compiled against is missing when the program runs. `ClassNotFoundException` — code asked for a class by name at run time and it is not there.
+  advanced: |
+    The classpath is searched by the **application class loader**, one of three built-in loaders. The **bootstrap** loader supplies the core modules such as `java.base`, the **platform** loader other JDK modules, and the application loader everything on the classpath. A loader first asks its parent, so a class on the classpath can never replace `java.lang.String`. The effective classpath is visible to a program as the system property `java.class.path`, and `java -verbose:class` prints where every class was loaded from.
+
+    Order matters because the first match wins. If two JARs contain a class with the same full name — two versions of one library is the usual cause — the earlier entry silently shadows the later one, and the program may fail much later with `NoSuchMethodError` when code compiled against one version meets the other. The order in which a `dir/*` wildcard expands is unspecified, so a classpath built from wildcards must not contain duplicates at all. Build tools exist largely to compute a consistent classpath from declared dependencies.
+
+    **A legacy shortcut you will read about.** Until Java 8, any JAR copied into the runtime's `lib/ext` directory was loaded automatically by an *extension class loader*, without being on the classpath. It made libraries invisible, version conflicts untraceable and machines impossible to reproduce. The mechanism was removed in Java 9: the JVM refuses to start if that directory exists or the `java.ext.dirs` property is set. Put libraries on the classpath or the module path instead.
+
+    Java 9 also introduced the **module path** (`--module-path`), where JARs are treated as modules with declared dependencies and enforced encapsulation, and missing or duplicated modules are reported at start-up instead of at first use. The classpath remains fully supported — everything on it becomes part of the *unnamed module* — and most applications still use it.
+
+    Practical limits: on Windows a very long classpath can exceed the command-line length limit, which argument files (`java @args.txt`) or a JAR manifest's `Class-Path` attribute work around. And a class file found in the wrong place is rejected, not loaded: `NoClassDefFoundError … (wrong name: …)` means the classpath entry points inside a package directory instead of at its root.
+
+walkthrough:
+  runnable: false
+  title: "Finding two classes on the classpath"
+  intro: "The command is `java -cp out:lib/greet.jar Main`. `Main.class` is in the directory `out`. The class `Greeter` it uses is packed inside `lib/greet.jar`."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println(Greeter.welcome("Asha"));
+        }
+    }
+  steps:
+    - title: "The launcher has only a name"
+      body: "You asked for `Main`. That is a class name, not a file. The launcher must find a file called `Main.class`, and it will only look where the classpath tells it to."
+      scene:
+        kind: flow
+        nodes:
+          - { id: jvm, label: "java launcher", sub: "needs: Main", col: 0, row: 1, tone: blue, state: active }
+          - { id: e1, label: "out", sub: "a directory", col: 1, row: 0 }
+          - { id: e2, label: "lib/greet.jar", sub: "a JAR file", col: 1, row: 2 }
+          - { id: f1, label: "Main.class", sub: "inside out", col: 2, row: 0, tone: cyan, state: dim }
+          - { id: f2, label: "Greeter.class", sub: "inside greet.jar", col: 2, row: 2, tone: cyan, state: dim }
+          - { id: run, label: "Program", sub: "not running", col: 3, row: 1, state: dim }
+        edges:
+          - { from: jvm, to: e1 }
+          - { from: jvm, to: e2 }
+          - { from: e1, to: f1, label: "contains" }
+          - { from: e2, to: f2, label: "contains" }
+    - title: "The classpath: an ordered list of places"
+      body: "`-cp out:lib/greet.jar` gives two entries separated by a colon: first the directory `out`, then the JAR file `lib/greet.jar`. On Windows the separator would be a semicolon. Nothing else on the disk will be searched."
+      metrics:
+        - { label: "Entries", value: "2" }
+        - { label: "Separator", value: ": (Unix)  ; (Windows)" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: jvm, label: "java launcher", sub: "needs: Main", col: 0, row: 1, tone: blue, state: done }
+          - { id: e1, label: "out", sub: "1st entry", col: 1, row: 0, state: active }
+          - { id: e2, label: "lib/greet.jar", sub: "2nd entry", col: 1, row: 2, state: active }
+          - { id: f1, label: "Main.class", sub: "inside out", col: 2, row: 0, tone: cyan, state: dim }
+          - { id: f2, label: "Greeter.class", sub: "inside greet.jar", col: 2, row: 2, tone: cyan, state: dim }
+          - { id: run, label: "Program", sub: "not running", col: 3, row: 1, state: dim }
+        edges:
+          - { from: jvm, to: e1 }
+          - { from: jvm, to: e2 }
+          - { from: e1, to: f1, label: "contains" }
+          - { from: e2, to: f2, label: "contains" }
+        groups:
+          - { label: "classpath, searched in order", nodes: [e1, e2], tone: blue }
+    - title: "First entry: Main.class is there"
+      body: "The launcher checks the first entry for a file `Main.class`. `out/Main.class` exists, so the search stops and the class is loaded. The second entry is not consulted for `Main` at all."
+      callout: { kind: insight, text: "First match wins. If two entries contain a class with the same name, the earlier one hides the later one." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: jvm, label: "java launcher", sub: "needs: Main", col: 0, row: 1, tone: blue, state: done }
+          - { id: e1, label: "out", sub: "Main found", col: 1, row: 0, tone: green, state: active }
+          - { id: e2, label: "lib/greet.jar", sub: "not searched", col: 1, row: 2, state: dim }
+          - { id: f1, label: "Main.class", sub: "inside out", col: 2, row: 0, tone: cyan, state: active }
+          - { id: f2, label: "Greeter.class", sub: "inside greet.jar", col: 2, row: 2, tone: cyan, state: dim }
+          - { id: run, label: "Program", sub: "not running", col: 3, row: 1, state: dim }
+        edges:
+          - { from: jvm, to: e1, state: flow }
+          - { from: jvm, to: e2 }
+          - { from: e1, to: f1, label: "contains", state: active }
+          - { from: e2, to: f2, label: "contains" }
+        groups:
+          - { label: "classpath, searched in order", nodes: [e1, e2], tone: blue }
+    - title: "main starts and mentions Greeter"
+      body: "`main` begins. Line 3 uses `Greeter`, a class the JVM has not seen yet, so a second search begins — for `Greeter.class`. Classes are located one at a time, when first needed. `System` and `String` needed no search here: the JDK's own classes come from the runtime, not the classpath."
+      lines: [3]
+      scene:
+        kind: flow
+        nodes:
+          - { id: jvm, label: "JVM", sub: "needs: Greeter", col: 0, row: 1, tone: blue, state: active }
+          - { id: e1, label: "out", sub: "1st entry", col: 1, row: 0 }
+          - { id: e2, label: "lib/greet.jar", sub: "2nd entry", col: 1, row: 2 }
+          - { id: f1, label: "Main.class", sub: "loaded", col: 2, row: 0, tone: cyan, state: done }
+          - { id: f2, label: "Greeter.class", sub: "inside greet.jar", col: 2, row: 2, tone: cyan, state: dim }
+          - { id: run, label: "Program", sub: "running Main.main", col: 3, row: 1, tone: green, state: active }
+        edges:
+          - { from: jvm, to: e1 }
+          - { from: jvm, to: e2 }
+          - { from: e1, to: f1, label: "contains", state: done }
+          - { from: e2, to: f2, label: "contains" }
+          - { from: f1, to: run, state: done }
+        groups:
+          - { label: "classpath, searched in order", nodes: [e1, e2], tone: blue }
+    - title: "First entry again: not there"
+      body: "Every search starts from the first entry. There is no `out/Greeter.class`. A miss is not an error; the JVM simply moves to the next entry."
+      lines: [3]
+      scene:
+        kind: flow
+        nodes:
+          - { id: jvm, label: "JVM", sub: "needs: Greeter", col: 0, row: 1, tone: blue, state: active }
+          - { id: e1, label: "out", sub: "no Greeter here", col: 1, row: 0, tone: rose, state: active }
+          - { id: e2, label: "lib/greet.jar", sub: "2nd entry", col: 1, row: 2 }
+          - { id: f1, label: "Main.class", sub: "loaded", col: 2, row: 0, tone: cyan, state: done }
+          - { id: f2, label: "Greeter.class", sub: "inside greet.jar", col: 2, row: 2, tone: cyan, state: dim }
+          - { id: run, label: "Program", sub: "waiting for Greeter", col: 3, row: 1, tone: amber, state: active }
+        edges:
+          - { from: jvm, to: e1, state: flow }
+          - { from: jvm, to: e2 }
+          - { from: e1, to: f1, label: "contains", state: done }
+          - { from: e2, to: f2, label: "contains" }
+          - { from: f1, to: run, state: done }
+        groups:
+          - { label: "classpath, searched in order", nodes: [e1, e2], tone: blue }
+    - title: "Second entry: found inside the JAR"
+      body: "A JAR is an archive with its own internal folders. The JVM looks inside `greet.jar`, finds `Greeter.class` and loads it. A JAR file on the classpath behaves exactly like a directory."
+      lines: [3]
+      scene:
+        kind: flow
+        nodes:
+          - { id: jvm, label: "JVM", sub: "needs: Greeter", col: 0, row: 1, tone: blue, state: done }
+          - { id: e1, label: "out", sub: "no Greeter here", col: 1, row: 0, tone: rose, state: dim }
+          - { id: e2, label: "lib/greet.jar", sub: "Greeter found", col: 1, row: 2, tone: green, state: active }
+          - { id: f1, label: "Main.class", sub: "loaded", col: 2, row: 0, tone: cyan, state: done }
+          - { id: f2, label: "Greeter.class", sub: "inside greet.jar", col: 2, row: 2, tone: cyan, state: active }
+          - { id: run, label: "Program", sub: "waiting for Greeter", col: 3, row: 1, tone: amber, state: active }
+        edges:
+          - { from: jvm, to: e1, state: done }
+          - { from: jvm, to: e2, state: flow }
+          - { from: e1, to: f1, label: "contains", state: done }
+          - { from: e2, to: f2, label: "contains", state: active }
+          - { from: f1, to: run, state: done }
+        groups:
+          - { label: "classpath, searched in order", nodes: [e1, e2], tone: blue }
+    - title: "Both classes loaded: the program runs"
+      body: "With `Greeter` available, line 3 calls `welcome` and prints the result. Two classes, two searches, each stopping at the first entry that had the file."
+      lines: [3]
+      output: "Welcome, Asha"
+      scene:
+        kind: flow
+        nodes:
+          - { id: jvm, label: "JVM", sub: "nothing missing", col: 0, row: 1, tone: blue, state: done }
+          - { id: e1, label: "out", sub: "supplied Main", col: 1, row: 0, tone: green, state: done }
+          - { id: e2, label: "lib/greet.jar", sub: "supplied Greeter", col: 1, row: 2, tone: green, state: done }
+          - { id: f1, label: "Main.class", sub: "loaded", col: 2, row: 0, tone: cyan, state: done }
+          - { id: f2, label: "Greeter.class", sub: "loaded", col: 2, row: 2, tone: cyan, state: done }
+          - { id: run, label: "Program", sub: "prints the greeting", col: 3, row: 1, tone: green, state: active }
+        edges:
+          - { from: jvm, to: e1, state: done }
+          - { from: jvm, to: e2, state: done }
+          - { from: e1, to: f1, label: "contains", state: done }
+          - { from: e2, to: f2, label: "contains", state: done }
+          - { from: f1, to: run, state: done }
+          - { from: f2, to: run, state: flow }
+        groups:
+          - { label: "classpath, searched in order", nodes: [e1, e2], tone: blue }
+    - title: "Leave the JAR off and it breaks"
+      body: "Run `java -cp out Main` instead. `Main` is found and starts, but when line 3 needs `Greeter` the only entry does not have it. The program dies with `NoClassDefFoundError: Greeter`. The JAR is still on the disk — it is just not on the list."
+      lines: [3]
+      output: "Exception in thread \"main\" java.lang.NoClassDefFoundError: Greeter"
+      callout: { kind: warn, text: "It compiled, so the class existed then. NoClassDefFoundError means the classpath at run time is missing something the classpath at compile time had." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: jvm, label: "JVM", sub: "needs: Greeter", col: 0, row: 1, tone: blue, state: active }
+          - { id: e1, label: "out", sub: "no Greeter here", col: 1, row: 0, tone: rose, state: active }
+          - { id: e2, label: "lib/greet.jar", sub: "not on the classpath", col: 1, row: 2, state: dim }
+          - { id: f1, label: "Main.class", sub: "loaded", col: 2, row: 0, tone: cyan, state: done }
+          - { id: f2, label: "Greeter.class", sub: "never reached", col: 2, row: 2, tone: cyan, state: dim }
+          - { id: run, label: "Program", sub: "NoClassDefFoundError", col: 3, row: 1, tone: rose, state: error }
+        edges:
+          - { from: jvm, to: e1, state: flow }
+          - { from: e1, to: f1, label: "contains", state: done }
+          - { from: e2, to: f2, label: "contains" }
+          - { from: f1, to: run, state: error }
+        groups:
+          - { label: "classpath: only out", nodes: [e1], tone: blue }
+
+examples:
+  - title: "Three ways to set the classpath (terminal session, macOS and Linux)"
+    runnable: false
+    code: |
+      # 1. The default: the current directory
+      $ java Main
+
+      # 2. The -cp option: for this command only
+      $ java -cp out:lib/greet.jar Main
+
+      # 3. The CLASSPATH environment variable: for every command in this terminal
+      $ export CLASSPATH=out:lib/greet.jar
+      $ java Main
+
+      # -cp wins over CLASSPATH
+      $ java -cp other Main
+    notes:
+      - { lines: "2", text: "With nothing set, the classpath is `.`, the directory you are in." }
+      - { lines: "5", text: "The recommended form. On Windows write `java -cp out;lib\\greet.jar Main`." }
+      - { lines: "8-9", text: "Works, but the setting follows you around: every later `java` and `javac` in this terminal uses it, whether or not it fits. Notice also that the current directory is no longer searched." }
+      - { lines: "12", text: "When both are present the option is used and the variable is ignored." }
+  - title: "Setting the classpath replaces the default (terminal session)"
+    runnable: false
+    code: |
+      $ ls
+      Main.class  lib
+
+      $ java Main
+      Hello
+
+      $ java -cp lib/greet.jar Main
+      Error: Could not find or load main class Main
+      Caused by: java.lang.ClassNotFoundException: Main
+
+      $ java -cp .:lib/greet.jar Main
+      Hello
+    notes:
+      - { lines: "4-5", text: "The default classpath is the current directory, where `Main.class` is." }
+      - { lines: "7-9", text: "The classpath is now only the JAR. The current directory is not searched any more, so `Main` cannot be found although it is right there." }
+      - { lines: "11", text: "Add `.` to keep the current directory on the list." }
+  - title: "Ask a running program what its classpath is"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("Classpath: " + System.getProperty("java.class.path"));
+              System.out.println("Separator: " + System.getProperty("path.separator"));
+              System.out.println("Loader of String: " + String.class.getClassLoader());
+          }
+      }
+    notes:
+      - { lines: "3", text: "The classpath in effect for this JVM. The value depends on how the program was started, so no output is shown." }
+      - { lines: "4", text: "A colon or a semicolon, depending on the operating system." }
+      - { lines: "5", text: "Prints `null`: `String` comes from the bootstrap loader inside the runtime, not from any classpath entry." }
+  - title: "Looking a class up by name at run time"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              report("java.util.ArrayList");
+              report("com.nexora.missing.Widget");
+          }
+
+          static void report(String className) {
+              try {
+                  Class.forName(className);
+                  System.out.println("found: " + className);
+              } catch (ClassNotFoundException e) {
+                  System.out.println("not found: " + className);
+              }
+          }
+      }
+    notes:
+      - { lines: "9", text: "`Class.forName` asks the class loaders for a class by its full name — the same search the JVM performs on its own when code mentions a class." }
+      - { lines: "11", text: "When no loader can supply the class, the result is `ClassNotFoundException`. No class called `com.nexora.missing.Widget` exists anywhere on the classpath." }
+    output: |
+      found: java.util.ArrayList
+      not found: com.nexora.missing.Widget
+
+useCases:
+  - "Running classes compiled into a separate output directory."
+  - "Using a third-party library: adding its JAR to the classpath for both compiling and running."
+  - "Understanding the long `-cp` argument that IDEs and build tools generate."
+  - "Diagnosing class-not-found errors in a deployment."
+
+mistakes:
+  - title: "Forgetting the current directory"
+    detail: "`java -cp lib/greet.jar Main` fails to find `Main.class` in the current folder, because an explicit classpath replaces the default instead of adding to it."
+    fix: "Include `.` yourself: `-cp .:lib/greet.jar` (use `;` on Windows)."
+  - title: "Using the wrong separator"
+    detail: "A colon on Windows or a semicolon on Linux turns two entries into one nonsensical path, and nothing is found. In a Unix shell an unquoted semicolon also ends the command."
+    fix: "`;` on Windows, `:` on macOS and Linux. In Java code, use the `path.separator` property."
+  - title: "Pointing the classpath inside a package"
+    detail: "For `com.nexora.app.Main`, the entry must be the folder that contains `com`. Using `out/com/nexora/app` gives `Could not find or load main class`, or a wrong-name error."
+    fix: "Put the root of the package tree on the classpath and run the fully qualified class name."
+  - title: "Naming a directory when you meant its JARs"
+    detail: "`-cp lib` makes Java look for loose class files in `lib`. The JAR files sitting in that directory are not opened."
+    fix: "Name each JAR, or use the wildcard `-cp \"lib/*\"`."
+  - title: "Setting CLASSPATH globally"
+    detail: "A permanent CLASSPATH variable changes the behaviour of every Java program on the machine, hides the current directory, and is forgotten until some unrelated tool fails months later."
+    fix: "Leave CLASSPATH unset and pass `-cp` per command or let a build tool do it."
+  - title: "Confusing PATH with the classpath"
+    detail: "Adding a folder of class files to PATH, or the JDK's `bin` folder to the classpath, achieves nothing."
+    fix: "PATH is read by the terminal to find programs such as `java`. The classpath is read by Java to find classes."
+
+bestPractices:
+  - "Always set the classpath explicitly with `-cp` instead of relying on the default or on CLASSPATH."
+  - "Use the same entries for compiling and for running, so that what compiled is what runs."
+  - "Keep libraries in one directory such as `lib` and compiled classes in another such as `out`."
+  - "Never keep two versions of the same library on one classpath."
+  - "Once a project has dependencies, let Maven or Gradle compute the classpath."
+
+security: |
+  Whatever is on the classpath runs with the full rights of the program. A writable directory or an unexpected JAR early on the classpath lets someone substitute their own version of one of your classes, so keep classpath entries to locations that only trusted users can modify, avoid relative entries in services whose working directory is not fixed, and know where every JAR came from.
+
+comparison:
+  title: "PATH and the classpath"
+  columns: ["Aspect", "PATH", "Classpath"]
+  rows:
+    - ["Read by", "The operating system's shell", "`javac` and the JVM"]
+    - ["Used to find", "Executable programs such as `java` and `javac`", "`.class` files, in directories and JARs"]
+    - ["Contains", "Directories", "Directories and JAR files"]
+    - ["Set with", "The PATH environment variable", "The `-cp` option (or the CLASSPATH variable)"]
+    - ["Default", "Set by the system", "The current directory"]
+    - ["Typical failure", "`command not found`", "`Could not find or load main class`, `NoClassDefFoundError`"]
+
+interview:
+  - q: "What is the classpath?"
+    a: "The ordered list of directories and JAR files that the Java compiler and the JVM's application class loader search for user classes and resources. A class's fully qualified name is converted to a relative path and looked up in each entry in turn; the first match is used."
+  - q: "What are the ways to set the classpath, and which takes precedence?"
+    a: "The `-cp` / `-classpath` / `--class-path` command-line option, the CLASSPATH environment variable, and the default of the current directory. The command-line option overrides the environment variable, which overrides the default. With `java -jar`, the JAR and its manifest define the classpath and both of the others are ignored."
+  - q: "What is the difference between PATH and CLASSPATH?"
+    a: "PATH is an operating-system variable used by the shell to locate executables, such as the `java` and `javac` commands. The classpath is used by Java itself to locate class files. They are unrelated: one finds the tools, the other finds the code the tools work on."
+  - q: "What is the difference between ClassNotFoundException and NoClassDefFoundError?"
+    a: "`ClassNotFoundException` is a checked exception thrown when code explicitly asks for a class by name — `Class.forName`, a class loader — and it cannot be found. `NoClassDefFoundError` is an error thrown by the JVM when a class that was present at compile time is needed during execution and cannot be loaded. Both usually mean a classpath problem."
+  - q: "What was the extension directory, and why is it gone?"
+    a: "Up to Java 8, JARs placed in the runtime's `lib/ext` directory were loaded automatically by the extension class loader, without being listed on the classpath. It hid dependencies and caused version conflicts. Java 9 removed the mechanism; the JVM will not start if the directory or the `java.ext.dirs` property is present."
+
+exercise:
+  title: "Give each class its full, exact name"
+  prompt: |
+    The program asks the JVM to find two classes from the standard library by name, the same way the JVM looks up any class. Both lookups fail, because neither name is the class's correct fully qualified name.
+
+    Correct the two names so that both classes are found. The classes are `ArrayList`, in the package `java.util`, and `LocalDate`, in the package `java.time`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            report("java.util.arraylist");
+            report("java.LocalDate");
+        }
+
+        static void report(String className) {
+            try {
+                Class.forName(className);
+                System.out.println("found: " + className);
+            } catch (ClassNotFoundException e) {
+                System.out.println("not found: " + className);
+            }
+        }
+    }
+  expectedOutput: |
+    found: java.util.ArrayList
+    found: java.time.LocalDate
+  hints:
+    - "Class names are case-sensitive: the class is `ArrayList`, with two capital letters."
+    - "A fully qualified name is the package, a dot, and the class name. `LocalDate` lives in `java.time`."
+
+checkpoint:
+  - type: mcq
+    prompt: "No `-cp` option is given and no CLASSPATH variable is set. Where does `java Main` look for `Main.class`?"
+    options:
+      - "Everywhere on the disk"
+      - "In the JDK's installation directory"
+      - "In the current directory"
+      - "In the directories listed in PATH"
+    answer: 2
+    explain: "The default classpath is the current directory. PATH is used only by the shell to find the `java` program itself; Java never searches it for classes."
+  - type: mcq
+    prompt: "`Main.class` is in the current directory and uses a class from `lib/tools.jar`. Which command runs it on Linux?"
+    options:
+      - "`java -cp lib/tools.jar Main`"
+      - "`java -cp .:lib/tools.jar Main`"
+      - "`java Main -cp .:lib/tools.jar`"
+      - "`java -cp lib Main`"
+    answer: 1
+    explain: "Both the current directory and the JAR must be listed, because an explicit classpath replaces the default. The first option loses the current directory, the third puts the option after the class name where the JVM ignores it, and the fourth names a directory, which does not open the JARs inside it."
+  - type: mcq
+    prompt: "With `-cp build`, in which file does Java look for the class `com.nexora.util.Text`?"
+    options:
+      - "`build/Text.class`"
+      - "`build/com.nexora.util.Text.class`"
+      - "`build/com/nexora/util/Text.class`"
+      - "`com/nexora/util/build/Text.class`"
+    answer: 2
+    explain: "Each dot in the package name becomes a directory level beneath the classpath entry. The entry is the root of the tree, and the file name is the simple class name plus `.class`."
+  - type: mcq
+    prompt: "A program compiled without errors, but at run time it stops with `NoClassDefFoundError: Greeter`. What is the most likely cause?"
+    options:
+      - "A syntax error in `Greeter.java`"
+      - "The JAR or directory containing `Greeter.class` is not on the run-time classpath"
+      - "The `java` command is not on PATH"
+      - "`Greeter` has no `main` method"
+    answer: 1
+    explain: "Compilation succeeded, so the class existed on the compile-time classpath. The error means the JVM could not find it when the program needed it — the run-time classpath is missing an entry. A PATH problem would have prevented `java` from starting at all."
+
+related: [javac-and-java-commands, environment-variables, first-jar, system-properties]
+references:
+  - { label: "java — the launcher: --class-path and class path wildcards", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" }
+  - { label: "javac — the Java compiler: searching for types", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/javac.html" }
+  - { label: "JEP 220: Modular Run-Time Images (removal of the extension mechanism)", url: "https://openjdk.org/jeps/220" }
+  - { label: "ClassLoader — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ClassLoader.html" }

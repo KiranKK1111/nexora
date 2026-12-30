@@ -1,0 +1,15 @@
+id: "inversion-of-control"
+title: "Inversion of Control"
+summary: "In a plain program your `main` method creates every object and calls everything. With inversion of control you describe the objects and a container creates them, connects them and calls your code at the right moments."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Contrast an application wired by hand with the same application assembled by a container."
+  - "Explain what control is inverted: object creation, wiring and lifecycle."
+  - "Define bean, bean definition and container in Spring's vocabulary."
+prerequisites:
+  - "spring-framework-architecture"
+covers:
+  - "r14.ioc"

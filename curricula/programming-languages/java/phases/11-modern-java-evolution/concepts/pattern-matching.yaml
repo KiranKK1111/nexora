@@ -1,0 +1,19 @@
+id: "pattern-matching"
+title: "Pattern matching: instanceof, switch and record patterns"
+summary: "Test a value's shape and extract its parts in one step. Type patterns for `instanceof` are final since Java 16; pattern matching for `switch` and record patterns are final since Java 21; unnamed patterns with `_` since Java 22. Primitive types in patterns are still a preview."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Replace an `instanceof` test followed by a cast with a type pattern, and explain the scope of the pattern variable."
+  - "Write a `switch` with type patterns, guards using `when` and a `null` case."
+  - "Deconstruct records, including nested ones, with record patterns."
+  - "Explain dominance and exhaustiveness errors in a pattern switch."
+  - "State the release in which each form became final, and which forms remain previews."
+prerequisites:
+  - "sealed-classes"
+  - "switch-expressions-evolution"
+covers:
+  - "r11.java-15-16-records-and-pattern-matching-evolution"
+  - "r11.java-21-virtual-threads-record-patterns-and-pattern-matching-for-switch"

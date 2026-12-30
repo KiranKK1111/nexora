@@ -1,0 +1,16 @@
+id: "transactions-in-jdbc"
+title: "Transactions in JDBC"
+summary: "A transfer between two accounts must not stop halfway. Turn off auto-commit, run the statements, then `commit` or `rollback` them as one unit; use savepoints to undo part of the work. Introduces the ACID guarantees through a failure in the middle of a transaction."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Explain atomicity, consistency, isolation and durability with a concrete example of each."
+  - "Demarcate a transaction with `setAutoCommit(false)`, `commit` and `rollback` in a way that cannot leak."
+  - "Roll back to a savepoint without abandoning the whole transaction."
+  - "Explain why every statement in one transaction must use the same connection."
+prerequisites:
+  - "result-sets"
+covers:
+  - "r13.transactions"

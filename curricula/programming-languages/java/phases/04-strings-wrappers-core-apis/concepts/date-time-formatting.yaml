@@ -1,0 +1,368 @@
+id: date-time-formatting
+title: "Formatting and parsing dates"
+summary: "Turn dates and times into text and back with `DateTimeFormatter`: the ready-made ISO formats, your own patterns, strict parsing of user input, and the pattern-letter traps that produce wrong years and wrong months."
+classification: modern
+difficulty: intermediate
+minutes: 25
+status: guide
+objectives:
+  - "Format and parse dates and times with predefined formatters and with `ofPattern`."
+  - "Read and write the common pattern letters, and tell `MM` from `mm`, `HH` from `hh` and `yyyy` from `YYYY`."
+  - "Handle `DateTimeParseException` and choose between lenient, smart and strict resolution."
+  - "Explain why a `DateTimeFormatter` can be shared between threads."
+prerequisites: [date-time-api, instants-and-time-zones]
+covers:
+  - r04.date-and-time-apis
+
+why: |
+  Inside a program a date is an object. At every boundary it is text: typed into a form, shown on a screen, written to a log, sent as JSON, read from a CSV file. The same day is `2025-01-31` to a computer, `31/01/2025` in most of the world and `1/31/2025` in the United States — and `01/02/2025` is either the first of February or the second of January, depending on who wrote it.
+
+  Converting between the two reliably needs an explicit description of the text format. `DateTimeFormatter` is that description. It formats and parses, it is immutable and thread-safe, and it replaces the old `SimpleDateFormat`, which was neither.
+
+explain:
+  beginner: |
+    A `DateTimeFormatter` describes how a date or time is written as text.
+
+    - **Formatting** is object to text: `date.format(formatter)`.
+    - **Parsing** is text to object: `LocalDate.parse(text, formatter)`.
+
+    You get a formatter in one of two ways:
+
+    - a ready-made constant, such as `DateTimeFormatter.ISO_LOCAL_DATE` for `2025-01-31`;
+    - your own pattern: `DateTimeFormatter.ofPattern("dd/MM/yyyy")` for `31/01/2025`.
+
+    In a pattern, letters stand for parts of the date: `yyyy` is the year, `MM` the month, `dd` the day, `HH` the hour (0–23), `mm` the minute. Other characters such as `/`, `-`, `:` and spaces are copied as they are.
+
+    If text does not match the pattern, parsing throws `DateTimeParseException`.
+  intermediate: |
+    **Letter count matters.** `M` is `1`, `MM` is `01`, `MMM` is `Jan`, `MMMM` is `January`. `d` is `5`, `dd` is `05`. `E` is `Fri`, `EEEE` is `Friday`. When parsing, the count is how many digits or which text form is expected.
+
+    **Case matters.** `MM` is month, `mm` is minute. `HH` is the 24-hour clock, `hh` the 12-hour clock, which needs `a` for AM/PM. `dd` is day of month, `DD` is day of year. `yyyy` is the calendar year; `YYYY` is the *week-based* year, which differs from the calendar year for a few days around New Year — a classic bug that appears only in the last week of December.
+
+    **Literal text** goes in single quotes: `"d MMM yyyy 'at' HH:mm"`.
+
+    **Names need a locale.** Month and weekday names and AM/PM markers are words, so they depend on language. `ofPattern(pattern)` uses the default locale; `ofPattern(pattern, Locale.US)` pins it. Purely numeric patterns print the same everywhere.
+
+    **Types must match.** A formatter can only use fields the object has. Formatting a `LocalDate` with `HH:mm` throws `UnsupportedTemporalTypeException`, and `LocalDateTime.parse("2025-01-31")` fails because the text has no time. Zone information uses its own letters: `VV` is the zone id (`Asia/Kolkata`), `xxx` is the offset (`+05:30`), and they work only with zoned or offset types.
+
+    **Resolution.** After reading the fields, the formatter builds the date in one of three styles. The default, `SMART`, accepts day 31 for any month and pulls it back to the month's last day. `STRICT` rejects anything that is not a real date. `LENIENT` allows overflow, such as month 13. For user input, prefer `STRICT`.
+  advanced: |
+    A `DateTimeFormatter` is immutable: `withLocale`, `withZone`, `withResolverStyle` and `withChronology` return modified copies. It holds no per-call state, so one instance in a `static final` constant can be used by any number of threads — the fix for the long history of corrupted output from shared `SimpleDateFormat` objects.
+
+    Strict resolution exposes the difference between `y` and `u`. `y` is *year-of-era*, which is incomplete without an era; a strict formatter therefore cannot resolve `yyyy` alone and fails. `u` is the proleptic year, which stands on its own. Write `uuuu` in patterns meant for strict parsing.
+
+    The predefined ISO formatters are strict by construction: `LocalDate.parse("2025-02-31")` throws. They are also the right choice for machine-to-machine text: `ISO_INSTANT`, `ISO_OFFSET_DATE_TIME` and `ISO_LOCAL_DATE` are unambiguous, sort correctly as strings and are what JSON APIs expect.
+
+    For formats `ofPattern` cannot express — optional sections, default values for missing fields, case-insensitive month names, fractions of variable length — build the formatter with `DateTimeFormatterBuilder` (`parseCaseInsensitive`, `optionalStart`, `parseDefaulting`, `appendFraction`).
+
+    `parse(text)` without a target type returns a `TemporalAccessor`; `formatter.parse(text, LocalDate::from)` or the type's own `parse` converts it. `parseBest` tries several target types in order, useful for input that may or may not contain a zone.
+
+    Locale-specific *styles* — "short", "medium", "long", "full" — come from `DateTimeFormatter.ofLocalizedDate` and are covered with internationalisation. Their exact output changes between JDK releases as locale data is updated, so they are for display only.
+
+examples:
+  - title: "Formatting with constants and patterns"
+    runnable: true
+    code: |
+      import java.time.LocalDate;
+      import java.time.LocalDateTime;
+      import java.time.format.DateTimeFormatter;
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              LocalDateTime meeting = LocalDateTime.of(2025, 1, 31, 9, 5);
+              LocalDate date = meeting.toLocalDate();
+
+              System.out.println(date.format(DateTimeFormatter.ISO_LOCAL_DATE));
+              System.out.println(date.format(DateTimeFormatter.BASIC_ISO_DATE));
+              System.out.println(date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+              System.out.println(date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)));
+              System.out.println(date.format(DateTimeFormatter.ofPattern("EEEE, d MMMM yyyy", Locale.US)));
+              System.out.println(meeting.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+              System.out.println(meeting.format(DateTimeFormatter.ofPattern("hh:mm a", Locale.US)));
+          }
+      }
+    notes:
+      - { lines: "11-12", text: "Two of the predefined ISO formatters." }
+      - { lines: "13", text: "Digits only, so the result does not depend on a locale." }
+      - { lines: "14-15", text: "`MMM` and `MMMM` are month names and `EEEE` is a weekday name: words, so a locale is given explicitly." }
+      - { lines: "16", text: "`HH` is the 24-hour clock; `mm` is minutes. Minute 5 is padded to `05`." }
+      - { lines: "17", text: "`hh` is the 12-hour clock and needs `a` to say which half of the day." }
+    output: |
+      2025-01-31
+      20250131
+      31/01/2025
+      31 Jan 2025
+      Friday, 31 January 2025
+      2025-01-31 09:05
+      09:05 AM
+  - title: "Parsing, and what a failure looks like"
+    runnable: true
+    code: |
+      import java.time.LocalDate;
+      import java.time.LocalDateTime;
+      import java.time.format.DateTimeFormatter;
+      import java.time.format.DateTimeParseException;
+
+      public class Main {
+          public static void main(String[] args) {
+              DateTimeFormatter slashes = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
+              System.out.println(LocalDate.parse("31/01/2025", slashes));
+              System.out.println(LocalDate.parse("2025-01-31").getDayOfWeek());
+              System.out.println(LocalDateTime.parse("2025-01-31 09:05", DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
+
+              try {
+                  LocalDate.parse("2025/01/31");
+              } catch (DateTimeParseException e) {
+                  System.out.println("cannot parse, problem at index " + e.getErrorIndex());
+              }
+          }
+      }
+    notes:
+      - { lines: "10", text: "The pattern tells the parser that the day comes first. The result prints in ISO form, because that is `LocalDate.toString`." }
+      - { lines: "11", text: "With no formatter, `parse` expects ISO: year-month-day with hyphens." }
+      - { lines: "15", text: "Slashes are not ISO. The exception records where the text stopped matching: index 4, the first slash." }
+    output: |
+      2025-01-31
+      FRIDAY
+      2025-01-31T09:05
+      cannot parse, problem at index 4
+  - title: "Smart or strict, and the YYYY trap"
+    runnable: true
+    code: |
+      import java.time.LocalDate;
+      import java.time.format.DateTimeFormatter;
+      import java.time.format.DateTimeParseException;
+      import java.time.format.ResolverStyle;
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              DateTimeFormatter smart = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+              System.out.println(LocalDate.parse("31/02/2025", smart));
+
+              DateTimeFormatter strict = DateTimeFormatter.ofPattern("dd/MM/uuuu")
+                      .withResolverStyle(ResolverStyle.STRICT);
+              try {
+                  System.out.println(LocalDate.parse("31/02/2025", strict));
+              } catch (DateTimeParseException e) {
+                  System.out.println("rejected");
+              }
+
+              LocalDate nearNewYear = LocalDate.of(2024, 12, 30);
+              System.out.println(nearNewYear.format(DateTimeFormatter.ofPattern("yyyy-MM-dd")));
+              System.out.println(nearNewYear.format(DateTimeFormatter.ofPattern("YYYY-MM-dd", Locale.US)));
+          }
+      }
+    notes:
+      - { lines: "9-10", text: "The default style is `SMART`: 31 February is quietly turned into the last day of February." }
+      - { lines: "12-13", text: "A strict formatter accepts only real dates. Note `uuuu`, not `yyyy`: strict mode needs a year that is complete without an era." }
+      - { lines: "21", text: "`yyyy` is the calendar year." }
+      - { lines: "22", text: "`YYYY` is the year the **week** belongs to. Monday 30 December 2024 is in the first week of 2025, so the output claims a year that has not started." }
+    output: |
+      2025-02-28
+      rejected
+      2024-12-30
+      2025-12-30
+  - title: "Zones, offsets and mismatched types"
+    runnable: true
+    code: |
+      import java.time.LocalDate;
+      import java.time.LocalDateTime;
+      import java.time.ZoneId;
+      import java.time.ZonedDateTime;
+      import java.time.format.DateTimeFormatter;
+      import java.time.temporal.UnsupportedTemporalTypeException;
+
+      public class Main {
+          public static void main(String[] args) {
+              ZonedDateTime delhi = ZonedDateTime.of(LocalDateTime.of(2025, 1, 31, 17, 30), ZoneId.of("Asia/Kolkata"));
+
+              System.out.println(delhi.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+              System.out.println(delhi.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm xxx")));
+              System.out.println(delhi.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm VV")));
+              System.out.println(DateTimeFormatter.ISO_INSTANT.format(delhi.toInstant()));
+
+              try {
+                  System.out.println(LocalDate.of(2025, 1, 31).format(DateTimeFormatter.ofPattern("HH:mm")));
+              } catch (UnsupportedTemporalTypeException e) {
+                  System.out.println("a LocalDate has no hour");
+              }
+          }
+      }
+    notes:
+      - { lines: "12", text: "The ISO form with an offset — the usual choice for timestamps in APIs." }
+      - { lines: "13-14", text: "`xxx` prints the offset, `VV` the zone id." }
+      - { lines: "15", text: "The same moment as an instant, in UTC." }
+      - { lines: "18", text: "A pattern may only ask for fields the value has." }
+    output: |
+      2025-01-31T17:30:00+05:30
+      2025-01-31 17:30 +05:30
+      2025-01-31 17:30 Asia/Kolkata
+      2025-01-31T12:00:00Z
+      a LocalDate has no hour
+
+useCases:
+  - "Showing dates and times in the layout a report, invoice or screen requires."
+  - "Parsing dates typed by users or read from files and spreadsheets."
+  - "Reading and writing ISO-8601 timestamps in JSON, XML and logs."
+  - "Building file names and keys that sort chronologically, such as `2025-01-31`."
+
+mistakes:
+  - title: "Writing mm for month or MM for minute"
+    detail: "`\"yyyy-mm-dd\"` prints the minute where the month should be, and compiles and runs without complaint for a date-time."
+    fix: "`MM` is month, `mm` is minute. `yyyy-MM-dd HH:mm:ss`."
+  - title: "Using YYYY instead of yyyy"
+    detail: "`YYYY` is the week-based year. It agrees with the calendar year all year long and then prints the wrong year for a few days around 1 January."
+    fix: "Use `yyyy` (or `uuuu`) for calendar dates. Test with dates at the end of December."
+  - title: "Using hh without a"
+    detail: "`\"hh:mm\"` prints `05:30` for both half past five in the morning and in the evening."
+    fix: "Use `HH` for a 24-hour clock, or `hh:mm a` for a 12-hour clock."
+  - title: "Trusting the default parser with user input"
+    detail: "A `SMART` formatter turns `31/02/2025` into 28 February without telling anyone, so a typing mistake becomes a valid but wrong date."
+    fix: "Parse with `withResolverStyle(ResolverStyle.STRICT)` and `uuuu`, and report the error to the user."
+  - title: "Parsing into the wrong type"
+    detail: "`LocalDateTime.parse(\"2025-01-31\")` throws because there is no time in the text; `LocalDate.parse(\"2025-01-31T09:00\")` throws because there is too much."
+    fix: "Match the type to the text, or parse to the richer type and convert (`toLocalDate()`)."
+  - title: "Relying on the default locale for names"
+    detail: "`ofPattern(\"d MMM yyyy\")` prints `31 Jan 2025` on one machine and `31 janv. 2025` on another, and fails to parse text written by the other."
+    fix: "Pass the locale: `ofPattern(pattern, Locale.US)`, or the user's locale when the text is for them."
+
+bestPractices:
+  - "Keep formatters in `static final` constants; they are immutable and thread-safe."
+  - "Use ISO-8601 formats for anything a machine reads; use patterns only for people."
+  - "Give every formatter with month, weekday or AM/PM text an explicit `Locale`."
+  - "Parse untrusted input strictly and handle `DateTimeParseException` where the text enters."
+  - "Parse to an object once, at the boundary; do not pass dates around as strings."
+  - "Never use `SimpleDateFormat` in new code."
+
+performance: |
+  Creating a formatter from a pattern parses the pattern; formatting and parsing with it are comparatively cheap. Calling `DateTimeFormatter.ofPattern` on every request repeats the expensive part for no reason. Create it once and reuse it — being thread-safe, it needs no pooling or `ThreadLocal`.
+
+security: |
+  Date strings from outside are untrusted input. Lenient or smart parsing can turn nonsense into a plausible date that then drives a validity check or a query range. Parse strictly, reject what does not match, and bound the length of the input before parsing. Use an explicit zone when the text carries none, never the server's default.
+
+comparison:
+  title: "Pattern letters you will use"
+  columns: ["Letters", "Meaning", "Example"]
+  rows:
+    - ["`yyyy` / `uuuu`", "Calendar year (`uuuu` for strict parsing)", "2025"]
+    - ["`MM` / `MMM` / `MMMM`", "Month as number, short name, full name", "01 / Jan / January"]
+    - ["`dd` / `d`", "Day of month, padded or not", "05 / 5"]
+    - ["`EEE` / `EEEE`", "Day of week, short or full", "Fri / Friday"]
+    - ["`HH`", "Hour 0–23", "17"]
+    - ["`hh` with `a`", "Hour 1–12 with AM/PM", "05 PM"]
+    - ["`mm` / `ss`", "Minute / second", "30 / 00"]
+    - ["`SSS`", "Fraction of a second (milliseconds)", "250"]
+    - ["`xxx` / `VV`", "Offset / zone id", "+05:30 / Asia/Kolkata"]
+    - ["`'text'`", "Literal text", "`'at'` → at"]
+
+interview:
+  - q: "How do you convert a String to a LocalDate?"
+    a: "`LocalDate.parse(text)` for ISO text such as `2025-01-31`, or `LocalDate.parse(text, DateTimeFormatter.ofPattern(\"dd/MM/yyyy\"))` for another layout. Text that does not match throws `DateTimeParseException`."
+  - q: "Why is DateTimeFormatter thread-safe when SimpleDateFormat is not?"
+    a: "`DateTimeFormatter` is immutable and keeps no state between calls, so a single instance can be shared. `SimpleDateFormat` stores intermediate parsing and formatting state in a mutable `Calendar` field; concurrent use corrupts results or throws."
+  - q: "What is the difference between yyyy and YYYY in a pattern?"
+    a: "`yyyy` is the year of the calendar date. `YYYY` is the week-based year: the year to which the date's week belongs. They differ for some days at the very start or end of a year, so `YYYY` used for ordinary dates produces occasional wrong years."
+  - q: "What is the difference between MM and mm, and HH and hh?"
+    a: "`MM` is month-of-year and `mm` is minute-of-hour. `HH` is hour-of-day from 0 to 23 and `hh` is clock-hour from 1 to 12, which is ambiguous without the AM/PM marker `a`."
+  - q: "How do you reject an impossible date such as 31 February when parsing?"
+    a: "Use a strict formatter: `DateTimeFormatter.ofPattern(\"dd/MM/uuuu\").withResolverStyle(ResolverStyle.STRICT)`. The default `SMART` style would adjust it to the last day of February. The predefined ISO formatters are already strict."
+
+exercise:
+  title: "Reformat a timestamp"
+  prompt: |
+    The input is a date and time written as `dd-MM-yyyy HH:mm`. Parse it into a `LocalDateTime`, then print it twice: first in the default ISO form, then in the form `Jan 31, 2025 at 5:45 PM`.
+
+    Use `Locale.US` for the second formatter, and remember that literal text in a pattern needs single quotes.
+  starter: |
+    import java.time.LocalDateTime;
+    import java.time.format.DateTimeFormatter;
+    import java.util.Locale;
+
+    public class Main {
+        public static void main(String[] args) {
+            String input = "31-01-2025 17:45";
+
+            // 1. Parse input with a matching pattern.
+            // 2. Print the LocalDateTime as it is.
+            // 3. Print it with a second formatter.
+        }
+    }
+  expectedOutput: |
+    2025-01-31T17:45
+    Jan 31, 2025 at 5:45 PM
+  hints:
+    - "The input pattern is `dd-MM-yyyy HH:mm`."
+    - "`LocalDateTime.parse(input, inputFormat)` gives the object; `println` on it prints ISO."
+    - "The output pattern is `MMM d, yyyy 'at' h:mm a` with `Locale.US`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.time.LocalDate;
+      import java.time.format.DateTimeFormatter;
+
+      public class Main {
+          public static void main(String[] args) {
+              LocalDate date = LocalDate.of(2025, 7, 4);
+              System.out.println(date.format(DateTimeFormatter.ofPattern("dd.MM.yy")) + " " + date.format(DateTimeFormatter.ofPattern("d/M/yyyy")));
+          }
+      }
+    options:
+      - "04.07.25 4/7/2025"
+      - "04.07.2025 04/07/2025"
+      - "4.7.25 4/7/2025"
+      - "04.07.25 04/07/2025"
+    answer: 0
+    explain: "Two letters pad to two digits: `dd` → `04`, `MM` → `07`, `yy` → `25`. One letter prints the number without padding: `d` → `4`, `M` → `7`."
+  - type: mcq
+    prompt: "A report prints `2025-45-31 10:01` for 31 January 2025 at 10:45. Which pattern was used?"
+    options:
+      - "`yyyy-MM-dd HH:mm`"
+      - "`yyyy-mm-dd HH:MM`"
+      - "`YYYY-MM-dd hh:mm`"
+      - "`yyyy-dd-MM HH:mm`"
+    answer: 1
+    explain: "The minute (45) appears where the month should be and the month (01) where the minute should be: `mm` and `MM` were swapped."
+  - type: mcq
+    prompt: "Why can one `DateTimeFormatter` be stored in a static field and used by many threads?"
+    options:
+      - "Its methods are synchronized"
+      - "It is immutable and keeps no state between calls"
+      - "Each thread automatically gets its own copy"
+      - "It cannot — it must be created per request"
+    answer: 1
+    explain: "Thread safety comes from immutability, not locking. Methods such as `withLocale` return new formatters instead of changing the existing one."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.time.LocalDate;
+      import java.time.format.DateTimeFormatter;
+      import java.time.format.DateTimeParseException;
+
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  System.out.println(LocalDate.parse("2025-02-30"));
+              } catch (DateTimeParseException e) {
+                  System.out.println("invalid");
+              }
+              System.out.println(LocalDate.parse("30/02/2025", DateTimeFormatter.ofPattern("dd/MM/yyyy")));
+          }
+      }
+    options:
+      - "2025-02-28 and then 2025-02-28"
+      - "invalid and then invalid"
+      - "invalid and then 2025-02-28"
+      - "2025-03-02 and then 2025-03-02"
+    answer: 2
+    explain: "The built-in ISO formatter is strict and rejects 30 February. A formatter made with `ofPattern` is `SMART` by default and adjusts the day to the end of the month."
+
+related: [date-time-api, instants-and-time-zones, dateformat]
+references:
+  - { label: "DateTimeFormatter — patterns and predefined formatters", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/format/DateTimeFormatter.html" }
+  - { label: "ResolverStyle — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/format/ResolverStyle.html" }
+  - { label: "Parsing and Formatting — The Java Tutorials", url: "https://docs.oracle.com/javase/tutorial/datetime/iso/format.html" }

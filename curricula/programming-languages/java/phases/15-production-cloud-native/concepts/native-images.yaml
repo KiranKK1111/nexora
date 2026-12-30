@@ -1,0 +1,17 @@
+id: "native-images"
+title: "Native images"
+summary: "Native Image analyses the whole application at build time and produces a standalone executable that starts in milliseconds and uses a fraction of the memory. In exchange, reflection, proxies and resources must be declared in advance, builds are slow and peak throughput can be lower."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 45
+status: "outline"
+objectives:
+  - "Explain the closed-world assumption and what reachability analysis removes."
+  - "Supply reachability metadata for reflection, resources and proxies, by hand or with the tracing agent."
+  - "Build a native executable of a framework-based service using its ahead-of-time support."
+  - "Decide between a native image and a tuned JVM from startup, memory, throughput and build-time needs."
+prerequisites:
+  - "graalvm"
+covers:
+  - "r15.native-images"
+  - "r15.graalvm"

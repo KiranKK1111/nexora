@@ -1,0 +1,29 @@
+id: 05-packages-application-structure
+number: 5
+title: "Packages and Application Structure"
+summary: "Programs stop being one file here. You organise classes into packages, control what each package lets the rest of the program see, and learn exactly how the compiler and the JVM find a class by name. Then you pack an application into JARs, describe it as modules, lay it out the way every build tool expects and ship it."
+outcomes:
+  - "Organise a program into packages and compile and run it from the command line with the right directory layout."
+  - "Predict which class a simple name refers to, and fix an ambiguous or missing import."
+  - "Decide for any member who can reach it across package and subclass boundaries."
+  - "Explain how a class is located on the classpath and diagnose a class that cannot be found."
+  - "Build, inspect and run a JAR, including an executable one."
+  - "Read a `module-info.java` and say what the module needs, what it offers and what stays hidden."
+  - "Lay out a project the standard way and explain what a build tool does when it resolves a dependency."
+modules:
+  - id: packages-and-names
+    title: "Packages and names"
+    summary: "What a package is, the packages the JDK gives you, and how to create, compile and run your own."
+    concepts: [packages, predefined-packages, user-defined-packages]
+  - id: imports-and-access
+    title: "Imports and access"
+    summary: "How a short name in your code is matched to one class, and how packages decide who may use what."
+    concepts: [imports, static-imports-in-practice, access-across-packages]
+  - id: classpath-and-jars
+    title: "The classpath and JAR files"
+    summary: "How classes are found at compile time and run time, how they are bundled into archives, and how a program is configured from the command line."
+    concepts: [classpath, jar-files, executable-jars, jar-war-ear, configuring-with-system-properties]
+  - id: modules-projects-shipping
+    title: "Modules, projects and shipping"
+    summary: "The module system, the standard project layout, what a build tool does with your dependencies and the ways an application reaches its users."
+    concepts: [java-modules, module-path, project-structure, dependency-management-intro, application-packaging]

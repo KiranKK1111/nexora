@@ -1,0 +1,420 @@
+id: what-is-an-exception
+title: "What an exception is"
+summary: "Watch the call stack at the moment a statement fails: an exception object is created, frames are discarded one by one and, with no handler anywhere, the thread ends with a stack trace."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Describe an exception as an object that reports a failure and interrupts the normal flow of a program."
+  - "Trace how stack frames are pushed and popped as methods are called and return."
+  - "Explain what the JVM does, step by step, when a statement fails and nothing handles the failure."
+  - "Say what handling an exception achieves and what it does not."
+prerequisites: []
+covers:
+  - n07.exception-introduction
+  - n07.runtime-stack-mechanism
+  - n07.default-exception-handling
+
+why: |
+  Some operations cannot be completed. Dividing an integer by zero has no answer. Element 5 of a three-element array does not exist. A file that was there yesterday is gone today. A language has to decide what happens next, and the choice shapes every program written in it.
+
+  Older languages returned a special value, such as -1 or null, and trusted the caller to check for it. Callers forgot, the program carried on with a wrong value, and the damage showed up far from the cause. Java does the opposite: the failing statement stops at once, and a description of the failure is handed back through the callers until some code says "I know what to do about this". If nobody does, the program stops and tells you exactly where it failed. An error you cannot ignore by accident is the whole point of exceptions.
+
+analogy: |
+  A customer orders a dish. The waiter passes the order to the cook, the cook asks the storeroom for an ingredient, and the storeroom is out of it. The storeroom cannot finish its job, so it stops and tells the cook. The cook has no substitute, so the cook stops too and tells the waiter. If the waiter can offer another dish, service continues. If not, the order is abandoned and a note goes into the incident book: what ran out, and the chain of requests that led to it.
+
+  Each person in the chain is a method. The message "we are out of saffron" is the exception object. Passing it back along the chain is what the JVM does with the call stack, and the note in the incident book is the stack trace.
+
+explain:
+  beginner: |
+    An **exception** is an event that interrupts the normal flow of a program because a statement could not do its job. Java represents the event as an object. The object records what kind of failure it was, a short message, and where in the program it happened.
+
+    When a statement fails:
+
+    - the rest of the current method is skipped;
+    - the exception is passed to the method that called it, then to that method's caller, and so on;
+    - if no method is prepared to deal with it, the program stops and prints a report called a **stack trace**.
+
+    Code that is prepared to deal with an exception is called a **handler**; you will write one with `try` and `catch` in a later lesson. Handling an exception does not repair the failed statement. It gives the program **another path to follow**: use a default value, ask the user again, skip one record, or stop in an orderly way with a clear message.
+  intermediate: |
+    To follow an exception you need the **call stack**. Every thread has one. Each time a method is called, the JVM pushes a **stack frame** for that call: a block of memory holding the method's parameters and local variables and the place to continue in the caller. When the method returns, its frame is popped and the caller carries on. The frame on top is always the method that is running now; `main` sits at the bottom.
+
+    When a statement fails, three things happen.
+
+    - **An exception object is created.** For `90 / 0` the JVM creates an `ArithmeticException` with the message `/ by zero`. As the object is constructed it records a snapshot of the call stack: which methods were active, and at which lines.
+    - **The JVM looks for a handler in the current method.** If the failing statement is not inside a `try` with a matching `catch`, the method ends abruptly: its frame is discarded and no value is returned.
+    - **The search moves to the caller**, at the line of the call, and repeats. Frame after frame is discarded until a handler is found.
+
+    If the search runs off the bottom of the stack, the **default exception handler** takes over. It prints the exception's type, message and recorded stack to the error stream, and the thread ends. This is **abnormal termination**: every statement that had not run yet, in every method that was on the stack, never runs.
+  advanced: |
+    Each thread has its own stack, so an uncaught exception ends **that thread only**. The JVM as a whole exits when the last non-daemon thread has ended; a program whose `main` thread died while other threads are still working keeps running. When the main thread ends with an uncaught exception, the launcher exits with a non-zero status, which is how scripts and CI systems detect the failure.
+
+    The "default handler" is a dispatch, not one fixed routine. The JVM calls the thread's `Thread.UncaughtExceptionHandler` if one is set, otherwise the handler installed with `Thread.setDefaultUncaughtExceptionHandler`, and only if there is none does it print `Exception in thread "main" …` to `System.err`. Server applications install a default handler so that such failures reach the log instead of a console nobody reads.
+
+    The stack snapshot is taken when the exception object is **constructed** (`Throwable.fillInStackTrace`), not when it is thrown, and walking the stack is the expensive part of creating an exception. Finding a handler costs nothing on the normal path: each compiled method has an **exception table** listing ranges of bytecode, the exception type handled and the address of the handler, and the JVM consults it only when something is thrown.
+
+    HotSpot's JIT compiler may reuse a pre-allocated exception with no stack trace for an implicit exception, such as a `NullPointerException`, that the same piece of hot code has thrown many times. A trace that suddenly has no `at` lines in a long-running service is this optimisation; `-XX:-OmitStackTraceInFastThrow` switches it off.
+
+walkthrough:
+  title: "A failure with no handler"
+  intro: "Three methods call one another. The innermost one divides by zero, and nothing in the program is prepared for that."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("Start");
+            int result = average(90, 0);
+            System.out.println("Average: " + result);
+        }
+
+        static int average(int total, int count) {
+            return divide(total, count);
+        }
+
+        static int divide(int a, int b) {
+            return a / b;
+        }
+    }
+  steps:
+    - title: "main gets the first frame"
+      body: "The JVM starts the program by calling `main` and pushes a frame for it. The frame holds `main`'s local variables; `result` has no value yet. Line 3 prints."
+      lines: [3]
+      output: "Start"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: result, type: int, value: "not set" }
+    - title: "A call pushes a frame"
+      body: "Line 4 calls `average(90, 0)`. A new frame goes on top of the stack with the two arguments copied into its parameters. `main` is paused at line 4, waiting for the answer."
+      lines: [4, 8]
+      output: "Start"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: result, type: int, value: "not set" }
+          - frame: "average(total, count)"
+            state: new
+            vars:
+              - { name: total, type: int, value: "90" }
+              - { name: count, type: int, value: "0" }
+    - title: "Three frames deep"
+      body: "`average` calls `divide`, so a third frame is pushed. The stack now records the whole path: `main` called `average`, which called `divide`."
+      lines: [9, 12]
+      output: "Start"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: result, type: int, value: "not set" }
+          - frame: "average(total, count)"
+            vars:
+              - { name: total, type: int, value: "90" }
+              - { name: count, type: int, value: "0" }
+          - frame: "divide(a, b)"
+            state: new
+            vars:
+              - { name: a, type: int, value: "90" }
+              - { name: b, type: int, value: "0" }
+    - title: "The division cannot be done"
+      body: "Line 13 evaluates `90 / 0`. There is no integer answer, so the JVM creates an `ArithmeticException` object on the heap. It stores the message and a snapshot of the stack as it is right now."
+      lines: [13]
+      output: "Start"
+      callout: { kind: insight, text: "The exception is an ordinary object. Its most useful content is the list of frames that were on the stack when it was created." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: result, type: int, value: "not set" }
+          - frame: "average(total, count)"
+            vars:
+              - { name: total, type: int, value: "90" }
+              - { name: count, type: int, value: "0" }
+          - frame: "divide(a, b)"
+            state: active
+            vars:
+              - { name: a, type: int, value: "90" }
+              - { name: b, type: int, value: "0", state: active }
+        heap:
+          - id: ex
+            type: ArithmeticException
+            note: "java.lang.ArithmeticException"
+            state: new
+            fields:
+              - { name: message, value: "\"/ by zero\"" }
+              - { name: stackTrace, value: "3 frames" }
+    - title: "divide has no handler"
+      body: "The JVM looks for a handler around line 13 and finds none. `divide` ends abruptly: its frame is discarded and it returns nothing. The exception now belongs to the caller, at the line of the call."
+      lines: [9]
+      output: "Start"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: result, type: int, value: "not set" }
+          - frame: "average(total, count)"
+            state: active
+            vars:
+              - { name: total, type: int, value: "90" }
+              - { name: count, type: int, value: "0" }
+        heap:
+          - id: ex
+            type: ArithmeticException
+            note: "java.lang.ArithmeticException"
+            fields:
+              - { name: message, value: "\"/ by zero\"" }
+              - { name: stackTrace, value: "3 frames" }
+    - title: "average has no handler either"
+      body: "Line 9 is not inside a `try`, so `average` is abandoned in the same way. The `return` on line 9 never completes. Only `main` is left."
+      lines: [4]
+      output: "Start"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: result, type: int, value: "not set" }
+        heap:
+          - id: ex
+            type: ArithmeticException
+            note: "java.lang.ArithmeticException"
+            fields:
+              - { name: message, value: "\"/ by zero\"" }
+              - { name: stackTrace, value: "3 frames" }
+    - title: "main cannot help"
+      body: "Line 4 has no handler around it. `main` is abandoned too: `result` is never assigned and line 5 never runs. There is no caller left to ask."
+      lines: [4, 5]
+      output: "Start"
+      callout: { kind: warn, text: "Everything that had not run yet is skipped — in every method that was on the stack, not only in the one that failed." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: dim
+            vars:
+              - { name: result, type: int, value: "never set", state: dim }
+        heap:
+          - id: ex
+            type: ArithmeticException
+            note: "java.lang.ArithmeticException"
+            fields:
+              - { name: message, value: "\"/ by zero\"" }
+              - { name: stackTrace, value: "3 frames" }
+    - title: "The default handler reports and stops"
+      body: |
+        With the stack exhausted, the JVM's default handler prints the exception to the error stream: the line `Exception in thread "main" java.lang.ArithmeticException: / by zero`, then one `at` line each for `divide`, `average` and `main`, taken from the snapshot. The thread ends. Standard output still shows only `Start`.
+      output: "Start"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: dim
+            vars:
+              - { name: result, type: int, value: "never set", state: dim }
+        heap:
+          - id: ex
+            type: ArithmeticException
+            note: "java.lang.ArithmeticException"
+            state: active
+            fields:
+              - { name: message, value: "\"/ by zero\"" }
+              - { name: stackTrace, value: "3 frames" }
+
+examples:
+  - title: "Frames are pushed on a call and popped on return"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("main starts");
+              first();
+              System.out.println("main ends");
+          }
+
+          static void first() {
+              System.out.println("first starts");
+              second();
+              System.out.println("first ends");
+          }
+
+          static void second() {
+              System.out.println("second runs");
+          }
+      }
+    notes:
+      - { lines: "4", text: "`main` pauses here. A frame for `first` is pushed on top of `main`'s frame." }
+      - { lines: "10", text: "The stack is now three frames deep: `main`, `first`, `second`." }
+      - { lines: "11", text: "`second` has returned and its frame is gone, so `first` continues exactly where it stopped." }
+      - { lines: "5", text: "The same happens one level down. Normal returns unwind the stack one frame at a time — an exception does it all at once." }
+    output: |
+      main starts
+      first starts
+      second runs
+      first ends
+      main ends
+  - title: "An uncaught exception stops the program"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] scores = {72, 85, 91};
+              System.out.println("First score: " + scores[0]);
+              System.out.println("Sixth score: " + scores[5]);
+              System.out.println("Done");
+          }
+      }
+    notes:
+      - { lines: "4", text: "Index 0 exists. This line prints `First score: 72`." }
+      - { lines: "5", text: "Index 5 does not exist. The JVM creates an `ArrayIndexOutOfBoundsException` with the message `Index 5 out of bounds for length 3`. Nothing handles it, so the default handler prints the stack trace to the error stream." }
+      - { lines: "6", text: "Never runs. The program has already ended abnormally. No `output` is listed for this example because the trace goes to the error stream and contains details that depend on where the program runs." }
+  - title: "The same failure with a handler"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("Start");
+              try {
+                  int result = average(90, 0);
+                  System.out.println("Average: " + result);
+              } catch (ArithmeticException e) {
+                  System.out.println("No average: " + e.getMessage());
+              }
+              System.out.println("End");
+          }
+
+          static int average(int total, int count) {
+              return total / count;
+          }
+      }
+    notes:
+      - { lines: "4-6", text: "A `try` block marks statements whose failure this method is prepared for. The `try` lesson covers it in full; here only the effect matters." }
+      - { lines: "6", text: "Skipped. Once line 5 fails, the rest of the `try` block is abandoned." }
+      - { lines: "7-8", text: "The handler. The search that would have reached the default handler stops here instead, and the program takes another path." }
+      - { lines: "10", text: "Runs. The exception was handled, so the program continues and ends normally." }
+    output: |
+      Start
+      No average: / by zero
+      End
+
+useCases:
+  - "Reading a crash: knowing that the trace is a picture of the call stack at the moment of failure."
+  - "Explaining why work that should have happened after a failing call was silently skipped."
+  - "Deciding where in a chain of calls a failure should be dealt with."
+  - "Understanding why a background thread can die while the application keeps running."
+
+mistakes:
+  - title: "Thinking only the failing method stops"
+    detail: "An unhandled exception abandons every method on the stack, not just the one that failed. Statements after the call in `average` and in `main` never run, so half-finished work — a counter not updated, a second file not written — is left behind."
+    fix: "When you read code, treat every call as a point where the method may end early. Cleanup that must always happen belongs in `finally` or try-with-resources, covered later in this phase."
+  - title: "Believing a handler repairs the failed statement"
+    detail: "Catching an `ArithmeticException` does not make the division produce a number. The statement that failed stays failed, and the rest of its `try` block is skipped."
+    fix: "A handler chooses an alternative: a default, a retry, a message, an orderly stop."
+  - title: "Treating the stack trace as noise"
+    detail: "The trace names the exception, its message and the exact line. Scrolling past it and guessing at the cause wastes the one piece of evidence the JVM gives you."
+    fix: "Read the first line and the first `at` line that mentions your own code. The next lesson shows how."
+  - title: "Preventing a crash by hiding it"
+    detail: "Wrapping everything in a handler that does nothing makes the trace disappear and leaves the program running with wrong or missing data."
+    fix: "A crash with a clear trace is better than a program that continues in a broken state. Handle only what you can actually deal with."
+
+bestPractices:
+  - "Let an exception you cannot deal with travel up; a clear failure beats a silent wrong answer."
+  - "Prevent the failures you can predict with an ordinary check, such as testing a divisor for zero or an index against the length."
+  - "Keep the full stack trace whenever you report a failure; the message alone rarely identifies the line."
+  - "In long-running applications, install a default uncaught-exception handler so that a dying thread is logged."
+
+performance: |
+  A `try` block costs nothing while no exception is thrown: the handler is found through a table that is consulted only when one is. Creating an exception is the expensive part, because the JVM walks the whole stack to record the trace, and the cost grows with the stack depth. That is one reason exceptions are reserved for failures and not used to steer ordinary logic.
+
+interview:
+  - q: "What is an exception?"
+    a: "An event that disrupts the normal flow of a program because an operation could not be completed. In Java it is an object of a subclass of `Throwable` that carries the failure's type, a message and the stack trace recorded when it was created. Throwing it transfers control to the nearest matching handler up the call stack."
+  - q: "What happens when an exception is not handled anywhere?"
+    a: "The method where it occurred ends abruptly and its frame is discarded; the same happens in each caller in turn. When the stack is empty the thread's uncaught-exception handler runs — by default it prints the exception and its stack trace to `System.err` — and the thread terminates. If that was the last non-daemon thread, the JVM exits, with a non-zero status when the main thread failed."
+  - q: "What is the purpose of exception handling?"
+    a: "To let the program continue or stop in an orderly way after a failure. Handling does not undo the failure; it supplies an alternative course of action and a place to release resources and report what happened."
+  - q: "What is a stack frame?"
+    a: "The record the JVM creates for one method call on a thread's stack. It holds the parameters, local variables and working values of that call and the point to return to. It is pushed when the method is called and popped when the method returns or is ended by an exception."
+
+exercise:
+  title: "Take the other path"
+  prompt: |
+    `describe(90, 0)` divides by zero, so the program stops before it prints `Done`.
+
+    Change `describe` so that it never attempts the impossible division: when `count` is 0 it returns the text `no scores`. Do not use `try` — check the value first. The program must then print all three lines.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println(describe(90, 3));
+            System.out.println(describe(90, 0));
+            System.out.println("Done");
+        }
+
+        static String describe(int total, int count) {
+            // Fails when count is 0. Return "no scores" in that case.
+            return "average " + (total / count);
+        }
+    }
+  expectedOutput: |
+    average 30
+    no scores
+    Done
+  hints:
+    - "Test `count == 0` before the division and return early."
+    - "A failure you can predict with a simple check does not need an exception at all."
+
+checkpoint:
+  - type: mcq
+    prompt: "A method three calls deep throws an exception and no method has a handler. What does the default exception handler do?"
+    options:
+      - "It returns 0 to the caller so that the program can continue"
+      - "It prints the exception and its stack trace to the error stream, and the thread ends"
+      - "It restarts `main` from its first line"
+      - "It asks the operating system to repair the failed operation"
+    answer: 1
+    explain: "The default handler only reports and stops. It cannot invent a return value, and nothing is retried. Continuing with a made-up 0 is exactly the silent failure exceptions exist to prevent."
+  - type: mcq
+    prompt: "When does an exception object record its stack trace?"
+    options:
+      - "When the default handler prints it"
+      - "When the exception object is created"
+      - "When `main` ends"
+      - "Only if the program is run with a special option"
+    answer: 1
+    explain: "The snapshot of the call stack is taken while the object is constructed. By the time anything prints it, the frames it describes have already been discarded — the trace is a record of the past."
+  - type: predict
+    prompt: "What appears on standard output when this program runs?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("A");
+              show(null);
+              System.out.println("C");
+          }
+
+          static void show(String text) {
+              System.out.println(text.length());
+              System.out.println("B");
+          }
+      }
+    options:
+      - "A, then B, then C"
+      - "A, then 0, then B, then C"
+      - "Only A; a stack trace follows on the error stream"
+      - "A and C; the failing method is skipped"
+    answer: 2
+    explain: "Calling `length()` on `null` throws a `NullPointerException` on the first line of `show`. `show` is abandoned, so `B` is not printed, and `main` has no handler, so it is abandoned too and `C` is not printed. Only the failing method being skipped is the tempting wrong answer: every frame on the stack is discarded."
+
+related: [reading-stack-traces, throwable-hierarchy, try-catch, exception-propagation]
+references:
+  - { label: "What is an exception? — dev.java", url: "https://dev.java/learn/exceptions/what-is-an-exception/" }
+  - { label: "Throwable — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Throwable.html" }
+  - { label: "JLS chapter 11: Exceptions", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html" }
+  - { label: "Thread.UncaughtExceptionHandler — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.UncaughtExceptionHandler.html" }

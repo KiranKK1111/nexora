@@ -1,0 +1,19 @@
+id: "jvm-profiling"
+title: "Profiling and the JDK diagnostic tools"
+summary: "Find out where time and memory actually go: JDK Flight Recorder for low-overhead recording in production, `jcmd` as the one command for a running JVM alongside `jstat`, `jmap` and `jstack`, and async-profiler for flame graphs."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Start, dump and stop a Flight Recorder recording and open it in JDK Mission Control."
+  - "Use `jcmd` to list a JVM's diagnostic commands, and say what `jstat`, `jmap` and `jstack` are each for."
+  - "Explain sampling versus instrumentation and what safepoint bias does to a CPU profile."
+  - "Read a flame graph and name async-profiler as the tool that produces unbiased ones."
+  - "Choose between a CPU profile, an allocation profile and a lock profile for a given symptom."
+prerequisites:
+  - "jit-compilation"
+  - "gc-logs"
+  - "thread-dumps"
+covers:
+  - "r10.jvm-profiling"

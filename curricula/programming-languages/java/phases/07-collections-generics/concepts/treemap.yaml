@@ -1,0 +1,17 @@
+id: "treemap"
+title: "TreeMap"
+summary: "See the red-black tree that keeps a TreeMap sorted: every `put` walks down by comparing keys, then recolours and rotates nodes to keep the tree balanced, so lookups stay O(log n) however the keys arrive."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Trace a lookup and an insertion down the tree using key comparisons only."
+  - "Explain why a TreeMap never calls `hashCode` or `equals` on its keys and what that means for an inconsistent comparator."
+  - "State the key requirements: mutually comparable keys or a Comparator, and no `null` key under natural ordering."
+  - "Compare the cost and abilities of TreeMap with HashMap."
+prerequisites:
+  - "sortedmap-and-navigablemap"
+covers:
+  - "r07.treemap"
+  - "n15.treemap"

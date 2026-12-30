@@ -1,0 +1,1533 @@
+source: "Core Java lecture notes (local reference PDFs, used for coverage only)"
+chapters:
+  - id: n01
+    file: "1. Language Fundamentals.pdf"
+    title: "Language Fundamentals"
+    topics:
+      - id: n01.introduction
+        topic: "Language fundamentals overview"
+        details: "the building blocks covered in this chapter: identifiers, reserved words, data types, literals, arrays, variables, var-args, main method, coding standards"
+      - id: n01.identifiers
+        topic: "Identifiers"
+        details: "allowed characters (letters, digits, underscore, dollar), no leading digit, case sensitivity, no length limit, reserved words not allowed, predefined class names legal but discouraged"
+      - id: n01.reserved-words
+        topic: "Reserved words"
+        details: "53 reserved words: 50 keywords (48 used, goto and const unused) plus literals true, false, null; grouped by data types, flow control, modifiers, exceptions, class and object use"
+      - id: n01.newer-keywords
+        topic: "Keywords added in later versions"
+        details: "strictfp (1.2), assert (1.4), enum (1.5); all keywords are lowercase; quiz-style checks on what is and is not a keyword"
+      - id: n01.primitive-data-types
+        topic: "Primitive data types overview"
+        details: "statically and strongly typed language, the 8 primitives split into numeric (integral, floating point) and non-numeric (char, boolean); signed vs unsigned"
+      - id: n01.pure-oop-question
+        topic: "Is Java a pure object-oriented language?"
+        details: "why Java is not considered purely object oriented: primitives are not objects (plus static members, wrapper workaround)"
+      - id: n01.integral-data-types
+        topic: "Integral types: byte, short, int, long"
+        details: "size, min/max and range formula for each, typical use cases (byte for streams, short rarely used, long for big counts), overflow and loss-of-precision compile errors"
+      - id: n01.floating-point-data-types
+        topic: "Floating-point types: float and double"
+        details: "single vs double precision, size 4 vs 8 bytes, 5-6 vs 14-15 decimal places of accuracy, ranges"
+      - id: n01.boolean-data-type
+        topic: "boolean data type"
+        details: "size is JVM dependent, only true/false allowed (no 0/1, no True), compile errors when an int is used as a condition"
+      - id: n01.char-data-type
+        topic: "char data type"
+        details: "2 bytes because Java is Unicode based (vs 1-byte ASCII in older languages), range 0 to 65535"
+      - id: n01.primitive-types-summary
+        topic: "Summary table of primitive types"
+        details: "size, range, corresponding wrapper class and default value of all 8 primitives; null as default for references"
+      - id: n01.integral-literals
+        topic: "Integral literals"
+        details: "decimal, octal (leading 0) and hexadecimal (0x) forms, long suffix l/L, int literal assignable to byte/short/char when within range"
+      - id: n01.floating-point-literals
+        topic: "Floating-point literals"
+        details: "double by default, f/F and d/D suffixes, only decimal form for floating literals, integral literal assignable to floating type, exponential (e) notation"
+      - id: n01.boolean-literals
+        topic: "Boolean literals"
+        details: "only true and false in lowercase; cannot be replaced with numbers or strings"
+      - id: n01.char-literals
+        topic: "Char literals"
+        details: "single-quoted character, integral literal in 0..65535, unicode escape form, the 8 escape characters (newline, tab, backspace, quotes, backslash, etc.)"
+      - id: n01.string-literals
+        topic: "String literals"
+        details: "a sequence of characters in double quotes"
+      - id: n01.java7-literal-enhancements
+        topic: "Java 7 literal enhancements"
+        details: "binary literals with 0b/0B prefix; underscores between digits of numeric literals for readability and where they are illegal"
+      - id: n01.primitive-promotion-chart
+        topic: "Implicit primitive promotion chart"
+        details: "byte to short to int to long to float to double, and char to int; larger integral types can be assigned to floating types"
+      - id: n01.arrays-introduction
+        topic: "Arrays introduction"
+        details: "indexed, fixed-size, homogeneous collection; advantage of one variable for many values; limitation of fixed size and need to know size in advance"
+      - id: n01.array-declaration
+        topic: "Array declaration (1D, 2D, 3D)"
+        details: "bracket placement variations, recommended style, size not allowed in declaration, mixed-dimension declarations such as int[] a, b[] and which forms are illegal"
+      - id: n01.array-construction
+        topic: "Array construction"
+        details: "every array is an object created with new; size is mandatory, zero size is legal, negative size gives NegativeArraySizeException, allowed size types, max size, internal class names"
+      - id: n01.multidimensional-array-creation
+        topic: "Multi-dimensional array creation"
+        details: "arrays of arrays rather than matrices, jagged arrays for memory saving, base dimension must be specified first"
+      - id: n01.array-initialization
+        topic: "Array initialization and default values"
+        details: "elements get default values on creation, printing an array reference, ArrayIndexOutOfBoundsException for bad indexes"
+      - id: n01.array-single-line-declaration
+        topic: "Declare, construct and initialize in one line"
+        details: "curly-brace initializer shortcut for 1D and nested arrays, restriction that the shortcut must stay on the declaration line"
+      - id: n01.length-vs-length-method
+        topic: "length variable vs length() method"
+        details: "length is a final field on arrays; length() is a method on String; neither is interchangeable; length of multi-dimensional arrays"
+      - id: n01.anonymous-arrays
+        topic: "Anonymous arrays"
+        details: "nameless arrays created for one-time use (e.g. passing to a method), size must not be given, multi-dimensional anonymous arrays"
+      - id: n01.array-element-assignments
+        topic: "Array element assignments"
+        details: "primitive arrays accept any implicitly promotable type, object arrays accept child objects, abstract-class and interface typed arrays accept implementations"
+      - id: n01.array-variable-assignments
+        topic: "Array variable assignments"
+        details: "no element-type promotion between array types (char[] to int[] invalid), child[] to parent[] valid, dimensions must match but sizes need not, counting garbage objects"
+      - id: n01.types-of-variables
+        topic: "Types of variables"
+        details: "classification by content (primitive vs reference) and by position/behaviour (instance, static, local)"
+      - id: n01.instance-variables
+        topic: "Instance variables"
+        details: "one copy per object, created with the object, stored in heap, default values supplied by JVM, cannot be accessed directly from a static context"
+      - id: n01.static-variables
+        topic: "Static variables"
+        details: "one copy per class shared by all objects, created at class loading, stored in method area, access via class name, object reference or directly"
+      - id: n01.local-variables
+        topic: "Local variables"
+        details: "declared in methods/blocks/constructors, live on the stack, no default values so must be initialized before use, final is the only allowed modifier"
+      - id: n01.uninitialized-arrays
+        topic: "Un-initialized arrays at instance, static and local level"
+        details: "difference between null array reference and default-filled array; NullPointerException vs compile error for locals"
+      - id: n01.var-arg-methods
+        topic: "Var-arg methods"
+        details: "Java 5 variable-argument syntax, internally a one-dimensional array, mixing with normal parameters, must be last and only one var-arg, lowest priority in overload resolution"
+      - id: n01.var-arg-vs-array-parameter
+        topic: "Single-dimensional array vs var-arg parameter"
+        details: "an array parameter can be replaced by var-arg but not always the reverse; m1(int...) and m1(int[]) cannot coexist; var-arg of arrays is 2D"
+      - id: n01.main-method
+        topic: "The main method"
+        details: "why public static void main(String[] args); JVM (not compiler) checks it; acceptable variations, allowed extra modifiers, overloading, inheritance and hiding of main; NoSuchMethodError"
+      - id: n01.java7-main-enhancements
+        topic: "Java 7 changes around main()"
+        details: "clearer error message when main is missing, main is mandatory even if a static block exists, comparison of 1.6 vs 1.7 behaviour"
+      - id: n01.command-line-arguments
+        topic: "Command-line arguments"
+        details: "arguments passed at launch arrive in the String[] of main, customizing program behaviour, quoting arguments with spaces, args.length pitfalls"
+      - id: n01.java-coding-standards
+        topic: "Java coding standards"
+        details: "naming conventions for classes (nouns), interfaces (adjectives), methods (verbs, camelCase), variables and constants (upper case with underscores)"
+      - id: n01.javabean-coding-standards
+        topic: "JavaBean coding standards"
+        details: "private properties with public getters/setters, exact setter and getter signatures, is-prefix getter for boolean properties"
+      - id: n01.listener-naming-conventions
+        topic: "Listener method naming conventions"
+        details: "add/remove listener registration method patterns and which variations are invalid"
+      - id: n01.jvm-memory-areas-summary
+        topic: "JVM memory areas in brief"
+        details: "method area for class data, heap for objects, per-thread stack frames, PC registers, native method stacks"
+  - id: n02
+    file: "2. OPERATORS _ ASSIGNMENTS.pdf"
+    title: "Development (javac, java, classpath, jar, system properties)"
+    note: "File name says Operators & Assignments but the content is the Development chapter (command-line tools). The Operators content is in file 20 (n20)."
+    topics:
+      - id: n02.javac-command
+        topic: "javac command"
+        details: "compiling a single source file or a group of source files in one go; general command syntax with options"
+      - id: n02.java-command
+        topic: "java command"
+        details: "running a class file; many files can be compiled together but only one class can be run per command; general syntax with options"
+      - id: n02.classpath
+        topic: "Classpath"
+        details: "where the compiler and JVM look for class files; three ways to set it (environment variable, set command, -cp option); precedence, search order and worked examples with packages"
+      - id: n02.jar-files
+        topic: "JAR files"
+        details: "bundling class files into a single archive for distribution; adding a jar to the classpath to use third-party classes"
+      - id: n02.jar-vs-war-vs-ear
+        topic: "JAR vs WAR vs EAR"
+        details: "java archive for class files, web archive for a web application, enterprise archive for an enterprise application (ear = wars + jars)"
+      - id: n02.jar-commands
+        topic: "jar tool commands"
+        details: "creating (-cvf), extracting (-xvf) and listing (-tvf) archives"
+      - id: n02.system-properties
+        topic: "System properties"
+        details: "JVM/OS information such as os name, java version, vendor; reading all properties via System.getProperties and listing them"
+      - id: n02.setting-system-properties
+        topic: "Setting system properties from the command line"
+        details: "the -D option to pass custom properties and customize program behaviour without code changes"
+      - id: n02.path-vs-classpath
+        topic: "path vs classpath"
+        details: "path locates executables such as javac/java; classpath locates class files"
+      - id: n02.jdk-vs-jre-vs-jvm
+        topic: "JDK vs JRE vs JVM"
+        details: "JDK to develop and run, JRE to only run, JVM as the interpreter/runtime engine; JDK = JRE + dev tools, JRE = JVM + libraries"
+      - id: n02.ext-directory-shortcut
+        topic: "Extension directory shortcut for jars"
+        details: "jars placed in the JRE lib/ext folder are available without setting the classpath"
+      - id: n02.web-vs-enterprise-applications
+        topic: "Web applications vs enterprise applications"
+        details: "web apps use only web technologies (servlets, JSP, HTML); enterprise apps may use any Java EE technology (EJB, JMS, ...)"
+      - id: n02.web-server-vs-application-server
+        topic: "Web server vs application server"
+        details: "web server supports web technologies only (e.g. Tomcat); application server supports full Java EE and embeds a web server"
+      - id: n02.executable-jar
+        topic: "Creating an executable JAR"
+        details: "manifest file with Main-Class entry, jar -cvfm, running with java -jar or double click"
+      - id: n02.batch-file-launch
+        topic: "Launching through a batch file"
+        details: "wrapping the java command in a batch file so the program starts on double click"
+      - id: n02.ways-to-run-java-program
+        topic: "Ways to run a Java program"
+        details: "running a class file, running a jar from the prompt, double-clicking a jar, double-clicking a batch file"
+  - id: n03
+    file: "3.  Flow Control.pdf"
+    title: "Java 8 New Features"
+    note: "File name says Flow Control but the content is the Java 8 features chapter. The Flow Control content is in file 4 (n04)."
+    topics:
+      - id: n03.java8-overview
+        topic: "Java 8 overview"
+        details: "release timeline, move towards functional-style programming, list of headline features"
+      - id: n03.lambda-expressions
+        topic: "Lambda expressions"
+        details: "anonymous function with no name, modifiers or return type; origin in lambda calculus/LISP; converting ordinary methods to lambdas step by step"
+      - id: n03.lambda-syntax-rules
+        topic: "Lambda syntax rules"
+        details: "zero or more parameters, optional parameter types (inference), optional parentheses for one parameter, optional braces and return for single-expression bodies"
+      - id: n03.functional-interfaces
+        topic: "Functional interfaces"
+        details: "single abstract method interfaces (Runnable, Comparable, Callable, ActionListener); may also hold default and static methods; @FunctionalInterface annotation checks"
+      - id: n03.functional-interface-inheritance
+        topic: "Functional interfaces and inheritance"
+        details: "when a child interface stays functional (no new abstract method or same method redeclared) and when the annotation fails"
+      - id: n03.lambda-with-functional-interface
+        topic: "Invoking lambdas through functional interfaces"
+        details: "functional interface reference holds the lambda; before/after rewrites of ordinary implementations"
+      - id: n03.lambda-with-threads
+        topic: "Lambdas for Runnable and threads"
+        details: "creating a thread with a lambda instead of a Runnable implementation class"
+      - id: n03.anonymous-inner-class-vs-lambda
+        topic: "Anonymous inner classes vs lambda expressions"
+        details: "capabilities (extend class, multiple methods, state), meaning of this, generated class files, memory, when each is the right choice"
+      - id: n03.lambda-variable-capture
+        topic: "Variable access inside lambdas"
+        details: "lambdas can read enclosing class and method variables; captured local variables are effectively final; no instance variables inside a lambda"
+      - id: n03.lambda-advantages
+        topic: "Advantages of lambda expressions"
+        details: "less code, simpler than anonymous classes, pass behaviour as an argument, enables functional style"
+      - id: n03.default-methods
+        topic: "Default methods in interfaces"
+        details: "default keyword, also called virtual extension or defender methods, adding behaviour without breaking implementers, cannot redefine Object methods"
+      - id: n03.default-methods-multiple-inheritance
+        topic: "Default methods and multiple inheritance"
+        details: "conflict when two interfaces define the same default method; must override; calling a specific one via InterfaceName.super"
+      - id: n03.interface-vs-abstract-class-java8
+        topic: "Interface with default methods vs abstract class"
+        details: "remaining differences: state, constructors, instance/static blocks, overriding Object methods, lambda compatibility"
+      - id: n03.static-methods-in-interface
+        topic: "Static methods in interfaces"
+        details: "utility methods without needing a class; called only through the interface name; not inherited so no overriding; main method inside an interface"
+      - id: n03.predicate
+        topic: "Predicate functional interface"
+        details: "boolean-valued function with test(); writing checks such as number greater than 10, string length, empty collection"
+      - id: n03.predicate-joining
+        topic: "Joining predicates"
+        details: "combining conditions with and(), or() and negate() default methods"
+      - id: n03.function
+        topic: "Function functional interface"
+        details: "apply() takes one input and returns a result of any type; examples such as string length or square of a number"
+      - id: n03.predicate-vs-function
+        topic: "Predicate vs Function"
+        details: "conditional check returning boolean vs transformation returning any type; type parameters and method names compared"
+      - id: n03.method-references
+        topic: "Method references with the double colon operator"
+        details: "alternative to lambdas that reuses an existing static or instance method with matching argument types; ClassName::method and ref::method"
+      - id: n03.constructor-references
+        topic: "Constructor references"
+        details: "ClassName::new to map a functional interface method to a constructor that builds and returns an object"
+      - id: n03.streams-introduction
+        topic: "Streams introduction"
+        details: "java.util.stream vs java.io streams, collection (holding data) vs stream (processing data), obtaining a stream with stream(), configuration then processing phases"
+      - id: n03.stream-filter-and-map
+        topic: "Stream filter and map"
+        details: "filter with a predicate to select elements, map with a function to transform each element into a new one"
+      - id: n03.stream-terminal-operations
+        topic: "Stream processing operations"
+        details: "collect to a list, count, sorted (natural and with comparator), min/max with comparator, forEach, toArray"
+      - id: n03.stream-of
+        topic: "Stream.of for values and arrays"
+        details: "building streams from a group of values or an array rather than a collection"
+      - id: n03.date-time-api
+        topic: "Date and Time API (java.time)"
+        details: "Joda-Time inspired API replacing Date/Calendar; LocalDate, LocalTime, LocalDateTime; extracting day/month/year/hour fields; of() factories; plus/minus arithmetic"
+      - id: n03.period-year-zone
+        topic: "Period, Year and time zones"
+        details: "Period for a quantity of time between dates (e.g. age), Year.isLeap check, ZoneId and ZonedDateTime for zone-specific time"
+  - id: n04
+    file: "4.  Declaration and Access Modifiers.pdf"
+    title: "Flow Control"
+    note: "File name says Declaration and Access Modifiers but the content is the Flow Control chapter. The Declarations/Modifiers content is in file 5 (n05)."
+    topics:
+      - id: n04.flow-control-overview
+        topic: "Flow control overview"
+        details: "statement execution order at runtime; three families: selection, iterative and transfer statements"
+      - id: n04.if-else
+        topic: "if-else statement"
+        details: "condition must be boolean, assignment used as a condition, optional braces and the single-statement rule (no declaration), dangling else, lone semicolon as empty statement"
+      - id: n04.switch-statement
+        topic: "switch statement"
+        details: "allowed argument types by version (byte, short, char, int; wrappers and enum from 1.5; String from 1.7), braces mandatory, empty switch allowed, statements need a case"
+      - id: n04.switch-case-labels
+        topic: "switch case label rules"
+        details: "labels must be compile-time constants (final variables, constant expressions), within the range of the switch type, and unique"
+      - id: n04.switch-fall-through
+        topic: "Fall-through inside switch"
+        details: "execution continues through following cases until break; using fall-through to share common code for several cases"
+      - id: n04.switch-default-case
+        topic: "default case"
+        details: "optional, at most one, may appear anywhere in the switch; behaviour when it is placed before other cases"
+      - id: n04.while-loop
+        topic: "while loop"
+        details: "use when iteration count is unknown; boolean-only condition; braces optional with single-statement rule"
+      - id: n04.do-while-loop
+        topic: "do-while loop"
+        details: "body runs at least once; trailing semicolon is mandatory; single-statement body rules"
+      - id: n04.for-loop
+        topic: "for loop"
+        details: "three optional sections; initialization rules (several variables of one type), any expression statements allowed in init/update sections, missing condition means true"
+      - id: n04.unreachable-statements-in-loops
+        topic: "Unreachable statements in loops"
+        details: "compile errors when conditions are compile-time constants (while(true), while(false), final variables) and how non-final variables change the outcome"
+      - id: n04.for-each-loop
+        topic: "Enhanced for (for-each) loop"
+        details: "Java 5 loop for arrays and collections, nested for-each for 2D arrays, limitations: no index, forward only, cannot replace general loops"
+      - id: n04.iterable-vs-iterator
+        topic: "Iterable vs Iterator"
+        details: "target of for-each must be Iterable; Iterable (java.lang, 1.5, iterator()) vs Iterator (java.util, 1.2, hasNext/next/remove)"
+      - id: n04.break-statement
+        topic: "break statement"
+        details: "allowed inside switch, loops and labeled blocks; compile error elsewhere"
+      - id: n04.continue-statement
+        topic: "continue statement"
+        details: "skips the current iteration; allowed only inside loops"
+      - id: n04.labeled-break-continue
+        topic: "Labeled break and continue"
+        details: "breaking out of or continuing an outer loop from a nested loop using labels; traced outputs for each variant"
+      - id: n04.do-while-with-continue
+        topic: "do-while combined with continue"
+        details: "the tricky case where continue jumps to the condition check; tracing output"
+  - id: n05
+    file: "5. OOPS.pdf"
+    title: "Declarations and Access Modifiers (including Interfaces)"
+    note: "File name says OOPS but the content is the Declarations and Access Modifiers chapter. The OOPS content is in file 6 (n06)."
+    topics:
+      - id: n05.source-file-structure
+        topic: "Java source file structure"
+        details: "any number of classes per file, at most one public class and the file must carry its name, one class file per class, each class may have its own main"
+      - id: n05.import-statement
+        topic: "import statement"
+        details: "fully qualified names vs imports for readability; imports are a compile-time convenience only"
+      - id: n05.explicit-vs-implicit-import
+        topic: "Explicit vs implicit (wildcard) imports"
+        details: "single-class vs star imports, name resolution precedence, ambiguity (e.g. Date), sub-packages not included, java.lang and current package auto-available"
+      - id: n05.include-vs-import
+        topic: "C #include vs Java import"
+        details: "static inclusion at compile time vs load-on-demand of class files; no runtime cost for imports"
+      - id: n05.java5-feature-list
+        topic: "Java 5 feature list"
+        details: "for-each loop, var-args, autoboxing, generics, covariant returns, Queue, annotations, enum, static import"
+      - id: n05.static-import
+        topic: "Static import"
+        details: "accessing static members without the class name; readability trade-off; ambiguity between two statically imported members; precedence of local, explicit, implicit imports"
+      - id: n05.system-out-println-explained
+        topic: "System.out.println explained"
+        details: "System is a class, out is a static PrintStream field, println is a PrintStream method"
+      - id: n05.general-vs-static-import
+        topic: "Normal import vs static import"
+        details: "importing types of a package vs importing static members of a type"
+      - id: n05.package-statement
+        topic: "package statement"
+        details: "grouping related classes; resolves naming conflicts, improves modularity/maintainability/security; reverse-domain naming; at most one, first statement in the file"
+      - id: n05.compiling-running-packages
+        topic: "Compiling and running packaged classes"
+        details: "javac -d to generate the folder structure (current dir or other drive), running with the fully qualified class name"
+      - id: n05.source-file-statement-order
+        topic: "Order of package, import and type declarations"
+        details: "package then imports then class/interface/enum; empty source file is valid"
+      - id: n05.class-modifiers-overview
+        topic: "Class-level modifiers"
+        details: "modifiers legal for top-level classes (public, default, final, abstract, strictfp) and the extra ones for inner classes (private, protected, static)"
+      - id: n05.access-specifier-vs-modifier
+        topic: "Access specifier vs access modifier"
+        details: "older-language distinction; in Java everything is called a modifier"
+      - id: n05.public-and-default-classes
+        topic: "public and default (package-private) classes"
+        details: "public classes visible everywhere; default classes visible only inside their package; compile errors when crossing packages"
+      - id: n05.final-methods-and-classes
+        topic: "final methods and final classes"
+        details: "final method cannot be overridden, final class cannot be extended; gains security and unique implementation but loses inheritance and polymorphism"
+      - id: n05.abstract-methods
+        topic: "abstract methods"
+        details: "declaration without body ending in semicolon; child must implement; illegal combinations with final, static, private, native, synchronized, strictfp"
+      - id: n05.abstract-classes
+        topic: "abstract classes"
+        details: "cannot be instantiated; may have zero abstract methods (adapter-style classes); a class with any abstract method must be abstract; child must implement or be abstract"
+      - id: n05.abstract-vs-final
+        topic: "abstract vs final"
+        details: "opposite intentions (must override/extend vs cannot), so the combination is illegal; final class cannot have abstract methods but abstract class can have final methods"
+      - id: n05.strictfp-modifier
+        topic: "strictfp modifier"
+        details: "platform-independent IEEE 754 floating-point results; applies to classes and methods, not variables; abstract-strictfp legal for classes but not methods"
+      - id: n05.public-members
+        topic: "public members"
+        details: "accessible from anywhere provided the enclosing class itself is visible"
+      - id: n05.default-members
+        topic: "default (package-level) members"
+        details: "accessible only within the same package"
+      - id: n05.private-members
+        topic: "private members"
+        details: "accessible only within the class; private-abstract combination is illegal"
+      - id: n05.protected-members
+        topic: "protected members"
+        details: "accessible throughout the package and in child classes outside it, but outside the package only through a child-class reference"
+      - id: n05.access-levels-comparison
+        topic: "Comparison of private, default, protected, public"
+        details: "visibility table across same class, same package, subclasses and other packages; ordering from most to least restrictive"
+      - id: n05.final-instance-variables
+        topic: "final instance variables"
+        details: "no JVM default; must be assigned at declaration, in an instance block or in every constructor; cannot be reassigned"
+      - id: n05.final-static-variables
+        topic: "final static variables"
+        details: "no JVM default; must be assigned at declaration or in a static block"
+      - id: n05.final-local-variables
+        topic: "final local variables"
+        details: "must be assigned before use; final is the only modifier allowed on locals"
+      - id: n05.formal-parameters
+        topic: "Formal parameters and final"
+        details: "method parameters act as local variables and may be declared final to prevent reassignment"
+      - id: n05.static-modifier
+        topic: "static modifier"
+        details: "class-level members; static methods cannot touch instance members directly; overloading, inheritance and hiding of static methods; why main is static"
+      - id: n05.native-modifier
+        topic: "native modifier"
+        details: "methods implemented in another language (C/C++) for performance, machine-level access or legacy reuse; declared without body; System.loadLibrary; loses platform independence"
+      - id: n05.synchronized-modifier
+        topic: "synchronized modifier"
+        details: "applies to methods and blocks; only one thread at a time on an object; prevents data inconsistency at the cost of waiting time"
+      - id: n05.transient-modifier
+        topic: "transient modifier"
+        details: "applies to variables only; value is skipped during serialization and restored as the default value"
+      - id: n05.volatile-modifier
+        topic: "volatile modifier"
+        details: "applies to variables; each thread works on a separate local copy to avoid inconsistency; costly and rarely used; final-volatile is illegal"
+      - id: n05.modifier-applicability-summary
+        topic: "Modifier applicability summary table"
+        details: "which modifiers apply to outer/inner classes, methods, variables, blocks, interfaces, enums and constructors; most restricted and common combinations"
+      - id: n05.interfaces-introduction
+        topic: "Interfaces introduction"
+        details: "service requirement specification, contract between client and provider, 100 percent abstract type; examples from JDBC and Servlet APIs"
+      - id: n05.interface-declaration-implementation
+        topic: "Declaring and implementing interfaces"
+        details: "implements keyword; implementing class must define every method as public or be declared abstract"
+      - id: n05.extends-vs-implements
+        topic: "extends vs implements"
+        details: "a class extends one class and implements many interfaces; an interface extends many interfaces; order extends before implements"
+      - id: n05.interface-methods
+        topic: "Interface methods"
+        details: "implicitly public and abstract; modifiers that are illegal on them (private, protected, static, final, native, strictfp, synchronized)"
+      - id: n05.interface-variables
+        topic: "Interface variables"
+        details: "implicitly public static final constants; must be initialized at declaration; implementing classes can read but not modify them"
+      - id: n05.interface-naming-conflicts
+        topic: "Interface naming conflicts"
+        details: "two interfaces with same method (same signature, different args, different return type) and same variable name; when a class cannot implement both"
+      - id: n05.marker-interfaces
+        topic: "Marker (tag) interfaces"
+        details: "empty interfaces that give objects an ability (Serializable, Cloneable, RandomAccess, SingleThreadModel); JVM supplies the behaviour; creating your own"
+      - id: n05.adapter-classes
+        topic: "Adapter classes"
+        details: "class with empty implementations of all interface methods so subclasses override only what they need (e.g. GenericServlet)"
+      - id: n05.interface-vs-abstract-vs-concrete-class
+        topic: "When to use interface, abstract class or concrete class"
+        details: "no implementation known, partial implementation known, full implementation known"
+      - id: n05.interface-vs-abstract-class
+        topic: "Interface vs abstract class"
+        details: "differences in method modifiers, variables, initialization, blocks and constructors"
+      - id: n05.abstract-class-constructor
+        topic: "Why abstract classes have constructors"
+        details: "constructors initialize inherited state for child objects; interfaces have no instance state so need none; why interfaces still matter"
+      - id: n05.modifier-and-interface-faqs
+        topic: "Modifier and interface review questions"
+        details: "list of interview-style questions on modifiers, serialization keywords and interfaces used as self-check"
+  - id: n06
+    file: "6. Exception Handling.pdf"
+    title: "Object Oriented Programming (OOPS)"
+    note: "File name says Exception Handling but the content is the OOPS chapter. The Exception Handling content is in file 7 (n07)."
+    topics:
+      - id: n06.data-hiding
+        topic: "Data hiding"
+        details: "keeping internal data inaccessible from outside using private members; security as the main benefit"
+      - id: n06.abstraction
+        topic: "Abstraction"
+        details: "hiding internal implementation and exposing only services (ATM example); benefits: security, easy enhancement, maintainability"
+      - id: n06.encapsulation
+        topic: "Encapsulation"
+        details: "binding data and methods in one unit; data hiding plus abstraction; getters/setters; benefits vs cost of longer code and slower access"
+      - id: n06.tightly-encapsulated-class
+        topic: "Tightly encapsulated class"
+        details: "every variable private regardless of getters/setters; a child is not tightly encapsulated if its parent is not"
+      - id: n06.is-a-relationship
+        topic: "IS-A relationship (inheritance)"
+        details: "extends keyword, code reuse, parent reference can hold a child object but sees only parent methods, Object as root of all classes"
+      - id: n06.multiple-inheritance
+        topic: "Multiple inheritance"
+        details: "not supported for classes because of the ambiguity (diamond) problem; allowed for interfaces since only one implementation exists; multilevel inheritance via Object"
+      - id: n06.cyclic-inheritance
+        topic: "Cyclic inheritance"
+        details: "a class extending itself or two classes extending each other is a compile error"
+      - id: n06.has-a-relationship
+        topic: "HAS-A relationship"
+        details: "composition/aggregation through object references created with new; reuse without extends; drawback of increased dependency"
+      - id: n06.composition-vs-aggregation
+        topic: "Composition vs aggregation"
+        details: "strong association where contained objects die with the container vs weak association where they live independently"
+      - id: n06.method-signature
+        topic: "Method signature"
+        details: "method name plus argument types (return type excluded); compiler uses it to resolve calls; two methods with the same signature are illegal in one class"
+      - id: n06.polymorphism-overview
+        topic: "Polymorphism overview"
+        details: "one name with many forms; compile-time (overloading, hiding) vs runtime (overriding); the three pillars of OOP: inheritance, polymorphism, encapsulation"
+      - id: n06.method-overloading
+        topic: "Method overloading"
+        details: "same name with different argument types; compile-time/static polymorphism/early binding; resolution by the compiler based on reference type"
+      - id: n06.overloading-resolution-cases
+        topic: "Overload resolution special cases"
+        details: "automatic promotion of arguments, child type preferred over parent (String vs Object), null ambiguity between siblings, argument-order ambiguity, var-arg gets least priority"
+      - id: n06.method-overriding
+        topic: "Method overriding"
+        details: "child redefines an inherited method; runtime polymorphism / late binding / dynamic method dispatch; JVM resolves by the runtime object"
+      - id: n06.overriding-rules
+        topic: "Rules for overriding"
+        details: "same signature, covariant return types (objects only), private/final/static restrictions, abstract and native cases, access scope cannot be reduced"
+      - id: n06.overriding-and-checked-exceptions
+        topic: "Overriding and checked exceptions"
+        details: "child method may not throw new or broader checked exceptions than the parent method; unchecked exceptions are unrestricted"
+      - id: n06.static-methods-and-method-hiding
+        topic: "Static methods and method hiding"
+        details: "static and instance methods cannot override each other; static-to-static is hiding resolved by reference type at compile time"
+      - id: n06.overriding-var-arg-methods
+        topic: "Overriding with var-arg methods"
+        details: "a var-arg method must be overridden by a var-arg method, otherwise it becomes overloading"
+      - id: n06.variable-hiding
+        topic: "Overriding concept does not apply to variables"
+        details: "variable access is resolved at compile time by reference type for both static and instance variables"
+      - id: n06.overloading-vs-overriding
+        topic: "Overloading vs overriding comparison"
+        details: "method names, arguments, return types, modifiers, exceptions, access scope, resolution time and terminology compared; quiz on valid overrides"
+      - id: n06.program-to-interface
+        topic: "List l = new ArrayList() vs ArrayList l = new ArrayList()"
+        details: "declaring with the interface type keeps the implementation swappable; concrete type exposes class-specific methods"
+      - id: n06.ways-to-create-object
+        topic: "Ways to obtain an object"
+        details: "new operator, newInstance(), factory methods, clone(), deserialization"
+      - id: n06.constructors
+        topic: "Constructors"
+        details: "purpose is to initialize a new object, not to create it; runs automatically on object creation"
+      - id: n06.constructor-vs-instance-block
+        topic: "Constructor vs instance block"
+        details: "constructor initializes object state, instance block runs other per-object activities; both execute for every object; counting created objects"
+      - id: n06.constructor-rules
+        topic: "Rules for writing constructors"
+        details: "same name as class, no return type (a void one is just a method), only access modifiers allowed"
+      - id: n06.default-constructor
+        topic: "Default constructor"
+        details: "generated by the compiler only when none is written; no-arg, same access as the class, contains just a super() call; compiler-inserted super() in user constructors"
+      - id: n06.super-and-this-calls
+        topic: "super() and this() calls vs super and this keywords"
+        details: "constructor calls must be the first statement, only one of them, only inside constructors; keywords refer to members and are unusable in static context"
+      - id: n06.overloaded-constructors
+        topic: "Overloaded constructors and constructor chaining"
+        details: "this() chaining, no inheritance or overriding of constructors, recursive constructor invocation error, parent without no-arg constructor, exceptions from parent constructor"
+      - id: n06.recursive-method-calls
+        topic: "Recursive method calls vs recursive constructor calls"
+        details: "recursive methods compile but may hit StackOverflowError; recursive constructor invocation is caught at compile time"
+      - id: n06.singleton-classes
+        topic: "Singleton classes"
+        details: "only one object per class (e.g. Runtime); private constructor, private static instance and public factory method; eager and lazy variants; blocking subclasses via private constructor"
+      - id: n06.factory-methods
+        topic: "Factory methods"
+        details: "static method that returns an object of the same class (Runtime.getRuntime, DateFormat.getInstance)"
+      - id: n06.static-control-flow
+        topic: "Static control flow"
+        details: "order: identify static members top to bottom, run static assignments and static blocks top to bottom, then run main"
+      - id: n06.riwo-state
+        topic: "Read Indirectly Write Only (RIWO) state"
+        details: "a static variable read directly inside a static block before its declaration causes illegal forward reference; indirect read via method sees default value"
+      - id: n06.static-control-flow-inheritance
+        topic: "Static control flow from parent to child"
+        details: "parent static members identified and executed before the child's when the child class is loaded"
+      - id: n06.static-blocks
+        topic: "Static blocks"
+        details: "run once at class loading; uses such as loading native libraries and registering JDBC drivers; printing without main in old versions; several ways to print without main code"
+      - id: n06.instance-control-flow
+        topic: "Instance control flow"
+        details: "on each object creation: identify instance members, run instance assignments and blocks top to bottom, then the constructor; cost of object creation"
+      - id: n06.instance-control-flow-inheritance
+        topic: "Instance control flow from parent to child"
+        details: "parent instance initialization and constructor complete before the child's; combined static plus instance flow traces"
+      - id: n06.object-type-casting
+        topic: "Object type casting"
+        details: "syntax and three checks: compile-time relation of types, compile-time assignability, runtime ClassCastException; casting changes view not object; effect on method/variable access"
+      - id: n06.coupling
+        topic: "Coupling"
+        details: "degree of dependency between components; tight coupling hurts enhancement, reuse and maintainability; aim for loose coupling"
+      - id: n06.cohesion
+        topic: "Cohesion"
+        details: "each component has a single clear responsibility; high cohesion eases enhancement, improves maintainability and promotes reuse"
+  - id: n07
+    file: "7. Multi Threading.pdf"
+    title: "Exception Handling"
+    note: "File name says Multi Threading but the content is the Exception Handling chapter. The Multi Threading content is in file 8 (n08)."
+    topics:
+      - id: n07.exception-introduction
+        topic: "Exceptions introduction"
+        details: "unwanted event disturbing normal flow; goal is graceful termination; handling means providing an alternative path, not repairing"
+      - id: n07.runtime-stack-mechanism
+        topic: "Runtime stack mechanism"
+        details: "per-thread stack, activation record (stack frame) per method call, frames removed on return, empty stack destroyed at the end"
+      - id: n07.default-exception-handling
+        topic: "Default exception handling"
+        details: "method creates the exception object (name, description, stack trace), JVM searches for a handler up the stack, default handler prints and terminates abnormally"
+      - id: n07.exception-hierarchy
+        topic: "Exception hierarchy"
+        details: "Throwable as root with Exception (program-caused, recoverable) and Error (resource/system problems, non-recoverable); key subclasses"
+      - id: n07.checked-vs-unchecked
+        topic: "Checked vs unchecked exceptions"
+        details: "compiler-checked exceptions must be handled or declared; RuntimeException and Error families are unchecked; all occur at runtime"
+      - id: n07.fully-vs-partially-checked
+        topic: "Fully checked vs partially checked exceptions"
+        details: "checked type whose children are all checked vs one with unchecked children (Exception and Throwable are the partially checked ones)"
+      - id: n07.try-catch
+        topic: "Customized handling with try-catch"
+        details: "risky code in try, handling code in catch; normal vs abnormal termination with and without try-catch"
+      - id: n07.control-flow-try-catch
+        topic: "Control flow in try-catch"
+        details: "which statements run when no exception, a matched exception, an unmatched exception, or an exception inside catch; keep try blocks short"
+      - id: n07.exception-info-methods
+        topic: "Methods to print exception information"
+        details: "printStackTrace (name, description, stack trace), toString (name and description), getMessage (description only)"
+      - id: n07.multiple-catch-blocks
+        topic: "try with multiple catch blocks"
+        details: "separate handler per exception type; order must be child before parent; duplicate catch types are a compile error"
+      - id: n07.finally-block
+        topic: "finally block"
+        details: "cleanup code that always runs whether or not an exception is raised or handled; finally dominates return statements"
+      - id: n07.finally-vs-system-exit
+        topic: "finally vs System.exit(0)"
+        details: "the one case where finally does not run; meaning of the exit status argument"
+      - id: n07.final-finally-finalize
+        topic: "final vs finally vs finalize"
+        details: "modifier for classes/methods/variables, cleanup block tied to try, and the GC callback method for object cleanup"
+      - id: n07.control-flow-try-catch-finally
+        topic: "Control flow in try-catch-finally"
+        details: "outcomes for each position an exception can occur, including exceptions raised in catch or finally"
+      - id: n07.control-flow-nested-try-catch-finally
+        topic: "Control flow in nested try-catch-finally"
+        details: "case-by-case tracing for exceptions in outer try, inner try, inner catch, inner finally and outer blocks"
+      - id: n07.try-catch-finally-combinations
+        topic: "Valid combinations of try, catch and finally"
+        details: "try needs catch or finally, ordering rules, nesting inside any block, braces are mandatory, illegal standalone catch/finally"
+      - id: n07.throw-statement
+        topic: "throw statement"
+        details: "handing a manually created exception object to the JVM; throw null gives NullPointerException; statements after throw are unreachable; only Throwable types"
+      - id: n07.throws-clause
+        topic: "throws clause"
+        details: "delegating responsibility for a checked exception to the caller; needed only to satisfy the compiler; valid on methods and constructors with Throwable types only"
+      - id: n07.exception-keywords-summary
+        topic: "Exception handling keywords summary"
+        details: "roles of try, catch, finally, throw and throws in one place"
+      - id: n07.exception-compile-errors
+        topic: "Common compile-time errors in exception handling"
+        details: "unreported exception, already caught, never thrown in try body, unreachable statement, incompatible types, try without catch/finally"
+      - id: n07.custom-exceptions
+        topic: "Customized (user-defined) exceptions"
+        details: "defining application-specific exceptions, preferably unchecked by extending RuntimeException, passing the message with super(message)"
+      - id: n07.top-10-exceptions
+        topic: "Top 10 exceptions"
+        details: "JVM vs programmatic: ArrayIndexOutOfBounds, NullPointer, StackOverflowError, NoClassDefFoundError, ClassCast, ExceptionInInitializerError, IllegalArgument, NumberFormat, IllegalState, AssertionError"
+      - id: n07.try-with-resources
+        topic: "try-with-resources (Java 7)"
+        details: "resources declared in try are closed automatically; no explicit finally; multiple resources separated by semicolons; must be AutoCloseable; resource variables implicitly final"
+      - id: n07.multi-catch-block
+        topic: "Multi-catch block (Java 7)"
+        details: "one catch handling several exception types separated by the pipe symbol; alternatives must not be parent-child related"
+      - id: n07.exception-propagation
+        topic: "Exception propagation"
+        details: "an unhandled exception travels from the raising method up to its callers"
+      - id: n07.rethrowing-exceptions
+        topic: "Rethrowing an exception"
+        details: "catching one exception type and throwing a different one to convert it for the caller"
+  - id: n08
+    file: "8. Multi Threading Enhancements.pdf"
+    title: "Multi Threading (core)"
+    note: "File name says Multi Threading Enhancements but the content is the core Multi Threading chapter. The Enhancements content is in file 9 (n09)."
+    topics:
+      - id: n08.multitasking
+        topic: "Multitasking: process-based vs thread-based"
+        details: "independent processes at OS level vs independent parts of one program; goal of reducing response time; application areas (games, animation, servers)"
+      - id: n08.thread-by-extending-thread
+        topic: "Defining a thread by extending Thread"
+        details: "override run() with the job, instantiate and call start(); main thread and child thread run concurrently"
+      - id: n08.thread-scheduler
+        topic: "Thread scheduler"
+        details: "JVM component deciding execution order when several threads wait; algorithm is vendor dependent so output order is unpredictable"
+      - id: n08.start-vs-run
+        topic: "start() vs run()"
+        details: "start() creates a new thread and then invokes run(); calling run() directly is an ordinary method call; what start() does internally (register with scheduler, etc.)"
+      - id: n08.run-overloading-and-start-overriding
+        topic: "Overloading run(), not overriding run(), overriding start()"
+        details: "start() always calls no-arg run(); default Thread.run() is empty; overriding start() prevents thread creation unless super.start() is called"
+      - id: n08.restarting-a-thread
+        topic: "Restarting a thread"
+        details: "calling start() a second time throws IllegalThreadStateException"
+      - id: n08.thread-by-implementing-runnable
+        topic: "Defining a thread by implementing Runnable"
+        details: "Runnable has only run(); pass the target to a Thread; case study of t.start(), t.run(), r.run() combinations"
+      - id: n08.runnable-vs-thread-approach
+        topic: "Best approach: implements Runnable vs extends Thread"
+        details: "implementing Runnable keeps the option of extending another class; extending Thread loses inheritance"
+      - id: n08.thread-constructors
+        topic: "Thread class constructors"
+        details: "the eight constructors taking combinations of Runnable, name and ThreadGroup; the discouraged pattern of passing a Thread as the target"
+      - id: n08.thread-names
+        topic: "Getting and setting thread names"
+        details: "default names (main, Thread-0...), getName/setName, Thread.currentThread() to get the executing thread"
+      - id: n08.thread-priorities
+        topic: "Thread priorities"
+        details: "range 1 to 10, MIN/NORM/MAX constants, default inherited from the parent thread, getPriority/setPriority, IllegalArgumentException, platform-dependent support"
+      - id: n08.yield-method
+        topic: "yield()"
+        details: "hints the scheduler to pause the current thread for others of the same priority; outcome depends on the scheduler and platform"
+      - id: n08.join-method
+        topic: "join()"
+        details: "waiting for another thread to finish, with optional timeout; throws InterruptedException; main joining child, child joining main, and self-join deadlock"
+      - id: n08.sleep-method
+        topic: "sleep()"
+        details: "pausing the current thread for a fixed time; overloaded forms with millis and nanos; throws InterruptedException"
+      - id: n08.thread-interruption
+        topic: "Interrupting a thread"
+        details: "interrupt() wakes a sleeping or waiting thread with InterruptedException; the interrupt stays pending until the target next sleeps or waits"
+      - id: n08.yield-join-sleep-comparison
+        topic: "Comparison of yield, join and sleep"
+        details: "purpose, static or not, final or not, overloads, whether InterruptedException is thrown"
+      - id: n08.synchronization
+        topic: "Synchronization and object locks"
+        details: "synchronized keyword for methods and blocks; one thread per object lock; other threads may still run non-synchronized methods; avoids data inconsistency"
+      - id: n08.class-level-lock
+        topic: "Class-level lock"
+        details: "static synchronized methods need the class lock; it is independent of object locks; which method combinations can run concurrently"
+      - id: n08.synchronized-block
+        topic: "Synchronized blocks"
+        details: "locking only the critical lines to cut waiting time; lock on this, on a given object, or on a Class object; not applicable to primitives; a thread can hold many locks"
+      - id: n08.inter-thread-communication
+        topic: "Inter-thread communication with wait, notify, notifyAll"
+        details: "defined in Object since locks belong to objects; must be called from synchronized code else IllegalMonitorStateException; wait releases the lock"
+      - id: n08.producer-consumer-problem
+        topic: "Producer-consumer problem"
+        details: "consumer waits on an empty queue and the producer notifies after adding items"
+      - id: n08.notify-vs-notifyall
+        topic: "notify() vs notifyAll()"
+        details: "waking one waiting thread chosen by the JVM vs all waiting threads, which then run one by one after re-acquiring the lock"
+      - id: n08.deadlock
+        topic: "Deadlock"
+        details: "two threads waiting on each other forever, caused by nested synchronized calls; no recovery, only prevention; demo program"
+      - id: n08.deadlock-vs-starvation
+        topic: "Deadlock vs starvation"
+        details: "waiting that never ends vs long waiting that eventually ends (e.g. low-priority thread)"
+      - id: n08.daemon-threads
+        topic: "Daemon threads"
+        details: "background service threads such as the garbage collector; setDaemon before start, isDaemon, nature inherited from parent, main is non-daemon, JVM ends them with the last user thread"
+      - id: n08.stopping-a-thread
+        topic: "Stopping a thread"
+        details: "the deprecated stop() method moves a thread to dead state immediately; why it is discouraged"
+      - id: n08.suspend-and-resume
+        topic: "suspend() and resume()"
+        details: "deprecated methods to pause and continue a thread"
+      - id: n08.race-condition
+        topic: "Race condition"
+        details: "several threads operating on the same object at once causing data inconsistency; solved with synchronized"
+      - id: n08.thread-group-and-thread-local-intro
+        topic: "ThreadGroup and ThreadLocal (brief mention)"
+        details: "short notes that threads belong to groups and that ThreadLocal gives per-thread variables; both are detailed in chapter n09"
+      - id: n08.green-threads
+        topic: "Green threads"
+        details: "green-thread model managed entirely by the JVM without OS support vs native OS thread model used on mainstream platforms"
+      - id: n08.thread-lifecycle
+        topic: "Life cycle of a thread"
+        details: "new/born, ready/runnable, running, dead, plus waiting, sleeping, blocked and suspended states and the method calls that cause each transition"
+      - id: n08.multithreading-faqs
+        topic: "Multithreading review questions"
+        details: "interview-style self-check list (process vs thread, default priority, sleep vs wait, synchronized block vs method, deadlock, daemon threads)"
+  - id: n09
+    file: "9. InnerClasses.pdf"
+    title: "Multi Threading Enhancements (ThreadGroup, ThreadLocal, Locks, Thread Pools, Callable)"
+    note: "File name says Inner Classes but the content is the Multi Threading Enhancements chapter. NO file in this set contains the Inner Classes chapter (normal, method-local, anonymous and static nested classes); it is missing from the notes and only touched on indirectly in n03 and n05."
+    topics:
+      - id: n09.thread-group
+        topic: "ThreadGroup"
+        details: "grouping threads (and sub-groups) by function to operate on them together; system group as root, main group; constructors with and without a parent group"
+      - id: n09.thread-group-methods
+        topic: "ThreadGroup methods"
+        details: "getName, getParent, get/setMaxPriority (affects only threads added later), list, activeCount, activeGroupCount, enumerate, isDaemon/setDaemon, interrupt, destroy"
+      - id: n09.listing-system-threads
+        topic: "Listing all active threads of the system group"
+        details: "using enumerate on the system group to display JVM threads (Reference Handler, Finalizer, Signal Dispatcher, Attach Listener, main) and their daemon status"
+      - id: n09.thread-local
+        topic: "ThreadLocal"
+        details: "per-thread variable visible throughout that thread; get, set, remove and overridable initialValue; use cases such as customer/transaction id per request thread"
+      - id: n09.inheritable-thread-local
+        topic: "InheritableThreadLocal"
+        details: "parent thread-local values are not visible to child threads by default; InheritableThreadLocal passes them on and childValue() customizes the child value"
+      - id: n09.problems-with-synchronized
+        topic: "Limitations of the synchronized keyword"
+        details: "no control over which waiter gets the lock, no timeout, no try-without-waiting, no API to inspect waiters, lock scope limited to one method/block"
+      - id: n09.lock-interface
+        topic: "Lock interface"
+        details: "java.util.concurrent.locks (1.5): lock, tryLock, tryLock with timeout and TimeUnit, lockInterruptibly, unlock; more flexible than implicit locks"
+      - id: n09.reentrant-lock
+        topic: "ReentrantLock"
+        details: "a thread can re-acquire a lock it already holds (hold count); constructors with fairness policy (longest-waiting thread first) and default non-fair mode"
+      - id: n09.reentrant-lock-methods
+        topic: "ReentrantLock inspection methods"
+        details: "getHoldCount, isHeldByCurrentThread, getQueueLength, hasQueuedThreads, isLocked, isFair, getOwner"
+      - id: n09.lock-usage-patterns
+        topic: "Lock usage patterns"
+        details: "lock/unlock in try-finally in place of synchronized; tryLock to do alternative work when the lock is busy; timed tryLock in a retry loop"
+      - id: n09.thread-pools
+        topic: "Thread pools and the Executor framework"
+        details: "reusing a fixed set of worker threads instead of one thread per job; ExecutorService, Executors.newFixedThreadPool, submit, shutdown; use in servers"
+      - id: n09.callable-and-future
+        topic: "Callable and Future"
+        details: "Callable.call() returns a result and may throw checked exceptions; submitting to an executor yields a Future whose get() retrieves the result"
+      - id: n09.runnable-vs-callable
+        topic: "Runnable vs Callable"
+        details: "no result vs result, run vs call, no checked exceptions vs throws Exception, java.lang (1.0) vs java.util.concurrent (1.5)"
+      - id: n09.concurrency-faqs
+        topic: "Multithreading enhancement review questions"
+        details: "interview-style self-check list covering core threading and the enhancements"
+  - id: n10
+    file: "10. java.lang package.pdf"
+    title: "Language Fundamentals (duplicate of n01)"
+    note: "Byte-identical to file 1 (same size and checksum); the content is Language Fundamentals, not java.lang. The java.lang package content is in file 11 (n11). Inventoried once under n01."
+    topics: []
+  - id: n11
+    file: "11. File IO Package.pdf"
+    title: "java.lang package (Object, String, StringBuffer/StringBuilder, Wrappers, Autoboxing)"
+    note: "File name says File IO Package but the content is the java.lang package chapter. The File IO content is in file 12 (n12)."
+    topics:
+      - id: n11.java-lang-overview
+        topic: "java.lang package overview"
+        details: "the most commonly used classes; available to every program without an import"
+      - id: n11.object-class
+        topic: "java.lang.Object class"
+        details: "root of the class hierarchy holding methods needed by every object; list of its 11 methods"
+      - id: n11.tostring-method
+        topic: "toString() method"
+        details: "default output of class name plus hex hash code; called implicitly when printing; overriding for meaningful text; already overridden in String, wrappers, collections"
+      - id: n11.hashcode-method
+        topic: "hashCode() method"
+        details: "unique number per object used by hashing-based collections, not the memory address; proper vs improper overriding"
+      - id: n11.tostring-vs-hashcode
+        topic: "toString() vs hashCode()"
+        details: "default toString() calls hashCode() internally; overriding one or both and the effect on printed output"
+      - id: n11.equals-method
+        topic: "equals() method"
+        details: "default reference comparison; overriding for content comparison; handling ClassCastException and NullPointerException; progressively simplified implementations"
+      - id: n11.equals-vs-double-equals
+        topic: "== operator vs equals()"
+        details: "reference comparison for objects vs overridable content comparison; type-compatibility compile rule for ==; null comparisons; String vs StringBuffer behaviour"
+      - id: n11.equals-hashcode-contract
+        topic: "Contract between equals() and hashCode()"
+        details: "equal objects must have equal hash codes, the converse is not required; override both together using the same fields"
+      - id: n11.clone-method
+        topic: "clone() method"
+        details: "producing an exact copy; class must implement Cloneable else CloneNotSupportedException; protected access and required cast"
+      - id: n11.shallow-vs-deep-cloning
+        topic: "Shallow cloning vs deep cloning"
+        details: "bitwise copy sharing contained objects vs independent copies of contained objects; when each is appropriate"
+      - id: n11.getclass-method
+        topic: "getClass() method"
+        details: "obtaining the runtime class definition of an object, e.g. to discover the underlying implementation class"
+      - id: n11.object-finalize-wait-notify
+        topic: "finalize(), wait(), notify(), notifyAll() in Object"
+        details: "pointers: finalize is called by the GC before destruction; wait/notify methods are for inter-thread communication"
+      - id: n11.string-immutability
+        topic: "String immutability vs StringBuffer mutability"
+        details: "operations on a String create new objects while StringBuffer changes in place; equals() compares content in String but references in StringBuffer"
+      - id: n11.string-object-creation
+        topic: "String object creation: heap vs SCP"
+        details: "literal creates one pooled object, new creates a heap object plus a pooled one; counting objects; compile-time constant concatenation vs runtime operations"
+      - id: n11.string-constant-pool
+        topic: "String constant pool (SCP)"
+        details: "reuse of identical literals saves memory and improves performance; why immutability is required for it; why it exists only for String; pooled objects not garbage collected"
+      - id: n11.string-interning
+        topic: "Interning of String objects"
+        details: "intern() returns the pooled equivalent of a heap String; reference comparisons before and after interning"
+      - id: n11.string-constructors
+        topic: "String class constructors"
+        details: "creating strings from another String/literal, StringBuffer, StringBuilder, char array and byte array"
+      - id: n11.string-methods
+        topic: "Important String methods"
+        details: "charAt, concat, equals, equalsIgnoreCase, substring, length, replace, toLowerCase, toUpperCase, trim, indexOf, lastIndexOf; a new object is created only if content changes"
+      - id: n11.custom-immutable-class
+        topic: "Creating your own immutable class"
+        details: "final class with private state whose modifier-style methods return a new object only when the value actually changes"
+      - id: n11.final-vs-immutability
+        topic: "final vs immutability"
+        details: "final stops reassigning a reference variable; immutability stops changing an object's content; a final StringBuffer is still mutable"
+      - id: n11.stringbuffer
+        topic: "StringBuffer"
+        details: "mutable, synchronized character sequence for frequently changing text; constructors, default capacity 16 and growth formula (capacity + 1) * 2"
+      - id: n11.stringbuffer-methods
+        topic: "Important StringBuffer methods"
+        details: "length, capacity, charAt, setCharAt, append, insert, delete, deleteCharAt, reverse, setLength, trimToSize, ensureCapacity"
+      - id: n11.stringbuilder
+        topic: "StringBuilder (Java 5)"
+        details: "same API as StringBuffer but not synchronized, so faster and not thread safe"
+      - id: n11.string-vs-stringbuffer-vs-stringbuilder
+        topic: "String vs StringBuffer vs StringBuilder"
+        details: "choose by how often content changes and whether thread safety is needed"
+      - id: n11.method-chaining
+        topic: "Method chaining"
+        details: "calling several methods in one expression because each returns the same type; evaluated left to right"
+      - id: n11.string-faqs
+        topic: "String review questions"
+        details: "interview-style self-check list on immutability, SCP, interning and final vs immutable"
+      - id: n11.wrapper-classes
+        topic: "Wrapper classes and constructors"
+        details: "wrapping primitives as objects and supplying utility methods; constructors from primitive or String; NumberFormatException; special rules for Character and Boolean"
+      - id: n11.wrapper-valueof
+        topic: "valueOf() methods"
+        details: "creating wrapper objects from a String, from a String with radix (2 to 36), or from a primitive"
+      - id: n11.wrapper-xxxvalue
+        topic: "xxxValue() methods"
+        details: "converting a wrapper object to a primitive: six numeric conversions on number types, charValue, booleanValue"
+      - id: n11.wrapper-parsexxx
+        topic: "parseXxx() methods"
+        details: "converting a String to a primitive, optionally with a radix"
+      - id: n11.wrapper-tostring
+        topic: "Wrapper toString() forms"
+        details: "instance and static toString, radix form, and toBinaryString/toOctalString/toHexString"
+      - id: n11.string-wrapper-primitive-conversions
+        topic: "Converting between String, wrapper object and primitive"
+        details: "diagram of which method to use for each direction of conversion"
+      - id: n11.java-lang-hierarchy-and-void
+        topic: "Partial hierarchy of java.lang and the Void class"
+        details: "wrapper classes are final and immutable; Number as parent of numeric wrappers; Void as the class form of the void keyword (used in reflection)"
+      - id: n11.autoboxing-autounboxing
+        topic: "Autoboxing and auto-unboxing (Java 5)"
+        details: "compiler converts primitive to wrapper via valueOf and wrapper to primitive via xxxValue; NullPointerException when unboxing null; immutability effects"
+      - id: n11.wrapper-cache
+        topic: "Wrapper object cache and == comparisons"
+        details: "autoboxed values in the cached range (-128 to 127 for integral types, all Byte/Boolean, Character 0 to 127) share one object, others do not"
+      - id: n11.overloading-widening-boxing-varargs
+        topic: "Overloading with widening, autoboxing and var-args"
+        details: "priority order widening, then autoboxing, then var-arg; widening followed by boxing is illegal but boxing followed by widening (to Object/Number) works"
+  - id: n12
+    file: "12. Serialization.pdf"
+    title: "File IO Package (java.io)"
+    note: "File name says Serialization but the content is the File IO chapter. The Serialization content is in file 13 (n13)."
+    topics:
+      - id: n12.file-class
+        topic: "File class"
+        details: "a File object represents a file or directory name and does not create anything by itself; exists, createNewFile, mkdir; UNIX-style everything is a file idea"
+      - id: n12.file-constructors
+        topic: "File class constructors"
+        details: "by name, by parent directory name plus name, by parent File plus name; exercises creating files inside directories"
+      - id: n12.file-methods
+        topic: "Important File methods"
+        details: "exists, createNewFile, mkdir, isFile, isDirectory, list, length, delete; exercises listing all entries, only files or only directories"
+      - id: n12.filewriter
+        topic: "FileWriter"
+        details: "writing character data; constructors with overwrite vs append flag; write for int, char array and String; flush and close; line separators must be added manually"
+      - id: n12.filereader
+        topic: "FileReader"
+        details: "reading character data one char at a time or into a char array sized from the file length; close"
+      - id: n12.filewriter-filereader-limitations
+        topic: "Limitations of FileWriter and FileReader"
+        details: "manual, platform-dependent line separators and char-by-char reading; motivation for buffered classes"
+      - id: n12.bufferedwriter
+        topic: "BufferedWriter"
+        details: "wraps another Writer (never a file directly), adds newLine(); optional buffer size; closing the outer writer closes the inner one"
+      - id: n12.bufferedreader
+        topic: "BufferedReader"
+        details: "wraps a Reader and adds readLine() for line-by-line reading that returns null at end of file"
+      - id: n12.printwriter
+        topic: "PrintWriter"
+        details: "most convenient writer: writes any primitive or object with print/println, can talk to a file directly or via a Writer; write(100) vs print(100)"
+      - id: n12.readers-writers-vs-streams
+        topic: "Readers/Writers vs InputStream/OutputStream"
+        details: "character (text) data handled by readers and writers; binary data such as images and audio handled by byte streams"
+      - id: n12.file-io-exercises
+        topic: "File processing exercises"
+        details: "merge two files, merge alternately line by line, merge all files of a folder, remove duplicate entries, extract entries not present in another file"
+  - id: n13
+    file: "13. Regular Expression.pdf"
+    title: "Serialization"
+    note: "File name says Regular Expression but the content is the Serialization chapter. The Regular Expression content is in file 14 (n14)."
+    topics:
+      - id: n13.serialization
+        topic: "Serialization"
+        details: "writing an object's state to a file or network form using FileOutputStream and ObjectOutputStream; class must implement the Serializable marker else NotSerializableException"
+      - id: n13.deserialization
+        topic: "Deserialization"
+        details: "rebuilding the object from file or network form using FileInputStream and ObjectInputStream"
+      - id: n13.serializing-multiple-objects
+        topic: "Serializing several objects and ordering"
+        details: "objects must be read back in the order written; using instanceof when the order is unknown"
+      - id: n13.transient-keyword
+        topic: "transient keyword"
+        details: "variables marked transient are not saved; the JVM stores and restores the default value (e.g. for passwords)"
+      - id: n13.static-vs-transient
+        topic: "static vs transient"
+        details: "static variables are not part of object state so are never serialized; adding transient to them changes nothing"
+      - id: n13.transient-vs-final
+        topic: "transient vs final"
+        details: "final variables are saved by value, so transient has no effect on them; table of resulting values for each modifier combination"
+      - id: n13.object-graph
+        topic: "Object graphs in serialization"
+        details: "all objects reachable from the serialized object are saved too; every one of them must be serializable"
+      - id: n13.customized-serialization
+        topic: "Customized serialization"
+        details: "recovering information lost through transient by defining private writeObject/readObject callbacks that call the default methods and add extra (e.g. encrypted) data"
+      - id: n13.serialization-and-inheritance
+        topic: "Serialization with inheritance"
+        details: "serializable parent makes children serializable; with a non-serializable parent its fields are reset via instance control flow and it needs a no-arg constructor"
+      - id: n13.externalization
+        topic: "Externalization"
+        details: "Externalizable interface with writeExternal/readExternal gives the programmer full control to save part of an object; public no-arg constructor is mandatory; transient is irrelevant"
+      - id: n13.serialization-vs-externalization
+        topic: "Serialization vs Externalization"
+        details: "JVM-controlled vs programmer-controlled, whole object vs partial, marker interface vs two methods, performance, constructor requirement, role of transient"
+      - id: n13.serialversionuid
+        topic: "serialVersionUID"
+        details: "version id used to check that sender and receiver classes match (InvalidClassException otherwise); problems with the JVM-generated default; declaring your own constant"
+  - id: n14
+    file: "14 Collections Frame Work.pdf"
+    title: "Regular Expressions"
+    note: "File name says Collections Frame Work but the content is the Regular Expression chapter. The Collections content is in file 15 (n15)."
+    topics:
+      - id: n14.regex-introduction
+        topic: "Regular expressions introduction"
+        details: "an expression representing a group of strings by pattern; uses: validation, pattern matching, compilers/translators, digital circuits, protocols"
+      - id: n14.pattern-class
+        topic: "Pattern class"
+        details: "compiled form of a regular expression created through the static compile() factory"
+      - id: n14.matcher-class
+        topic: "Matcher class and its methods"
+        details: "created via pattern.matcher(target); find, start, end, group to walk through matches and count occurrences"
+      - id: n14.character-classes
+        topic: "Character classes"
+        details: "bracket expressions for sets, negated sets and ranges of letters, digits, alphanumerics and special characters"
+      - id: n14.predefined-character-classes
+        topic: "Predefined character classes"
+        details: "shorthand for whitespace, digit, word character, their negations, and the any-character dot"
+      - id: n14.quantifiers
+        topic: "Quantifiers"
+        details: "exactly one, one or more (+), zero or more (*), zero or one (?) occurrences of a symbol"
+      - id: n14.pattern-split
+        topic: "Pattern.split()"
+        details: "splitting a target string around matches of the pattern (e.g. whitespace or dots)"
+      - id: n14.string-split
+        topic: "String.split()"
+        details: "String method that takes the regular expression as its argument; contrast with Pattern.split taking the target string"
+      - id: n14.stringtokenizer
+        topic: "StringTokenizer"
+        details: "java.util class dedicated to tokenizing; space as default delimiter, custom delimiters, hasMoreTokens/nextToken loop"
+      - id: n14.regex-validation-exercises
+        topic: "Regex validation exercises"
+        details: "patterns for Java-style identifiers, 10/11/12-digit mobile numbers, mail ids (including Gmail-only), names with given start/end letters"
+      - id: n14.regex-file-exercises
+        topic: "Regex file-processing exercises"
+        details: "extracting all mobile numbers or mail ids from a text file into another file; listing all .txt file names in a folder"
+  - id: n15
+    file: "15. Generics.pdf"
+    title: "Collections Framework (including Concurrent Collections)"
+    note: "File name says Generics but the content is the (very long) Collections Framework chapter. The Generics content is in file 16 (n16)."
+    topics:
+      - id: n15.arrays-limitations
+        topic: "Limitations of arrays"
+        details: "fixed size, homogeneous elements (Object[] workaround), no underlying data structure so no ready-made methods"
+      - id: n15.arrays-vs-collections
+        topic: "Arrays vs collections"
+        details: "size, memory and performance trade-offs, element types, primitives vs objects only, ready-made method support; collection and framework definitions (STL analogy)"
+      - id: n15.nine-key-interfaces
+        topic: "The 9 key interfaces of the framework"
+        details: "Collection, List, Set, SortedSet, NavigableSet, Queue, Map, SortedMap, NavigableMap with hierarchy diagrams, version tags and legacy classes"
+      - id: n15.collection-vs-collections
+        topic: "Collection interface vs Collections class"
+        details: "root interface for a group of objects vs utility class with sorting/searching helpers"
+      - id: n15.collection-interface-methods
+        topic: "Collection interface methods"
+        details: "add, addAll, remove, removeAll, retainAll, clear, contains, containsAll, isEmpty, size, toArray, iterator"
+      - id: n15.list-interface
+        topic: "List interface"
+        details: "duplicates allowed and insertion order preserved through indexes; index-based add, get, set, remove, indexOf, lastIndexOf, listIterator"
+      - id: n15.arraylist
+        topic: "ArrayList"
+        details: "resizable array; duplicates, nulls and heterogeneous objects allowed; default capacity 10 and growth formula; best for retrieval, worst for middle insert/delete"
+      - id: n15.randomaccess-marker
+        topic: "RandomAccess, Serializable and Cloneable on collections"
+        details: "every collection is serializable and cloneable; ArrayList and Vector also implement the RandomAccess marker for constant-time index access"
+      - id: n15.arraylist-vs-vector
+        topic: "ArrayList vs Vector"
+        details: "non-synchronized and fast vs synchronized, thread-safe and slow; 1.2 vs legacy 1.0"
+      - id: n15.synchronized-wrappers
+        topic: "Getting synchronized versions of collections"
+        details: "Collections.synchronizedList, synchronizedSet and synchronizedMap wrappers"
+      - id: n15.linkedlist
+        topic: "LinkedList"
+        details: "doubly linked list; best for frequent insert/delete in the middle, worst for retrieval; addFirst/addLast/getFirst/getLast/removeFirst/removeLast for stack and queue use"
+      - id: n15.vector
+        topic: "Vector"
+        details: "legacy synchronized resizable array; capacity doubles by default or grows by a capacity increment; legacy methods such as addElement, elementAt, firstElement, removeAllElements"
+      - id: n15.stack
+        topic: "Stack"
+        details: "LIFO child of Vector with push, pop, peek, empty and search (offset from top)"
+      - id: n15.enumeration-cursor
+        topic: "Enumeration cursor"
+        details: "legacy read-only cursor from elements(); hasMoreElements/nextElement; limited to legacy classes"
+      - id: n15.iterator-cursor
+        topic: "Iterator cursor"
+        details: "universal cursor for any collection with hasNext, next and remove; forward only, no replace or add"
+      - id: n15.listiterator-cursor
+        topic: "ListIterator cursor"
+        details: "bidirectional cursor for lists with hasPrevious/previous, index methods and remove, set, add"
+      - id: n15.cursors-comparison
+        topic: "Comparison of the three cursors"
+        details: "applicability, direction, allowed operations, how obtained, methods, legacy status; cursor implementations are internal (inner) classes"
+      - id: n15.set-interface
+        topic: "Set interface"
+        details: "no duplicates and no guaranteed insertion order; no methods beyond Collection"
+      - id: n15.hashset
+        topic: "HashSet"
+        details: "hash-table backed set; add returns false for duplicates; one null; default capacity 16 and fill ratio (load factor) 0.75; best for search operations"
+      - id: n15.linkedhashset
+        topic: "LinkedHashSet"
+        details: "hash table plus linked list to preserve insertion order; typical use in cache-style applications"
+      - id: n15.sortedset
+        topic: "SortedSet interface"
+        details: "unique elements in sorted order; first, last, headSet, tailSet, subSet, comparator"
+      - id: n15.treeset
+        topic: "TreeSet"
+        details: "balanced-tree backed sorted set; elements must be homogeneous and comparable under natural ordering else ClassCastException; rules for null insertion; constructors with Comparator"
+      - id: n15.comparable
+        topic: "Comparable interface"
+        details: "java.lang interface with compareTo defining default natural sorting order; meaning of negative, positive and zero results"
+      - id: n15.comparator
+        topic: "Comparator interface"
+        details: "java.util interface with compare (and equals) for customized ordering; implementations for descending, reverse-alphabetical, insertion and reverse-insertion order"
+      - id: n15.comparable-vs-comparator
+        topic: "Comparable vs Comparator"
+        details: "natural vs customized ordering, who provides it (class author vs class user), packages and methods; sorting StringBuffer, by length, employees by id or name"
+      - id: n15.set-implementations-comparison
+        topic: "Comparison of HashSet, LinkedHashSet and TreeSet"
+        details: "underlying structure, ordering, heterogeneous objects, duplicates and null acceptance"
+      - id: n15.map-interface
+        topic: "Map interface"
+        details: "key-value pairs (entries) with unique keys; put, putAll, get, remove, containsKey, containsValue, isEmpty, size, clear and the collection views keySet, values, entrySet"
+      - id: n15.map-entry
+        topic: "Map.Entry inner interface"
+        details: "an entry is one key-value pair; getKey, getValue, setValue; cannot exist without a Map"
+      - id: n15.hashmap
+        topic: "HashMap"
+        details: "hash-table backed map; no ordering; one null key and many null values; non-synchronized; constructors with capacity and fill ratio; best for search"
+      - id: n15.hashmap-vs-hashtable
+        topic: "HashMap vs Hashtable"
+        details: "synchronization, thread safety, performance, null support, legacy status; getting a synchronized map"
+      - id: n15.linkedhashmap
+        topic: "LinkedHashMap"
+        details: "HashMap variant that preserves insertion order using hash table plus linked list"
+      - id: n15.identityhashmap
+        topic: "IdentityHashMap"
+        details: "uses == (reference comparison) instead of equals() to detect duplicate keys"
+      - id: n15.weakhashmap
+        topic: "WeakHashMap"
+        details: "entries do not prevent garbage collection of keys that have no other references; GC dominates the map"
+      - id: n15.sortedmap
+        topic: "SortedMap interface"
+        details: "entries sorted by key; firstKey, lastKey, headMap, tailMap, subMap, comparator"
+      - id: n15.treemap
+        topic: "TreeMap"
+        details: "red-black tree backed sorted map; keys must be homogeneous and comparable or a Comparator supplied; null key rules; natural and customized sorting examples"
+      - id: n15.hashtable
+        topic: "Hashtable"
+        details: "legacy synchronized map; no null keys or values; default capacity 11 and fill ratio 0.75; how hash code modulo capacity decides bucket and display order"
+      - id: n15.properties
+        topic: "Properties class"
+        details: "String key-value pairs loaded from and stored to properties files so configuration changes need no recompile; getProperty, setProperty, propertyNames, load, store"
+      - id: n15.queue-interface
+        topic: "Queue interface (Java 5)"
+        details: "holding objects prior to processing, usually FIFO; offer, peek, element, poll, remove and their empty-queue behaviour"
+      - id: n15.priorityqueue
+        topic: "PriorityQueue"
+        details: "processes elements by priority (natural or comparator order); default capacity 11; no nulls; elements must be comparable; platform caveats"
+      - id: n15.navigableset
+        topic: "NavigableSet (Java 6)"
+        details: "navigation methods on sorted sets: floor, lower, ceiling, higher, pollFirst, pollLast, descendingSet"
+      - id: n15.navigablemap
+        topic: "NavigableMap (Java 6)"
+        details: "navigation methods on sorted maps: floorKey, lowerKey, ceilingKey, higherKey, pollFirstEntry, pollLastEntry, descendingMap"
+      - id: n15.collections-sort
+        topic: "Collections.sort"
+        details: "sorting a List by natural order or with a Comparator; requirements of homogeneous comparable elements and no nulls"
+      - id: n15.collections-binarysearch
+        topic: "Collections.binarySearch"
+        details: "searching a sorted list (same comparator as used for sorting); returns index or negative insertion point; range of possible results"
+      - id: n15.collections-reverse
+        topic: "Collections.reverse vs reverseOrder"
+        details: "reversing the elements of a list vs obtaining a comparator that reverses an ordering"
+      - id: n15.arrays-sort
+        topic: "Arrays.sort"
+        details: "sorting primitive arrays by natural order and object arrays by natural order or a Comparator"
+      - id: n15.arrays-binarysearch
+        topic: "Arrays.binarySearch"
+        details: "searching sorted primitive or object arrays, with comparator variant; same result conventions as for lists"
+      - id: n15.arrays-aslist
+        topic: "Arrays.asList"
+        details: "list view over an existing array (no new data); changes show through both; size-changing operations throw UnsupportedOperationException; wrong type gives ArrayStoreException"
+      - id: n15.need-for-concurrent-collections
+        topic: "Need for concurrent collections"
+        details: "traditional collections are either not thread safe or lock the whole object, and fail with ConcurrentModificationException when modified during iteration"
+      - id: n15.concurrentmap
+        topic: "ConcurrentMap interface"
+        details: "atomic operations putIfAbsent, remove(key, value) and replace(key, old, new) compared with their plain Map counterparts"
+      - id: n15.concurrenthashmap
+        topic: "ConcurrentHashMap"
+        details: "bucket/segment-level locking with a concurrency level (default 16); lock-free reads; no null keys or values; fail-safe iteration; constructors"
+      - id: n15.concurrenthashmap-comparison
+        topic: "HashMap vs ConcurrentHashMap vs synchronizedMap vs Hashtable"
+        details: "thread safety mechanism, locking granularity, concurrent read/update behaviour, iterator type, null support, version"
+      - id: n15.copyonwritearraylist
+        topic: "CopyOnWriteArrayList"
+        details: "thread-safe list where every update works on a fresh cloned copy; best for many reads and few writes; addIfAbsent, addAllAbsent; iterator cannot remove"
+      - id: n15.copyonwritearraylist-comparison
+        topic: "ArrayList vs CopyOnWriteArrayList vs synchronizedList vs Vector"
+        details: "thread safety mechanism, behaviour when modified during iteration, iterator capabilities, version"
+      - id: n15.copyonwritearrayset
+        topic: "CopyOnWriteArraySet"
+        details: "thread-safe set built on CopyOnWriteArrayList; no duplicates, insertion order kept; comparison with synchronizedSet"
+      - id: n15.fail-fast-vs-fail-safe
+        topic: "Fail-fast vs fail-safe iterators"
+        details: "iterators that throw ConcurrentModificationException on structural change vs iterators that work on a copy or snapshot; examples of each"
+      - id: n15.enumset
+        topic: "EnumSet"
+        details: "high-performance set for enum constants implemented as bit vectors (RegularEnumSet up to 64 constants, JumboEnumSet beyond); created through factory methods; ordinal ordering"
+      - id: n15.enummap
+        topic: "EnumMap"
+        details: "map specialized for enum keys, kept in ordinal order, no null keys, not synchronized; example mapping priority levels to values"
+      - id: n15.queue-hierarchy-overview
+        topic: "Overview of queue types"
+        details: "PriorityQueue, BlockingQueue (Array/Linked/Priority blocking queues) for producer-consumer, TransferQueue (LinkedTransferQueue) hand-off semantics"
+      - id: n15.deque-and-blockingdeque
+        topic: "Deque and BlockingDeque"
+        details: "double-ended queue usable as stack or queue (ArrayDeque, ConcurrentLinkedDeque, LinkedList) and its blocking variant LinkedBlockingDeque"
+  - id: n16
+    file: "16 Garbage Collection.pdf"
+    title: "Generics"
+    note: "File name says Garbage Collection but the content is the Generics chapter. The Garbage Collection content is in file 17 (n17)."
+    topics:
+      - id: n16.type-safety
+        topic: "Generics for type safety"
+        details: "arrays guarantee element type, raw collections do not; generics move type errors from runtime to compile time"
+      - id: n16.type-casting
+        topic: "Generics remove type casting"
+        details: "raw collections need a cast on every retrieval; generic collections return the declared type directly"
+      - id: n16.generic-collection-usage
+        topic: "Using generic collections"
+        details: "parameterized ArrayList; polymorphism applies to the base type but not the type parameter; type parameter must be a class or interface, not a primitive"
+      - id: n16.generic-classes
+        topic: "Generic classes"
+        details: "how library classes are declared with a type parameter from 1.5 and how the compiler views a parameterized version; writing your own generic class"
+      - id: n16.bounded-types
+        topic: "Bounded types"
+        details: "restricting a type parameter with extends for a class or interface bound; implements and super not allowed; multiple bounds with & (class first, then interfaces)"
+      - id: n16.generic-methods-and-wildcards
+        topic: "Method parameters with wildcards"
+        details: "exact type, unbounded ?, upper-bounded ? extends X (read-only, only null can be added), lower-bounded ? super X (X and null can be added)"
+      - id: n16.wildcard-declarations
+        topic: "Valid and invalid wildcard declarations"
+        details: "which combinations of parameterized reference and object creation compile; no wildcard on the object-creation side"
+      - id: n16.type-parameter-declaration-levels
+        topic: "Declaring type parameters at class and method level"
+        details: "class-level parameter usable throughout the class; method-level parameter declared just before the return type; valid bound combinations"
+      - id: n16.non-generic-code-interop
+        topic: "Communication with non-generic (legacy) code"
+        details: "passing a generic collection to a raw-type method lets any type be added; a compromise for backward compatibility"
+      - id: n16.type-erasure
+        topic: "Generics are compile-time only (type erasure)"
+        details: "generic type information is removed after compilation; raw and parameterized objects are the same at runtime; overloads differing only by type argument clash"
+  - id: n17
+    file: "17. ENUM.pdf"
+    title: "Garbage Collection"
+    note: "File name says ENUM but the content is the Garbage Collection chapter. The ENUM content is in file 18 (n18)."
+    topics:
+      - id: n17.gc-introduction
+        topic: "Garbage collection introduction"
+        details: "programmer creates objects, a background JVM assistant destroys unreachable ones; contrast with manual destruction in C++"
+      - id: n17.eligibility-nullify-reassign
+        topic: "Making objects eligible: nullifying and reassigning references"
+        details: "an object is eligible when no reference points to it; assigning null or pointing the variable at another object"
+      - id: n17.eligibility-method-local
+        topic: "Objects created inside a method"
+        details: "method-local objects become eligible when the method returns unless a reference escapes via return value or a static/instance variable"
+      - id: n17.island-of-isolation
+        topic: "Island of isolation"
+        details: "a group of objects referencing each other but unreachable from any live reference is still eligible for collection"
+      - id: n17.requesting-gc
+        topic: "Requesting garbage collection"
+        details: "System.gc() and Runtime.getRuntime().gc(); only a request with no guarantee; quiz on valid and invalid call forms"
+      - id: n17.runtime-memory-methods
+        topic: "Runtime class memory methods"
+        details: "totalMemory and freeMemory to observe heap usage before and after creating objects and after requesting GC; Runtime is a singleton"
+      - id: n17.finalization
+        topic: "Finalization"
+        details: "GC calls finalize() once per object before destroying it for cleanup; explicit calls are ordinary method calls; exceptions are ignored when GC calls it; object resurrection"
+      - id: n17.gc-unpredictability
+        topic: "What cannot be predicted about the GC"
+        details: "when it runs, which algorithm it uses (often mark and sweep), order of identification and destruction, whether all eligible objects are destroyed"
+      - id: n17.memory-leaks
+        topic: "Memory leaks"
+        details: "objects no longer used but still referenced cannot be collected and eventually cause OutOfMemoryError; monitoring tools (HPJmeter, JProbe, Tivoli, Patrol, etc.)"
+  - id: n18
+    file: "18. Internationalization (I18N).pdf"
+    title: "Enum"
+    note: "File name says Internationalization but the content is the ENUM chapter. The I18N content is in file 19 (n19)."
+    topics:
+      - id: n18.enum-introduction
+        topic: "Enum introduction"
+        details: "defining a group of named constants as a user-defined enumerated type (Java 5); more powerful than enums of older languages"
+      - id: n18.enum-internal-implementation
+        topic: "Internal implementation of enum"
+        details: "an enum is compiled as a class; each constant is a public static final reference to an object of the enum type"
+      - id: n18.enum-declaration-usage
+        topic: "Declaring and using enums"
+        details: "optional trailing semicolon, access through the enum name, toString returns the constant name"
+      - id: n18.enum-with-switch
+        topic: "Enum with switch"
+        details: "enum allowed as switch argument from 1.5; case labels must be unqualified constants of that enum, otherwise compile error"
+      - id: n18.enum-allowed-modifiers
+        topic: "Where enums can be declared and allowed modifiers"
+        details: "outside a class: public, default, strictfp; inside a class also private, protected, static; not allowed inside a method"
+      - id: n18.enum-and-inheritance
+        topic: "Enum and inheritance"
+        details: "every enum implicitly extends java.lang.Enum and is implicitly final, so it cannot extend or be extended; it may implement interfaces"
+      - id: n18.java-lang-enum-class
+        topic: "java.lang.Enum class, values() and ordinal()"
+        details: "Enum is the base class of all enums; values() lists the constants; ordinal() gives the zero-based position"
+      - id: n18.enum-speciality
+        topic: "Extra members inside an enum"
+        details: "variables, constructors, instance and static methods and even main are allowed; constant list must come first and end with a semicolon; no abstract methods"
+      - id: n18.enum-constructors
+        topic: "Enum constructors"
+        details: "run once per constant at class loading; cannot be invoked with new; overloaded constructors and constants with arguments (e.g. a price per constant)"
+      - id: n18.enum-constant-comparison
+        topic: "Comparing enum constants"
+        details: "== and equals() work; relational operators do not; compare positions via ordinal()"
+      - id: n18.enum-static-import
+        topic: "Enums across packages with import and static import"
+        details: "normal import to use the enum type name; static import to use constants without the type name"
+      - id: n18.enum-constant-specific-body
+        topic: "Constant-specific method bodies"
+        details: "an individual constant can override an enum method to behave differently from the others"
+      - id: n18.enum-vs-enum-class-vs-enumeration
+        topic: "enum vs Enum vs Enumeration"
+        details: "keyword for constants, base class in java.lang, and the legacy cursor interface in java.util"
+  - id: n19
+    file: "19. Development.pdf"
+    title: "Internationalization (I18N)"
+    note: "File name says Development but the content is the Internationalization chapter. The Development content is in file 2 (n02)."
+    topics:
+      - id: n19.i18n-introduction
+        topic: "Internationalization introduction"
+        details: "designing an application to serve different countries and languages without code changes; region-specific number, currency and date presentation"
+      - id: n19.locale
+        topic: "Locale class"
+        details: "represents a language or a country plus language; constructors and predefined constants such as US, UK, ITALY; final, Cloneable and Serializable"
+      - id: n19.locale-methods
+        topic: "Locale methods"
+        details: "getDefault, setDefault, getLanguage, getCountry, display-name variants, getISOLanguages, getISOCountries, getAvailableLocales"
+      - id: n19.numberformat
+        topic: "NumberFormat class"
+        details: "abstract class in java.text obtained via static factory methods (getNumberInstance, getCurrencyInstance, ...) for the default or a given Locale; format() and parse()"
+      - id: n19.numberformat-exercises
+        topic: "Locale-specific number and currency formatting exercises"
+        details: "printing a number in Italian form and in INDIA, UK, US and ITALY currency notations"
+      - id: n19.numberformat-digit-settings
+        topic: "Setting fraction and integer digit limits"
+        details: "setMaximumFractionDigits, setMinimumFractionDigits, setMaximumIntegerDigits, setMinimumIntegerDigits and their effect on output"
+      - id: n19.dateformat
+        topic: "DateFormat class"
+        details: "abstract class with getDateInstance factories for default or given Locale; styles FULL, LONG, MEDIUM (default), SHORT; format() and parse()"
+      - id: n19.dateformat-exercises
+        topic: "Locale-specific date formatting exercises"
+        details: "printing the current date in every style for US, and in UK, US and ITALY forms"
+      - id: n19.dateformat-date-time-instance
+        topic: "DateFormat for date and time together"
+        details: "getDateTimeInstance with date style, time style and Locale"
+  - id: n20
+    file: "20.  Assertions.pdf"
+    title: "Operators and Assignments"
+    note: "File name says Assertions but the content is the Operators & Assignments chapter. The Assertions content is in file 21 (n21)."
+    topics:
+      - id: n20.increment-decrement-operators
+        topic: "Increment and decrement operators"
+        details: "pre and post forms; only on variables, not constants or final variables; no nesting; valid on all primitives except boolean; implicit cast vs b = b + 1"
+      - id: n20.arithmetic-operators
+        topic: "Arithmetic operators and result types"
+        details: "result type is the widest of int and the operand types, so byte + byte gives int; char arithmetic"
+      - id: n20.integer-vs-floating-arithmetic
+        topic: "Division by zero, Infinity and NaN"
+        details: "ArithmeticException only in integral arithmetic; floating arithmetic yields POSITIVE/NEGATIVE_INFINITY and NaN; every comparison with NaN is false except !="
+      - id: n20.string-concatenation-operator
+        topic: "String concatenation operator"
+        details: "+ is the only overloaded operator: addition for numbers, concatenation if any operand is a String; left-to-right evaluation; resulting type errors"
+      - id: n20.relational-operators
+        topic: "Relational operators"
+        details: "<, <=, >, >= for every primitive except boolean; not for objects; chaining comparisons is a compile error"
+      - id: n20.equality-operators
+        topic: "Equality operators"
+        details: "== and != for all primitives and for references (address comparison); reference operands must be related types; comparison with null"
+      - id: n20.double-equals-vs-equals
+        topic: "== operator vs equals() method"
+        details: "reference comparison vs content comparison in a short side-by-side"
+      - id: n20.instanceof-operator
+        topic: "instanceof operator"
+        details: "checks whether an object is of a given type; operands must be related else compile error; null instanceof anything is false"
+      - id: n20.bitwise-operators
+        topic: "Bitwise and logical operators"
+        details: "AND, OR, XOR for both boolean and integral types; bitwise complement only for integral types; boolean complement only for boolean"
+      - id: n20.short-circuit-operators
+        topic: "Short-circuit operators"
+        details: "&& and || evaluate the second operand only when needed and apply only to boolean; contrast with single & and single-bar operators"
+      - id: n20.type-cast-operator
+        topic: "Type casting of primitives"
+        details: "implicit widening by the compiler vs explicit narrowing by the programmer; loss of information, sign changes when truncating bits, dropping fractional digits"
+      - id: n20.assignment-operators
+        topic: "Assignment operators"
+        details: "simple, chained (not allowed inside a declaration of several variables) and compound forms; compound assignment performs an implicit cast"
+      - id: n20.conditional-operator
+        topic: "Conditional (ternary) operator"
+        details: "the only ternary operator; nesting is allowed"
+      - id: n20.new-and-array-operators
+        topic: "new operator and [] operator"
+        details: "new creates objects (no delete operator since GC destroys them); [] declares and creates arrays"
+      - id: n20.operator-precedence
+        topic: "Operator precedence"
+        details: "ordered groups: unary, arithmetic, shift, comparison, equality, bitwise, short-circuit, conditional, assignment"
+      - id: n20.operand-evaluation-order
+        topic: "Evaluation order of operands"
+        details: "operands are always evaluated left to right before the operator precedence rules are applied"
+      - id: n20.new-vs-newinstance
+        topic: "new vs newInstance()"
+        details: "new when the class name is known at compile time; Class.forName(name).newInstance() when it arrives at runtime; needs no-arg constructor; exceptions raised"
+      - id: n20.classnotfound-vs-noclassdeffound
+        topic: "ClassNotFoundException vs NoClassDefFoundError"
+        details: "checked exception for dynamically named classes missing at runtime vs unchecked error for hard-coded classes whose class file is missing"
+      - id: n20.instanceof-vs-isinstance
+        topic: "instanceof vs isInstance()"
+        details: "operator for types known at compile time vs Class method for types supplied dynamically at runtime"
+  - id: n21
+    file: "21. JVM Architecture.pdf"
+    title: "Assertions"
+    note: "File name says JVM Architecture but the content is the Assertions chapter. The JVM Architecture content is in file 22 (n22)."
+    topics:
+      - id: n21.assertions-introduction
+        topic: "Assertions introduction"
+        details: "debugging aid from Java 1.4 that replaces temporary print statements; can be enabled or disabled without code changes; disabled by default; for dev and test only"
+      - id: n21.assert-keyword-vs-identifier
+        topic: "assert as keyword vs identifier"
+        details: "assert became a keyword in 1.4; compiling older code with the -source option; compiling for a specific language level"
+      - id: n21.simple-assert
+        topic: "Simple assert statement"
+        details: "assert(booleanExpression): continues when true, raises AssertionError when false"
+      - id: n21.augmented-assert
+        topic: "Augmented assert statement"
+        details: "assert(booleanExpression) : message; second argument is evaluated only on failure and may be any value-returning expression, not a void method call"
+      - id: n21.assertion-runtime-flags
+        topic: "Runtime flags for assertions"
+        details: "-ea/-da for user classes, -esa/-dsa for system classes, long forms, left-to-right processing, enabling or disabling per class or per package tree"
+      - id: n21.appropriate-use-of-assertions
+        topic: "Appropriate and inappropriate uses of assertions"
+        details: "do not mix program logic or side effects into asserts; not for public method or command-line argument validation; fine for private methods and unreachable spots"
+      - id: n21.assertion-error
+        topic: "AssertionError"
+        details: "unchecked child of Error raised when an assertion fails; catching it is legal but bad practice"
+  - id: n22
+    file: "22. JAVA 8 Features.pdf"
+    title: "JVM Architecture"
+    note: "File name says Java 8 Features but the content is the JVM Architecture chapter. The Java 8 content is in file 3 (n03)."
+    topics:
+      - id: n22.virtual-machine-types
+        topic: "Virtual machines and their types"
+        details: "software simulation of a machine; hardware/system-based VMs (KVM, VMware, Xen) vs application/process-based VMs (JVM, CLR, Parrot VM)"
+      - id: n22.jvm-architecture-overview
+        topic: "Basic JVM architecture"
+        details: "class loader subsystem, runtime memory areas, execution engine, native method interface and native libraries; JVM as part of the JRE"
+      - id: n22.classloader-subsystem
+        topic: "Class loader subsystem"
+        details: "the three activities performed for every class: loading, linking and initialization, and errors raised during them"
+      - id: n22.class-loading
+        topic: "Loading"
+        details: "reading the class file, storing its binary data in the method area and creating a java.lang.Class object in the heap; one Class object per class; reading metadata through it"
+      - id: n22.class-linking
+        topic: "Linking: verification, preparation, resolution"
+        details: "bytecode verifier checks the class file is safe and well formed; static variables get default values; symbolic references are replaced with direct ones"
+      - id: n22.class-initialization
+        topic: "Initialization"
+        details: "static variables receive their real values and static blocks run top to bottom, parent before child"
+      - id: n22.classloader-types
+        topic: "Types of class loaders"
+        details: "bootstrap loader for core JDK classes (rt.jar, native code), extension loader for lib/ext, application/system loader for the classpath"
+      - id: n22.delegation-hierarchy
+        topic: "How class loading works: delegation hierarchy"
+        details: "a request is delegated upward to the parent loaders first; search order bootstrap, extension, application; ClassNotFoundException if none finds it"
+      - id: n22.custom-classloader
+        topic: "Customized class loaders"
+        details: "when the default loading behaviour is not enough (e.g. reloading updated classes); extending ClassLoader and overriding loadClass; purpose of java.lang.ClassLoader"
+      - id: n22.method-area
+        topic: "Method area"
+        details: "one per JVM, created at startup; holds class-level data including static variables and the constant pool; shared by all threads"
+      - id: n22.heap-area
+        topic: "Heap area"
+        details: "one per JVM, created at startup; holds objects and arrays with their instance data; shared by all threads; not necessarily contiguous"
+      - id: n22.heap-statistics-runtime
+        topic: "Heap statistics with the Runtime class"
+        details: "maxMemory, totalMemory, freeMemory and computing consumed memory in bytes or megabytes"
+      - id: n22.heap-size-options
+        topic: "Setting maximum and minimum heap size"
+        details: "-Xmx for maximum and -Xms for initial heap size, with example runs"
+      - id: n22.stack-memory
+        topic: "Stack memory and stack frames"
+        details: "one runtime stack per thread, one frame per method call; each frame has a local variable array, an operand stack and frame data"
+      - id: n22.pc-registers
+        topic: "PC registers"
+        details: "per-thread register holding the address of the currently executing instruction"
+      - id: n22.native-method-stacks
+        topic: "Native method stacks"
+        details: "per-thread stack for native method calls; summary of which areas are per JVM and which are per thread"
+      - id: n22.execution-engine-interpreter
+        topic: "Execution engine: interpreter"
+        details: "reads and executes bytecode line by line; repeated interpretation of the same method is slow"
+      - id: n22.jit-compiler
+        topic: "JIT compiler"
+        details: "compiles frequently used (hot spot) methods to native code once and reuses it; profiler, intermediate code generator, code optimizer, target code generator"
+      - id: n22.jni
+        topic: "Java Native Interface (JNI)"
+        details: "mediator between Java method calls and native libraries"
+      - id: n22.class-file-structure
+        topic: "Class file structure"
+        details: "magic number, minor and major version (UnsupportedClassVersionError on older JVMs), constant pool, access flags, this/super class, interfaces, fields, methods, attributes"

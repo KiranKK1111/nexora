@@ -1,0 +1,21 @@
+id: "collection-internals-and-complexity"
+title: "Internal data structures and their cost"
+summary: "Six structures sit underneath the whole framework: the resizable array, the linked node chain, the hash table, the red-black tree, the binary heap and the bit vector. Put them side by side and derive the Big-O cost of every common operation from how each one is built."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Match each collection class to the data structure inside it."
+  - "State and justify the cost of get, add, remove and contains for ArrayList, LinkedList, ArrayDeque, HashMap, TreeMap and PriorityQueue."
+  - "Explain amortised O(1) using array growth and hash-table resizing."
+  - "Estimate the memory overhead per element of an array-backed, a node-based and a hash-based collection."
+prerequisites:
+  - "arraylist"
+  - "linkedlist"
+  - "hashmap"
+  - "treemap"
+  - "priorityqueue"
+covers:
+  - "r07.internal-data-structures"
+  - "r07.collection-complexity"

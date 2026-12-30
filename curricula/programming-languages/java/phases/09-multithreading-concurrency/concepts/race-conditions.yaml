@@ -1,0 +1,637 @@
+id: race-conditions
+title: "Race conditions"
+summary: "Two threads add to the same counter and some of the additions vanish. Step through the exact interleaving that loses an update, then replay it with a lock and see why the loss becomes impossible."
+classification: core
+difficulty: intermediate
+minutes: 35
+status: interactive
+objectives:
+  - "Explain why `count++` is three separate steps and how two threads can interleave them."
+  - "Trace a lost update step by step and say which write overwrote which."
+  - "Identify the critical section in a piece of code that uses shared state."
+  - "Fix a race with `synchronized`, with an atomic variable or by not sharing the state at all, and say when each fits."
+  - "Explain why `volatile` alone does not repair `count++`."
+prerequisites: [thread-creation, runnable, sleep-and-join]
+covers:
+  - r09.race-conditions
+  - n08.race-condition
+
+why: |
+  The reason to start a second thread is to get two things done at once. The moment both threads touch the same data, a new kind of bug becomes possible: the program is correct when the threads take turns in one order and wrong when they take turns in another. You do not choose that order. The operating system does, and it chooses differently on every run.
+
+  These bugs are the hard part of concurrent programming. They do not show up in a debugger, they pass a thousand test runs and then fail in production under load, and the damage — a lost payment, a counter that is slightly too low, a seat sold twice — is silent. Learning to see where a race can happen, before it does, is the skill every later lesson on locks, atomics and concurrent collections builds on.
+
+analogy: |
+  Two cashiers share one paper tally of today's sales. Each one looks at the sheet, remembers the number, adds one in their head, and writes the new number down. If both look at the sheet while it says 41, both remember 41, both write 42 — and two sales have been recorded as one.
+
+  The sheet is the shared variable. "Look, add, write" is `count++`. The fix is a rule that only the cashier holding the pen may look at the sheet: the pen is the **lock**, and "look, add, write" while holding it is the **critical section**.
+
+explain:
+  beginner: |
+    A **race condition** is a bug where the result of a program depends on the exact timing of its threads.
+
+    The classic example is a shared counter. Two threads each run `count++` ten thousand times. You expect 20000. Sometimes you get 20000; often you get less, and a different number each time.
+
+    The reason is that `count++` looks like one action but is really three:
+
+    - **read** the current value of `count`,
+    - **add** one to it,
+    - **write** the result back.
+
+    A thread can be paused between any two of those steps. If the other thread changes `count` during the pause, the first thread carries on with an out-of-date number and writes it back, wiping out the other thread's work. That is called a **lost update**.
+
+    The cure is to make sure only one thread at a time can be in the middle of those three steps.
+  intermediate: |
+    A race needs three ingredients: **shared** data, that is **mutable**, reached by more than one thread **without coordination**. Remove any one of them and the race is gone.
+
+    The stretch of code that must not be interleaved with another thread is the **critical section**. Races come in two common shapes:
+
+    - **Read-modify-write**: `count++`, `total += price`, `list.add(x)` on a plain `ArrayList`. The new value depends on the old one.
+    - **Check-then-act**: `if (stock > 0) stock--;` or `if (!map.containsKey(k)) map.put(k, v);`. The check can be out of date by the time the action runs.
+
+    Three ways to fix a race, in the order to consider them:
+
+    - **Do not share.** Keep the data in local variables or in an object only one thread uses (*confinement*), or make it immutable. No lock is needed for data that is not shared or cannot change.
+    - **Use an atomic variable.** `AtomicInteger.incrementAndGet()` performs read-add-write as one indivisible operation. Right for a single counter or flag.
+    - **Use a lock.** `synchronized` lets one thread at a time into the critical section. Right when several variables must change together. Every access to the shared state — reads as well — must use the **same** lock.
+
+    Marking the field `volatile` is not a fix: it makes each read and each write visible to other threads, but the three steps can still interleave.
+  advanced: |
+    For an instance field, `count++` compiles to a `getfield` that loads the value, an `iadd` that adds 1 and a `putfield` that stores the result. The value sits on the thread's own operand stack between the read and the write, so nothing another thread does in that window is seen. On a multi-core machine no context switch is even required: two cores execute the sequence at truly the same time.
+
+    The Java Memory Model distinguishes a **data race** — two threads access the same variable, at least one writes, and no happens-before relation orders the accesses — from the broader **race condition**, a correctness error that depends on timing. They overlap but are not the same. A program built only from thread-safe classes has no data race and can still have a race condition: `if (!map.containsKey(k)) map.put(k, v)` on a `ConcurrentHashMap` is a check-then-act race, fixed by the atomic `putIfAbsent` or `computeIfAbsent`.
+
+    A data race has consequences beyond lost updates. Without synchronisation there is no visibility guarantee: the JIT may keep a field in a register, so one thread can spin on a stale value forever. The language specification also allows a write to a non-volatile `long` or `double` to be performed as two 32-bit halves, so a reader could in principle observe half of one value and half of another.
+
+    `AtomicInteger` avoids a lock by using compare-and-set: read the value, compute the new one, and write it only if the variable still holds what was read, retrying otherwise. Under heavy contention on a pure counter, `LongAdder` scales better by spreading the count over several cells. An uncontended `synchronized` block is cheap; the cost that matters is threads queueing behind a lock that is held too long, so keep critical sections short and never do I/O inside one.
+
+    Testing cannot prove the absence of a race: an interleaving that needs a pause of a few nanoseconds at one precise instruction may occur once in a billion runs. Correctness has to come from design — decide which lock guards which state, write it down, and check every access against it.
+
+walkthrough:
+  title: "One lost update, step by step"
+  intro: "The program is frozen at the moment both threads are about to make their first increment. `count` is 0, and after two increments it should be 2."
+  code: |
+    class Counter {
+        private int count = 0;
+
+        void increment() {
+            count++;
+        }
+
+        int get() {
+            return count;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) throws InterruptedException {
+            Counter counter = new Counter();
+            Runnable work = () -> {
+                for (int i = 0; i < 10_000; i++) {
+                    counter.increment();
+                }
+            };
+            Thread t1 = new Thread(work);
+            Thread t2 = new Thread(work);
+            t1.start();
+            t2.start();
+            t1.join();
+            t2.join();
+            System.out.println(counter.get());
+        }
+    }
+  steps:
+    - title: "Two threads, one counter"
+      body: "Both threads run the same loop on the **same** `Counter` object. There is one `count` field in memory and two threads about to change it. Each thread also has private working space that the other cannot see."
+      lines: [15, 21, 22]
+      metrics:
+        - { label: "count", value: "0" }
+        - { label: "increments finished", value: "0" }
+      scene:
+        kind: lanes
+        lanes:
+          - { id: t1, label: "Thread-1", state: runnable, note: "about to run count++" }
+          - { id: t2, label: "Thread-2", state: runnable, note: "about to run count++" }
+        shared:
+          - { name: count, type: int, value: "0" }
+    - title: "count++ is three steps, not one"
+      body: "The processor cannot add to a field in place. It **reads** `count` into the thread's private working space, **adds** 1 there, and **writes** the result back to the field. A thread can be paused after any of the three."
+      lines: [5]
+      callout: { kind: insight, text: "One line of Java is not one indivisible action. Whenever a new value depends on the old one, ask what happens if another thread runs in between." }
+    - title: "Thread-1 reads 0"
+      body: "Thread-1 gets the processor and performs the first step: it copies the current value of `count`, 0, into its own temporary. The field itself is untouched."
+      lines: [5]
+      metrics:
+        - { label: "count", value: "0" }
+        - { label: "increments finished", value: "0" }
+      scene:
+        kind: lanes
+        lanes:
+          - { id: t1, label: "Thread-1", state: running, note: "read count → 0", locals: [{ name: tmp, type: int, value: "0", state: new }] }
+          - { id: t2, label: "Thread-2", state: runnable, note: "about to run count++" }
+        shared:
+          - { name: count, type: int, value: "0", state: active }
+    - title: "The scheduler switches threads"
+      body: "Before Thread-1 can go on, its time slice ends. Thread-2 runs and performs *its* first step. Thread-1 has not written anything yet, so Thread-2 also reads 0. Both threads now hold the same starting value."
+      lines: [5]
+      metrics:
+        - { label: "count", value: "0" }
+        - { label: "increments finished", value: "0" }
+      scene:
+        kind: lanes
+        lanes:
+          - { id: t1, label: "Thread-1", state: runnable, note: "paused after the read", locals: [{ name: tmp, type: int, value: "0" }] }
+          - { id: t2, label: "Thread-2", state: running, note: "read count → 0", locals: [{ name: tmp, type: int, value: "0", state: new }] }
+        shared:
+          - { name: count, type: int, value: "0", state: active }
+    - title: "Thread-2 adds one"
+      body: "Thread-2 keeps running. It adds 1 to its private copy: 0 + 1 = 1. Still nothing has changed in the shared field."
+      lines: [5]
+      metrics:
+        - { label: "count", value: "0" }
+        - { label: "increments finished", value: "0" }
+      scene:
+        kind: lanes
+        lanes:
+          - { id: t1, label: "Thread-1", state: runnable, note: "paused after the read", locals: [{ name: tmp, type: int, value: "0" }] }
+          - { id: t2, label: "Thread-2", state: running, note: "0 + 1 = 1", locals: [{ name: tmp, type: int, value: "1", state: changed }] }
+        shared:
+          - { name: count, type: int, value: "0" }
+    - title: "Thread-2 writes 1"
+      body: "Thread-2 stores its result. `count` is now 1, and Thread-2's increment is complete — correctly, so far."
+      lines: [5]
+      metrics:
+        - { label: "count", value: "1", tone: green }
+        - { label: "increments finished", value: "1" }
+      scene:
+        kind: lanes
+        lanes:
+          - { id: t1, label: "Thread-1", state: runnable, note: "paused after the read", locals: [{ name: tmp, type: int, value: "0" }] }
+          - { id: t2, label: "Thread-2", state: running, note: "wrote 1 to count", locals: [{ name: tmp, type: int, value: "1" }] }
+        shared:
+          - { name: count, type: int, value: "1", state: changed }
+    - title: "Thread-1 resumes with a stale value"
+      body: "Thread-1 gets the processor back and continues exactly where it stopped. It does **not** read `count` again; it already did that. Its private copy still says 0, so it computes 0 + 1 = 1."
+      lines: [5]
+      callout: { kind: warn, text: "Thread-1 has no way to know that the value it read is out of date. Nothing in the code checks." }
+      metrics:
+        - { label: "count", value: "1" }
+        - { label: "increments finished", value: "1" }
+      scene:
+        kind: lanes
+        lanes:
+          - { id: t1, label: "Thread-1", state: running, note: "0 + 1 = 1 (stale)", locals: [{ name: tmp, type: int, value: "1", state: changed }] }
+          - { id: t2, label: "Thread-2", state: runnable, note: "increment finished", locals: [{ name: tmp, type: int, value: "1", state: dim }] }
+        shared:
+          - { name: count, type: int, value: "1" }
+    - title: "Thread-1 writes 1: an update is lost"
+      body: "Thread-1 stores 1 into a field that already holds 1. Two increments ran to completion and the counter went up by one. Thread-2's update has been overwritten as if it never happened. No exception, no warning."
+      lines: [5]
+      metrics:
+        - { label: "count", value: "1", tone: rose }
+        - { label: "increments finished", value: "2" }
+        - { label: "expected", value: "2" }
+      scene:
+        kind: lanes
+        lanes:
+          - { id: t1, label: "Thread-1", state: running, note: "wrote 1 to count", locals: [{ name: tmp, type: int, value: "1" }] }
+          - { id: t2, label: "Thread-2", state: runnable, note: "increment finished", locals: [{ name: tmp, type: int, value: "1", state: dim }] }
+        shared:
+          - { name: count, type: int, value: "1", state: changed }
+    - title: "Replay it with a lock"
+      body: "Now declare the method `synchronized void increment()`. A thread must own the **monitor** of the `Counter` object to run it, and only one thread can own a monitor at a time. Rewind to `count` = 0 and run the same unlucky schedule."
+      lines: [4, 5, 6]
+      metrics:
+        - { label: "count", value: "0" }
+        - { label: "increments finished", value: "0" }
+      scene:
+        kind: lanes
+        lanes:
+          - { id: t1, label: "Thread-1", state: runnable, note: "about to call increment()" }
+          - { id: t2, label: "Thread-2", state: runnable, note: "about to call increment()" }
+        shared:
+          - { name: count, type: int, value: "0" }
+        lock: { label: "monitor of counter" }
+    - title: "Thread-1 takes the lock and reads 0"
+      body: "The monitor is free, so Thread-1 acquires it on entering `increment()` and performs the read, exactly as before."
+      lines: [4, 5]
+      metrics:
+        - { label: "count", value: "0" }
+        - { label: "lock owner", value: "Thread-1", tone: amber }
+      scene:
+        kind: lanes
+        lanes:
+          - { id: t1, label: "Thread-1", state: running, note: "owns the lock, read 0", locals: [{ name: tmp, type: int, value: "0", state: new }] }
+          - { id: t2, label: "Thread-2", state: runnable, note: "about to call increment()" }
+        shared:
+          - { name: count, type: int, value: "0", state: active }
+        lock: { label: "monitor of counter", owner: t1 }
+    - title: "Thread-2 is switched in — and blocked"
+      body: "The same switch happens at the same bad moment. But Thread-2 cannot enter `increment()`: the monitor is taken. The JVM moves it to the **BLOCKED** state, where it uses no processor time and cannot read `count`."
+      lines: [4]
+      callout: { kind: insight, text: "The lock does not stop the scheduler from switching threads. It stops the other thread from doing anything harmful when it is switched in." }
+      metrics:
+        - { label: "count", value: "0" }
+        - { label: "lock owner", value: "Thread-1", tone: amber }
+      scene:
+        kind: lanes
+        lanes:
+          - { id: t1, label: "Thread-1", state: runnable, note: "owns the lock, paused", locals: [{ name: tmp, type: int, value: "0" }] }
+          - { id: t2, label: "Thread-2", state: blocked, note: "waiting for the lock" }
+        shared:
+          - { name: count, type: int, value: "0" }
+        lock: { label: "monitor of counter", owner: t1, waiting: [t2] }
+    - title: "Thread-1 finishes all three steps"
+      body: "Thread-1 runs again, adds 1 and writes 1. Nobody could get between its read and its write, so the value it wrote is based on a value that was still current."
+      lines: [5]
+      metrics:
+        - { label: "count", value: "1", tone: green }
+        - { label: "increments finished", value: "1" }
+        - { label: "lock owner", value: "Thread-1", tone: amber }
+      scene:
+        kind: lanes
+        lanes:
+          - { id: t1, label: "Thread-1", state: running, note: "wrote 1 to count", locals: [{ name: tmp, type: int, value: "1", state: changed }] }
+          - { id: t2, label: "Thread-2", state: blocked, note: "waiting for the lock" }
+        shared:
+          - { name: count, type: int, value: "1", state: changed }
+        lock: { label: "monitor of counter", owner: t1, waiting: [t2] }
+    - title: "The lock passes to Thread-2"
+      body: "Leaving the method releases the monitor. Thread-2 acquires it and only now performs its read — and it reads **1**, the up-to-date value."
+      lines: [4, 5]
+      metrics:
+        - { label: "count", value: "1" }
+        - { label: "lock owner", value: "Thread-2", tone: amber }
+      scene:
+        kind: lanes
+        lanes:
+          - { id: t1, label: "Thread-1", state: runnable, note: "increment finished", locals: [{ name: tmp, type: int, value: "1", state: dim }] }
+          - { id: t2, label: "Thread-2", state: running, note: "owns the lock, read 1", locals: [{ name: tmp, type: int, value: "1", state: new }] }
+        shared:
+          - { name: count, type: int, value: "1", state: active }
+        lock: { label: "monitor of counter", owner: t2 }
+    - title: "Thread-2 writes 2"
+      body: "Thread-2 adds 1, writes 2 and releases the monitor. Two increments, and the counter went up by two. The schedule was just as unlucky as before; the outcome is correct anyway."
+      lines: [5, 6]
+      metrics:
+        - { label: "count", value: "2", tone: green }
+        - { label: "increments finished", value: "2" }
+        - { label: "expected", value: "2" }
+      scene:
+        kind: lanes
+        lanes:
+          - { id: t1, label: "Thread-1", state: runnable, note: "increment finished", locals: [{ name: tmp, type: int, value: "1", state: dim }] }
+          - { id: t2, label: "Thread-2", state: runnable, note: "increment finished", locals: [{ name: tmp, type: int, value: "2", state: changed }] }
+        shared:
+          - { name: count, type: int, value: "2", state: changed }
+        lock: { label: "monitor of counter" }
+    - title: "What the lock changed"
+      body: "`count++` is still three steps. The lock made them a **critical section**: a stretch of code that other threads using the same lock see either not started or completely finished, never half done. That property is called atomicity, and it is what the unsynchronised version lacked."
+      lines: [4, 5, 6]
+      callout: { kind: tip, text: "A lock protects data only if every thread that touches the data takes the same lock. One unsynchronised access is enough to bring the race back." }
+
+playground:
+  simulator: thread-race
+  title: "Try it: be the scheduler"
+  intro: "You decide which thread takes the next step of `count++`. First find an order that leaves `count` at 1 instead of 2. Then switch the lock on and try to break it again."
+
+examples:
+  - title: "The race: a counter that loses updates"
+    runnable: true
+    code: |
+      class Counter {
+          private int count = 0;
+
+          void increment() {
+              count++;
+          }
+
+          int get() {
+              return count;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) throws InterruptedException {
+              Counter counter = new Counter();
+              Runnable work = () -> {
+                  for (int i = 0; i < 10_000; i++) {
+                      counter.increment();
+                  }
+              };
+              Thread t1 = new Thread(work);
+              Thread t2 = new Thread(work);
+              t1.start();
+              t2.start();
+              t1.join();
+              t2.join();
+              System.out.println(counter.get());
+          }
+      }
+    notes:
+      - { lines: "5", text: "The critical section. Read, add and write are separate steps and nothing stops the two threads from interleaving them." }
+      - { lines: "16-20", text: "One `Runnable` is given to both threads, so both loops work on the same `Counter` object." }
+      - { lines: "25-26", text: "`join()` waits for both threads to finish before the result is read." }
+      - { lines: "27", text: "There is no fixed output. The program prints 20000 only when no update happened to be lost; otherwise it prints something smaller, and a different number on each run. Ten thousand increments are quick, so the first thread sometimes finishes before the second has started and the result is correct by luck. Run it several times, or raise the loop to 1_000_000, to see the loss." }
+  - title: "Fix 1: make the method synchronized"
+    runnable: true
+    code: |
+      class Counter {
+          private int count = 0;
+
+          synchronized void increment() {
+              count++;
+          }
+
+          synchronized int get() {
+              return count;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) throws InterruptedException {
+              Counter counter = new Counter();
+              Runnable work = () -> {
+                  for (int i = 0; i < 10_000; i++) {
+                      counter.increment();
+                  }
+              };
+              Thread t1 = new Thread(work);
+              Thread t2 = new Thread(work);
+              t1.start();
+              t2.start();
+              t1.join();
+              t2.join();
+              System.out.println(counter.get());
+          }
+      }
+    notes:
+      - { lines: "4", text: "`synchronized` on an instance method means: acquire the monitor of `this` before the body runs, release it when the body ends. Only one thread at a time can be inside." }
+      - { lines: "8", text: "The read is synchronised too. State guarded by a lock is guarded for every access, not only for writes." }
+      - { lines: "27", text: "Every increment is now applied to an up-to-date value, so the result is the same on every run." }
+    output: |
+      20000
+  - title: "Fix 2: an atomic variable"
+    runnable: true
+    code: |
+      import java.util.concurrent.atomic.AtomicInteger;
+
+      public class Main {
+          public static void main(String[] args) throws InterruptedException {
+              AtomicInteger count = new AtomicInteger();
+              Runnable work = () -> {
+                  for (int i = 0; i < 10_000; i++) {
+                      count.incrementAndGet();
+                  }
+              };
+              Thread t1 = new Thread(work);
+              Thread t2 = new Thread(work);
+              t1.start();
+              t2.start();
+              t1.join();
+              t2.join();
+              System.out.println(count.get());
+          }
+      }
+    notes:
+      - { lines: "5", text: "An `AtomicInteger` holds an `int` and offers operations that read, change and write it as one indivisible step." }
+      - { lines: "8", text: "`incrementAndGet()` is the atomic replacement for `count++`. No lock is taken and no thread is ever blocked." }
+    output: |
+      20000
+  - title: "Fix 3: do not share the counter"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) throws InterruptedException {
+              int[] partial = new int[2];
+              Thread t1 = new Thread(() -> partial[0] = countEvents());
+              Thread t2 = new Thread(() -> partial[1] = countEvents());
+              t1.start();
+              t2.start();
+              t1.join();
+              t2.join();
+              System.out.println(partial[0] + partial[1]);
+          }
+
+          static int countEvents() {
+              int local = 0;
+              for (int i = 0; i < 10_000; i++) {
+                  local++;
+              }
+              return local;
+          }
+      }
+    notes:
+      - { lines: "14-17", text: "`local` lives on the stack of the thread that called the method. No other thread can reach it, so `local++` needs no protection." }
+      - { lines: "4-5", text: "Each thread writes its total once, into its own array element. The threads never write the same variable." }
+      - { lines: "8-10", text: "The main thread combines the partial results only after `join()` has confirmed that both threads are finished." }
+    output: |
+      20000
+  - title: "Check-then-act: the other shape of race"
+    runnable: false
+    code: |
+      // Broken: two threads can both see "absent" and both create a session.
+      if (!sessions.containsKey(userId)) {
+          sessions.put(userId, new Session(userId));
+      }
+
+      // Correct on a ConcurrentHashMap: check and insert are one atomic operation.
+      sessions.computeIfAbsent(userId, id -> new Session(id));
+    notes:
+      - { lines: "2-4", text: "Each call is thread-safe on its own when `sessions` is a `ConcurrentHashMap`, but another thread can run between the check and the `put`. The decision is made on information that may already be out of date." }
+      - { lines: "7", text: "`computeIfAbsent` performs the check and the insertion as a single step, and creates the session only if the key is really absent." }
+
+useCases:
+  - "Counters and statistics updated by many request threads: page views, requests served, bytes sent."
+  - "Inventory, balances and seat maps, where “check there is enough, then take it” must not be interleaved."
+  - "Lazy initialisation and caches, where two threads can both find the value missing and both create it."
+  - "Any collection that several threads add to or remove from."
+  - "Reviewing code: spotting fields that are read and written from more than one thread without a common lock."
+
+mistakes:
+  - title: "Assuming one line of code is one step"
+    detail: "`count++`, `total += x` and `if (a) b()` each compile to several instructions. A thread can be paused between them and another thread can change the data in the gap."
+    fix: "Treat every read-modify-write and every check-then-act on shared data as a critical section."
+  - title: "Using volatile to fix count++"
+    detail: "`volatile` guarantees that each read sees the latest write. It does not join the read, the add and the write into one operation, so two threads can still read the same value and both write the same result."
+    fix: "Use `AtomicInteger`, or guard the field with a lock. Keep `volatile` for flags that one thread sets and others only read."
+  - title: "Synchronising the writes but not the reads"
+    detail: "A getter without `synchronized` can return a stale value, or for compound state a combination of values that never existed together."
+    fix: "Guard every access to the shared state with the same lock."
+  - title: "Locking on different objects"
+    detail: "Two threads that each synchronise on their own lock object do not exclude each other at all. A common form is `synchronized (new Object())` or synchronising on a field that gets reassigned."
+    fix: "Use one lock object per piece of guarded state, stored in a `private final` field."
+  - title: "Trusting a test that passed"
+    detail: "A race needs a particular interleaving, which may be rare on your machine and common on a server with more cores or more load. A green test run says nothing about its absence."
+    fix: "Reason about which lock guards which data. Use stress tests as an extra check, not as proof."
+  - title: "Combining thread-safe calls and expecting a thread-safe result"
+    detail: "`if (!map.containsKey(k)) map.put(k, v)` on a concurrent map is still a race: each call is atomic, the pair is not."
+    fix: "Use the single atomic method that does both: `putIfAbsent`, `computeIfAbsent`, `merge`."
+
+bestPractices:
+  - "Share as little mutable state as possible. Prefer local variables, immutable objects and passing results back over shared fields."
+  - "For each piece of shared mutable state, decide which lock guards it and note that next to the field."
+  - "Keep critical sections short: compute outside the lock, update inside it, and never block on I/O while holding it."
+  - "Use `AtomicInteger`, `AtomicLong` or `LongAdder` for independent counters instead of a lock."
+  - "Use the atomic compound methods of concurrent collections rather than check-then-act sequences."
+  - "Make lock objects `private final` so that no other code can lock on them or replace them."
+
+performance: |
+  Taking a lock that no other thread wants is cheap. The real cost of locking is contention: while one thread holds the lock, every other thread that wants it stops, and a long critical section turns a multi-threaded program back into a single-threaded one.
+
+  Atomic variables avoid blocking but retry when they collide, so a single `AtomicLong` updated by many cores becomes a bottleneck too; `LongAdder` is built for that case. The fastest option is confinement, because data that is not shared needs no coordination at all.
+
+security: |
+  Races are a source of security bugs, not only wrong numbers. A check-then-act race lets two requests both pass a check that only one should pass: spending the same balance twice, redeeming one coupon twice, or checking a permission on one object and acting on another that was swapped in between (time-of-check to time-of-use). Any check that guards a privileged action must be atomic with the action.
+
+comparison:
+  title: "Three ways to remove the race"
+  columns: ["Approach", "How it works", "Use it when", "Cost"]
+  rows:
+    - ["Confinement or immutability", "The data is never shared, or can never change", "Each thread can work on its own data and combine results at the end", "None at run time"]
+    - ["Atomic variable", "Read-modify-write happens as one indivisible operation", "The state is a single number, flag or reference", "Very low; retries under heavy contention"]
+    - ["synchronized or a Lock", "One thread at a time may run the critical section", "Several variables must change together, or the update is more than one operation", "Threads wait while the lock is held"]
+    - ["volatile", "Every read sees the most recent write", "One thread writes a flag, others only read it", "Low — but it does not make `count++` safe"]
+
+interview:
+  - q: "What is a race condition?"
+    a: "A bug in which the correctness of a program depends on the relative timing of its threads. It occurs when threads access shared mutable state without coordination and an operation that should be indivisible — a read-modify-write or a check-then-act — is interleaved with another thread's access."
+  - q: "Why is count++ not thread-safe?"
+    a: "It is three steps: read the field, add one, write the result. Two threads can both read the same value before either writes, then both write the same result, so one increment is lost. Use `AtomicInteger.incrementAndGet()` or perform the increment while holding a lock."
+  - q: "Does volatile fix it?"
+    a: "No. `volatile` guarantees visibility — a read sees the latest write — but not atomicity. The read and the write are still separate operations that can interleave. It is suitable for a flag written by one thread, not for a counter updated by several."
+  - q: "What is a critical section?"
+    a: "A section of code that accesses shared state and must not be executed by more than one thread at a time. It is protected by a lock so that other threads observe the state either before the section started or after it finished."
+  - q: "What is the difference between a data race and a race condition?"
+    a: "A data race is the low-level condition defined by the Java Memory Model: two threads access the same variable, at least one of them writes, and nothing orders the accesses. A race condition is any timing-dependent correctness bug. Code can have a race condition without a data race — for example a check-then-act sequence made of individually synchronised calls."
+  - q: "How would you make a class with a counter thread-safe?"
+    a: "For a lone counter, replace the `int` with an `AtomicInteger` (or `LongAdder` under heavy contention). If the counter must stay consistent with other fields, guard all of them with one lock and synchronise every method that reads or writes them. Where possible, avoid sharing: let each thread count locally and add the totals afterwards."
+
+exercise:
+  title: "Sell each item exactly once"
+  prompt: |
+    A shop has 2000 items in stock. Three customer threads each try to buy 1000 items, one at a time, so 3000 purchases are attempted and exactly 2000 can succeed.
+
+    `buyOne()` has a race: the check `stock > 0` and the updates that follow are not atomic, so the program can sell more items than it has or lose track of sales. Fix the `Shop` class so that the program prints the expected output on every run.
+
+    Do not change `main`.
+  starter: |
+    class Shop {
+        private int stock = 2_000;
+        private int sold = 0;
+
+        void buyOne() {
+            if (stock > 0) {
+                stock--;
+                sold++;
+            }
+        }
+
+        int stock() {
+            return stock;
+        }
+
+        int sold() {
+            return sold;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) throws InterruptedException {
+            Shop shop = new Shop();
+            Runnable customer = () -> {
+                for (int i = 0; i < 1_000; i++) {
+                    shop.buyOne();
+                }
+            };
+            Thread[] customers = {new Thread(customer), new Thread(customer), new Thread(customer)};
+            for (Thread thread : customers) {
+                thread.start();
+            }
+            for (Thread thread : customers) {
+                thread.join();
+            }
+            System.out.println("sold=" + shop.sold() + " stock=" + shop.stock());
+        }
+    }
+  expectedOutput: |
+    sold=2000 stock=0
+  hints:
+    - "The check and both updates must happen as one unit. Which keyword lets only one thread at a time into a method?"
+    - "Two separate `AtomicInteger` fields are not enough here: the check on `stock` and the update of `sold` would still be separate steps."
+    - "Guard the two getters with the same lock, so that every access to `stock` and `sold` follows one rule."
+
+checkpoint:
+  - type: mcq
+    prompt: "Two threads each execute `count++` once on a shared `int` that starts at 0, with no synchronisation. Which final values are possible?"
+    options:
+      - "Only 2"
+      - "1 or 2"
+      - "0, 1 or 2"
+      - "Only 1"
+    answer: 1
+    explain: "If one thread completes all three steps before the other reads, the result is 2. If both read 0 before either writes, both write 1 and one update is lost. The value cannot stay 0, because each thread writes at least 1."
+  - type: mcq
+    prompt: "Which change does NOT make a counter incremented by several threads correct?"
+    options:
+      - "Declaring the increment method `synchronized`"
+      - "Replacing the `int` with an `AtomicInteger` and calling `incrementAndGet()`"
+      - "Declaring the field `volatile`"
+      - "Letting each thread count in a local variable and adding the totals after `join()`"
+    answer: 2
+    explain: "`volatile` makes every read see the latest write, but read, add and write remain three separate steps that two threads can interleave. The other three options either make the update atomic or remove the sharing."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.concurrent.atomic.AtomicInteger;
+
+      public class Main {
+          public static void main(String[] args) throws InterruptedException {
+              AtomicInteger hits = new AtomicInteger();
+              Runnable work = () -> {
+                  for (int i = 0; i < 1_000; i++) {
+                      hits.incrementAndGet();
+                  }
+              };
+              Thread a = new Thread(work);
+              Thread b = new Thread(work);
+              Thread c = new Thread(work);
+              a.start();
+              b.start();
+              c.start();
+              a.join();
+              b.join();
+              c.join();
+              System.out.println(hits.get());
+          }
+      }
+    options:
+      - "3000, on every run"
+      - "A number up to 3000 that changes from run to run"
+      - "1000, on every run"
+      - "Nothing predictable: it may print before the threads finish"
+    answer: 0
+    explain: "`incrementAndGet()` is atomic, so none of the 3000 increments can be lost, and the three `join()` calls make `main` wait until every thread has finished before it reads the value. A varying result is what a plain `int` with `hits++` would give."
+  - type: mcq
+    prompt: "Two threads run the method below on the same object. Each thread creates its own `lock` object as a local variable. Is `balance` protected?"
+    code: |
+      void deposit(int amount) {
+          Object lock = new Object();
+          synchronized (lock) {
+              balance += amount;
+          }
+      }
+    options:
+      - "Yes: the update is inside a synchronized block"
+      - "No: each call locks a different object, so the threads never exclude each other"
+      - "Yes, but only if `balance` is also volatile"
+      - "No: `synchronized` cannot be used with a local variable"
+    answer: 1
+    explain: "Mutual exclusion comes from two threads competing for the **same** monitor. Here every call creates a new object and locks that, so the monitor is always free. The code compiles and looks protected, which is what makes this mistake dangerous."
+
+related: [intrinsic-locks, synchronized-blocks, atomic-variables, volatile-fields, thread-safety-strategies, deadlocks]
+references:
+  - { label: "Synchronization — The Java Tutorials", url: "https://docs.oracle.com/javase/tutorial/essential/concurrency/sync.html" }
+  - { label: "JLS §17.4: The Java Memory Model", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.4" }
+  - { label: "AtomicInteger — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/atomic/AtomicInteger.html" }
+  - { label: "java.util.concurrent — package documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/concurrent/package-summary.html" }

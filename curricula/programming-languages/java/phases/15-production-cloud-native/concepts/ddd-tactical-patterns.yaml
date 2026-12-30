@@ -1,0 +1,16 @@
+id: "ddd-tactical-patterns"
+title: "Domain-Driven Design: tactical patterns"
+summary: "The building blocks of a domain model: entities with identity, immutable value objects, aggregates that guard their invariants, repositories, domain services and domain events. Model one aggregate in Java with records and a guarded root."
+classification: "core"
+difficulty: "advanced"
+minutes: 45
+status: "outline"
+objectives:
+  - "Distinguish an entity from a value object and implement value objects as records."
+  - "Design an aggregate whose root is the only way to change its contents."
+  - "Keep one transaction to one aggregate and reference other aggregates by id."
+  - "Raise a domain event when something of business significance happens."
+prerequisites:
+  - "domain-driven-design"
+covers:
+  - "r15.domain-driven-design"

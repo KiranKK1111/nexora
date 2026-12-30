@@ -1,0 +1,16 @@
+id: "production-debugging"
+title: "Production debugging"
+summary: "You cannot pause production in a debugger. Work from evidence instead: narrow the incident with dashboards and traces, then take thread dumps for hangs, heap dumps for leaks and flight recordings for everything else, from inside a running container."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 45
+status: "outline"
+objectives:
+  - "Follow a triage sequence: mitigate first, then collect evidence, then find the cause."
+  - "Capture thread dumps, a heap dump and a flight recording from a JVM in a pod with `jcmd`."
+  - "Recognise the signatures of a deadlock, an exhausted pool, a memory leak and a GC death spiral."
+  - "Write a blameless post-incident review that leads to a concrete fix."
+prerequisites:
+  - "production-logging-and-tracing"
+covers:
+  - "r15.production-debugging"

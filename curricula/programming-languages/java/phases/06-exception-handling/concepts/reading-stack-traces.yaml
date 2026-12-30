@@ -1,0 +1,264 @@
+id: reading-stack-traces
+title: "Reading a stack trace"
+summary: "Read a stack trace from its first line to its last “Caused by”: what failed, on which line, how the program got there and what the root cause was."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Identify the exception type, the message and the failing line in a stack trace."
+  - "Follow the frames from the point of failure back to the entry point."
+  - "Find the root cause in a chain of “Caused by” sections and explain “... n more”."
+  - "Choose between `getMessage`, `toString` and `printStackTrace` when reporting an exception."
+prerequisites: [what-is-an-exception]
+covers:
+  - n07.exception-info-methods
+  - n07.default-exception-handling
+
+why: |
+  A stack trace looks like a wall of text, and the natural reaction is to skim it, pick out a familiar word and start guessing. That is slow, and it is often wrong: the line people notice first is frequently a consequence, not the cause.
+
+  The trace is the most precise bug report you will ever get. It states what went wrong, the exact line where it went wrong and the complete path the program took to reach that line — and it is written in a fixed format that takes a minute to learn. Developers who read traces properly fix in minutes what others search for in hours.
+
+analogy: |
+  A parcel that fails to arrive comes with a tracking history, newest entry first: "delivery failed: address not found" at the top, then the van, the local depot, the sorting centre and finally the post office where it was handed in.
+
+  The top entry tells you what went wrong and where. The entries below tell you how the parcel got there. A stack trace has the same order: the first line is the failure, the first `at` line is the place it happened, and each line below is the caller of the one above, down to where the thread started.
+
+explain:
+  beginner: |
+    A stack trace has a header line and then a list of frames.
+
+    - The **header** names the thread, the exception's class and its message, for example `Exception in thread "main" java.lang.ArithmeticException: / by zero`. The class says what kind of failure it was; the message gives the detail.
+    - Each **`at` line** is one method that was running, written as `package.Class.method(File.java:line)`.
+    - The frames are listed **most recent first**. The top `at` line is where the exception was created. The line under it is the method that called that one, and so on down to `main`.
+
+    To read a trace, do three things in order. Read the header and take the message literally. Go down the `at` lines to the **first one that is in your own code** — lines inside the JDK or a library are usually just the messengers. Open that file at that line number.
+  intermediate: |
+    **Chained exceptions.** Code often catches a low-level exception and throws a more meaningful one that keeps the original as its **cause**. The trace then has several sections: the outermost exception first, then `Caused by:` and the next one, and so on. The **last** `Caused by` is the root cause, and it is usually the one to fix. The sections above it tell you what the program was trying to do at the time.
+
+    **`... n more`** at the end of a `Caused by` section is an abbreviation, not missing data. It means the last *n* frames of this section are identical to the last *n* frames of the section above, so they are not printed twice.
+
+    **`Suppressed:`** sections list exceptions that happened while cleaning up after the main one; the try-with-resources lessons explain them.
+
+    **Special frame names.** `<init>` is a constructor. `<clinit>` is a class's static initialiser. `lambda$main$0` is the body of a lambda written in `main`. A prefix such as `java.base/` is the module the class belongs to. `(Native Method)` means the method is implemented outside Java, and `(Unknown Source)` means the class was compiled without line-number information.
+
+    **Three ways to get at the information in code:**
+
+    - `e.getMessage()` — only the message, without the class name. May be `null`.
+    - `e.toString()` — the class name, then `: ` and the message. This is what `System.out.println(e)` prints.
+    - `e.printStackTrace()` — the `toString()` text followed by every frame and every cause, written to `System.err`.
+  advanced: |
+    `getStackTrace()` returns the frames as a `StackTraceElement[]`, element 0 being the top frame. Each element gives the class name, method name, file name and line number. Code that needs to inspect the *current* stack without creating an exception uses `StackWalker` (since Java 9), which walks lazily and can stop early.
+
+    A trace is not always complete. The JVM records at most 1024 frames by default (`-XX:MaxJavaStackTraceDepth`), so the trace of a `StackOverflowError` shows only the top of the recursion — look for the repeating group of frames. HotSpot may drop the trace altogether for an implicit exception thrown repeatedly from the same hot code (`-XX:-OmitStackTraceInFastThrow` disables that). And an exception class can opt out of recording a trace through the four-argument `Throwable` constructor.
+
+    A trace shows the stack of the thread that failed, and nothing else. When a task runs on a thread pool, the frames end in the pool's worker loop; the code that submitted the task is not there, because it ran on a different thread and has long since returned. Frameworks that need that link have to record it themselves.
+
+    Since Java 14 (enabled by default since Java 15) a `NullPointerException` raised by the JVM carries a computed message that names the expression that was null, such as the method that could not be invoked and the field or call that produced the null. Local variable names appear in it only when the class was compiled with debug information (`javac -g`); otherwise they are shown as numbered placeholders.
+
+examples:
+  - title: "Anatomy of a trace with a cause"
+    runnable: false
+    code: |
+      Exception in thread "main" java.lang.IllegalStateException: Cannot load order 42
+          at com.acme.shop.OrderService.load(OrderService.java:27)
+          at com.acme.shop.CheckoutController.checkout(CheckoutController.java:14)
+          at com.acme.shop.App.main(App.java:9)
+      Caused by: java.lang.NumberFormatException: For input string: "12x"
+          at java.base/java.lang.NumberFormatException.forInputString(NumberFormatException.java:67)
+          at java.base/java.lang.Integer.parseInt(Integer.java:662)
+          at com.acme.shop.OrderParser.quantity(OrderParser.java:18)
+          at com.acme.shop.OrderService.load(OrderService.java:25)
+          ... 2 more
+    notes:
+      - lines: "1"
+        text: "The header: the thread, the exception class and the message. This is what the program reported — it could not load order 42."
+      - lines: "2"
+        text: "Where that exception was created: line 27 of `OrderService.java`, in `load`."
+      - lines: "3-4"
+        text: "How the program got there: `main` called `checkout`, which called `load`. Read upwards for the order of the calls."
+      - lines: "5"
+        text: "The cause. `load` caught this exception and wrapped it. This is the root cause: some text that should have been a number was `12x`."
+      - lines: "6-7"
+        text: "Frames inside the JDK. `parseInt` did its job by rejecting the text; the bug is not here. The line numbers of JDK classes differ between versions."
+      - lines: "8"
+        text: "The first frame of your own code in the root cause. Line 18 of `OrderParser.java` is where to start looking."
+      - lines: "10"
+        text: "The remaining two frames are the same as the last two of the section above (`checkout` and `main`), so they are not repeated."
+  - title: "getMessage, toString and println"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  Integer.parseInt("12x");
+              } catch (NumberFormatException e) {
+                  System.out.println(e.getMessage());
+                  System.out.println(e.toString());
+                  System.out.println(e);
+              }
+          }
+      }
+    notes:
+      - { lines: "6", text: "Only the message. Without the class name it is rarely enough to diagnose a failure on its own." }
+      - { lines: "7", text: "The fully qualified class name, a colon and the message — the same text as the header of a stack trace." }
+      - { lines: "8", text: "`println` calls `toString()` for you, so this line prints the same as line 7." }
+    output: |
+      For input string: "12x"
+      java.lang.NumberFormatException: For input string: "12x"
+      java.lang.NumberFormatException: For input string: "12x"
+  - title: "The frames are data you can read"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  first();
+              } catch (ArithmeticException e) {
+                  for (StackTraceElement frame : e.getStackTrace()) {
+                      if (frame.getClassName().equals("Main")) {
+                          System.out.println("at " + frame.getMethodName());
+                      }
+                  }
+              }
+          }
+
+          static int first() {
+              return second(0);
+          }
+
+          static int second(int divisor) {
+              return 10 / divisor;
+          }
+      }
+    notes:
+      - { lines: "6", text: "`getStackTrace()` returns the recorded frames, most recent first — the same order in which a trace is printed." }
+      - { lines: "7", text: "Keeps only the frames of this class. Depending on how a program is launched, the JVM's own start-up frames can appear below `main`." }
+      - { lines: "19", text: "The failing line. Its method is therefore the first frame in the output." }
+    output: |
+      at second
+      at first
+      at main
+
+useCases:
+  - "Diagnosing a crash from a console, a log file or a bug report someone pasted to you."
+  - "Finding the real cause under several layers of framework exceptions."
+  - "Writing an error message for a user (`getMessage`) while logging the full trace for developers."
+  - "Recognising unbounded recursion from the repeating frames of a `StackOverflowError`."
+
+mistakes:
+  - title: "Stopping at the first exception in a chained trace"
+    detail: "The top section says what the program was doing — `Cannot load order 42`. The reason is further down, in the last `Caused by`. Fixing the symptom at the top leaves the cause in place."
+    fix: "Scroll to the last `Caused by` section and read its header and its first frame in your own code."
+  - title: "Blaming the JDK or the library at the top of the trace"
+    detail: "The top frames are often `Integer.parseInt`, `ArrayList.get` or `Objects.requireNonNull`. They threw because they were given a bad value; the bug is in the code that supplied it."
+    fix: "Move down to the first frame in your own package. That call passed the bad value."
+  - title: "Reporting only getMessage()"
+    detail: "`e.getMessage()` drops the exception class and the trace. For a `NullPointerException` created by older code the message can be `null`, and the report reads `Error: null`."
+    fix: "For developers, record the exception itself, with its trace. Use `getMessage()` only for text shown to a user."
+  - title: "Reading “... 2 more” as lost information"
+    detail: "The line only says that the last two frames repeat the end of the enclosing section. Nothing is missing."
+    fix: "Look at the bottom of the section above to see those frames."
+
+bestPractices:
+  - "Read the header first and take the message literally before forming a theory."
+  - "In a chained trace, start from the last `Caused by`."
+  - "Jump to the first frame in your own code; treat JDK and library frames above it as context."
+  - "When you ask for help, paste the whole trace as text, not a screenshot of its first lines."
+  - "Compile with line-number information (the default) so that frames show a line and not `Unknown Source`."
+
+comparison:
+  title: "Three ways to report an exception"
+  columns: ["Method", "What you get", "Where it goes", "Use it for"]
+  rows:
+    - ["`getMessage()`", "The message only; may be `null`", "Returned as a `String`", "Text for a user or a summary line"]
+    - ["`toString()`", "Class name, colon, message", "Returned as a `String`", "A one-line description that still names the failure"]
+    - ["`printStackTrace()`", "The `toString()` text, every frame, every cause and suppressed exception", "Written to `System.err`", "Quick experiments; real applications pass the exception to a logger"]
+
+interview:
+  - q: "How do you read a Java stack trace?"
+    a: "The first line gives the exception class and message. The `at` lines below are the call stack with the most recent call first, so the top frame is where the exception was created and each following frame is its caller. With `Caused by` sections, the last one is the root cause. In each section the first frame in your own code is normally the place to look."
+  - q: "What is the difference between getMessage(), toString() and printStackTrace()?"
+    a: "`getMessage()` returns only the detail message. `toString()` returns the exception's class name followed by a colon and the message. `printStackTrace()` writes the `toString()` text and then the stack frames, causes and suppressed exceptions to `System.err`. The default exception handler uses the same format as `printStackTrace()`."
+  - q: "What does “... 3 more” mean in a trace?"
+    a: "It appears at the end of a `Caused by` or `Suppressed` section and means the last three frames of that exception's stack are identical to the last three frames of the enclosing exception's stack, so they are omitted to avoid repetition."
+  - q: "Why might a stack trace show no frames or be cut short?"
+    a: "The JVM keeps at most 1024 frames by default, so very deep stacks are truncated. HotSpot can omit the trace of an implicit exception thrown repeatedly from JIT-compiled code, and an exception class can disable trace recording through the protected four-argument `Throwable` constructor."
+
+exercise:
+  title: "Find the root cause"
+  prompt: |
+    The program builds a chain of three exceptions, the way layered code does: each one has the one below it as its cause. `getCause()` returns an exception's cause, or `null` when it has none.
+
+    Complete `rootCause` so that it follows the chain to the end and returns the last exception — the one a trace would print under its final `Caused by`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            Throwable low = new NumberFormatException("For input string: \"12x\"");
+            Throwable middle = new IllegalArgumentException("Bad quantity in row 7", low);
+            Throwable top = new IllegalStateException("Cannot load order 42", middle);
+
+            System.out.println("Reported: " + top.getMessage());
+            System.out.println("Root cause: " + rootCause(top));
+        }
+
+        static Throwable rootCause(Throwable problem) {
+            // Follow getCause() until it returns null.
+            return problem;
+        }
+    }
+  expectedOutput: |
+    Reported: Cannot load order 42
+    Root cause: java.lang.NumberFormatException: For input string: "12x"
+  hints:
+    - "Loop while `problem.getCause() != null`, replacing `problem` with its cause."
+    - "Printing a `Throwable` with `+` uses its `toString()`: class name, colon, message."
+
+checkpoint:
+  - type: mcq
+    prompt: "In a stack trace without any “Caused by”, which line shows where the exception was created?"
+    options:
+      - "The last `at` line"
+      - "The first `at` line under the header"
+      - "The header line"
+      - "The line that mentions `main`"
+    answer: 1
+    explain: "Frames are listed most recent first, so the first `at` line is the method and line that created the exception. The last `at` line is where the thread started — usually `main` — which is the oldest call, not the failing one."
+  - type: mcq
+    prompt: "A trace has an `IllegalStateException` at the top, then `Caused by: java.sql.SQLException`, then `Caused by: java.net.ConnectException: Connection refused`. What is the most likely thing to fix?"
+    options:
+      - "The code that threw the `IllegalStateException`"
+      - "The SQL statement"
+      - "Whatever stops the program from connecting: the database is down or the address is wrong"
+      - "Nothing; three exceptions cancel out"
+    answer: 2
+    explain: "The last `Caused by` is the root cause. The other two are the same failure seen from higher layers: the driver could not run its query, and so the application could not do its work. The SQL was never sent."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] slots = new int[3];
+              try {
+                  slots[5] = 1;
+              } catch (ArrayIndexOutOfBoundsException e) {
+                  System.out.println(e.getMessage());
+                  System.out.println(e);
+              }
+          }
+      }
+    options:
+      - "Index 5 out of bounds for length 3, then java.lang.ArrayIndexOutOfBoundsException: Index 5 out of bounds for length 3"
+      - "ArrayIndexOutOfBoundsException, then Index 5 out of bounds for length 3"
+      - "Index 5 out of bounds for length 3, printed twice"
+      - "5, then java.lang.ArrayIndexOutOfBoundsException"
+    answer: 0
+    explain: "`getMessage()` returns the message alone. Printing the exception calls `toString()`, which puts the fully qualified class name and a colon in front of the same message. The two lines differ, so printing it twice is wrong."
+
+related: [what-is-an-exception, throwable-hierarchy, rethrowing-and-chaining, suppressed-exceptions]
+references:
+  - { label: "Throwable.printStackTrace — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Throwable.html#printStackTrace()" }
+  - { label: "StackTraceElement — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/StackTraceElement.html" }
+  - { label: "JEP 358: Helpful NullPointerExceptions", url: "https://openjdk.org/jeps/358" }
+  - { label: "StackWalker — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/StackWalker.html" }

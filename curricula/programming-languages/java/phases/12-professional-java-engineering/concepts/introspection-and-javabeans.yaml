@@ -1,0 +1,18 @@
+id: "introspection-and-javabeans"
+title: "Introspection and JavaBeans conventions"
+summary: "Tools and frameworks discover an object's properties from naming alone: `getName`/`setName`, `isActive` for a `boolean`, and `addXxxListener`/`removeXxxListener` for events. Learn the exact signatures that count, and how `java.beans.Introspector` reports them."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Write getters, setters and `is`-prefixed boolean getters with the signatures the convention requires."
+  - "Decide whether a given listener registration method name and parameter type is valid under the convention."
+  - "List a bean's properties with `Introspector.getBeanInfo` and `PropertyDescriptor`."
+  - "Explain why record accessors are not JavaBeans properties and how libraries cope with both styles."
+prerequisites:
+  - "reflection"
+covers:
+  - "r12.introspection"
+  - "n01.javabean-coding-standards"
+  - "n01.listener-naming-conventions"

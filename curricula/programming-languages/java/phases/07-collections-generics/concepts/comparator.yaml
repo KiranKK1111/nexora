@@ -1,0 +1,18 @@
+id: "comparator"
+title: "Comparator"
+summary: "Sort the same objects in different ways without touching their class. Write comparators as lambdas, build them from key extractors with `Comparator.comparing`, chain tie-breakers with `thenComparing`, reverse them and decide where nulls go."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Write a Comparator as a lambda and with `Comparator.comparing` and `comparingInt`."
+  - "Combine comparators with `thenComparing`, `reversed`, `nullsFirst` and `nullsLast`."
+  - "Decide between Comparable (the type's own order, written by its author) and Comparator (an order chosen by the caller)."
+  - "Sort strings by length, people by name then age, and any list in descending order."
+prerequisites:
+  - "comparable"
+covers:
+  - "r07.comparator"
+  - "n15.comparator"
+  - "n15.comparable-vs-comparator"

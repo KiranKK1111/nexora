@@ -1,0 +1,271 @@
+/* The app shell: header, primary navigation, search trigger, theme switch, phone tab bar. */
+
+.app-header {
+  position: relative;
+  z-index: 30;
+  flex: none;
+  height: var(--nx-header-h);
+  border-bottom: 1px solid var(--nx-line);
+  background: color-mix(in oklab, var(--nx-bg) 62%, transparent);
+}
+/* The brand line: the spectrum, once, under the header. */
+.app-header::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--nx-spectrum);
+  opacity: 0.6;
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  pointer-events: none;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 12px;
+  font: 750 19px/1 var(--nx-font-display);
+  letter-spacing: -0.03em;
+  transition: background-color 0.15s;
+}
+.brand:hover {
+  background: var(--nx-surface);
+}
+.logo-wire {
+  fill: none;
+  stroke-width: 2.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* A packet runs the wire of the N, the way one does in every lesson diagram. */
+.logo-packet {
+  offset-path: path('M10 22.5V9.5l12 13V9.5');
+  offset-rotate: 0deg;
+  animation: nx-logo-run 4.2s var(--nx-ease-inout) both;
+}
+@keyframes nx-logo-run {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  52% {
+    offset-distance: 100%;
+    opacity: 1;
+  }
+  62%,
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+/* Primary navigation: the same segmented switch as everywhere else, without the tray. */
+.nav {
+  position: relative;
+  align-items: center;
+  gap: 2px;
+}
+.nav-link {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 10px;
+  color: var(--nx-muted);
+  font: 600 14.5px/1 var(--nx-font-sans);
+  transition: color 0.18s;
+}
+.nav-link svg {
+  transition:
+    color 0.18s,
+    transform 0.3s var(--nx-ease-pop);
+}
+.nav-link:hover {
+  color: var(--nx-text);
+}
+.nav-link:hover svg {
+  transform: translateY(-1px) scale(1.08);
+}
+.nav-link[aria-current='page'] {
+  color: var(--nx-text);
+}
+.nav-link[aria-current='page'] svg {
+  color: var(--hue);
+}
+
+/* The thumb that slides to the current item of a .nav or .seg. */
+.thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  border: 1px solid var(--nx-line-strong);
+  border-radius: 10px;
+  background: var(--nx-surface-2);
+  box-shadow: var(--nx-edge);
+  opacity: 0;
+  pointer-events: none;
+}
+.seg > .thumb {
+  border-radius: 8px;
+}
+.thumb.is-live {
+  transition:
+    transform 0.36s var(--nx-ease),
+    width 0.36s var(--nx-ease),
+    height 0.36s var(--nx-ease),
+    opacity 0.2s;
+}
+
+.search-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  width: 38px;
+  justify-content: center;
+  border: 1px solid var(--nx-line-strong);
+  border-radius: var(--nx-r);
+  background: var(--nx-stage);
+  color: var(--nx-muted);
+  font: 500 14px/1 var(--nx-font-sans);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.16);
+  transition:
+    border-color 0.15s,
+    color 0.15s,
+    box-shadow 0.2s;
+}
+.search-trigger:hover {
+  border-color: color-mix(in oklab, var(--nx-text) 34%, transparent);
+  color: var(--nx-text);
+}
+@media (min-width: 640px) {
+  .search-trigger {
+    width: 260px;
+    justify-content: flex-start;
+    padding: 0 8px 0 12px;
+  }
+}
+
+.chip-link {
+  display: none;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  max-width: 270px;
+  padding: 0 13px 0 6px;
+  border: 1px solid var(--nx-line);
+  border-radius: 999px;
+  background: var(--nx-surface);
+  color: var(--nx-text-2);
+  font-size: 13.5px;
+  transition:
+    border-color 0.15s,
+    color 0.15s,
+    transform 0.25s var(--nx-ease-pop);
+}
+.chip-link:hover {
+  border-color: color-mix(in oklab, var(--nx-green) 55%, transparent);
+  color: var(--nx-text);
+  transform: translateY(-1px);
+}
+.chip-link-dot {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--nx-green) 20%, transparent);
+  color: var(--nx-green);
+}
+@media (min-width: 1024px) {
+  .chip-link {
+    display: inline-flex;
+  }
+}
+
+/* Theme switch: the icon turns on hover and swaps with a spin. */
+.theme-btn.btn-icon:hover svg {
+  transform: rotate(-18deg) scale(1.1);
+}
+.theme-icon {
+  display: grid;
+  animation: nx-theme-icon 0.5s var(--nx-ease-pop);
+}
+@keyframes nx-theme-icon {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.5);
+  }
+}
+/* The new theme is revealed in a circle growing from the button (see ThemeToggle). */
+html.theme-switching::view-transition-old(root),
+html.theme-switching::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html.theme-switching::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* Search palette. */
+.palette {
+  border: 1px solid var(--nx-line-strong);
+  border-radius: 18px;
+  background: var(--nx-surface);
+  color: var(--nx-text);
+  box-shadow: var(--nx-pop);
+}
+.palette[open] {
+  animation: nx-palette-in 0.28s var(--nx-ease);
+}
+.palette::backdrop {
+  background: rgb(8 9 11 / 0.62);
+  backdrop-filter: blur(4px);
+  animation: nx-fade-in 0.2s;
+}
+@keyframes nx-palette-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+  }
+}
+@keyframes nx-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A new route settles in; the header never moves. */
+.route {
+  height: 100%;
+  animation: nx-route-in 0.34s var(--nx-ease);
+}
+@keyframes nx-route-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Where a screen can place its own switch in the header (see HeaderSlot). */
+.header-slot {
+  display: none;
+  min-width: 0;
+  flex: 1 1 0;
+  justify-content: center;
+}
+@media (min-width: 640px) {
+  .header-slot {
+    display: flex;
+  }
+}

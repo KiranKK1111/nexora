@@ -1,0 +1,15 @@
+id: "git-fundamentals"
+title: "Git fundamentals"
+summary: "Git stores snapshots, not differences. Follow a change from the working tree to the staging area to a commit, read the history as a graph, undo mistakes safely, and keep build output out of the repository with `.gitignore`."
+classification: "core"
+difficulty: "beginner"
+minutes: 35
+status: "outline"
+objectives:
+  - "Move changes between the working tree, the index and the repository with `add`, `commit` and `restore`."
+  - "Inspect history with `log`, `diff` and `blame`."
+  - "Undo work with `revert` and `reset` and say which is safe on shared history."
+  - "Write a `.gitignore` for a Maven or Gradle project and a commit message that explains why."
+prerequisites: []
+covers:
+  - "r12.git"

@@ -1,0 +1,889 @@
+# Generated from MasterPrompt.md (section 4, "JAVA — 15 LEARNING PHASES").
+# This is the coverage baseline: every topic must be accounted for by a concept (`covers:`).
+source: "Nexora master prompt — 15-phase Java roadmap"
+chapters:
+  - id: r01
+    title: "Phase 01 — Java Foundations"
+    topics:
+      - id: r01.introduction-to-java
+        topic: "Introduction to Java"
+      - id: r01.history-and-evolution
+        topic: "History and evolution"
+      - id: r01.java-paradigms
+        topic: "Java paradigms"
+      - id: r01.java-compared-with-c-and-cpp
+        topic: "Java compared with C and C++"
+      - id: r01.java-features
+        topic: "Java features"
+      - id: r01.platform-independence
+        topic: "Platform independence"
+      - id: r01.bytecode
+        topic: "Bytecode"
+      - id: r01.jdk-jre-and-jvm
+        topic: "JDK, JRE and JVM"
+      - id: r01.java-installation
+        topic: "Java installation"
+      - id: r01.environment-variables
+        topic: "Environment variables"
+      - id: r01.java-programming-structure
+        topic: "Java programming structure"
+      - id: r01.source-files
+        topic: "Source files"
+      - id: r01.compilation
+        topic: "Compilation"
+      - id: r01.execution
+        topic: "Execution"
+      - id: r01.classpath
+        topic: "Classpath"
+      - id: r01.main-method
+        topic: "Main method"
+      - id: r01.naming-conventions
+        topic: "Naming conventions"
+      - id: r01.comments
+        topic: "Comments"
+      - id: r01.ide-setup
+        topic: "IDE setup"
+      - id: r01.jshell-introduction
+        topic: "JShell introduction"
+  - id: r02
+    title: "Phase 02 — Language Fundamentals"
+    topics:
+      - id: r02.java-lexical-structure
+        topic: "Java lexical structure"
+      - id: r02.keywords
+        topic: "Keywords"
+      - id: r02.identifiers
+        topic: "Identifiers"
+      - id: r02.literals
+        topic: "Literals"
+      - id: r02.variables
+        topic: "Variables"
+      - id: r02.primitive-data-types
+        topic: "Primitive data types"
+      - id: r02.reference-types
+        topic: "Reference types"
+      - id: r02.type-conversion
+        topic: "Type conversion"
+      - id: r02.type-casting
+        topic: "Type casting"
+      - id: r02.operators
+        topic: "Operators"
+      - id: r02.operator-precedence
+        topic: "Operator precedence"
+      - id: r02.expressions
+        topic: "Expressions"
+      - id: r02.statements
+        topic: "Statements"
+      - id: r02.conditional-statements
+        topic: "Conditional statements"
+      - id: r02.switch-statements-and-modern-switch-expressions
+        topic: "Switch statements and modern switch expressions"
+      - id: r02.loops
+        topic: "Loops"
+      - id: r02.break-and-continue
+        topic: "Break and continue"
+      - id: r02.arrays
+        topic: "Arrays"
+      - id: r02.multidimensional-arrays
+        topic: "Multidimensional arrays"
+      - id: r02.varargs
+        topic: "Varargs"
+      - id: r02.pattern-programming
+        topic: "Pattern programming"
+      - id: r02.basic-algorithm-implementation
+        topic: "Basic algorithm implementation"
+  - id: r03
+    title: "Phase 03 — Object-Oriented Programming"
+    topics:
+      - id: r03.structured-vs-object-oriented-programming
+        topic: "Structured vs object-oriented programming"
+      - id: r03.classes
+        topic: "Classes"
+      - id: r03.objects
+        topic: "Objects"
+      - id: r03.object-creation-process
+        topic: "Object creation process"
+      - id: r03.fields-and-methods
+        topic: "Fields and methods"
+      - id: r03.constructors
+        topic: "Constructors"
+      - id: r03.constructor-chaining
+        topic: "Constructor chaining"
+      - id: r03.this-keyword
+        topic: "This keyword"
+      - id: r03.super-keyword
+        topic: "Super keyword"
+      - id: r03.static-variables
+        topic: "Static variables"
+      - id: r03.static-methods
+        topic: "Static methods"
+      - id: r03.static-blocks
+        topic: "Static blocks"
+      - id: r03.static-imports
+        topic: "Static imports"
+      - id: r03.instance-and-static-contexts
+        topic: "Instance and static contexts"
+      - id: r03.inheritance
+        topic: "Inheritance"
+      - id: r03.method-overloading
+        topic: "Method overloading"
+      - id: r03.method-overriding
+        topic: "Method overriding"
+      - id: r03.runtime-polymorphism
+        topic: "Runtime polymorphism"
+      - id: r03.encapsulation
+        topic: "Encapsulation"
+      - id: r03.abstraction
+        topic: "Abstraction"
+      - id: r03.abstract-classes
+        topic: "Abstract classes"
+      - id: r03.interfaces
+        topic: "Interfaces"
+      - id: r03.default-and-private-interface-methods
+        topic: "Default and private interface methods"
+      - id: r03.is-a-and-has-a-relationships
+        topic: "IS-A and HAS-A relationships"
+      - id: r03.association
+        topic: "Association"
+      - id: r03.aggregation
+        topic: "Aggregation"
+      - id: r03.composition
+        topic: "Composition"
+      - id: r03.dependency-injection-fundamentals
+        topic: "Dependency injection fundamentals"
+      - id: r03.access-modifiers
+        topic: "Access modifiers"
+      - id: r03.final-keyword
+        topic: "Final keyword"
+      - id: r03.object-class-methods
+        topic: "Object class methods"
+      - id: r03.equals-hashcode-tostring
+        topic: "equals(), hashCode(), toString()"
+      - id: r03.immutable-and-mutable-objects
+        topic: "Immutable and mutable objects"
+      - id: r03.shallow-and-deep-cloning
+        topic: "Shallow and deep cloning"
+      - id: r03.factory-methods
+        topic: "Factory methods"
+      - id: r03.singleton-pattern
+        topic: "Singleton pattern"
+      - id: r03.enums
+        topic: "Enums"
+      - id: r03.records
+        topic: "Records"
+  - id: r04
+    title: "Phase 04 — Strings, Wrappers and Core APIs"
+    topics:
+      - id: r04.string-internals
+        topic: "String internals"
+      - id: r04.string-immutability
+        topic: "String immutability"
+      - id: r04.string-pool
+        topic: "String pool"
+      - id: r04.string-comparison
+        topic: "String comparison"
+      - id: r04.stringbuilder
+        topic: "StringBuilder"
+      - id: r04.stringbuffer
+        topic: "StringBuffer"
+      - id: r04.stringtokenizer
+        topic: "StringTokenizer"
+      - id: r04.wrapper-classes
+        topic: "Wrapper classes"
+      - id: r04.autoboxing
+        topic: "Autoboxing"
+      - id: r04.unboxing
+        topic: "Unboxing"
+      - id: r04.biginteger
+        topic: "BigInteger"
+      - id: r04.bigdecimal
+        topic: "BigDecimal"
+      - id: r04.math-api
+        topic: "Math API"
+      - id: r04.objects-utility
+        topic: "Objects utility"
+      - id: r04.optional
+        topic: "Optional"
+      - id: r04.uuid
+        topic: "UUID"
+      - id: r04.date-and-time-apis
+        topic: "Date and time APIs"
+      - id: r04.regular-expressions
+        topic: "Regular expressions"
+  - id: r05
+    title: "Phase 05 — Packages and Application Structure"
+    topics:
+      - id: r05.predefined-packages
+        topic: "Predefined packages"
+      - id: r05.user-defined-packages
+        topic: "User-defined packages"
+      - id: r05.imports
+        topic: "Imports"
+      - id: r05.static-imports
+        topic: "Static imports"
+      - id: r05.access-control
+        topic: "Access control"
+      - id: r05.jar-files
+        topic: "JAR files"
+      - id: r05.executable-jar-files
+        topic: "Executable JAR files"
+      - id: r05.classpath
+        topic: "Classpath"
+      - id: r05.module-path
+        topic: "Module path"
+      - id: r05.java-modules
+        topic: "Java modules"
+      - id: r05.jpms
+        topic: "JPMS"
+      - id: r05.application-packaging
+        topic: "Application packaging"
+      - id: r05.project-structure
+        topic: "Project structure"
+      - id: r05.dependency-management-introduction
+        topic: "Dependency management introduction"
+  - id: r06
+    title: "Phase 06 — Exception Handling"
+    topics:
+      - id: r06.errors-vs-exceptions
+        topic: "Errors vs exceptions"
+      - id: r06.throwable-hierarchy
+        topic: "Throwable hierarchy"
+      - id: r06.checked-exceptions
+        topic: "Checked exceptions"
+      - id: r06.unchecked-exceptions
+        topic: "Unchecked exceptions"
+      - id: r06.exception-propagation
+        topic: "Exception propagation"
+      - id: r06.try
+        topic: "Try"
+      - id: r06.catch
+        topic: "Catch"
+      - id: r06.finally
+        topic: "Finally"
+      - id: r06.multi-catch
+        topic: "Multi-catch"
+      - id: r06.throw
+        topic: "Throw"
+      - id: r06.throws
+        topic: "Throws"
+      - id: r06.custom-exceptions
+        topic: "Custom exceptions"
+      - id: r06.try-with-resources
+        topic: "Try-with-resources"
+      - id: r06.suppressed-exceptions
+        topic: "Suppressed exceptions"
+      - id: r06.exception-handling-design
+        topic: "Exception handling design"
+      - id: r06.exception-anti-patterns
+        topic: "Exception anti-patterns"
+  - id: r07
+    title: "Phase 07 — Collections and Generics"
+    topics:
+      - id: r07.collection-framework-architecture
+        topic: "Collection framework architecture"
+      - id: r07.iterable
+        topic: "Iterable"
+      - id: r07.collection
+        topic: "Collection"
+      - id: r07.list
+        topic: "List"
+      - id: r07.arraylist
+        topic: "ArrayList"
+      - id: r07.linkedlist
+        topic: "LinkedList"
+      - id: r07.vector
+        topic: "Vector"
+      - id: r07.stack
+        topic: "Stack"
+      - id: r07.set
+        topic: "Set"
+      - id: r07.hashset
+        topic: "HashSet"
+      - id: r07.linkedhashset
+        topic: "LinkedHashSet"
+      - id: r07.treeset
+        topic: "TreeSet"
+      - id: r07.sortedset
+        topic: "SortedSet"
+      - id: r07.navigableset
+        topic: "NavigableSet"
+      - id: r07.queue
+        topic: "Queue"
+      - id: r07.deque
+        topic: "Deque"
+      - id: r07.priorityqueue
+        topic: "PriorityQueue"
+      - id: r07.map
+        topic: "Map"
+      - id: r07.hashmap
+        topic: "HashMap"
+      - id: r07.linkedhashmap
+        topic: "LinkedHashMap"
+      - id: r07.treemap
+        topic: "TreeMap"
+      - id: r07.hashtable
+        topic: "Hashtable"
+      - id: r07.concurrenthashmap
+        topic: "ConcurrentHashMap"
+      - id: r07.identityhashmap
+        topic: "IdentityHashMap"
+      - id: r07.weakhashmap
+        topic: "WeakHashMap"
+      - id: r07.iterators
+        topic: "Iterators"
+      - id: r07.listiterator
+        topic: "ListIterator"
+      - id: r07.enumeration
+        topic: "Enumeration"
+      - id: r07.comparable
+        topic: "Comparable"
+      - id: r07.comparator
+        topic: "Comparator"
+      - id: r07.generics
+        topic: "Generics"
+      - id: r07.bounded-type-parameters
+        topic: "Bounded type parameters"
+      - id: r07.wildcards
+        topic: "Wildcards"
+      - id: r07.pecs
+        topic: "PECS"
+      - id: r07.type-erasure
+        topic: "Type erasure"
+      - id: r07.custom-collection-implementation
+        topic: "Custom collection implementation"
+      - id: r07.collection-complexity
+        topic: "Collection complexity"
+      - id: r07.internal-data-structures
+        topic: "Internal data structures"
+      - id: r07.performance-comparisons
+        topic: "Performance comparisons"
+  - id: r08
+    title: "Phase 08 — File Handling and Serialization"
+    topics:
+      - id: r08.java-i-o-architecture
+        topic: "Java I/O architecture"
+      - id: r08.byte-streams
+        topic: "Byte streams"
+      - id: r08.character-streams
+        topic: "Character streams"
+      - id: r08.inputstream
+        topic: "InputStream"
+      - id: r08.outputstream
+        topic: "OutputStream"
+      - id: r08.reader
+        topic: "Reader"
+      - id: r08.writer
+        topic: "Writer"
+      - id: r08.file
+        topic: "File"
+      - id: r08.fileinputstream
+        topic: "FileInputStream"
+      - id: r08.fileoutputstream
+        topic: "FileOutputStream"
+      - id: r08.buffered-streams
+        topic: "Buffered streams"
+      - id: r08.filereader
+        topic: "FileReader"
+      - id: r08.filewriter
+        topic: "FileWriter"
+      - id: r08.randomaccessfile
+        topic: "RandomAccessFile"
+      - id: r08.serialization
+        topic: "Serialization"
+      - id: r08.deserialization
+        topic: "Deserialization"
+      - id: r08.externalization
+        topic: "Externalization"
+      - id: r08.serialization-security-considerations
+        topic: "Serialization security considerations"
+      - id: r08.nio
+        topic: "NIO"
+      - id: r08.nio2
+        topic: "NIO.2"
+      - id: r08.path
+        topic: "Path"
+      - id: r08.files
+        topic: "Files"
+      - id: r08.channels
+        topic: "Channels"
+      - id: r08.buffers
+        topic: "Buffers"
+      - id: r08.selectors
+        topic: "Selectors"
+      - id: r08.asynchronous-file-operations
+        topic: "Asynchronous file operations"
+  - id: r09
+    title: "Phase 09 — Multithreading and Concurrency"
+    topics:
+      - id: r09.process-vs-thread
+        topic: "Process vs thread"
+      - id: r09.thread-creation
+        topic: "Thread creation"
+      - id: r09.runnable
+        topic: "Runnable"
+      - id: r09.callable
+        topic: "Callable"
+      - id: r09.thread-lifecycle
+        topic: "Thread lifecycle"
+      - id: r09.thread-scheduling
+        topic: "Thread scheduling"
+      - id: r09.thread-priorities
+        topic: "Thread priorities"
+      - id: r09.synchronization
+        topic: "Synchronization"
+      - id: r09.synchronized-methods
+        topic: "Synchronized methods"
+      - id: r09.synchronized-blocks
+        topic: "Synchronized blocks"
+      - id: r09.intrinsic-locks
+        topic: "Intrinsic locks"
+      - id: r09.wait-notify-and-notifyall
+        topic: "Wait, notify and notifyAll"
+      - id: r09.inter-thread-communication
+        topic: "Inter-thread communication"
+      - id: r09.deadlocks
+        topic: "Deadlocks"
+      - id: r09.race-conditions
+        topic: "Race conditions"
+      - id: r09.threadlocal
+        topic: "ThreadLocal"
+      - id: r09.volatile
+        topic: "Volatile"
+      - id: r09.atomic-variables
+        topic: "Atomic variables"
+      - id: r09.locks
+        topic: "Locks"
+      - id: r09.reentrantlock
+        topic: "ReentrantLock"
+      - id: r09.readwritelock
+        topic: "ReadWriteLock"
+      - id: r09.condition
+        topic: "Condition"
+      - id: r09.executor-framework
+        topic: "Executor framework"
+      - id: r09.thread-pools
+        topic: "Thread pools"
+      - id: r09.future
+        topic: "Future"
+      - id: r09.completablefuture
+        topic: "CompletableFuture"
+      - id: r09.forkjoinpool
+        topic: "ForkJoinPool"
+      - id: r09.parallel-streams
+        topic: "Parallel streams"
+      - id: r09.concurrent-collections
+        topic: "Concurrent collections"
+      - id: r09.java-memory-model
+        topic: "Java Memory Model"
+      - id: r09.happens-before-relationship
+        topic: "Happens-before relationship"
+      - id: r09.virtual-threads
+        topic: "Virtual threads"
+      - id: r09.structured-concurrency
+        topic: "Structured concurrency"
+      - id: r09.reactive-programming-foundations
+        topic: "Reactive programming foundations"
+  - id: r10
+    title: "Phase 10 — JVM Internals and Memory Management"
+    topics:
+      - id: r10.jvm-architecture
+        topic: "JVM architecture"
+      - id: r10.class-loaders
+        topic: "Class loaders"
+      - id: r10.linking
+        topic: "Linking"
+      - id: r10.bytecode-verification
+        topic: "Bytecode verification"
+      - id: r10.runtime-data-areas
+        topic: "Runtime data areas"
+      - id: r10.heap
+        topic: "Heap"
+      - id: r10.stack
+        topic: "Stack"
+      - id: r10.method-area-and-metaspace
+        topic: "Method area and Metaspace"
+      - id: r10.program-counter
+        topic: "Program counter"
+      - id: r10.native-method-stacks
+        topic: "Native method stacks"
+      - id: r10.object-memory-layout
+        topic: "Object memory layout"
+      - id: r10.garbage-collection
+        topic: "Garbage collection"
+      - id: r10.gc-algorithms
+        topic: "GC algorithms"
+      - id: r10.generational-collection
+        topic: "Generational collection"
+      - id: r10.g1-gc
+        topic: "G1 GC"
+      - id: r10.zgc
+        topic: "ZGC"
+      - id: r10.shenandoah
+        topic: "Shenandoah"
+      - id: r10.jit-compilation
+        topic: "JIT compilation"
+      - id: r10.hotspot
+        topic: "HotSpot"
+      - id: r10.escape-analysis
+        topic: "Escape analysis"
+      - id: r10.class-unloading
+        topic: "Class unloading"
+      - id: r10.memory-leaks
+        topic: "Memory leaks"
+      - id: r10.heap-dumps
+        topic: "Heap dumps"
+      - id: r10.thread-dumps
+        topic: "Thread dumps"
+      - id: r10.jvm-flags
+        topic: "JVM flags"
+      - id: r10.gc-logs
+        topic: "GC logs"
+      - id: r10.jvm-profiling
+        topic: "JVM profiling"
+  - id: r11
+    title: "Phase 11 — Modern Java Evolution"
+    topics:
+      - id: r11.lambda-expressions
+        topic: "Lambda expressions"
+      - id: r11.functional-interfaces
+        topic: "Functional interfaces"
+      - id: r11.predicate
+        topic: "Predicate"
+      - id: r11.function
+        topic: "Function"
+      - id: r11.consumer
+        topic: "Consumer"
+      - id: r11.supplier
+        topic: "Supplier"
+      - id: r11.method-references
+        topic: "Method references"
+      - id: r11.constructor-references
+        topic: "Constructor references"
+      - id: r11.stream-api
+        topic: "Stream API"
+      - id: r11.collectors
+        topic: "Collectors"
+      - id: r11.parallel-streams
+        topic: "Parallel streams"
+      - id: r11.date-and-time-api
+        topic: "Date and Time API"
+      - id: r11.interface-evolution
+        topic: "Interface evolution"
+      - id: r11.java-9-modules
+        topic: "Java 9 modules"
+      - id: r11.jshell
+        topic: "JShell"
+      - id: r11.private-interface-methods
+        topic: "Private interface methods"
+      - id: r11.java-10-local-variable-type-inference
+        topic: "Java 10 local variable type inference"
+      - id: r11.java-11-http-client
+        topic: "Java 11 HTTP Client"
+      - id: r11.java-12-13-language-and-api-changes
+        topic: "Java 12–13 language and API changes"
+      - id: r11.java-14-records-and-switch-evolution
+        topic: "Java 14 records and switch evolution"
+      - id: r11.java-15-16-records-and-pattern-matching-evolution
+        topic: "Java 15–16 records and pattern matching evolution"
+      - id: r11.java-17-sealed-classes-and-modern-language-features
+        topic: "Java 17 sealed classes and modern language features"
+      - id: r11.java-21-virtual-threads-record-patterns-and-pattern-matching-for-switch
+        topic: "Java 21 virtual threads, record patterns and pattern matching for switch"
+      - id: r11.later-supported-java-lts-and-non-lts-releases
+        topic: "Later supported Java LTS and non-LTS releases"
+  - id: r12
+    title: "Phase 12 — Professional Java Engineering"
+    topics:
+      - id: r12.solid-principles
+        topic: "SOLID principles"
+      - id: r12.clean-code
+        topic: "Clean code"
+      - id: r12.dry-kiss-and-yagni
+        topic: "DRY, KISS and YAGNI"
+      - id: r12.oop-design-principles
+        topic: "OOP design principles"
+      - id: r12.common-design-patterns
+        topic: "Common design patterns"
+      - id: r12.builder
+        topic: "Builder"
+      - id: r12.factory
+        topic: "Factory"
+      - id: r12.abstract-factory
+        topic: "Abstract Factory"
+      - id: r12.strategy
+        topic: "Strategy"
+      - id: r12.observer
+        topic: "Observer"
+      - id: r12.decorator
+        topic: "Decorator"
+      - id: r12.adapter
+        topic: "Adapter"
+      - id: r12.facade
+        topic: "Facade"
+      - id: r12.proxy
+        topic: "Proxy"
+      - id: r12.template-method
+        topic: "Template Method"
+      - id: r12.command
+        topic: "Command"
+      - id: r12.chain-of-responsibility
+        topic: "Chain of Responsibility"
+      - id: r12.dependency-injection
+        topic: "Dependency Injection"
+      - id: r12.reflection
+        topic: "Reflection"
+      - id: r12.annotations
+        topic: "Annotations"
+      - id: r12.custom-annotations
+        topic: "Custom annotations"
+      - id: r12.annotation-processing
+        topic: "Annotation processing"
+      - id: r12.introspection
+        topic: "Introspection"
+      - id: r12.logging
+        topic: "Logging"
+      - id: r12.maven
+        topic: "Maven"
+      - id: r12.gradle
+        topic: "Gradle"
+      - id: r12.build-lifecycle
+        topic: "Build lifecycle"
+      - id: r12.dependency-resolution
+        topic: "Dependency resolution"
+      - id: r12.unit-testing
+        topic: "Unit testing"
+      - id: r12.junit-5
+        topic: "JUnit 5"
+      - id: r12.mockito
+        topic: "Mockito"
+      - id: r12.integration-testing
+        topic: "Integration testing"
+      - id: r12.testcontainers
+        topic: "Testcontainers"
+      - id: r12.code-quality
+        topic: "Code quality"
+      - id: r12.static-analysis
+        topic: "Static analysis"
+      - id: r12.debugging
+        topic: "Debugging"
+      - id: r12.profiling
+        topic: "Profiling"
+      - id: r12.benchmarking-with-jmh
+        topic: "Benchmarking with JMH"
+      - id: r12.git
+        topic: "Git"
+      - id: r12.ci-cd
+        topic: "CI/CD"
+  - id: r13
+    title: "Phase 13 — Enterprise Java"
+    topics:
+      - id: r13.jdbc-architecture
+        topic: "JDBC architecture"
+      - id: r13.jdbc-drivers
+        topic: "JDBC drivers"
+      - id: r13.database-connections
+        topic: "Database connections"
+      - id: r13.preparedstatement
+        topic: "PreparedStatement"
+      - id: r13.callablestatement
+        topic: "CallableStatement"
+      - id: r13.resultset
+        topic: "ResultSet"
+      - id: r13.transactions
+        topic: "Transactions"
+      - id: r13.connection-pooling
+        topic: "Connection pooling"
+      - id: r13.dao-pattern
+        topic: "DAO pattern"
+      - id: r13.orm
+        topic: "ORM"
+      - id: r13.jpa
+        topic: "JPA"
+      - id: r13.hibernate
+        topic: "Hibernate"
+      - id: r13.entity-lifecycle
+        topic: "Entity lifecycle"
+      - id: r13.entity-relationships
+        topic: "Entity relationships"
+      - id: r13.lazy-and-eager-loading
+        topic: "Lazy and eager loading"
+      - id: r13.caching
+        topic: "Caching"
+      - id: r13.transactions-and-isolation
+        topic: "Transactions and isolation"
+      - id: r13.optimistic-and-pessimistic-locking
+        topic: "Optimistic and pessimistic locking"
+      - id: r13.servlet-fundamentals
+        topic: "Servlet fundamentals"
+      - id: r13.http-request-and-response-lifecycle
+        topic: "HTTP request and response lifecycle"
+      - id: r13.jakarta-ee-overview
+        topic: "Jakarta EE overview"
+      - id: r13.restful-api-development
+        topic: "RESTful API development"
+      - id: r13.validation
+        topic: "Validation"
+      - id: r13.api-documentation
+        topic: "API documentation"
+      - id: r13.security-foundations
+        topic: "Security foundations"
+  - id: r14
+    title: "Phase 14 — Spring Ecosystem"
+    topics:
+      - id: r14.spring-framework-architecture
+        topic: "Spring Framework architecture"
+      - id: r14.ioc
+        topic: "IoC"
+      - id: r14.dependency-injection
+        topic: "Dependency Injection"
+      - id: r14.bean-lifecycle
+        topic: "Bean lifecycle"
+      - id: r14.applicationcontext
+        topic: "ApplicationContext"
+      - id: r14.configuration
+        topic: "Configuration"
+      - id: r14.spring-boot
+        topic: "Spring Boot"
+      - id: r14.auto-configuration
+        topic: "Auto-configuration"
+      - id: r14.spring-mvc
+        topic: "Spring MVC"
+      - id: r14.rest-controllers
+        topic: "REST controllers"
+      - id: r14.request-validation
+        topic: "Request validation"
+      - id: r14.exception-handling
+        topic: "Exception handling"
+      - id: r14.spring-data-jpa
+        topic: "Spring Data JPA"
+      - id: r14.hibernate-integration
+        topic: "Hibernate integration"
+      - id: r14.spring-security
+        topic: "Spring Security"
+      - id: r14.authentication
+        topic: "Authentication"
+      - id: r14.authorization
+        topic: "Authorization"
+      - id: r14.jwt
+        topic: "JWT"
+      - id: r14.oauth-20
+        topic: "OAuth 2.0"
+      - id: r14.openid-connect
+        topic: "OpenID Connect"
+      - id: r14.aop
+        topic: "AOP"
+      - id: r14.transactions
+        topic: "Transactions"
+      - id: r14.caching
+        topic: "Caching"
+      - id: r14.redis
+        topic: "Redis"
+      - id: r14.scheduling
+        topic: "Scheduling"
+      - id: r14.spring-batch
+        topic: "Spring Batch"
+      - id: r14.kafka-integration
+        topic: "Kafka integration"
+      - id: r14.webclient
+        topic: "WebClient"
+      - id: r14.reactive-programming
+        topic: "Reactive programming"
+      - id: r14.spring-cloud
+        topic: "Spring Cloud"
+      - id: r14.service-discovery
+        topic: "Service discovery"
+      - id: r14.api-gateway
+        topic: "API gateway"
+      - id: r14.circuit-breakers
+        topic: "Circuit breakers"
+      - id: r14.distributed-configuration
+        topic: "Distributed configuration"
+      - id: r14.observability
+        topic: "Observability"
+      - id: r14.actuator
+        topic: "Actuator"
+      - id: r14.micrometer
+        topic: "Micrometer"
+      - id: r14.distributed-tracing
+        topic: "Distributed tracing"
+      - id: r14.testing-spring-applications
+        topic: "Testing Spring applications"
+  - id: r15
+    title: "Phase 15 — Production and Cloud-Native Java"
+    topics:
+      - id: r15.monolithic-architecture
+        topic: "Monolithic architecture"
+      - id: r15.modular-monolith
+        topic: "Modular monolith"
+      - id: r15.microservices
+        topic: "Microservices"
+      - id: r15.service-boundaries
+        topic: "Service boundaries"
+      - id: r15.domain-driven-design
+        topic: "Domain-Driven Design"
+      - id: r15.hexagonal-architecture
+        topic: "Hexagonal architecture"
+      - id: r15.clean-architecture
+        topic: "Clean architecture"
+      - id: r15.event-driven-architecture
+        topic: "Event-driven architecture"
+      - id: r15.saga-pattern
+        topic: "Saga pattern"
+      - id: r15.transactional-outbox
+        topic: "Transactional outbox"
+      - id: r15.cqrs
+        topic: "CQRS"
+      - id: r15.event-sourcing
+        topic: "Event sourcing"
+      - id: r15.rest-vs-grpc
+        topic: "REST vs gRPC"
+      - id: r15.kafka
+        topic: "Kafka"
+      - id: r15.messaging
+        topic: "Messaging"
+      - id: r15.idempotency
+        topic: "Idempotency"
+      - id: r15.distributed-transactions
+        topic: "Distributed transactions"
+      - id: r15.resilience-patterns
+        topic: "Resilience patterns"
+      - id: r15.docker
+        topic: "Docker"
+      - id: r15.kubernetes
+        topic: "Kubernetes"
+      - id: r15.aws
+        topic: "AWS"
+      - id: r15.azure
+        topic: "Azure"
+      - id: r15.gcp
+        topic: "GCP"
+      - id: r15.infrastructure-as-code
+        topic: "Infrastructure as Code"
+      - id: r15.ci-cd
+        topic: "CI/CD"
+      - id: r15.blue-green-deployments
+        topic: "Blue-green deployments"
+      - id: r15.canary-releases
+        topic: "Canary releases"
+      - id: r15.rolling-deployments
+        topic: "Rolling deployments"
+      - id: r15.secrets-management
+        topic: "Secrets management"
+      - id: r15.tls
+        topic: "TLS"
+      - id: r15.owasp
+        topic: "OWASP"
+      - id: r15.application-monitoring
+        topic: "Application monitoring"
+      - id: r15.logging-and-tracing
+        topic: "Logging and tracing"
+      - id: r15.jvm-production-tuning
+        topic: "JVM production tuning"
+      - id: r15.graalvm
+        topic: "GraalVM"
+      - id: r15.native-images
+        topic: "Native images"
+      - id: r15.production-debugging
+        topic: "Production debugging"
+      - id: r15.enterprise-project-development
+        topic: "Enterprise project development"

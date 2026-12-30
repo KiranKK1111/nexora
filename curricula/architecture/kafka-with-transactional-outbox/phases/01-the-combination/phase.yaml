@@ -1,0 +1,27 @@
+id: 01-the-combination
+number: 1
+title: The combination
+summary: The problem, each half of the answer, and what running the two together involves.
+outcomes:
+- Show both failures of the dual write.
+- Explain what the outbox and Kafka each contribute.
+- Weigh the combination against its alternatives.
+modules:
+- id: why-combine
+  title: Why combine them
+  summary: The dual write, the outbox, Kafka, and the one failure that remains.
+  concepts:
+  - outbox-and-kafka-together
+- id: building-it
+  title: Building it
+  summary: The relay, the consumer and the order of events.
+  concepts:
+  - polling-relay-vs-change-data-capture
+  - idempotent-consumers-and-the-inbox
+  - ordering-keys-and-partitions
+- id: living-with-it
+  title: Living with it
+  summary: Operating the pipeline, and knowing when something lighter would do.
+  concepts:
+  - operating-the-outbox
+  - alternatives-compared

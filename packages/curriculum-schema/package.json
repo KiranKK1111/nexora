@@ -1,0 +1,16 @@
+{
+  "name": "@nexora/curriculum-schema",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node/index.ts"
+  },
+  "scripts": { "typecheck": "tsc --noEmit -p tsconfig.json" },
+  "dependencies": {
+    "@nexora/visualization-engine": "*",
+    "yaml": "^2.9.0",
+    "zod": "^4.6.0"
+  }
+}

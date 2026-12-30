@@ -1,0 +1,16 @@
+id: "class-initialization"
+title: "Class initialization"
+summary: "Pin down the exact moment static initialisers run: once per class, top to bottom, superclass first, under a lock, and only on the first active use — with the cases that surprise people, such as compile-time constants and failed initialisers."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "List the events that trigger initialization of a class and the uses that do not."
+  - "Predict the output of programs with static blocks in a class hierarchy."
+  - "Explain how the JVM makes initialization thread-safe and how the lazy holder idiom uses that."
+  - "Explain ExceptionInInitializerError and why later uses of the class fail with NoClassDefFoundError."
+prerequisites:
+  - "linking"
+covers:
+  - "n22.class-initialization"

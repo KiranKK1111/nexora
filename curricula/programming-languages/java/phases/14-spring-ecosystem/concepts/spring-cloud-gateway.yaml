@@ -1,0 +1,17 @@
+id: "spring-cloud-gateway"
+title: "API gateway with Spring Cloud Gateway"
+summary: "Clients talk to one address; the gateway matches each request against route predicates, runs it through filters and forwards it to the right service. The place for cross-cutting edge concerns such as authentication, rate limiting and request rewriting."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Define routes with predicates and filters in configuration and in code."
+  - "Apply rate limiting, path rewriting and header manipulation at the edge."
+  - "Validate tokens at the gateway and relay identity to downstream services."
+  - "Explain what must not be put in a gateway: business logic and service-specific rules."
+prerequisites:
+  - "service-discovery"
+  - "json-web-tokens"
+covers:
+  - "r14.api-gateway"

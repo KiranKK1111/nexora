@@ -1,0 +1,15 @@
+id: "watch-service"
+title: "Watching a directory for changes"
+summary: "Instead of polling a folder, register it with a `WatchService` and be told when files are created, modified or deleted. Learn the register–take–reset loop and its limits: one directory level per registration, and events that can overflow."
+classification: "specialized"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Register a directory for `ENTRY_CREATE`, `ENTRY_MODIFY` and `ENTRY_DELETE` events."
+  - "Write the event loop: take a key, poll its events, reset the key."
+  - "Handle the `OVERFLOW` event and duplicate modify events."
+  - "Explain why subdirectories must be registered separately."
+prerequisites:
+  - "directory-traversal"
+covers: []

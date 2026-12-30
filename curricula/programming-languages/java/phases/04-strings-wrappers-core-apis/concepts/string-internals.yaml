@@ -1,0 +1,415 @@
+id: string-internals
+title: "Inside a String object"
+summary: "Open up a String and see the three things it holds: an array of bytes, a one-byte flag that says how to read them, and a hash code it computes once and remembers."
+classification: core
+difficulty: intermediate
+minutes: 20
+status: interactive
+objectives:
+  - "Name the fields of a String object and say what each one is for."
+  - "Explain compact strings: when a character costs one byte and when it costs two."
+  - "Explain why `length()` can differ from the number of characters a reader sees."
+  - "Describe how and when a String's hash code is computed and cached."
+prerequisites: []
+covers:
+  - r04.string-internals
+
+why: |
+  Text is the most common data in almost every program: names, keys, JSON, SQL, log lines. In a typical Java service a large share of the heap is nothing but `String` objects and the arrays behind them. How a string is laid out therefore decides how much memory your program needs and how fast maps keyed by strings work.
+
+  Knowing the layout also removes the mystery from the rest of this phase. Immutability, the string pool, why `+` in a loop is slow, why a `StringBuilder` exists — each of them follows directly from the picture of a small object pointing at an array of bytes.
+
+analogy: |
+  Think of a printed label stuck on a storage box. The box holds a strip of tiles, one or two tiles per letter. The label says which of the two packing styles was used, so anyone opening the box knows how to read the strip. A sticky note on the lid carries a number worked out from the contents the first time somebody needed it — nobody recomputes it afterwards.
+
+  The strip of tiles is the `byte[]`, the packing style is the `coder`, and the sticky note is the cached `hash`.
+
+explain:
+  beginner: |
+    A `String` is an ordinary object. `String` lives in `java.lang`, the one package every source file can use without an import, and the language gives it two conveniences no other class has: you can create one by writing text in double quotes, and you can join two with `+`.
+
+    Inside, a string keeps its characters in an **array**. The variable you declare does not hold the text; it holds a reference to the `String` object, and that object holds a reference to the array.
+
+    - `length()` tells you how many `char` values the string has.
+    - `charAt(i)` gives you the `char` at position `i`, counting from 0.
+    - The text of a `String` never changes after it is created. Methods that seem to change it give you a new string.
+  intermediate: |
+    Since Java 9 a `String` has these fields:
+
+    - `byte[] value` — the characters, encoded.
+    - `byte coder` — how `value` is encoded: `0` means **Latin-1** (one byte per character), `1` means **UTF-16** (two bytes per character).
+    - `int hash` — the cached result of `hashCode()`, `0` until it is first asked for.
+
+    When every character of the text fits in Latin-1 (code points 0–255: English, digits, punctuation, most Western European letters), the string is stored one byte per character. If even one character is outside that range — `€`, Greek, Hindi, Chinese, an emoji — the whole string switches to two bytes per `char`. This feature is called **compact strings**; you get it without doing anything.
+
+    A Java `char` is a 16-bit **UTF-16 code unit**, not a "character" in the everyday sense. Characters above `U+FFFF`, which includes most emoji, need two `char` values called a **surrogate pair**. That is why `length()` — which counts `char` values — can be larger than what a reader would count. `codePointCount(0, s.length())` counts whole Unicode code points instead.
+
+    `hashCode()` is defined by the specification as `s[0]*31^(n-1) + s[1]*31^(n-2) + ... + s[n-1]` using `int` arithmetic. The first call walks the array and stores the result in `hash`; later calls just return the field.
+  advanced: |
+    Before Java 9 the field was `char[] value`: two bytes per character, always. Heap dumps of real applications showed that most strings contained only Latin-1 characters, so half of that memory was zeros. JEP 254 (Java 9) replaced the array with `byte[]` plus `coder`, and `length()` became `value.length >> coder`. Internally the work is split between two helper classes, `StringLatin1` and `StringUTF16`, and the JIT has intrinsics for both. The feature can be switched off with `-XX:-CompactStrings`, after which every string is stored as UTF-16.
+
+    A string whose real hash is `0` (the empty string is one) would be recomputed on every call, because `0` also means "not computed yet". Since Java 13 a second field, `boolean hashIsZero`, records that case. Writing the cache is deliberately unsynchronised: two threads may both compute the value, but they compute the same `int`, and a single `int` write cannot be seen half-finished, so the race is harmless.
+
+    On 64-bit HotSpot with compressed references a `String` object is about 24 bytes and its array has a 16-byte header before the data, so even a one-character string costs roughly 48 bytes. This overhead, not the characters, dominates the memory of short strings — the reason string-heavy data structures are expensive and why G1 offers **string deduplication** (`-XX:+UseStringDeduplication`), which makes equal strings share one backing array.
+
+    Two historical details still show up in interviews. Java 6 strings had `offset` and `count` fields so that `substring` could share the parent's array; that kept huge arrays alive through tiny substrings, and since Java 7u6 `substring` copies the characters it needs. And `value` is `private final`, with no method that hands the array out — the foundation of immutability, covered next.
+
+walkthrough:
+  title: "One String, three fields"
+  intro: "Two strings are created: one with only Latin-1 characters and one containing the euro sign."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            String word = "nova";
+            int h1 = word.hashCode();
+            int h2 = word.hashCode();
+            String price = "5\u20AC";
+            System.out.println(word.length() + " " + price.length());
+            System.out.println(h1 == h2);
+        }
+    }
+  steps:
+    - title: "A variable, an object, an array"
+      body: "`word` is a reference on the stack. It points at a `String` object, and that object's `value` field points at a separate `byte[]` holding the characters. Three things, not one."
+      lines: [3]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: word, type: String, ref: s1, state: new }
+        heap:
+          - id: s1
+            type: String
+            region: pool
+            state: new
+            fields:
+              - { name: value, ref: a1 }
+              - { name: coder, value: "0 (LATIN1)" }
+              - { name: hash, value: "0" }
+          - { id: a1, type: "byte[]", cells: ["110", "111", "118", "97"], state: new }
+    - title: "One byte per character"
+      body: "`n`, `o`, `v` and `a` have code points 110, 111, 118 and 97. All fit in a single byte, so the `coder` is `0` (Latin-1) and four characters occupy exactly four bytes."
+      lines: [3]
+      callout: { kind: insight, text: "Before Java 9 this array would have been a `char[]` of 8 bytes. Compact strings halve the storage of most text." }
+      metrics:
+        - { label: "characters", value: "4" }
+        - { label: "bytes in value", value: "4", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: word, type: String, ref: s1 }
+        heap:
+          - id: s1
+            type: String
+            region: pool
+            fields:
+              - { name: value, ref: a1 }
+              - { name: coder, value: "0 (LATIN1)", state: active }
+              - { name: hash, value: "0" }
+          - { id: a1, type: "byte[]", cells: ["110", "111", "118", "97"], state: active }
+    - title: "The first hashCode() does the work"
+      body: "The `hash` field is still 0, meaning not computed. `hashCode()` walks the array — start with 0, then for each character multiply by 31 and add it — and stores the result in the field before returning it."
+      lines: [4]
+      metrics:
+        - { label: "array elements read", value: "4", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: word, type: String, ref: s1 }
+              - { name: h1, type: int, value: "3387436", state: new }
+        heap:
+          - id: s1
+            type: String
+            region: pool
+            state: changed
+            fields:
+              - { name: value, ref: a1 }
+              - { name: coder, value: "0 (LATIN1)" }
+              - { name: hash, value: "3387436", state: changed }
+          - { id: a1, type: "byte[]", cells: ["110", "111", "118", "97"] }
+    - title: "The second call reads a field"
+      body: "`hash` is no longer 0, so `hashCode()` returns it straight away. The array is not touched. A string used as a `HashMap` key a million times is hashed once."
+      lines: [5]
+      callout: { kind: insight, text: "Caching is only safe because the characters can never change. A mutable string would need to recompute its hash after every edit." }
+      metrics:
+        - { label: "array elements read", value: "0", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: word, type: String, ref: s1 }
+              - { name: h1, type: int, value: "3387436" }
+              - { name: h2, type: int, value: "3387436", state: new }
+        heap:
+          - id: s1
+            type: String
+            region: pool
+            fields:
+              - { name: value, ref: a1 }
+              - { name: coder, value: "0 (LATIN1)" }
+              - { name: hash, value: "3387436", state: active }
+          - { id: a1, type: "byte[]", cells: ["110", "111", "118", "97"], state: dim }
+    - title: "One wide character changes the coder"
+      body: "The euro sign is `U+20AC`, far outside Latin-1. The whole string is stored as UTF-16: `coder` is `1` and **every** character takes two bytes, including the plain `5`."
+      lines: [6]
+      metrics:
+        - { label: "characters", value: "2" }
+        - { label: "bytes in value", value: "4", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: word, type: String, ref: s1 }
+              - { name: h1, type: int, value: "3387436" }
+              - { name: h2, type: int, value: "3387436" }
+              - { name: price, type: String, ref: s2, state: new }
+        heap:
+          - id: s1
+            type: String
+            region: pool
+            state: dim
+            fields:
+              - { name: value, ref: a1 }
+              - { name: coder, value: "0 (LATIN1)" }
+              - { name: hash, value: "3387436" }
+          - { id: a1, type: "byte[]", cells: ["110", "111", "118", "97"], state: dim }
+          - id: s2
+            type: String
+            region: pool
+            state: new
+            fields:
+              - { name: value, ref: a2 }
+              - { name: coder, value: "1 (UTF16)", state: new }
+              - { name: hash, value: "0" }
+          - { id: a2, type: "byte[]", cells: ["5 (1/2)", "5 (2/2)", "€ (1/2)", "€ (2/2)"], state: new, note: "two bytes per char" }
+    - title: "length() is arithmetic, not counting"
+      body: "`length()` is the array length shifted right by the coder: 4 >> 0 is 4 for `word`, and 4 >> 1 is 2 for `price`. Both arrays hold four bytes, yet the strings have different lengths."
+      lines: [7]
+      output: "4 2"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: word, type: String, ref: s1 }
+              - { name: h1, type: int, value: "3387436" }
+              - { name: h2, type: int, value: "3387436" }
+              - { name: price, type: String, ref: s2 }
+        heap:
+          - id: s1
+            type: String
+            region: pool
+            fields:
+              - { name: value, ref: a1 }
+              - { name: coder, value: "0 (LATIN1)", state: active }
+              - { name: hash, value: "3387436" }
+          - { id: a1, type: "byte[]", cells: ["110", "111", "118", "97"] }
+          - id: s2
+            type: String
+            region: pool
+            fields:
+              - { name: value, ref: a2 }
+              - { name: coder, value: "1 (UTF16)", state: active }
+              - { name: hash, value: "0" }
+          - { id: a2, type: "byte[]", cells: ["5 (1/2)", "5 (2/2)", "€ (1/2)", "€ (2/2)"] }
+    - title: "Same string, same hash, every time"
+      body: "Both calls returned the same number, so the comparison prints `true`. The hash of a string depends only on its characters, which is what lets two equal strings land in the same bucket of a hash table."
+      lines: [8]
+      output: "4 2\ntrue"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: word, type: String, ref: s1 }
+              - { name: h1, type: int, value: "3387436", state: active }
+              - { name: h2, type: int, value: "3387436", state: active }
+              - { name: price, type: String, ref: s2 }
+        heap:
+          - id: s1
+            type: String
+            region: pool
+            fields:
+              - { name: value, ref: a1 }
+              - { name: coder, value: "0 (LATIN1)" }
+              - { name: hash, value: "3387436" }
+          - { id: a1, type: "byte[]", cells: ["110", "111", "118", "97"] }
+          - id: s2
+            type: String
+            region: pool
+            fields:
+              - { name: value, ref: a2 }
+              - { name: coder, value: "1 (UTF16)" }
+              - { name: hash, value: "0" }
+          - { id: a2, type: "byte[]", cells: ["5 (1/2)", "5 (2/2)", "€ (1/2)", "€ (2/2)"] }
+
+examples:
+  - title: "length() counts char values, not what the reader sees"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String plain = "hello";
+              String accented = "h\u00E9llo";
+              String smile = "hi\uD83D\uDE00";
+
+              System.out.println(plain.length());
+              System.out.println(accented.length());
+              System.out.println(smile.length());
+              System.out.println(smile.codePointCount(0, smile.length()));
+              System.out.println(Character.isHighSurrogate(smile.charAt(2)));
+          }
+      }
+    notes:
+      - { lines: "4", text: "`\\u00E9` is the letter é. It is inside Latin-1, so this string is still stored one byte per character." }
+      - { lines: "5", text: "The grinning-face emoji is `U+1F600`. It does not fit in one 16-bit `char`, so it is written as a surrogate pair: two `char` values." }
+      - { lines: "9", text: "Two letters plus two surrogate `char` values: `length()` is 4 although a reader sees three symbols." }
+      - { lines: "10", text: "`codePointCount` counts whole Unicode code points: 3." }
+    output: |
+      5
+      5
+      4
+      3
+      true
+  - title: "The hash formula, by hand"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String s = "ab";
+              int manual = 'a' * 31 + 'b';
+
+              System.out.println(manual == s.hashCode());
+              System.out.println("Aa".hashCode() == "BB".hashCode());
+              System.out.println("Aa".equals("BB"));
+          }
+      }
+    notes:
+      - { lines: "4", text: "For a two-character string the formula is `s[0] * 31 + s[1]`: 97 × 31 + 98." }
+      - { lines: "7", text: "65 × 31 + 97 and 66 × 31 + 66 are both 2112. Different strings can share a hash code — a **collision**." }
+      - { lines: "8", text: "Equal hash codes never prove equality. Hash tables use the hash to pick a bucket and `equals` to confirm." }
+    output: |
+      true
+      true
+      false
+
+useCases:
+  - "Estimating memory: a cache of ten million short keys is dominated by per-object overhead, not by the characters."
+  - "Truncating user-visible text safely — cutting at a `char` index can split an emoji in half."
+  - "Understanding why strings make fast `HashMap` keys: the hash is computed once per object."
+  - "Reading heap dumps, where `byte[]` and `String` are usually the two largest classes."
+
+mistakes:
+  - title: "Treating length() as the number of visible characters"
+    detail: "`\"hi\\uD83D\\uDE00\".length()` is 4. Limiting a display name to 3 with `substring(0, 3)` keeps half of the emoji and produces a broken character."
+    fix: "Count and cut by code point (`codePointCount`, `offsetByCodePoints`) when the limit is about what a person sees."
+  - title: "Assuming one char is one byte on the wire"
+    detail: "The internal Latin-1/UTF-16 storage is not what is written to a file or a socket. `getBytes()` re-encodes the text in a charset, and `é` becomes two bytes in UTF-8."
+    fix: "Always name the charset: `getBytes(StandardCharsets.UTF_8)`, and measure byte limits on the encoded bytes."
+  - title: "Using a hash code as an identity"
+    detail: "`\"Aa\"` and `\"BB\"` have the same hash code. Code that treats equal hashes as equal strings will eventually mix two keys up."
+    fix: "Compare with `equals`. A hash code only narrows down where to look."
+
+bestPractices:
+  - "Think of a string as two objects — the `String` and its array — when you estimate memory."
+  - "Use code-point methods whenever text may contain emoji or non-European scripts and you index into it."
+  - "Pass an explicit charset whenever text crosses a boundary: files, sockets, `byte[]`."
+  - "Leave compact strings switched on; there is almost never a reason to disable them."
+
+performance: |
+  `length()`, `charAt()` and a repeated `hashCode()` are O(1). The first `hashCode()` and every `equals()` between different objects are O(n) in the length.
+
+  Latin-1 strings take half the memory of UTF-16 ones and are faster to compare and copy because half as many bytes move through the cache. A single non-Latin-1 character costs the whole string its compact form, which matters when you concatenate a large ASCII document with one stray symbol.
+
+comparison:
+  title: "How a String stores its characters"
+  columns: ["Aspect", "Java 8 and earlier", "Java 9 and later"]
+  rows:
+    - ["Backing field", "`char[] value`", "`byte[] value` plus `byte coder`"]
+    - ["Text that is all Latin-1", "2 bytes per character", "1 byte per character"]
+    - ["Text with any other character", "2 bytes per char", "2 bytes per char"]
+    - ["length()", "`value.length`", "`value.length >> coder`"]
+    - ["What your code sees", "A sequence of `char`", "The same — the change is invisible to the API"]
+
+interview:
+  - q: "How is a String stored internally in modern Java?"
+    a: "As a `byte[]` plus a one-byte `coder` flag (compact strings, JEP 254, Java 9). If every character fits in Latin-1 the array holds one byte per character; otherwise the whole string is UTF-16 with two bytes per `char`. The object also caches its hash code in an `int` field."
+  - q: "Why is the hash code of a String cached, and why is that safe?"
+    a: "Strings are the most common hash-map keys, and computing the hash is O(n). Because a string's characters can never change, the hash can never change either, so it is computed on the first call and stored. The unsynchronised write is safe because every thread computes the same value and an `int` write is atomic."
+  - q: "Can two different strings have the same hash code?"
+    a: "Yes. There are only 2^32 hash codes and unlimited strings; `\"Aa\"` and `\"BB\"` both hash to 2112. Equal strings must have equal hashes, but equal hashes do not imply equal strings, which is why hash tables confirm with `equals`."
+  - q: "What does `\"😀\".length()` return and why?"
+    a: "2. `length()` counts UTF-16 code units, and code points above `U+FFFF` are represented by a surrogate pair of two `char` values. `codePointCount` returns 1."
+
+exercise:
+  title: "Compute a hash code yourself"
+  prompt: |
+    Fill in the loop so that `manual` ends up holding the same value as `text.hashCode()`. The rule is: start at 0, and for every character replace the running value with `31 * running + character`.
+
+    The program must print `true`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String text = "nexora";
+            int manual = 0;
+
+            // Walk the characters of text and build the hash in manual.
+
+            System.out.println(manual == text.hashCode());
+        }
+    }
+  expectedOutput: |
+    true
+  hints:
+    - "`text.charAt(i)` returns the `char` at index `i`; a `char` can be used directly in arithmetic."
+    - "Inside the loop: `manual = 31 * manual + text.charAt(i);`"
+    - "Overflow is expected and correct — `int` arithmetic simply wraps around, exactly as `hashCode()` does."
+
+checkpoint:
+  - type: mcq
+    prompt: "A String contains 1,000 English letters and one Chinese character. How are its characters stored on Java 21?"
+    options:
+      - "1,000 bytes for the letters plus 2 bytes for the Chinese character"
+      - "2 bytes for every character: 2,002 bytes"
+      - "3 bytes for every character, because the string is UTF-8"
+      - "As a `char[]` of 1,001 elements"
+    answer: 1
+    explain: "The coder is a single flag for the whole string. One character outside Latin-1 switches the entire array to UTF-16, two bytes per `char`. There is no mixed encoding, and the internal form is never UTF-8."
+  - type: mcq
+    prompt: "A string is used as a key in 50,000 `HashMap` lookups. How many times are its characters scanned to compute the hash code?"
+    options:
+      - "50,000 times"
+      - "Once — the result is stored in the object"
+      - "Never — the hash is the memory address"
+      - "Once per map"
+    answer: 1
+    explain: "`hashCode()` stores its result in the `hash` field on the first call and returns the field afterwards. The hash is computed from the characters, not from an address."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String s = "A\uD83D\uDE00";
+              System.out.println(s.length() + " " + s.codePointCount(0, s.length()));
+          }
+      }
+    options:
+      - "2 2"
+      - "3 2"
+      - "3 3"
+      - "2 1"
+    answer: 1
+    explain: "The emoji is one code point stored as two `char` values. With the letter `A` that makes 3 `char` values and 2 code points. `2 2` would be right only if `length()` counted code points."
+
+related: [string-immutability, string-pool, string-comparison]
+references:
+  - { label: "String — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" }
+  - { label: "JEP 254: Compact Strings", url: "https://openjdk.org/jeps/254" }
+  - { label: "Character — Unicode character representations", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Character.html" }

@@ -1,0 +1,17 @@
+id: "collections-utility-class"
+title: "The Collections utility class"
+summary: "A toolbox of static methods that work on any collection: `shuffle`, `swap`, `reverse`, `max`, `min`, `frequency`, `nCopies`, empty and singleton collections, and wrappers that add read-only or type-checked behaviour."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Use `max`, `min`, `frequency`, `disjoint`, `shuffle`, `swap` and `rotate`."
+  - "Return `Collections.emptyList()` instead of `null` and explain why that is kinder to callers."
+  - "Say what kind of object the wrapper methods return: a view that forwards to the original collection."
+  - "Tell the `Collections` class apart from the `Collection` interface and from `Arrays`."
+prerequisites:
+  - "list-interface"
+  - "comparator"
+covers:
+  - "n15.collection-vs-collections"

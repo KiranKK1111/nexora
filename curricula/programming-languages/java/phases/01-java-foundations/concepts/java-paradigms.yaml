@@ -1,0 +1,298 @@
+id: java-paradigms
+title: "Java paradigms"
+summary: "Java lets you write in more than one style — step-by-step, object-oriented, functional and data-oriented. See the same small problem solved in each, and find out why Java is not a purely object-oriented language."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "Explain what a programming paradigm is."
+  - "Recognise imperative, object-oriented, functional and data-oriented code in Java."
+  - "Explain why Java is called object-oriented but not purely object-oriented."
+  - "Choose a reasonable style for a small task and say why."
+prerequisites: [what-is-java]
+covers:
+  - r01.java-paradigms
+  - n01.pure-oop-question
+
+why: |
+  There is more than one way to organise the instructions in a program. You can write a list of steps, describe a set of objects that cooperate, or describe a chain of transformations applied to data. These broad styles are called **paradigms**, and each makes some problems easy and others awkward.
+
+  Java started as a firmly object-oriented language and has absorbed other styles over thirty years. Real Java code mixes them, often inside one method. If you can tell which style you are looking at, unfamiliar code stops looking arbitrary — and the common interview question "is Java 100% object-oriented?" has an answer you can defend.
+
+analogy: |
+  Suppose you need to explain how a restaurant serves dinner.
+
+  You could write a **step-by-step procedure**: take the order, cook the dish, carry it out. You could describe the **roles**: a waiter who knows the tables, a cook who knows the recipes, and how they pass requests to each other. Or you could describe a **conveyor belt**: orders go in, each station transforms what passes, plates come out.
+
+  All three describe the same dinner. The first is imperative programming, the second object-oriented, the third functional.
+
+explain:
+  beginner: |
+    A **paradigm** is a style of organising a program. Java supports several, and you will use all of them.
+
+    - **Imperative** (step by step). You tell the computer exactly what to do, in order: start a total at zero, look at each price, add it if it is large enough. Loops and `if` statements belong here.
+    - **Object-oriented.** You describe the *things* in your problem — a cart, a customer, an order — as **objects**. Each object keeps its own data and offers actions you can ask it to perform. In Java every line of code lives in a class, which is the description of a kind of object.
+    - **Functional.** You describe *what* you want as a chain of operations on data — keep the large prices, then add them up — and let the library do the looping.
+
+    You do not have to choose one. Most Java programs use classes for the overall structure and a mix of step-by-step and functional code inside the methods.
+  intermediate: |
+    Each paradigm maps onto specific language features.
+
+    - **Imperative / procedural**: statements, local variables, assignment, `if`, `for`, `while`, and `static` methods used as plain procedures.
+    - **Object-oriented**: classes and objects, **encapsulation** (private state behind methods), **inheritance** (a class extends another), **polymorphism** (one call, many implementations) and **abstraction** (interfaces and abstract classes).
+    - **Generic**: since Java 5, classes and methods can take type parameters — `List<String>` — so that one piece of code works for many types and the compiler still checks them.
+    - **Functional**: since Java 8, **lambda expressions** and method references let you pass behaviour as a value; the **Stream API** chains operations such as `filter`, `map` and `reduce`.
+    - **Data-oriented**: since Java 16–21, **records** model plain immutable data, **sealed** types list every allowed variant, and **pattern matching** in `switch` takes the data apart.
+    - **Concurrent**: threads and the `java.util.concurrent` library are part of the platform.
+
+    Java is **object-oriented but not purely so**. Three things fall outside the "everything is an object" rule: the eight **primitive types** (`byte`, `short`, `int`, `long`, `float`, `double`, `char`, `boolean`) are plain values with no methods; **static** members belong to a class and are used without any object; and control structures such as `if` and `for` are statements, not messages sent to objects. The **wrapper classes** (`Integer`, `Double` and the rest) bridge the gap: they box a primitive value inside an object when one is required.
+  advanced: |
+    Primitives are a deliberate performance decision. An `int` occupies four bytes on the stack or inside an array, with no object header and no indirection; an `Integer` is a separate heap object reached through a reference. An `int[]` of a million elements is one contiguous block, while a `List<Integer>` of the same size is a million objects plus an array of references. That is why Java kept primitives, and why generics over primitives (`List<int>`) are not allowed — type arguments must be reference types. Project Valhalla's value classes are the long-running effort to close this gap; they are not part of Java 25.
+
+    Java's functional side is also a pragmatic subset. A lambda is not a first-class function type; it is an instance of a **functional interface** such as `Function<T, R>` or `Predicate<T>`, created through `invokedynamic`. There is no tail-call elimination, and lambdas may only capture local variables that are effectively final. Immutability is a convention supported by `final`, records and the unmodifiable collection factories, not something the language enforces everywhere.
+
+    The data-oriented style inverts classic object-oriented advice. Instead of hiding data behind behaviour and extending by adding subclasses, it exposes data as records, closes the set of variants with `sealed`, and puts behaviour in functions that `switch` over the variants — with the compiler checking that every case is handled. It suits data that crosses system boundaries (messages, query results, parsed input); encapsulated objects still suit components with invariants to protect. Choosing between them case by case is a design skill, not a matter of fashion.
+
+examples:
+  - title: "Imperative and functional: the same total twice"
+    runnable: true
+    code: |
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<Integer> prices = List.of(40, 15, 60, 5);
+
+              int total = 0;
+              for (int price : prices) {
+                  if (price >= 20) {
+                      total = total + price;
+                  }
+              }
+              System.out.println("Step by step: " + total);
+
+              int streamTotal = prices.stream()
+                      .filter(price -> price >= 20)
+                      .mapToInt(Integer::intValue)
+                      .sum();
+              System.out.println("As a pipeline: " + streamTotal);
+          }
+      }
+    notes:
+      - { lines: "7-12", text: "Imperative: you manage the running total and decide what happens for each price. 40 and 60 pass the test; 15 and 5 do not." }
+      - { lines: "15-18", text: "Functional: say what you want — keep prices of at least 20, treat them as numbers, add them — and the stream does the looping." }
+      - { lines: "16", text: "`price -> price >= 20` is a lambda: a small piece of behaviour passed to `filter` as a value." }
+    output: |
+      Step by step: 100
+      As a pipeline: 100
+  - title: "Object-oriented: data and behaviour in one place"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Counter visitors = new Counter();
+              visitors.increment();
+              visitors.increment();
+              System.out.println("Visitors: " + visitors.value());
+          }
+      }
+
+      class Counter {
+          private int count;
+
+          void increment() {
+              count++;
+          }
+
+          int value() {
+              return count;
+          }
+      }
+    notes:
+      - { lines: "10-20", text: "A class describes a kind of object: here, a counter that holds one number and offers two actions." }
+      - { lines: "11", text: "`private` hides the number. The only way to change it from outside is `increment()`, so it can never go down or skip." }
+      - { lines: "3-6", text: "`main` creates one counter object and sends it messages. It does not know or care how the count is stored." }
+    output: |
+      Visitors: 2
+  - title: "Not everything is an object: primitives and their wrappers"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int plain = 42;
+              Integer boxed = plain;
+              System.out.println(boxed.toString().length());
+              System.out.println(boxed.getClass().getSimpleName());
+              System.out.println(Integer.MAX_VALUE);
+          }
+      }
+    notes:
+      - { lines: "3", text: "`int` is a primitive: just the value 42, with no methods. Writing `plain.toString()` does not compile — the error is `int cannot be dereferenced`." }
+      - { lines: "4", text: "Assigning it to an `Integer` wraps the value in an object automatically. This is called autoboxing." }
+      - { lines: "5-6", text: "The wrapper is a real object: it has methods and a class." }
+      - { lines: "7", text: "A static member is used through the class name, with no object at all — a second way Java steps outside pure object orientation." }
+    output: |
+      2
+      Integer
+      2147483647
+  - title: "Data-oriented: records, sealed types and pattern matching"
+    runnable: true
+    code: |
+      public class Main {
+          sealed interface Shape permits Circle, Square {}
+          record Circle(double radius) implements Shape {}
+          record Square(double side) implements Shape {}
+
+          static String describe(Shape shape) {
+              return switch (shape) {
+                  case Circle c -> "circle with radius " + c.radius();
+                  case Square s -> "square with side " + s.side();
+              };
+          }
+
+          public static void main(String[] args) {
+              System.out.println(describe(new Circle(1.5)));
+              System.out.println(describe(new Square(2.0)));
+          }
+      }
+    notes:
+      - { lines: "2", text: "`sealed … permits` says a `Shape` is a `Circle` or a `Square` and nothing else (Java 17)." }
+      - { lines: "3-4", text: "Records are plain, immutable data (Java 16)." }
+      - { lines: "7-10", text: "The `switch` matches on the kind of shape (Java 21). There is no `default`: the compiler knows both cases are covered, and would report an error if a third shape were added and not handled." }
+    output: |
+      circle with radius 1.5
+      square with side 2.0
+
+useCases:
+  - "Object-oriented design for the long-lived structure of an application: services, repositories, domain objects with rules to protect."
+  - "Functional pipelines for transforming collections: filtering, mapping, grouping and summarising data."
+  - "Data-oriented modelling for messages, events and parsed input that have a fixed set of shapes."
+  - "Plain imperative code inside methods where a simple loop is the clearest thing to write."
+
+mistakes:
+  - title: "Claiming Java is 100% object-oriented"
+    detail: "Primitive values are not objects, static members need no object, and control flow is made of statements. The standard answer is that Java is object-oriented but not purely so."
+    fix: "Name the exceptions — primitives and static members — and mention wrapper classes as the bridge."
+  - title: "Treating one paradigm as always correct"
+    detail: "Forcing every loop into a stream, or every data carrier into a class hierarchy, produces code that is harder to read than the simple alternative."
+    fix: "Pick the style that makes this particular piece of code clearest. A three-line loop is fine."
+  - title: "Writing procedural code inside classes and calling it object-oriented"
+    detail: "A class with only public fields and one giant static method uses the keyword `class` but none of the ideas: nothing is encapsulated and nothing can be substituted."
+    fix: "Keep data private and put the operations that maintain it next to it."
+  - title: "Changing outside variables from inside a stream"
+    detail: "A lambda that adds to a list or a counter declared outside the pipeline mixes two styles and breaks as soon as the stream runs in parallel."
+    fix: "Let the stream produce the result with `sum`, `collect` or `toList` instead of accumulating by hand."
+
+bestPractices:
+  - "Use classes to draw the boundaries of your program and to protect data that has rules."
+  - "Use records for values that are just data."
+  - "Use streams when the pipeline reads like a sentence; use a loop when it does not."
+  - "Prefer primitives (`int`, `double`) for arithmetic and counters; use wrappers only where an object is required."
+  - "Keep methods free of hidden side effects where you can — it makes every style easier to reason about."
+
+performance: |
+  The styles are not equally cheap. A simple `for` loop over an array or an `ArrayList` is the baseline. A stream adds a small fixed overhead for setting up the pipeline, which matters only in very hot code. Boxing matters more: arithmetic on `Integer` objects allocates and unwraps values, so use the primitive streams (`IntStream`, `mapToInt`) and primitive variables for numeric work.
+
+comparison:
+  title: "Four styles Java supports"
+  columns: ["Paradigm", "Core idea", "Java features", "Arrived"]
+  rows:
+    - ["Imperative", "A sequence of statements that change state", "Variables, `if`, loops, static methods", "1.0"]
+    - ["Object-oriented", "Objects that own data and respond to messages", "Classes, interfaces, inheritance, polymorphism", "1.0"]
+    - ["Generic", "Code parameterised by type", "`List<T>`, generic methods, bounded types", "Java 5"]
+    - ["Functional", "Behaviour as values; pipelines of transformations", "Lambdas, method references, streams, `Optional`", "Java 8"]
+    - ["Data-oriented", "Plain immutable data with exhaustive case analysis", "Records, sealed types, pattern matching", "Java 16–21"]
+
+interview:
+  - q: "Is Java a purely object-oriented language?"
+    a: "No. It is object-oriented, but the eight primitive types are not objects and static members are used without creating an object. In a pure object-oriented language every value is an object. Java provides wrapper classes such as `Integer` so that primitives can be treated as objects when needed."
+  - q: "Why does Java have primitives if they break the object model?"
+    a: "For efficiency. A primitive is stored directly, with no object header and no pointer to follow, so arithmetic and arrays of primitives are compact and fast. The price is two kinds of types and the boxing conversions between them."
+  - q: "Which programming paradigms does Java support?"
+    a: "Imperative and procedural code, object-oriented programming as the main organising principle, generic programming since Java 5, functional programming with lambdas and streams since Java 8, data-oriented programming with records, sealed types and pattern matching since Java 16 to 21, plus built-in support for concurrent programming."
+  - q: "What are the four pillars of object-oriented programming?"
+    a: "Encapsulation: hiding state behind methods. Abstraction: exposing what something does and not how. Inheritance: defining a type as a specialisation of another. Polymorphism: one call resolving to different implementations depending on the object's actual type."
+
+exercise:
+  title: "Two styles, one answer"
+  prompt: |
+    The step-by-step half of this program counts how many of the temperatures are below freezing (less than 0). The functional half is supposed to produce the same count, but its condition is wrong.
+
+    Fix the condition in the pipeline so that both lines report the same number, as in the expected output.
+  starter: |
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<Integer> temperatures = List.of(4, -2, 7, -9, 0, -1);
+
+            int count = 0;
+            for (int temperature : temperatures) {
+                if (temperature < 0) {
+                    count = count + 1;
+                }
+            }
+            System.out.println("Step by step: " + count);
+
+            long streamCount = temperatures.stream()
+                    .filter(temperature -> temperature > 0)
+                    .count();
+            System.out.println("As a pipeline: " + streamCount);
+        }
+    }
+  expectedOutput: |
+    Step by step: 3
+    As a pipeline: 3
+  hints:
+    - "`filter` keeps the elements for which its condition is true."
+    - "The loop keeps temperatures that are less than 0. The pipeline should use the same test."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which of these is the reason Java is not considered purely object-oriented?"
+    options:
+      - "It has no classes"
+      - "It has primitive types such as `int` that are not objects"
+      - "It cannot do inheritance"
+      - "It supports lambdas"
+    answer: 1
+    explain: "In a pure object-oriented language every value is an object. Java's primitives are plain values without methods, and static members exist without any object. Java does have classes and inheritance, and lambdas are themselves objects."
+  - type: mcq
+    prompt: "Which line is written in the functional style?"
+    options:
+      - "`total = total + price;`"
+      - "`for (int price : prices) { ... }`"
+      - "`prices.stream().filter(p -> p >= 20).count()`"
+      - "`private int count;`"
+    answer: 2
+    explain: "The stream pipeline describes what to compute by passing a lambda to `filter`. The first two are imperative statements, and the last is a field declaration used for encapsulation."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<Integer> numbers = List.of(3, 8, 5, 10);
+              int total = numbers.stream()
+                      .filter(n -> n > 4)
+                      .mapToInt(Integer::intValue)
+                      .sum();
+              System.out.println(total);
+          }
+      }
+    options:
+      - "26"
+      - "23"
+      - "18"
+      - "3"
+    answer: 1
+    explain: "`filter` keeps the numbers greater than 4: 8, 5 and 10. Their sum is 23. The value 26 would be the sum of all four numbers, and 18 would wrongly leave out the 5."
+
+related: [java-features, java-vs-c-and-cpp, what-is-java]
+references:
+  - { label: "Object-oriented programming concepts — dev.java", url: "https://dev.java/learn/oop/" }
+  - { label: "Lambda expressions — dev.java", url: "https://dev.java/learn/lambdas/" }
+  - { label: "JEP 395: Records", url: "https://openjdk.org/jeps/395" }
+  - { label: "JEP 441: Pattern Matching for switch", url: "https://openjdk.org/jeps/441" }

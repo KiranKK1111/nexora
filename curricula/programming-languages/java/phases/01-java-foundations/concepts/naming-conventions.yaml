@@ -1,0 +1,349 @@
+id: naming-conventions
+title: "Naming conventions"
+summary: "The naming style every Java developer follows — for packages, classes, methods, variables and constants — plus the getter, setter and listener patterns that tools depend on."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "Apply the standard capitalisation style to packages, classes, methods, variables and constants."
+  - "Choose names that say what a thing is or does."
+  - "Write getters and setters that follow the JavaBeans pattern, including `is` for booleans."
+  - "Recognise the add/remove naming pattern for listeners."
+  - "Explain why conventions matter although the compiler does not enforce them."
+prerequisites: [java-program-structure]
+covers:
+  - r01.naming-conventions
+  - n01.java-coding-standards
+  - n01.javabean-coding-standards
+  - n01.listener-naming-conventions
+
+why: |
+  The compiler accepts almost any name. `class a`, `int X_y_Z` and a method called `DoIt` all compile. If every programmer chose their own style, reading someone else's code would mean learning their private dialect first.
+
+  Java avoided that. From the beginning the language came with a small set of naming conventions, the JDK itself follows them, and so does practically all Java code ever written. The payoff is that the **shape of a name tells you what it is** before you read a single declaration: `OrderService` is a class, `placeOrder` is a method, `MAX_ITEMS` is a constant, `com.nexora.shop` is a package. Break the conventions and your code still runs, but every reader stumbles, and some frameworks that find things by name stop working.
+
+analogy: |
+  Road signs are not laws of physics. A stop sign could be green and round. It is red and eight-sided everywhere so that a driver recognises it at a glance, in any town, without reading the word. Java's naming conventions are the same kind of agreement: arbitrary in detail, valuable because everyone shares them.
+
+explain:
+  beginner: |
+    Java names are written in a few fixed styles. Learn four and you can read any Java code.
+
+    - **Classes** start with a capital letter, and each further word starts with a capital too: `Student`, `ShoppingCart`, `OrderHistory`. A class name is a **noun** — it names a thing.
+    - **Methods** start with a lower-case letter, with capitals for later words: `print`, `addItem`, `calculateTotal`. A method name is a **verb** — it names an action.
+    - **Variables** look like methods: `count`, `firstName`, `totalPrice`. They name the value they hold.
+    - **Constants** — values that never change — are all capitals with underscores between words: `MAX_SIZE`, `TAX_RATE`.
+
+    The style with capitals in the middle is called **camel case**, because the capitals stick up like humps.
+
+    The compiler does not check any of this. People do, and tools do. Following the conventions from your first program is the cheapest habit you will ever form.
+  intermediate: |
+    **The full table.**
+
+    - **Packages**: all lower case, no underscores, starting with a reversed internet domain you control: `com.nexora.billing`. The domain prefix guarantees that two organisations never collide.
+    - **Classes, records, enums, annotations**: `UpperCamelCase` nouns — `Invoice`, `HttpClient`, `LineItem`.
+    - **Interfaces**: `UpperCamelCase`; often a noun (`List`, `Path`) or an adjective describing a capability (`Runnable`, `Comparable`, `Closeable`).
+    - **Methods**: `lowerCamelCase` verbs or verb phrases — `send`, `findById`, `isEmpty`, `toString`.
+    - **Variables, parameters, fields**: `lowerCamelCase` — `itemCount`, `customerName`. Single letters only for tiny scopes such as a loop index.
+    - **Constants** (`static final` fields with unchanging values) and **enum constants**: `UPPER_SNAKE_CASE` — `MAX_RETRIES`, `Color.DARK_RED`.
+    - **Type parameters**: one capital letter — `T` for a type, `E` for an element, `K` and `V` for key and value.
+    - **Acronyms** are treated as words in new code: `HttpRequest`, `parseXml`, `userId`.
+
+    **JavaBeans naming.** A class that exposes a *property* called `name` does it through methods with a fixed shape, which libraries discover by name:
+
+    - Getter: `public String getName()` — public, no parameters, returns the property's type.
+    - Setter: `public void setName(String name)` — public, returns `void`, one parameter of the property's type.
+    - For a `boolean` property the getter may be `isActive()` instead of `getActive()`.
+
+    The property name is the method name without the prefix, with its first letter lower-cased. The field behind it is normally `private`.
+
+    **Listener naming.** A component that lets others be notified of events registers them through a matched pair: `addXxxListener(XxxListener listener)` and `removeXxxListener(XxxListener listener)`. The method name must repeat the listener type's name exactly — `addActionListener(ActionListener l)` is right; `addActionListener(MouseListener l)` or `registerActionListener(…)` breaks the pattern.
+  advanced: |
+    The conventions originate in Sun's 1997 *Code Conventions for the Java Programming Language* and in the JLS itself, which includes a section on naming. Today most teams adopt a published style guide — Google's is the most widely used — and enforce it mechanically with a formatter and a linter such as Checkstyle, so that style is never a review topic.
+
+    The JavaBeans pattern is a real protocol, not a courtesy. `java.beans.Introspector` and the many frameworks modelled on it — JSON mappers, persistence libraries, template engines, dependency-injection containers — derive property names from method names. A getter named `getname()` or a setter that returns a value may simply not be found. Two details catch people out. The `is` prefix is recognised by the JavaBeans specification only for primitive `boolean`; a getter for a `Boolean` wrapper should be `getActive()`. And a property whose name begins with two capitals keeps them: `getURL()` exposes a property called `URL`, not `uRL`.
+
+    **Records** (Java 16) deliberately do not follow the bean pattern: the accessor for a component `name` is `name()`, not `getName()`. Fluent APIs and builders also use bare names (`builder.name("x").build()`). Modern frameworks handle all three styles, but mixing them inside one class confuses both readers and tools.
+
+    The JDK is not perfectly consistent, because it is older than its own advice: `HttpURLConnection` mixes both acronym styles, `System.arraycopy` is not camel case, and `Hashtable` has a lower-case t. New code should follow the convention, not the exceptions.
+
+    Names carry meaning beyond capitalisation. Conversions use `toX` (a new object) and `asX` (a view); factories use `of`, `from`, `valueOf` and `newX`; predicates read as questions (`isEmpty`, `hasNext`, `canRead`); test classes end in `Test`. The dollar sign is legal in identifiers and reserved by convention for compiler-generated names such as `Outer$Inner`, and a lone underscore is not an identifier at all — since Java 22 it denotes an unnamed variable.
+
+examples:
+  - title: "Every convention in one small program"
+    runnable: true
+    code: |
+      public class Main {
+          static final int MAX_LOGIN_ATTEMPTS = 3;
+
+          public static void main(String[] args) {
+              UserAccount account = new UserAccount();
+              account.setDisplayName("Asha");
+              account.setActive(true);
+
+              int failedAttempts = 1;
+              System.out.println(account.getDisplayName());
+              System.out.println(account.isActive());
+              System.out.println(MAX_LOGIN_ATTEMPTS - failedAttempts);
+          }
+      }
+
+      class UserAccount {
+          private String displayName;
+          private boolean active;
+
+          public String getDisplayName() {
+              return displayName;
+          }
+
+          public void setDisplayName(String displayName) {
+              this.displayName = displayName;
+          }
+
+          public boolean isActive() {
+              return active;
+          }
+
+          public void setActive(boolean active) {
+              this.active = active;
+          }
+      }
+    notes:
+      - { lines: "2", text: "A constant: `static final`, all capitals, words separated by underscores." }
+      - { lines: "5", text: "`UserAccount` is a class (capital first letter, a noun); `account` is a variable (lower-case first letter)." }
+      - { lines: "9", text: "A local variable in lower camel case that says what it counts." }
+      - { lines: "17-18", text: "Private fields holding the two properties." }
+      - { lines: "20-26", text: "Getter and setter for the property `displayName`: `get` or `set` followed by the property name with a capital first letter." }
+      - { lines: "28", text: "A boolean getter uses `is`, so that calling code reads like a question: `account.isActive()`." }
+    output: |
+      Asha
+      true
+      2
+  - title: "Legal, and unreadable"
+    runnable: true
+    code: |
+      public class Main {
+          static final int maxsize = 10;
+
+          public static void main(String[] args) {
+              shopping_cart My_Cart = new shopping_cart();
+              My_Cart.ADD(4);
+              System.out.println(My_Cart.Total <= maxsize);
+          }
+      }
+
+      class shopping_cart {
+          int Total;
+
+          void ADD(int HowMany) {
+              Total = Total + HowMany;
+          }
+      }
+    notes:
+      - { lines: "2", text: "A constant that looks like a variable. A reader cannot tell that it never changes." }
+      - { lines: "5", text: "A class in lower case with an underscore and a variable with a capital: on this line you cannot see at a glance which word is the type." }
+      - { lines: "6-7", text: "`ADD` looks like a constant and `Total` looks like a class. The program compiles and prints the right answer — the compiler does not care. Every human reader does." }
+    output: |
+      true
+  - title: "The same program with conventional names"
+    runnable: true
+    code: |
+      public class Main {
+          static final int MAX_SIZE = 10;
+
+          public static void main(String[] args) {
+              ShoppingCart cart = new ShoppingCart();
+              cart.add(4);
+              System.out.println(cart.total <= MAX_SIZE);
+          }
+      }
+
+      class ShoppingCart {
+          int total;
+
+          void add(int quantity) {
+              total = total + quantity;
+          }
+      }
+    notes:
+      - { lines: "5-7", text: "Now each name's shape announces its role: a class, a variable, a method, a field, a constant." }
+      - { lines: "14", text: "`quantity` says what the number means; `HowMany` did too, but in the wrong style." }
+    output: |
+      true
+  - title: "The listener pattern"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              Doorbell doorbell = new Doorbell();
+              RingListener greeter = () -> System.out.println("Someone is at the door");
+              doorbell.addRingListener(greeter);
+              doorbell.press();
+              doorbell.removeRingListener(greeter);
+              doorbell.press();
+              System.out.println("done");
+          }
+      }
+
+      interface RingListener {
+          void onRing();
+      }
+
+      class Doorbell {
+          private final List<RingListener> listeners = new ArrayList<>();
+
+          public void addRingListener(RingListener listener) {
+              listeners.add(listener);
+          }
+
+          public void removeRingListener(RingListener listener) {
+              listeners.remove(listener);
+          }
+
+          void press() {
+              for (RingListener listener : listeners) {
+                  listener.onRing();
+              }
+          }
+      }
+    notes:
+      - { lines: "16", text: "The listener type's name ends in `Listener`." }
+      - { lines: "23", text: "Registration is `add` + the listener type's name, taking exactly that type as its parameter." }
+      - { lines: "27", text: "Its partner is `remove` + the same name and the same parameter type." }
+      - { lines: "9-11", text: "The first press notifies the listener; after removal the second press notifies nobody." }
+    output: |
+      Someone is at the door
+      done
+
+useCases:
+  - "Reading unfamiliar code quickly: telling classes, methods, variables and constants apart by shape."
+  - "Frameworks that map data to objects by name, such as JSON and database libraries that look for getters and setters."
+  - "Team work: a shared style keeps code reviews about substance."
+  - "Designing a library whose names other developers can guess before reading the documentation."
+
+mistakes:
+  - title: "Starting a class name with a lower-case letter"
+    detail: "`class student` compiles, but `student s = new student();` reads as if `student` were a variable, and every IDE and reviewer will flag it."
+    fix: "Classes are `UpperCamelCase`: `Student`."
+  - title: "Meaningless or abbreviated names"
+    detail: "`int d;`, `String tmp2;`, `calc()`, `cstmrNm` save a few keystrokes and cost every later reader time working out what they hold."
+    fix: "Name the thing: `daysOverdue`, `customerName`, `calculateTotal()`. Autocompletion makes long names free to type."
+  - title: "A getter or setter with the wrong shape"
+    detail: "`public void getName()`, `public String setName(String n)`, `getname()` or a setter with two parameters is not recognised as a property accessor. A library that maps data by property name silently skips it."
+    fix: "Getter: no parameters, returns the property type. Setter: `void`, exactly one parameter of that type. Capitalise the first letter after the prefix."
+  - title: "Mismatched listener methods"
+    detail: "`addClickListener(KeyListener l)` or `registerClickListener(…)` does not follow the add/remove pattern, so tools and readers cannot pair the registration with its type or its removal."
+    fix: "Use `addXxxListener(XxxListener)` and `removeXxxListener(XxxListener)` with the same `Xxx`."
+  - title: "Constants in lower case, or capitals for things that change"
+    detail: "`static final int maxUsers = 50;` hides that the value is fixed, while `int MAX = …;` on a value that is reassigned claims a guarantee that does not exist."
+    fix: "`UPPER_SNAKE_CASE` for `static final` constants, and only for those."
+
+bestPractices:
+  - "Follow the standard capitalisation for every kind of name, with no personal variations."
+  - "Choose names that state meaning and, where it matters, units: `timeoutSeconds` beats `timeout`."
+  - "Name booleans so that they read as true-or-false statements: `isEmpty`, `hasAccess`, `enabled`."
+  - "Make a name's length match its scope: `i` for a three-line loop, a full phrase for a field."
+  - "Let a formatter and linter enforce the style automatically."
+  - "When a name is hard to choose, the thing it names is probably doing too much."
+
+comparison:
+  title: "Java naming at a glance"
+  columns: ["Element", "Style", "Kind of word", "Examples"]
+  rows:
+    - ["Package", "all lower case, dotted", "Reversed domain, then topic", "`com.nexora.billing`, `java.util`"]
+    - ["Class, record, enum", "UpperCamelCase", "Noun", "`Invoice`, `ShoppingCart`"]
+    - ["Interface", "UpperCamelCase", "Noun or adjective", "`List`, `Runnable`, `Comparable`"]
+    - ["Method", "lowerCamelCase", "Verb", "`addItem`, `isEmpty`, `toString`"]
+    - ["Variable, parameter, field", "lowerCamelCase", "Noun", "`itemCount`, `firstName`"]
+    - ["Constant, enum constant", "UPPER_SNAKE_CASE", "Noun", "`MAX_SIZE`, `DARK_RED`"]
+    - ["Type parameter", "One capital letter", "Role", "`T`, `E`, `K`, `V`"]
+
+interview:
+  - q: "What are the Java naming conventions for classes, methods, variables and constants?"
+    a: "Classes and interfaces use UpperCamelCase and are nouns (interfaces sometimes adjectives). Methods use lowerCamelCase and are verbs. Variables, parameters and fields use lowerCamelCase. Constants — static final fields — use upper case with underscores. Packages are all lower case, beginning with a reversed domain name."
+  - q: "Does the compiler enforce naming conventions?"
+    a: "No. It only enforces the rules for legal identifiers. Conventions are enforced by people, style checkers and, in the case of patterns such as getters and setters, by frameworks that locate members by name."
+  - q: "What are the rules for a JavaBean getter and setter?"
+    a: "For a property `name` of type T: the getter is `public T getName()` with no parameters; the setter is `public void setName(T value)` with one parameter. For a primitive boolean property the getter may be `isName()`. The field is usually private, and the property name is the method name without its prefix, de-capitalised."
+  - q: "Why are package names based on reversed domain names?"
+    a: "To make fully qualified class names globally unique. An organisation controls its domain, so prefixing packages with it — `com.example.…` — prevents two libraries from accidentally defining the same class name in the same package."
+  - q: "How do record accessors differ from JavaBean getters?"
+    a: "A record component `name` is read with `name()`, with no `get` prefix, and records have no setters because they are immutable. Libraries that expect bean-style accessors need explicit support for records, which most modern ones have."
+
+exercise:
+  title: "Rename everything properly"
+  prompt: |
+    This program works, but almost every name breaks a convention.
+
+    Rename the constant, the class, the field, the two methods and the local variable so that each follows the standard Java style, and make the two methods a correct getter and setter for a property called `title`. The output must stay the same.
+  starter: |
+    public class Main {
+        static final int pagelimit = 300;
+
+        public static void main(String[] args) {
+            book_record MyBook = new book_record();
+            MyBook.Put_title("Clean Java");
+            System.out.println(MyBook.fetchTITLE());
+            System.out.println(pagelimit);
+        }
+    }
+
+    class book_record {
+        private String TITLE;
+
+        public String fetchTITLE() {
+            return TITLE;
+        }
+
+        public void Put_title(String t) {
+            TITLE = t;
+        }
+    }
+  expectedOutput: |
+    Clean Java
+    300
+  hints:
+    - "The constant becomes `PAGE_LIMIT`, the class `BookRecord`, the field `title`, the variable `myBook` or simply `book`."
+    - "A getter for `title` is `getTitle()`; the setter is `setTitle(String title)`."
+    - "When a parameter has the same name as the field, write `this.title = title;` to assign the field."
+    - "Rename each thing everywhere it is used, or the program will no longer compile."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which name follows the convention for a constant?"
+    options:
+      - "`maxRetryCount`"
+      - "`MaxRetryCount`"
+      - "`MAX_RETRY_COUNT`"
+      - "`max_retry_count`"
+    answer: 2
+    explain: "Constants are written in upper case with underscores. The first option is the style for variables and methods, the second for classes, and the last is not a Java style at all."
+  - type: mcq
+    prompt: "A class has `private boolean visible;`. Which pair is the conventional getter and setter?"
+    options:
+      - "`boolean visible()` and `void visible(boolean v)`"
+      - "`boolean isVisible()` and `void setVisible(boolean visible)`"
+      - "`boolean getvisible()` and `void setvisible(boolean visible)`"
+      - "`void isVisible()` and `boolean setVisible(boolean visible)`"
+    answer: 1
+    explain: "A boolean getter uses `is` (or `get`) followed by the capitalised property name and returns the value; the setter is `set` plus the same name, returns `void` and takes one parameter. Option three has the wrong capitalisation and option four swaps the return types."
+  - type: mcq
+    prompt: "You see `Parser.parse(inputText, MAX_DEPTH)` in unfamiliar code. Without looking anything up, what can you infer?"
+    options:
+      - "`Parser` is a variable, `parse` is a class, `MAX_DEPTH` is a method"
+      - "`Parser` is a class, `parse` is a method, `inputText` is a variable, `MAX_DEPTH` is a constant"
+      - "Nothing: names carry no information in Java"
+      - "`MAX_DEPTH` is a package"
+    answer: 1
+    explain: "That is the point of the conventions: capitalised noun for a class, lower camel case verb for a method, lower camel case noun for a variable, upper case with underscores for a constant. The compiler does not guarantee it, but well-written code always follows it."
+
+related: [java-program-structure, comments, source-files]
+references:
+  - { label: "JLS 6.1: Declarations (naming conventions)", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html#jls-6.1" }
+  - { label: "Code Conventions for the Java Programming Language (Sun, 1997)", url: "https://www.oracle.com/java/technologies/javase/codeconventions-contents.html" }
+  - { label: "Google Java Style Guide", url: "https://google.github.io/styleguide/javaguide.html" }
+  - { label: "Introspector — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/beans/Introspector.html" }

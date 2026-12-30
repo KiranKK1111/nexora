@@ -1,0 +1,15 @@
+id: "serializing-records-and-enums"
+title: "Serializing records and enums"
+summary: "Two kinds of type are serialized by simpler, safer rules. An enum constant is written as its name and read back as the one existing instance. A record (Java 16) is written as its components and rebuilt through its canonical constructor, so its validation always runs."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Explain why a deserialized enum constant is identical (`==`) to the original."
+  - "Explain why a record's compact-constructor checks cannot be bypassed by a crafted stream."
+  - "State which customisation hooks are ignored for records and enums."
+  - "Prefer records for data that must be serialized."
+prerequisites:
+  - "custom-serialization"
+covers: []

@@ -1,0 +1,54 @@
+# Adds web pods when they get busy, removes them slowly when they are not.
+#
+# Needs metrics-server (bundled with k3s). `maxReplicas` is a ceiling, not a
+# promise: pods beyond what the nodes can hold stay Pending until a node is
+# added. On Hostinger that is a manual step - see docs/architecture/scaling.md.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: web
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-web
+    app.kubernetes.io/component: web
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: web
+  minReplicas: 2
+  maxReplicas: 20
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 60 # percent of the CPU *request* (200m)
+  behavior:
+    scaleUp:
+      # React immediately; at most double (or +4 pods, whichever is more)
+      # every 30 s.
+      stabilizationWindowSeconds: 0
+      selectPolicy: Max
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 30
+        - type: Pods
+          value: 4
+          periodSeconds: 30
+    scaleDown:
+      # Only shrink after load has been low for 5 minutes, and then by at most
+      # a quarter per minute - traffic that just spiked often spikes again.
+      stabilizationWindowSeconds: 300
+      selectPolicy: Min
+      policies:
+        - type: Percent
+          value: 25
+          periodSeconds: 60
+        - type: Pods
+          value: 2
+          periodSeconds: 60

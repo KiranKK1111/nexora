@@ -1,0 +1,51 @@
+# Read this before raising maxReplicas.
+#
+# Gateway replicas add REQUEST-HANDLING capacity. They do not add EXECUTION
+# capacity: that is fixed by the CPU of the nodes sandbox Jobs run on and
+# capped by the ResourceQuota in `nexora-sandbox`.
+#
+# Each replica runs up to MAX_CONCURRENT Jobs at once, so the cluster-wide
+# ceiling is  replicas x MAX_CONCURRENT.  Keep
+#
+#     maxReplicas x MAX_CONCURRENT  <=  ResourceQuota `pods`
+#        4        x      3          <=        12
+#
+# otherwise extra replicas only create Jobs whose pods the quota refuses.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: sandbox-gateway
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-sandbox-gateway
+    app.kubernetes.io/component: sandbox-gateway
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: sandbox-gateway
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70 # percent of the CPU request (100m)
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 30
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 60
+    scaleDown:
+      # Slow: removing a replica means draining its in-flight executions.
+      stabilizationWindowSeconds: 600
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 120

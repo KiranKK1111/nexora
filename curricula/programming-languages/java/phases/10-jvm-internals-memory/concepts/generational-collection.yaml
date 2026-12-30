@@ -1,0 +1,17 @@
+id: "generational-collection"
+title: "Generational collection"
+summary: "Use the observation that most objects die young: allocate in Eden, copy the few survivors between survivor spaces, promote the old ones to the old generation, and collect the young generation often and cheaply."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "State the weak generational hypothesis and why it makes young collections cheap."
+  - "Trace an object from Eden through the survivor spaces to promotion."
+  - "Distinguish minor, major and full collections."
+  - "Explain how a card table or remembered set lets a young collection avoid scanning the old generation."
+prerequisites:
+  - "gc-algorithms"
+  - "jvm-heap"
+covers:
+  - "r10.generational-collection"

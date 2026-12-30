@@ -1,0 +1,316 @@
+id: char-and-boolean
+title: "char and boolean"
+summary: "One type stores a single character as a number you can do arithmetic on; the other stores true or false and is not a number at all. See what each can hold and where they refuse to mix with other types."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Explain why a char is a 16-bit unsigned number and what its range is."
+  - "Predict whether an expression involving a char prints a character or a number."
+  - "Convert between letters, digits and their numeric codes with char arithmetic."
+  - "State what a boolean can hold and why it cannot be converted to or from a number."
+prerequisites: [variables, primitive-data-types]
+covers:
+  - n01.char-data-type
+  - n01.boolean-data-type
+
+why: |
+  Programs do not only count. They also handle text — a grade, a menu choice, one letter of a name — and they constantly answer yes/no questions: is the user logged in, is the list empty, did the payment succeed. Java has one small type for each job: `char` for a single character and `boolean` for a truth value.
+
+  Both behave differently from what people coming from other languages expect. A `char` is secretly a number, so `'a' + 1` is not the letter after `a` but the number 98. A `boolean` is *not* a number, so the C habit of writing `0` for false and `1` for true does not compile. Knowing these two facts removes a whole family of confusing results.
+
+analogy: |
+  Imagine a huge printed catalogue of every character people write with — Latin letters, Devanagari, Chinese, digits, punctuation — where each one has a catalogue number. A `char` variable does not store the drawing of the letter. It stores the **catalogue number**. When you print it, Java looks the number up and shows the drawing.
+
+  A `boolean` is a light switch. It is on or it is off. There is no "position 2", and adding two switches together means nothing.
+
+explain:
+  beginner: |
+    A `char` holds **exactly one character**, written between single quotes:
+
+    - `char grade = 'A';`
+    - `char digit = '7';` — this is the character 7, not the number 7
+    - `char space = ' ';`
+
+    Single quotes mean one character. Double quotes mean a `String`, which is a different type: `'A'` is a `char`, `"A"` is a `String`.
+
+    A `boolean` holds one of two values, written without quotes: `true` or `false`.
+
+    - `boolean finished = false;`
+    - `boolean adult = age >= 18;` — a comparison such as `age >= 18` asks a question, and its answer is a `boolean`
+
+    Those two words are the only values a `boolean` can ever have.
+  intermediate: |
+    **A char is a number.** Every character has a numeric code in the Unicode table: `'A'` is 65, `'a'` is 97, `'0'` is 48. A `char` variable stores that code in 16 bits, as an **unsigned** value from 0 to 65535. It is the only primitive integer type with no negative values.
+
+    Because it is a number, a `char` takes part in arithmetic — and the rules of arithmetic turn it into an `int` first:
+
+    - `'a' + 1` is the `int` 98, not a character.
+    - To get the next letter you convert back: `(char) ('a' + 1)` is `'b'`. The `(char)` in front is a *cast*, a request to treat the number as a character.
+    - `c++` and `c += 1` keep the variable a `char`; they do the conversion back for you.
+    - `char c = 65;` is allowed, because 65 is a constant that fits. `c` then prints as `A`.
+
+    **Printing depends on the type, not the value.** `System.out.println(c)` with a `char` shows the character. With an `int` it shows the number. So `println('A')` prints `A` and `println('A' + 1)` prints `66`.
+
+    Letters and digits sit next to each other in the table, in order, which makes three tricks work: `digit - '0'` turns the character `'7'` into the number 7; `(char) (letter + 1)` is the next letter; and an upper-case Latin letter is exactly 32 below its lower-case form.
+
+    **A boolean is not a number.** Java has no conversion between `boolean` and any other type, in either direction, with or without a cast. `boolean on = 1;` does not compile, and neither does `int n = (int) true;`.
+
+    This strictness pays off in conditions. An `if` statement — `if (condition) { ... }` runs the block only when the condition is true — demands a `boolean`. Writing `if (x = 5)` by mistake, with one `=` (assignment) instead of `==` (comparison), produces the `int` 5, and the compiler rejects it. In C the same typo compiles and is always true.
+  advanced: |
+    A `char` is one **UTF-16 code unit**, not one character in the everyday sense. When Java was designed, Unicode fitted in 16 bits. It has since grown to code points up to U+10FFFF, and everything above U+FFFF — most emoji, many historic scripts, rarer CJK ideographs — is stored as a **surrogate pair**: two `char` values, a high surrogate (U+D800–U+DBFF) followed by a low surrogate (U+DC00–U+DFFF). For such a character `String.length()` reports 2.
+
+    Code that must be correct for all text therefore works in **code points**, which are `int` values: `codePointAt`, `codePointCount`, `String.codePoints()`, `Character.toChars(int)` and the `int` overloads of `Character.isLetter`, `isDigit` and friends. The arithmetic tricks (`c - '0'`, `c - 32`) are only valid for ASCII; `Character.getNumericValue` and `Character.toUpperCase` handle the rest of Unicode.
+
+    `Character.MIN_VALUE` is `'\u0000'` and `Character.MAX_VALUE` is `'\uffff'`. Converting between `char` and `short` needs a cast in both directions: both are 16 bits wide, but one is unsigned and the other signed, so neither range contains the other.
+
+    The language specification gives `boolean` two values and deliberately no size. In the JVM there are almost no boolean instructions: a `boolean` local variable or expression is handled with the `int` instructions, using 1 and 0. Only arrays are special — `boolean[]` has its own array type, and HotSpot stores each element in one byte. So "how big is a boolean" has no language-level answer; in practice a field or array element costs a byte, not a bit. When you need thousands of flags packed tightly, `java.util.BitSet` uses one bit each.
+
+examples:
+  - title: "A char is a number that prints as a character"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              char letter = 'A';
+              int code = letter;
+              System.out.println(letter);
+              System.out.println(code);
+              System.out.println(letter + 1);
+              System.out.println((char) (letter + 1));
+              letter++;
+              System.out.println(letter);
+              char fromNumber = 97;
+              System.out.println(fromNumber);
+          }
+      }
+    notes:
+      - { lines: "4", text: "A `char` fits in an `int`, so this assignment needs no cast. `code` now holds 65." }
+      - { lines: "5-6", text: "Same value, two types: the `char` prints as `A`, the `int` prints as `65`." }
+      - { lines: "7", text: "Arithmetic on a `char` produces an `int`, so this prints the number 66." }
+      - { lines: "8", text: "The cast turns 66 back into a character before printing." }
+      - { lines: "9", text: "`++` adds one and keeps the type `char`. No cast is needed." }
+      - { lines: "11", text: "A constant that fits in 0–65535 may be assigned straight to a `char`. 97 is the code of `a`." }
+    output: |
+      A
+      65
+      66
+      B
+      B
+      a
+  - title: "Using the order of the character table"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              char digit = '7';
+              int value = digit - '0';
+              System.out.println(value + 1);
+
+              char lower = 'q';
+              char upper = (char) (lower - 32);
+              System.out.println(upper);
+
+              System.out.println('a' + 'b');
+              System.out.println("" + 'a' + 'b');
+          }
+      }
+    notes:
+      - { lines: "4", text: "`'7'` is code 55 and `'0'` is code 48. Their difference is the number 7, which is why line 5 can add 1 and print 8." }
+      - { lines: "8", text: "`'q'` is 113; 113 − 32 is 81, the code of `Q`. This works for the 26 unaccented Latin letters only." }
+      - { lines: "11", text: "Two chars added are two numbers added: 97 + 98." }
+      - { lines: "12", text: "Starting with a `String` makes `+` join text instead, so the characters themselves appear." }
+    output: |
+      8
+      Q
+      195
+      ab
+  - title: "boolean values come from questions"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int age = 20;
+              boolean adult = age >= 18;
+              boolean hasTicket = false;
+
+              System.out.println(adult);
+              System.out.println(hasTicket);
+              System.out.println(!hasTicket);
+              System.out.println("Adult: " + adult);
+          }
+      }
+    notes:
+      - { lines: "4", text: "`age >= 18` is evaluated first. 20 is at least 18, so the answer `true` is stored." }
+      - { lines: "9", text: "`!` flips a boolean: not false is true. The variable itself is unchanged." }
+      - { lines: "10", text: "A boolean joined to a `String` becomes the text `true` or `false`." }
+    output: |
+      true
+      false
+      true
+      Adult: true
+  - title: "What the compiler refuses"
+    runnable: false
+    code: |
+      boolean on = 1;
+      boolean yes = "true";
+      boolean big = True;
+      int flag = (int) true;
+
+      char empty = '';
+      char two = 'ab';
+      char word = "a";
+
+      int x = 5;
+      if (x = 5) {
+          System.out.println("five");
+      }
+    notes:
+      - { lines: "1-2", text: "A number is not a boolean and neither is a `String`. `incompatible types`." }
+      - { lines: "3", text: "Java is case sensitive. `True` is not the literal `true`; the compiler looks for a variable of that name and finds none." }
+      - { lines: "4", text: "No cast exists between `boolean` and a numeric type." }
+      - { lines: "6-7", text: "A char literal holds exactly one character — not zero, not two." }
+      - { lines: "8", text: "Double quotes make a `String`, and a `String` is not a `char` even when it is one character long." }
+      - { lines: "11", text: "`x = 5` assigns and yields the `int` 5. A condition must be a `boolean`, so the typo for `x == 5` is caught at compile time." }
+
+useCases:
+  - "Reading text one character at a time: validating that an input contains only digits, counting vowels, parsing a file format."
+  - "Flags and conditions everywhere: `isActive`, `hasNext`, the result of every comparison, the condition of every `if` and loop."
+  - "Small conversions without a lookup table: a digit character to its value, a column letter `A`–`Z` to an index 0–25."
+
+mistakes:
+  - title: "Expecting 'a' + 1 to be a character"
+    detail: "Arithmetic promotes the `char` to `int`, so `System.out.println('a' + 1)` prints `98`, and `char next = 'a' + 1;` compiles only because both operands are constants. With a variable — `char next = c + 1;` — the compiler reports a possible lossy conversion from `int` to `char`."
+    fix: "Cast the result: `char next = (char) (c + 1);`, or use `c++` / `c += 1`, which convert back automatically."
+  - title: "Mixing up '7' and 7"
+    detail: "`'7'` is the character with code 55. `int n = '7';` compiles and stores 55, and `'7' + 1` is 56."
+    fix: "Subtract `'0'` to get the digit's value: `'7' - '0'` is 7. For general text use `Character.getNumericValue(c)`."
+  - title: "Using single quotes for text"
+    detail: "`char name = 'Asha';` does not compile: a char literal holds one character. The reverse mistake, `char c = \"A\";`, fails because a `String` is not a `char`."
+    fix: "Single quotes for one character, double quotes for any text, including text of length one or zero."
+  - title: "Treating 0 and 1 as booleans"
+    detail: "`boolean done = 0;` and `if (count)` are compile errors in Java. There is no rule that zero means false."
+    fix: "Write the question out: `boolean done = false;`, `if (count != 0)`."
+  - title: "Writing if (flag = true)"
+    detail: "The compiler catches `if (x = 5)` because 5 is not a boolean. It cannot catch `if (flag = true)`: assigning to a boolean variable *is* a boolean expression. The condition sets `flag` to true and is always true."
+    fix: "Never compare a boolean with `true` or `false`. Write `if (flag)` and `if (!flag)`."
+  - title: "Counting characters with length() on any text"
+    detail: "`length()` counts `char` values. A character outside the 16-bit range, such as most emoji, occupies two of them, so the count comes out one too high per such character."
+    fix: "Use `text.codePointCount(0, text.length())` when the text can contain arbitrary Unicode."
+
+bestPractices:
+  - "Name booleans as yes/no questions or facts: `isEmpty`, `hasNext`, `finished`. Avoid negated names such as `notReady`."
+  - "Use a boolean directly as a condition — `if (ready)` — instead of `if (ready == true)`."
+  - "Write character literals, not their codes: `'A'` instead of `65`, `c - '0'` instead of `c - 48`."
+  - "Prefer `Character.isDigit`, `isLetter`, `toUpperCase` and `getNumericValue` to hand-written arithmetic when the text is not guaranteed to be plain ASCII."
+  - "Use `String`, not `char`, as soon as a value might be more than one character."
+
+comparison:
+  title: "A char and a one-character String"
+  columns: ["Aspect", "char", "String"]
+  rows:
+    - ["Written as", "Single quotes: 'A'", "Double quotes: \"A\""]
+    - ["Kind of type", "Primitive: the variable holds a 16-bit number", "Reference type: the variable refers to an object"]
+    - ["How much it holds", "Exactly one UTF-16 code unit", "Any number of characters, including none"]
+    - ["Adding 1", "'A' + 1 is the int 66", "\"A\" + 1 is the String \"A1\""]
+    - ["Empty value", "Not possible: '' does not compile", "\"\" is an empty String"]
+
+interview:
+  - q: "Why is a char 2 bytes in Java when it is 1 byte in C?"
+    a: "C's `char` was designed around 7- or 8-bit character sets such as ASCII. Java was designed around Unicode, and stores text as UTF-16, whose unit is 16 bits. So a Java `char` is an unsigned 16-bit value from 0 to 65535. It is one UTF-16 code unit — characters above U+FFFF need two of them."
+  - q: "What does System.out.println('a' + 'b') print, and why?"
+    a: "195. Both operands are `char`, which binary arithmetic promotes to `int`: 97 + 98. The result is an `int`, so `println` prints a number. `\"\" + 'a' + 'b'` prints `ab`, because once a `String` is involved `+` means concatenation."
+  - q: "What is the size of a boolean?"
+    a: "The Java Language Specification does not define one; it only says the type has the two values `true` and `false`. Inside the JVM, boolean variables are handled with `int` instructions, and HotSpot stores a `boolean` field or `boolean[]` element in one byte. So the honest answer is: unspecified by the language, typically a byte in practice."
+  - q: "Can you cast an int to a boolean?"
+    a: "No. `boolean` takes part in no conversions at all — no widening, no narrowing, no cast. You write the test explicitly, for example `boolean nonZero = n != 0;`."
+  - q: "Is char signed or unsigned?"
+    a: "Unsigned. It is the only unsigned primitive integer type in Java, with range 0 to 65535. That is why a `short` (−32768 to 32767) and a `char` need a cast to convert in either direction even though both are 16 bits."
+
+exercise:
+  title: "The next letter"
+  prompt: |
+    The program starts with the letter `J`. Without typing any other letter or any character code by hand, print three lines:
+
+    - the letter that comes after it in the alphabet
+    - the numeric code of that next letter
+    - that next letter in lower case (a lower-case Latin letter is 32 above its upper-case form)
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            char letter = 'J';
+
+            // Work out the next letter, its code and its lower-case form.
+
+            System.out.println(letter);
+        }
+    }
+  expectedOutput: |
+    K
+    75
+    k
+  hints:
+    - "`letter++` moves the variable to the next character and keeps it a `char`."
+    - "Assigning a `char` to an `int` variable gives you its code."
+    - "`letter + 32` is an `int`. Put `(char)` in front of the bracketed sum to print a character."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              char c = 'x';
+              System.out.println(c + 1);
+              System.out.println((char) (c + 1));
+          }
+      }
+    options:
+      - "y and then y"
+      - "121 and then y"
+      - "x1 and then y"
+      - "121 and then 121"
+    answer: 1
+    explain: "`c + 1` promotes the char to `int`: 120 + 1 = 121, and an `int` prints as a number. The cast on line 5 turns 121 back into a `char`, which prints as `y`. `x1` would need a `String` in the expression."
+  - type: mcq
+    prompt: "Which declaration compiles?"
+    options:
+      - "`boolean ready = 0;`"
+      - "`boolean ready = \"false\";`"
+      - "`boolean ready = 3 > 2;`"
+      - "`boolean ready = (boolean) 1;`"
+    answer: 2
+    explain: "A comparison produces a `boolean`, so `3 > 2` is a valid initialiser. Numbers and strings are never booleans, and no cast between `int` and `boolean` exists."
+  - type: mcq
+    prompt: "What range of values can a char hold?"
+    options:
+      - "−128 to 127"
+      - "0 to 255"
+      - "−32768 to 32767"
+      - "0 to 65535"
+    answer: 3
+    explain: "A `char` is 16 bits and unsigned: 0 to 65535. −32768 to 32767 is `short`, which is also 16 bits but signed. 0 to 255 would be a one-byte character, as in C."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              char c = 'A';
+              c += 2;
+              System.out.println(c);
+          }
+      }
+    options:
+      - "67"
+      - "C"
+      - "A2"
+      - "It does not compile"
+    answer: 1
+    explain: "`c += 2` adds 2 and converts the result back to `char` automatically, so `c` is still a `char` holding code 67 and prints as `C`. Writing `c = c + 2;` instead would not compile, because `c + 2` is an `int`."
+
+related: [literals, type-conversion, type-casting, arithmetic-operators, logical-operators]
+references:
+  - { label: "JLS §4.2 — Primitive types and values", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html" }
+  - { label: "Character — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Character.html" }
+  - { label: "Primitive types — dev.java", url: "https://dev.java/learn/language-basics/primitive-types/" }

@@ -1,0 +1,317 @@
+id: encapsulation
+title: "Encapsulation"
+summary: "Keep an object's data private and let only its own methods change it, so the object can guarantee it is never in an invalid state."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Explain what encapsulation protects and what goes wrong without it."
+  - "Write a class whose private fields can only change through methods that enforce its rules."
+  - "Distinguish a class that guards its state from one that merely wraps fields in getters and setters."
+  - "Spot a getter that leaks a mutable internal object and repair it with a defensive copy."
+prerequisites: [fields-and-methods, constructors]
+covers:
+  - r03.encapsulation
+  - n06.data-hiding
+  - n06.encapsulation
+  - n06.tightly-encapsulated-class
+
+why: |
+  A bank account's balance must never drop below zero. If `balance` is a field any code can assign, that rule is only a hope: one line somewhere in a large program, `account.balance = -9999`, breaks it, and nothing reports the mistake. To be sure the rule holds you would have to read every line of the program that touches an account.
+
+  Encapsulation moves the rule into the one place that can enforce it. The data is hidden inside the object, and the only way to change it is to ask the object, through methods that check the request first. Now the rule can be verified by reading a single class.
+
+analogy: |
+  A cash machine holds money you are entitled to, but you cannot open the vault and help yourself. You press buttons. The machine checks your card, your PIN and your balance, and only then moves the cash. How the notes are stored inside is none of your concern, and the bank can replace the whole mechanism without retraining its customers.
+
+  The vault is the private data. The buttons are the public methods. The checks the machine performs before paying out are the rules the object enforces.
+
+explain:
+  beginner: |
+    Encapsulation means two things done together:
+
+    - **Hide the data.** Mark the fields `private`. Code outside the class can no longer read or change them directly.
+    - **Offer methods instead.** The class provides methods such as `deposit` and `withdraw`. Each method decides whether the request is acceptable before it touches the data.
+
+    `private` is a keyword you put in front of a field: `private long balance;`. From then on, `account.balance` written in any other class is a compile error.
+
+    The object is now in charge of its own state. Nobody can put it into a condition its methods would not allow.
+  intermediate: |
+    Three terms are used around this idea, and they are worth separating.
+
+    - **Data hiding** is the mechanism: fields are `private`, so outside code cannot reach them.
+    - **Abstraction** is the outside view: callers see what the object can do (`withdraw`), not how it does it.
+    - **Encapsulation** is the result of bundling the data with the methods that operate on it in one class, with the data hidden behind those methods.
+
+    A rule that must always be true of an object, such as "the balance is never negative", is called an **invariant**. Encapsulation works when the constructor establishes the invariants and every method that changes state preserves them.
+
+    Getters and setters are the best-known shape of encapsulation and also the most misunderstood. A private field with a public `getX` and a public `setX` that assigns whatever it is given protects nothing: it is a public field with extra typing. Add a setter only when changing that value from outside is a real operation, and make it validate. Often a behaviour method (`withdraw(amount)`) is the right interface and no setter is needed at all.
+
+    A class in which **every** field is private is called **tightly encapsulated**. The definition is only about the fields, not about which methods exist.
+
+    A reference to a mutable object needs extra care. Returning a private array from a getter hands the caller a reference to the very array the object uses, so the caller can change the object's insides without calling any of its methods. Return a copy instead.
+  advanced: |
+    The deeper value of encapsulation is the freedom to change. Once no outside code can see the fields, the representation is yours: a balance stored as `long` cents can become a `BigDecimal`, a cached value can be computed on demand, a field can be split in two. Callers compile and run unchanged because they only ever depended on the methods. This principle, hiding design decisions that are likely to change, is properly called *information hiding*; `private` fields are just its most visible application.
+
+    Encapsulation has to hold at every boundary. A constructor that stores a caller's array or list without copying it shares state with the caller exactly as a leaking getter does. Defensive copies on the way in and on the way out close both doors; immutable objects, covered later in this phase, remove the problem because nothing about them can change.
+
+    Inheritance widens the boundary. A subclass sees `protected` fields, and a class that extends one with non-private fields is itself not tightly encapsulated, since it carries those fields too. Prefer private fields even in classes designed for extension.
+
+    `private` is a compile-time and link-time access rule, not a security feature. Reflection can open private members of classes in the same module, and a debugger or heap dump can read anything. Since Java 9 strong module encapsulation stops reflection from reaching into packages a module does not open.
+
+    Accessors do not cost performance. The JIT compiler inlines small methods such as getters, so reading a field through one is as fast as reading the field directly once the code is hot.
+
+examples:
+  - title: "An account that cannot be overdrawn"
+    runnable: true
+    code: |
+      class BankAccount {
+          private long balance;
+
+          BankAccount(long openingBalance) {
+              if (openingBalance > 0) {
+                  balance = openingBalance;
+              }
+          }
+
+          void deposit(long amount) {
+              if (amount > 0) {
+                  balance += amount;
+              }
+          }
+
+          boolean withdraw(long amount) {
+              if (amount <= 0 || amount > balance) {
+                  return false;
+              }
+              balance -= amount;
+              return true;
+          }
+
+          long getBalance() {
+              return balance;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              BankAccount account = new BankAccount(500);
+              System.out.println(account.withdraw(200));
+              System.out.println(account.withdraw(1000));
+              account.deposit(-50);
+              System.out.println(account.getBalance());
+          }
+      }
+    notes:
+      - { lines: "2", text: "`private`: only code inside `BankAccount` may touch this field." }
+      - { lines: "4-8", text: "The constructor establishes the rule. A negative opening balance is ignored and the field keeps its default, 0." }
+      - { lines: "16-22", text: "Every path that reduces the balance goes through this check. There is no other way in." }
+      - { lines: "24-26", text: "A getter with no matching setter: the balance can be read from outside, never assigned." }
+      - { lines: "33-34", text: "The second withdrawal is refused and the negative deposit is ignored. The object protected itself." }
+    output: |
+      true
+      false
+      300
+  - title: "The same class without encapsulation"
+    runnable: false
+    code: |
+      class BankAccount {
+          long balance;
+      }
+
+      class Promotion {
+          void apply(BankAccount account) {
+              account.balance = account.balance - 9999;
+          }
+      }
+    notes:
+      - { lines: "2", text: "No `private`. Any class can assign this field." }
+      - { lines: "7", text: "Nothing checks this. The account can now be negative, and the bug is in `Promotion`, a class nobody would think to inspect when a balance looks wrong." }
+  - title: "A getter that leaks, and one that does not"
+    runnable: true
+    code: |
+      class Scoreboard {
+          private int[] scores = {70, 85, 90};
+
+          int[] leakyScores() {
+              return scores;
+          }
+
+          int[] safeScores() {
+              return scores.clone();
+          }
+
+          int first() {
+              return scores[0];
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Scoreboard board = new Scoreboard();
+
+              int[] copy = board.safeScores();
+              copy[0] = 0;
+              System.out.println(board.first());
+
+              int[] leaked = board.leakyScores();
+              leaked[0] = 0;
+              System.out.println(board.first());
+          }
+      }
+    notes:
+      - { lines: "2", text: "The field is private, but it holds a reference to an array, and arrays can be modified." }
+      - { lines: "4-6", text: "Returns the reference itself. The caller and the scoreboard now share one array." }
+      - { lines: "8-10", text: "`clone()` on an array makes a new array with the same elements. The caller gets a copy." }
+      - { lines: "21-23", text: "Changing the copy leaves the scoreboard untouched: 70." }
+      - { lines: "25-27", text: "Changing the leaked array changes the scoreboard's private data from outside: 0." }
+    output: |
+      70
+      0
+
+useCases:
+  - "Any class with a rule about its own data: a balance that cannot be negative, a percentage between 0 and 100, a start date before an end date."
+  - "Library classes, so the internals can be reworked without breaking the programs that use them."
+  - "Values that must be changed together, such as a list and its cached total."
+  - "Hiding where data comes from: a field today, a calculation or a database lookup tomorrow."
+
+mistakes:
+  - title: "Generating a getter and setter for every field"
+    detail: "A private field with an unrestricted public setter can be set to anything by anyone. The class has more lines and exactly as little protection as with public fields."
+    fix: "Start with no setters. Add methods that express real operations and check their arguments."
+  - title: "Returning a reference to internal mutable data"
+    detail: "`return scores;` gives the caller the object's own array. Changes the caller makes bypass every check in the class."
+    fix: "Return a copy, or an unmodifiable view, or expose only the questions callers need answered (`first()`, `average()`)."
+  - title: "Validating in the setter but not in the constructor"
+    detail: "If the constructor accepts any value, an object can be born invalid even though every later change is checked."
+    fix: "Apply the same checks in the constructor, ideally by sharing one private validation method."
+  - title: "Thinking private means per object"
+    detail: "`private` limits access to the class, not to the single object. One `BankAccount` method may read the private `balance` of another `BankAccount` passed to it."
+    fix: "Nothing to fix: this is intended, and it is what makes methods such as `transferTo(other)` and `equals` possible."
+
+bestPractices:
+  - "Make every field private unless you have a specific reason not to."
+  - "Establish the object's invariants in the constructor and preserve them in every method."
+  - "Expose behaviour (`withdraw`) in preference to raw data (`setBalance`)."
+  - "Copy mutable objects on the way in and on the way out."
+  - "Give callers the narrowest interface that lets them do their job."
+
+performance: |
+  Calling a getter or setter is not slower than touching the field in practice: the JIT compiler inlines such small methods. Defensive copies do cost time and memory in proportion to the size of what is copied, which is one reason immutable objects, which never need copying, are popular.
+
+security: |
+  Encapsulation is a design tool for keeping objects correct, not an access-control system for secrets. Private fields are visible in heap dumps and debuggers and can be reached by reflection within a module. Leaked mutable state is a real vulnerability class, though: a method that validates an array and then keeps the caller's reference can have its data changed after the check. Copy first, then validate the copy.
+
+interview:
+  - q: "What is encapsulation?"
+    a: "Bundling an object's data with the methods that operate on it and hiding the data behind those methods. Fields are private and can only be changed through methods that enforce the object's rules, so the class alone is responsible for keeping its state valid."
+  - q: "How does encapsulation differ from abstraction?"
+    a: "Abstraction is about the outside view: exposing what an object does and leaving out how. Encapsulation is about the inside: keeping the state and implementation hidden so that view can be relied on. Private fields with public methods give you both at once."
+  - q: "What is a tightly encapsulated class?"
+    a: "A class in which every field is declared private. Whether it has getters or setters does not matter to the definition. A subclass of a class with non-private fields is not tightly encapsulated, because it inherits those fields."
+  - q: "Are getters and setters the same thing as encapsulation?"
+    a: "No. They are one way of providing controlled access. A setter that assigns its argument unchecked gives no more protection than a public field. Encapsulation is achieved when the methods preserve the object's invariants, which often means no setter at all."
+  - q: "A class has a private array field and a getter that returns it. Is the class properly encapsulated?"
+    a: "No. The getter returns a reference to the internal array, so callers can modify its elements directly. The field is private but the object it refers to is shared. Returning a copy restores the encapsulation."
+
+exercise:
+  title: "A thermostat with limits"
+  prompt: |
+    The thermostat should only ever hold a target between 10 and 30 degrees, inclusive.
+
+    - Make the `target` field private.
+    - Change `setTarget` so that it ignores any value outside 10 to 30 and leaves the current target unchanged.
+
+    Do not change `main`.
+  starter: |
+    class Thermostat {
+        int target = 20;
+
+        void setTarget(int value) {
+            target = value;
+        }
+
+        int getTarget() {
+            return target;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Thermostat thermostat = new Thermostat();
+            thermostat.setTarget(25);
+            System.out.println(thermostat.getTarget());
+            thermostat.setTarget(95);
+            System.out.println(thermostat.getTarget());
+            thermostat.setTarget(10);
+            System.out.println(thermostat.getTarget());
+        }
+    }
+  expectedOutput: |
+    25
+    25
+    10
+  hints:
+    - "Put `private` in front of the field declaration."
+    - "Inside `setTarget`, assign only when `value >= 10 && value <= 30`."
+    - "10 and 30 themselves are allowed."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which change gives a class real protection for one of its fields?"
+    options:
+      - "Making the field private and adding a public setter that assigns any value it receives"
+      - "Making the field private and changing it only through methods that check the new value"
+      - "Keeping the field public and writing a comment that states the valid range"
+      - "Renaming the field so that other classes are less likely to use it"
+    answer: 1
+    explain: "Protection comes from the checks, not from the keyword alone. A private field with an unchecked public setter can still be set to anything, which is the tempting wrong answer: it looks encapsulated and enforces nothing."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Counter {
+          private int value;
+
+          void add(int n) {
+              if (n > 0) {
+                  value += n;
+              }
+          }
+
+          int get() {
+              return value;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Counter counter = new Counter();
+              counter.add(5);
+              counter.add(-3);
+              counter.add(2);
+              System.out.println(counter.get());
+          }
+      }
+    options:
+      - "4"
+      - "7"
+      - "5"
+      - "It does not compile: `value` is private"
+    answer: 1
+    explain: "`add(-3)` fails the check and changes nothing, so the total is 5 + 2 = 7. The private field is only used inside `Counter`'s own methods, which is allowed; `main` reaches it through `get`."
+  - type: mcq
+    prompt: "What makes a class tightly encapsulated?"
+    options:
+      - "It has a getter and a setter for every field"
+      - "Every one of its fields is private"
+      - "It has no public methods"
+      - "It cannot be extended"
+    answer: 1
+    explain: "The term is defined by the fields alone: all of them private. Getters and setters are optional and do not affect it."
+
+related: [access-modifiers, final-keyword, abstraction, immutable-objects, coupling-and-cohesion]
+references:
+  - { label: "JLS §6.6 — Access control", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html#jls-6.6" }
+  - { label: "More on classes — dev.java", url: "https://dev.java/learn/classes-objects/more-on-classes/" }
+  - { label: "Secure Coding Guidelines for Java SE — mutability", url: "https://www.oracle.com/java/technologies/javase/seccodeguide.html" }

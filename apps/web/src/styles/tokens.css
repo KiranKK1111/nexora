@@ -1,0 +1,134 @@
+/*
+ * Nexora design tokens — "graphite and signals".
+ *
+ * A neutral grey base in both themes, and eight signal colours that carry
+ * meaning: one per subject domain, the same hues for lesson modes and for
+ * states inside a diagram. Components use these variables only, never raw
+ * colours, so a theme is one block of values.
+ */
+:root {
+  color-scheme: dark;
+
+  /* Graphite: neutral greys, lightest surface on top. */
+  --nx-bg: #18191c;
+  --nx-bg-2: #1c1d21;
+  --nx-surface: #222327;
+  --nx-surface-2: #2a2b30;
+  --nx-surface-3: #33353b;
+  --nx-stage: #141517;
+  --nx-line: rgb(255 255 255 / 0.08);
+  --nx-line-strong: rgb(255 255 255 / 0.15);
+  --nx-text: #eeeff1;
+  --nx-text-2: #bcbfc7;
+  --nx-muted: #8f929c;
+
+  /* Signals. */
+  --nx-blue: #6f9dff;
+  --nx-cyan: #3fcde6;
+  --nx-green: #3fdc9b;
+  --nx-amber: #f8bb55;
+  --nx-orange: #ff9658;
+  --nx-rose: #ff7189;
+  --nx-pink: #f27fcb;
+  --nx-violet: #aa8dff;
+  --nx-lime: #b4d94c;
+  --nx-teal: #2fd3b4;
+  --nx-neutral: #9a9da7;
+
+  --nx-accent: var(--nx-blue);
+  --nx-accent-2: var(--nx-cyan);
+  --nx-on-accent: #0b1226;
+  /* The brand: all the signals in one stroke. Used for the mark and for progress, nowhere else. */
+  --nx-spectrum: linear-gradient(90deg, var(--nx-blue), var(--nx-violet) 28%, var(--nx-pink) 52%, var(--nx-orange) 76%, var(--nx-amber));
+  /* Ambient colour behind the app: three very faint washes, so grey never reads as flat. */
+  --nx-wash:
+    radial-gradient(60% 50% at 8% -8%, color-mix(in oklab, var(--nx-blue) 13%, transparent), transparent 70%),
+    radial-gradient(50% 44% at 96% 0%, color-mix(in oklab, var(--nx-violet) 11%, transparent), transparent 70%),
+    radial-gradient(56% 46% at 60% 108%, color-mix(in oklab, var(--nx-green) 8%, transparent), transparent 70%);
+
+  /* Depth: an inner top light and a hard bottom edge make controls feel pressable. */
+  --nx-edge: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 1px 0 rgb(0 0 0 / 0.35);
+  --nx-lift: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 12px 32px -18px rgb(0 0 0 / 0.8);
+  --nx-pop: 0 18px 48px -20px rgb(0 0 0 / 0.75), 0 0 0 1px var(--nx-line-strong);
+  --nx-drop: rgb(0 0 0 / 0.45);
+
+  --nx-code-keyword: #c3a6ff;
+  --nx-code-string: #8fe3ad;
+  --nx-code-number: #f8c170;
+  --nx-code-comment: #7c808b;
+  --nx-code-type: #7fcaff;
+  --nx-code-annotation: #f3a5c6;
+
+  --nx-font-sans: 'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --nx-font-display: 'Bricolage Grotesque Variable', var(--nx-font-sans);
+  --nx-font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Motion: one curve for almost everything, one with overshoot for things that pop in. */
+  --nx-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --nx-ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --nx-ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --nx-header-h: 60px;
+  --nx-gutter: clamp(16px, 3.6vw, 44px);
+  --nx-section: clamp(52px, 6vw, 92px);
+  --nx-r-sm: 8px;
+  --nx-r: 10px;
+  --nx-r-lg: 16px;
+  --nx-r-xl: 22px;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --nx-bg: #f3f3f5;
+  --nx-bg-2: #ebebee;
+  --nx-surface: #ffffff;
+  --nx-surface-2: #f1f1f4;
+  --nx-surface-3: #e5e5ea;
+  --nx-stage: #fafafb;
+  --nx-line: rgb(20 21 26 / 0.1);
+  --nx-line-strong: rgb(20 21 26 / 0.18);
+  --nx-text: #17181c;
+  --nx-text-2: #3c3e46;
+  --nx-muted: #676a75;
+
+  --nx-blue: #2b5fe3;
+  --nx-cyan: #0a8aa0;
+  --nx-green: #0e8a59;
+  --nx-amber: #a66a00;
+  --nx-orange: #c5530d;
+  --nx-rose: #d02f53;
+  --nx-pink: #b9318f;
+  --nx-violet: #6a45e0;
+  --nx-lime: #567f00;
+  --nx-teal: #0a7f6e;
+  --nx-neutral: #6b6f7a;
+
+  --nx-on-accent: #ffffff;
+  --nx-wash:
+    radial-gradient(60% 50% at 8% -8%, color-mix(in oklab, var(--nx-blue) 12%, transparent), transparent 70%),
+    radial-gradient(50% 44% at 96% 0%, color-mix(in oklab, var(--nx-pink) 9%, transparent), transparent 70%),
+    radial-gradient(56% 46% at 60% 108%, color-mix(in oklab, var(--nx-amber) 10%, transparent), transparent 70%);
+  --nx-edge: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 0 rgb(20 21 26 / 0.12);
+  --nx-lift: 0 1px 2px rgb(20 21 26 / 0.05), 0 14px 30px -20px rgb(20 21 26 / 0.3);
+  --nx-pop: 0 20px 50px -22px rgb(20 21 26 / 0.35), 0 0 0 1px var(--nx-line-strong);
+  --nx-drop: rgb(23 24 28 / 0.2);
+
+  --nx-code-keyword: #7a3fd0;
+  --nx-code-string: #17794a;
+  --nx-code-number: #a35a00;
+  --nx-code-comment: #7d808b;
+  --nx-code-type: #0f63b8;
+  --nx-code-annotation: #b0336a;
+}
+
+/* A hue an element (and everything inside it) is drawn in: `data-hue="violet"`. */
+[data-hue='blue'] { --hue: var(--nx-blue); }
+[data-hue='cyan'] { --hue: var(--nx-cyan); }
+[data-hue='green'] { --hue: var(--nx-green); }
+[data-hue='amber'] { --hue: var(--nx-amber); }
+[data-hue='orange'] { --hue: var(--nx-orange); }
+[data-hue='rose'] { --hue: var(--nx-rose); }
+[data-hue='pink'] { --hue: var(--nx-pink); }
+[data-hue='violet'] { --hue: var(--nx-violet); }
+[data-hue='lime'] { --hue: var(--nx-lime); }
+[data-hue='teal'] { --hue: var(--nx-teal); }

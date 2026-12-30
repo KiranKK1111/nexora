@@ -1,0 +1,371 @@
+id: pattern-programming
+title: "Nested loops and pattern programs"
+summary: "Print triangles, pyramids and frames of stars and numbers — not by memorising programs, but by turning a picture into a table of counts and the counts into loop bounds."
+classification: core
+difficulty: beginner
+minutes: 30
+status: interactive
+objectives:
+  - "Trace a nested loop and say how many times its inner body runs."
+  - "Derive, for any pattern, how many spaces and symbols each line needs as a formula in the line number."
+  - "Translate those formulas into an outer loop over lines and inner loops over characters."
+  - "Choose what to print — a fixed symbol, the row, the column or a running counter."
+prerequisites: [for-loop, if-else]
+covers:
+  - r02.pattern-programming
+
+why: |
+  Pattern programs look like puzzles, and interviewers do use them that way. Their real purpose is practice in the one skill every later algorithm needs: seeing how an inner loop's range depends on the outer loop's variable. Walking a table, comparing every pair of elements, sorting — all have the same shape.
+
+  A pattern makes that dependency visible. If the loop bounds are wrong, the picture is wrong, and you can see exactly which line and which column went astray.
+
+analogy: |
+  A typewriter. It can only move left to right along a line, then drop to the next line; it can never go back up. So a picture has to be produced one full line at a time, top to bottom, and each line as a run of characters. Planning a pattern means writing, for every line, the instructions a typist would need: "three spaces, then one star", "two spaces, then three stars".
+
+explain:
+  beginner: |
+    The screen is filled line by line, so every pattern program has the same skeleton:
+
+    - an **outer loop** that runs once per line;
+    - inside it, one or more **inner loops** that print the characters of that line with `System.out.print`, which does not end the line;
+    - after the inner loops, one `System.out.println()` to end the line.
+
+    For a triangle of stars four lines tall, line 1 has 1 star, line 2 has 2, line 3 has 3, line 4 has 4. The number of stars equals the line number. So the inner loop must run `row` times: `for (int col = 1; col <= row; col++)`.
+
+    That is the whole idea: **the inner loop's limit is an expression that uses the outer loop's variable.**
+  intermediate: |
+    A reliable method for any pattern:
+
+    - **Number the lines** 1 to n and write out, for the first three or four lines, how many of each thing appears: leading spaces, symbols, inner spaces.
+    - **Find the formula** for each count in terms of the line number `row` and the size `n`. Counts that grow by one per line are `row`; counts that shrink by one are `n - row` or `n - row + 1`; counts that grow by two are `2 * row - 1`. Check the formula against line 1 and line n.
+    - **Write one inner loop per segment**, in left-to-right order, each running its formula's number of times.
+    - **Decide what each position prints**: a fixed character, `row`, `col`, or a counter that keeps increasing across lines.
+
+    For a centred pyramid of height `n`, line `row` needs `n - row` spaces followed by `2 * row - 1` stars. Trailing spaces are never needed.
+
+    **A second technique** treats the output as a grid. Loop over every `row` and `col` of the full rectangle and use a condition to decide, cell by cell, between the symbol and a space. A hollow square is "star if on the first or last row or the first or last column, otherwise space". This is often easier for frames, diagonals and crosses, where the counting method needs several segments.
+
+    **Counting the work.** A nested loop's inner body runs the *sum* of the inner counts. For the triangle that is 1 + 2 + … + n = n(n + 1) / 2 — 10 for n = 4 — and for a full n-by-n grid it is n².
+  advanced: |
+    The triangular count n(n + 1) / 2 grows in proportion to n², and it is the first place most programmers meet quadratic growth. The same loop shape — `for i` over everything, `for j` up to or from `i` — appears in comparing all pairs, in bubble and insertion sort, and in filling half of a symmetric table. Recognising it tells you the cost immediately.
+
+    Symmetric shapes are usually simpler as one formula than as two halves. A diamond of radius n is every cell where `Math.abs(row) + Math.abs(col) <= n` with both variables running from `-n` to `n`; there is no separate "top half" and "bottom half" to keep in step.
+
+    In production code you would not print one character per call. `System.out` is synchronised and, when attached to a console, typically flushes each line; thousands of single-character calls are slow. Since Java 11, `" ".repeat(n - row) + "*".repeat(2 * row - 1)` builds a line directly, and for larger output a `StringBuilder` collects everything for a single `print`. The loops are for learning the index relationships; `repeat` is for getting the job done.
+
+    Patterns also expose off-by-one habits early. Decide once whether lines are numbered from 1 (formulas read naturally: line `row` has `row` stars) or from 0 (matches array indexes: line `row` has `row + 1` stars) and stay with it throughout a program.
+
+walkthrough:
+  title: "A triangle, one character at a time"
+  intro: "Each row of cells is one line of output. Watch how the inner loop's limit changes as the outer loop moves down."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int n = 4;
+            for (int row = 1; row <= n; row++) {
+                for (int col = 1; col <= row; col++) {
+                    System.out.print("*");
+                }
+                System.out.println();
+            }
+        }
+    }
+  steps:
+    - title: "Plan: one count per line"
+      body: "The target is four lines with 1, 2, 3 and 4 stars. The count on each line equals the line number. That sentence is the program: the outer loop supplies the line number, and the inner loop repeats that many times."
+      lines: [3, 4, 5]
+      metrics:
+        - { label: "n", value: "4" }
+        - { label: "stars on line row", value: "row", tone: blue }
+      scene:
+        kind: cells
+        rows:
+          - { label: "line 1", indices: false, cells: [{ v: "", state: empty }, { v: "", state: dim }, { v: "", state: dim }, { v: "", state: dim }], caption: "needs 1" }
+          - { label: "line 2", indices: false, cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: dim }, { v: "", state: dim }], caption: "needs 2" }
+          - { label: "line 3", indices: false, cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: dim }], caption: "needs 3" }
+          - { label: "line 4", indices: false, cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }], caption: "needs 4" }
+    - title: "row = 1: the inner loop runs once"
+      body: "The inner condition is `col <= row`, which is `col <= 1`. It passes for `col` = 1 and fails for 2, so exactly one star is printed. `print` leaves the cursor on the same line."
+      lines: [5, 6]
+      output: "*"
+      metrics:
+        - { label: "row", value: "1" }
+        - { label: "inner limit", value: "col <= 1", tone: amber }
+        - { label: "stars so far", value: "1" }
+      scene:
+        kind: cells
+        rows:
+          - { label: "line 1", indices: false, cells: [{ v: "*", state: new }, { v: "", state: dim }, { v: "", state: dim }, { v: "", state: dim }], pointers: [{ at: 1, label: "cursor" }] }
+          - { label: "line 2", indices: false, cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: dim }, { v: "", state: dim }] }
+          - { label: "line 3", indices: false, cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: dim }] }
+          - { label: "line 4", indices: false, cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }] }
+    - title: "println ends the line"
+      body: "The inner loop is finished, so line 8 runs: `println()` with nothing in the parentheses prints only a line break. It belongs to the outer loop's body — once per line, after that line's characters."
+      lines: [8]
+      output: "*\n"
+      callout: { kind: warn, text: "Put this call inside the inner loop and every star lands on its own line. Leave it out and all ten stars share one line." }
+      metrics:
+        - { label: "row", value: "1" }
+      scene:
+        kind: cells
+        rows:
+          - { label: "line 1", indices: false, cells: ["*", { v: "", state: dim }, { v: "", state: dim }, { v: "", state: dim }] }
+          - { label: "line 2", indices: false, cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: dim }, { v: "", state: dim }], pointers: [{ at: 0, label: "cursor" }] }
+          - { label: "line 3", indices: false, cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: dim }] }
+          - { label: "line 4", indices: false, cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }] }
+    - title: "row = 2: the inner loop starts over"
+      body: "The outer update makes `row` 2. The inner loop begins again from its initialisation — `col` is a brand-new variable set to 1 — and this time the limit is `col <= 2`, so two stars are printed."
+      lines: [4, 5, 6]
+      output: "*\n**"
+      callout: { kind: insight, text: "The inner loop runs from scratch for every round of the outer loop. Only its limit is different." }
+      metrics:
+        - { label: "row", value: "2" }
+        - { label: "inner limit", value: "col <= 2", tone: amber }
+        - { label: "stars so far", value: "3" }
+      scene:
+        kind: cells
+        rows:
+          - { label: "line 1", indices: false, cells: ["*", { v: "", state: dim }, { v: "", state: dim }, { v: "", state: dim }] }
+          - { label: "line 2", indices: false, cells: [{ v: "*", state: new }, { v: "*", state: new }, { v: "", state: dim }, { v: "", state: dim }], pointers: [{ at: 2, label: "cursor" }] }
+          - { label: "line 3", indices: false, cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: dim }] }
+          - { label: "line 4", indices: false, cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }] }
+    - title: "row = 3: three stars"
+      body: "After the line break, `row` becomes 3 and the inner loop runs for `col` = 1, 2, 3."
+      lines: [4, 5, 6]
+      output: "*\n**\n***"
+      metrics:
+        - { label: "row", value: "3" }
+        - { label: "inner limit", value: "col <= 3", tone: amber }
+        - { label: "stars so far", value: "6" }
+      scene:
+        kind: cells
+        rows:
+          - { label: "line 1", indices: false, cells: ["*", { v: "", state: dim }, { v: "", state: dim }, { v: "", state: dim }] }
+          - { label: "line 2", indices: false, cells: ["*", "*", { v: "", state: dim }, { v: "", state: dim }] }
+          - { label: "line 3", indices: false, cells: [{ v: "*", state: new }, { v: "*", state: new }, { v: "*", state: new }, { v: "", state: dim }], pointers: [{ at: 3, label: "cursor" }] }
+          - { label: "line 4", indices: false, cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }] }
+    - title: "row = 4: the last line"
+      body: "Four stars. Then `row` becomes 5, the outer condition `row <= n` fails and the program ends."
+      lines: [4, 5, 6]
+      output: "*\n**\n***\n****\n"
+      metrics:
+        - { label: "row", value: "4" }
+        - { label: "inner limit", value: "col <= 4", tone: amber }
+        - { label: "stars so far", value: "10", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - { label: "line 1", indices: false, cells: ["*", { v: "", state: dim }, { v: "", state: dim }, { v: "", state: dim }] }
+          - { label: "line 2", indices: false, cells: ["*", "*", { v: "", state: dim }, { v: "", state: dim }] }
+          - { label: "line 3", indices: false, cells: ["*", "*", "*", { v: "", state: dim }] }
+          - { label: "line 4", indices: false, cells: [{ v: "*", state: new }, { v: "*", state: new }, { v: "*", state: new }, { v: "*", state: new }], pointers: [{ at: 4, label: "cursor" }] }
+    - title: "Change the formula, change the shape"
+      body: "The body ran 1 + 2 + 3 + 4 = 10 times. Everything about the shape came from one expression, the inner limit `row`. Replace it with `n` and you get a square; with `n - row + 1`, the triangle upside down."
+      lines: [5]
+      output: "*\n**\n***\n****\n"
+      metrics:
+        - { label: "limit row", value: "triangle" }
+        - { label: "limit n", value: "square" }
+        - { label: "limit n - row + 1", value: "inverted" }
+      scene:
+        kind: cells
+        rows:
+          - { label: "line 1", indices: false, cells: [{ v: "*", state: found }, { v: "", state: dim }, { v: "", state: dim }, { v: "", state: dim }], caption: "row = 1 → 1" }
+          - { label: "line 2", indices: false, cells: [{ v: "*", state: found }, { v: "*", state: found }, { v: "", state: dim }, { v: "", state: dim }], caption: "row = 2 → 2" }
+          - { label: "line 3", indices: false, cells: [{ v: "*", state: found }, { v: "*", state: found }, { v: "*", state: found }, { v: "", state: dim }], caption: "row = 3 → 3" }
+          - { label: "line 4", indices: false, cells: [{ v: "*", state: found }, { v: "*", state: found }, { v: "*", state: found }, { v: "*", state: found }], caption: "row = 4 → 4" }
+
+examples:
+  - title: "A centred pyramid: two segments per line"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int n = 4;
+              for (int row = 1; row <= n; row++) {
+                  for (int space = 1; space <= n - row; space++) {
+                      System.out.print(" ");
+                  }
+                  for (int star = 1; star <= 2 * row - 1; star++) {
+                      System.out.print("*");
+                  }
+                  System.out.println();
+              }
+          }
+      }
+    notes:
+      - { lines: "5-7", text: "Leading spaces: 3, 2, 1, 0. They shrink by one per line and reach 0 on line n, so the formula is `n - row`." }
+      - { lines: "8-10", text: "Stars: 1, 3, 5, 7. They grow by two per line, so the formula is `2 * row` plus or minus something; line 1 needs 1, which gives `2 * row - 1`." }
+      - { lines: "11", text: "No loop for trailing spaces: nothing visible follows the stars." }
+    output: "   *\n  ***\n *****\n*******\n"
+  - title: "What to print: the column, the row, or a counter"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int n = 3;
+              int next = 1;
+              for (int row = 1; row <= n; row++) {
+                  for (int col = 1; col <= row; col++) {
+                      System.out.print(col);
+                  }
+                  System.out.print("  ");
+                  for (int col = 1; col <= row; col++) {
+                      System.out.print(row);
+                  }
+                  System.out.print("  ");
+                  for (int col = 1; col <= row; col++) {
+                      System.out.print(next++);
+                  }
+                  System.out.println();
+              }
+          }
+      }
+    notes:
+      - { lines: "6-8", text: "Printing `col` restarts at 1 on every line: 1, 12, 123." }
+      - { lines: "10-12", text: "Printing `row` repeats the line number: 1, 22, 333." }
+      - { lines: "14-16", text: "`next` is declared outside both loops, so it keeps counting across lines: 1, 23, 456. The three triangles have the same shape; only the printed value differs." }
+    output: |
+      1  1  1
+      12  22  23
+      123  333  456
+  - title: "A hollow square: decide cell by cell"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int n = 4;
+              for (int row = 1; row <= n; row++) {
+                  for (int col = 1; col <= n; col++) {
+                      boolean edge = row == 1 || row == n || col == 1 || col == n;
+                      System.out.print(edge ? "*" : " ");
+                  }
+                  System.out.println();
+              }
+          }
+      }
+    notes:
+      - { lines: "4-5", text: "Both loops cover the full n-by-n grid. The limits no longer depend on each other." }
+      - { lines: "6", text: "The shape is now a condition on the coordinates: a cell is part of the frame if it lies on any of the four borders." }
+      - { lines: "7", text: "The conditional operator picks the character. Changing only line 6 gives diagonals (`row == col`), a cross, or a chessboard (`(row + col) % 2 == 0`)." }
+    output: |
+      ****
+      *  *
+      *  *
+      ****
+
+useCases:
+  - "Practising loop bounds before meeting the same nested shape in sorting and searching."
+  - "Formatting console output: tables, progress bars, indentation proportional to depth."
+  - "Processing every cell of a grid, or every pair of elements with the inner loop starting where the outer one is."
+  - "A common screening question in interviews, where the method matters more than the picture."
+
+mistakes:
+  - title: "println inside the inner loop"
+    detail: "Each character is followed by a line break, so the output is a single column of stars."
+    fix: "Use `print` inside the inner loop and call `println()` once, after it, inside the outer loop."
+  - title: "Hard-coding the counts"
+    detail: "Writing `col <= 4` instead of a formula produces a square, and the program has to be rewritten for any other size."
+    fix: "Express every inner limit in terms of `row` and `n`, and store the size in one variable."
+  - title: "A formula that is off by one"
+    detail: "Using `n - row + 1` for the pyramid's leading spaces pushes every line one column to the right; using `2 * row` for the stars gives even counts and a lopsided shape."
+    fix: "Test the formula by hand on the first line and on the last line before running."
+  - title: "Changing the wrong variable"
+    detail: "`for (int col = 1; col <= row; row++)` increments the outer variable inside the inner loop. The inner condition never becomes false in the expected way and the loop runs on."
+    fix: "Use the names `row` and `col` instead of `i` and `j`, and read each header aloud."
+  - title: "Forgetting that print(char + int) adds"
+    detail: "`System.out.print('*' + row)` prints a number: a `char` plus an `int` is arithmetic, not text."
+    fix: "Print them separately, or start the expression with a string: `\"*\" + row`."
+
+bestPractices:
+  - "Draw the pattern and write the table of counts before writing any code."
+  - "Use one inner loop per visual segment, in left-to-right order."
+  - "Name the loop variables `row` and `col`."
+  - "Keep the size in a single variable `n` and derive every limit from it."
+  - "For frames, diagonals and symmetric shapes, loop over the whole grid and use a condition."
+  - "Outside exercises, build each line with `String.repeat` and print it in one call."
+
+performance: |
+  Output is the expensive part. The loops for a pattern of height n execute on the order of n² iterations, each trivial, but every `System.out.print` call takes a lock and may reach the operating system. Building a line in memory and printing it once is many times faster for large n.
+
+interview:
+  - q: "How do you approach an unfamiliar pattern question?"
+    a: "Number the lines, tabulate for each line how many leading spaces and symbols it needs, and express each count as a formula in the line number and the size. The outer loop runs over lines; one inner loop per segment runs its formula's count; a `println` ends each line. Then decide whether each position prints a fixed symbol, the row, the column or a running counter."
+  - q: "How many times does the inner statement run in a right-triangle pattern of height n?"
+    a: "1 + 2 + … + n = n(n + 1) / 2 times, which grows as n². For n = 4 that is 10."
+  - q: "For a centred pyramid of height n, how many spaces and stars are on line r, counting from 1?"
+    a: "`n - r` leading spaces and `2r - 1` stars. The last line has no spaces and `2n - 1` stars."
+  - q: "What is the difference between print and println in these programs?"
+    a: "`print` writes its argument and leaves the cursor on the same line, so the inner loop uses it to build a line. `println` writes its argument, if any, and then a line terminator, so it is called once per line by the outer loop."
+
+exercise:
+  title: "Turn the triangle upside down"
+  prompt: |
+    Print a triangle of stars that starts wide and gets narrower: `n` stars on the first line, one fewer on each following line, down to one star.
+
+    First write down how many stars lines 1, 2, 3 and 4 need, and find the formula in `row` and `n`. The program must still work if `n` is changed.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int n = 4;
+
+            // Outer loop: one round per line.
+            // Inner loop: print the right number of stars for that line.
+
+        }
+    }
+  expectedOutput: |
+    ****
+    ***
+    **
+    *
+  hints:
+    - "Line 1 needs 4, line 2 needs 3, line 4 needs 1. Each count is `n - row + 1`."
+    - "Alternatively, count the outer loop downwards from `n` to 1 and print `row` stars."
+    - "Remember `System.out.println();` after the inner loop."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              for (int i = 3; i >= 1; i--) {
+                  for (int j = 1; j <= i; j++) {
+                      System.out.print(j);
+                  }
+                  System.out.println();
+              }
+          }
+      }
+    options:
+      - "123, then 12, then 1"
+      - "1, then 12, then 123"
+      - "321, then 21, then 1"
+      - "333, then 22, then 1"
+    answer: 0
+    explain: "The outer loop counts down, so the lines get shorter: 3, then 2, then 1 characters. The inner loop always counts up from 1 and prints `j`, so each line starts 1, 2, … The answer `321` would need the inner loop to count down; `333` would need it to print `i`."
+  - type: mcq
+    prompt: "In a centred pyramid of height `n` whose line `row` (from 1) has `2 * row - 1` stars, how many leading spaces does line `row` need?"
+    options:
+      - "`row`"
+      - "`n - row`"
+      - "`n - row + 1`"
+      - "`2 * row - 1`"
+    answer: 1
+    explain: "The last line touches the left edge, so it needs 0 spaces: the formula must give 0 when `row` equals `n`. `n - row` does. `n - row + 1` would leave one unnecessary space on every line."
+  - type: mcq
+    prompt: "A right triangle with 5 lines is printed by a nested loop whose inner limit is `col <= row`. How many times does the inner `print` run in total?"
+    options:
+      - "5"
+      - "10"
+      - "15"
+      - "25"
+    answer: 2
+    explain: "The inner loop runs 1, 2, 3, 4 and 5 times: 15 in all, which is 5 × 6 / 2. Twenty-five would be the count for a full 5-by-5 square, where the inner limit does not depend on the row."
+
+related: [for-loop, break-and-continue, multidimensional-arrays, if-else]
+references:
+  - { label: "JLS §14.14.1 — The basic for statement", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.14.1" }
+  - { label: "String.repeat — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html#repeat(int)" }
+  - { label: "Control flow statements — dev.java", url: "https://dev.java/learn/language-basics/controlling-flow/" }

@@ -1,0 +1,370 @@
+/*
+ * The control kit: buttons, fields, segmented switches, dropdowns, tooltips,
+ * cards. Every screen is built from these, so a control looks and behaves the
+ * same wherever it appears. Behaviour (keyboard, focus, positioning) comes
+ * from Radix UI primitives in src/ui; this file is only how they look.
+ */
+@layer components {
+  /* ── button ── */
+  .btn {
+    --btn-bg: var(--nx-surface-2);
+    --btn-fg: var(--nx-text);
+    --btn-bd: var(--nx-line-strong);
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 0 16px;
+    border: 1px solid var(--btn-bd);
+    border-radius: var(--nx-r);
+    background: var(--btn-bg);
+    color: var(--btn-fg);
+    font: 600 14.5px/1 var(--nx-font-sans);
+    letter-spacing: -0.005em;
+    white-space: nowrap;
+    box-shadow: var(--nx-edge);
+    transition:
+      background-color 0.15s,
+      border-color 0.15s,
+      color 0.15s,
+      box-shadow 0.2s,
+      transform 0.22s var(--nx-ease-pop);
+  }
+  .btn:hover {
+    --btn-bg: var(--nx-surface-3);
+    transform: translateY(-1px);
+  }
+  .btn:active {
+    transform: translateY(1px) scale(0.985);
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.28);
+    transition-duration: 0.06s;
+  }
+  .btn:disabled,
+  .btn[aria-disabled='true'] {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+  .btn svg {
+    flex: none;
+    transition: transform 0.25s var(--nx-ease);
+  }
+
+  .btn-primary {
+    --btn-bg: var(--nx-accent);
+    --btn-fg: var(--nx-on-accent);
+    --btn-bd: transparent;
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.18), transparent 62%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.32),
+      0 1px 0 rgb(0 0 0 / 0.3);
+  }
+  .btn-primary:hover {
+    --btn-bg: color-mix(in oklab, var(--nx-accent) 86%, white);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.36),
+      0 1px 0 rgb(0 0 0 / 0.3);
+  }
+  /* A button in its container's hue: for actions that belong to one coloured thing. */
+  .btn-hue {
+    --btn-bg: color-mix(in oklab, var(--hue, var(--nx-accent)) 16%, var(--nx-surface));
+    --btn-bd: color-mix(in oklab, var(--hue, var(--nx-accent)) 46%, transparent);
+    --btn-fg: color-mix(in oklab, var(--hue, var(--nx-accent)) 62%, var(--nx-text));
+  }
+  .btn-hue:hover {
+    --btn-bg: color-mix(in oklab, var(--hue, var(--nx-accent)) 26%, var(--nx-surface));
+  }
+  .btn-quiet {
+    --btn-bg: transparent;
+    --btn-bd: transparent;
+    --btn-fg: var(--nx-text-2);
+    box-shadow: none;
+  }
+  .btn-quiet:hover {
+    --btn-bg: var(--nx-surface-2);
+    --btn-fg: var(--nx-text);
+    transform: none;
+  }
+  .btn-sm {
+    min-height: 34px;
+    padding: 0 12px;
+    border-radius: var(--nx-r-sm);
+    font-size: 13.5px;
+    gap: 7px;
+  }
+  .btn-lg {
+    min-height: 50px;
+    padding: 0 22px;
+    border-radius: 13px;
+    font-size: 16px;
+  }
+  .btn-icon {
+    width: 38px;
+    min-height: 38px;
+    padding: 0;
+    border-radius: var(--nx-r);
+  }
+  .btn-sm.btn-icon {
+    width: 34px;
+    min-height: 34px;
+    border-radius: var(--nx-r-sm);
+  }
+  /* An icon-only button answers the pointer by growing in place; an arrow after a label leans forward. */
+  .btn-icon:hover svg {
+    transform: scale(1.16);
+  }
+  .btn:not(.btn-icon):hover > svg:last-child {
+    transform: translateX(3px);
+  }
+
+  /* ── field ── */
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid var(--nx-line-strong);
+    border-radius: var(--nx-r);
+    background: var(--nx-stage);
+    color: var(--nx-muted);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.16);
+    transition:
+      border-color 0.15s,
+      box-shadow 0.2s,
+      color 0.15s;
+  }
+  .field:hover {
+    border-color: color-mix(in oklab, var(--nx-text) 32%, transparent);
+  }
+  .field:focus-within {
+    border-color: var(--nx-accent);
+    color: var(--nx-text);
+    box-shadow:
+      inset 0 1px 2px rgb(0 0 0 / 0.16),
+      0 0 0 3px color-mix(in oklab, var(--nx-accent) 26%, transparent);
+  }
+  .field input {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    background: transparent;
+    color: var(--nx-text);
+    font-size: 14.5px;
+    outline: none;
+  }
+  .field input::placeholder {
+    color: var(--nx-muted);
+  }
+  .kbd {
+    flex: none;
+    padding: 3px 6px;
+    border: 1px solid var(--nx-line-strong);
+    border-bottom-width: 2px;
+    border-radius: 6px;
+    background: var(--nx-surface);
+    color: var(--nx-muted);
+    font: 600 11px/1 var(--nx-font-mono);
+  }
+
+  /* ── segmented switch: a sliding thumb marks the choice ── */
+  .seg {
+    position: relative;
+    display: inline-grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--nx-line);
+    border-radius: 11px;
+    background: var(--nx-stage);
+  }
+  .seg-item {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 13px;
+    border-radius: 8px;
+    color: var(--nx-muted);
+    font: 600 13.5px/1 var(--nx-font-sans);
+    white-space: nowrap;
+    transition: color 0.18s;
+  }
+  .seg-item:hover {
+    color: var(--nx-text);
+  }
+  .seg-item[aria-pressed='true'],
+  .seg-item[aria-selected='true'],
+  .seg-item[aria-current='page'] {
+    color: var(--nx-text);
+  }
+  .seg-thumb {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: 1px solid var(--nx-line-strong);
+    border-radius: 8px;
+    background: var(--nx-surface-2);
+    box-shadow: var(--nx-edge);
+  }
+
+  /* ── dropdown (Radix Select) ── */
+  .select {
+    display: inline-flex;
+  }
+  .select-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    height: 34px;
+    min-width: 138px;
+    padding: 0 9px 0 12px;
+    border: 1px solid var(--nx-line-strong);
+    border-radius: var(--nx-r-sm);
+    background: var(--nx-surface-2);
+    color: var(--nx-text);
+    font: 600 13.5px/1 var(--nx-font-sans);
+    box-shadow: var(--nx-edge);
+    transition:
+      border-color 0.15s,
+      background-color 0.15s,
+      box-shadow 0.2s;
+  }
+  .select-button:hover:not(:disabled) {
+    background: var(--nx-surface-3);
+  }
+  .select-button[data-state='open'],
+  .select-button:focus-visible {
+    border-color: var(--nx-accent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--nx-accent) 26%, transparent);
+    outline: none;
+  }
+  .select-button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .select-chevron {
+    display: grid;
+    color: var(--nx-muted);
+    transition: transform 0.25s var(--nx-ease);
+  }
+  .select-button[data-state='open'] .select-chevron {
+    transform: rotate(180deg);
+  }
+  .select-list {
+    z-index: 60;
+    min-width: var(--radix-select-trigger-width);
+    padding: 5px;
+    border-radius: 12px;
+    background: var(--nx-surface-2);
+    box-shadow: var(--nx-pop);
+    transform-origin: var(--radix-select-content-transform-origin);
+    animation: nx-pop-in 0.2s var(--nx-ease);
+  }
+  .select-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    height: 34px;
+    padding: 0 9px 0 10px;
+    border-radius: 8px;
+    color: var(--nx-text-2);
+    font: 500 14px/1 var(--nx-font-sans);
+    cursor: pointer;
+    outline: none;
+    user-select: none;
+  }
+  .select-option[data-highlighted] {
+    background: color-mix(in oklab, var(--nx-accent) 20%, transparent);
+    color: var(--nx-text);
+  }
+  .select-option[data-state='checked'] {
+    color: var(--nx-text);
+    font-weight: 650;
+  }
+  .select-option svg {
+    color: var(--nx-accent);
+  }
+
+  /* ── tooltip (Radix Tooltip) ── */
+  .tooltip {
+    z-index: 70;
+    padding: 6px 9px;
+    border-radius: 8px;
+    background: var(--nx-text);
+    color: var(--nx-bg);
+    font: 600 12.5px/1.2 var(--nx-font-sans);
+    box-shadow: 0 8px 20px -10px rgb(0 0 0 / 0.6);
+    transform-origin: var(--radix-tooltip-content-transform-origin);
+    animation: nx-pop-in 0.16s var(--nx-ease);
+  }
+
+  /* ── card ── */
+  .card {
+    border: 1px solid var(--nx-line);
+    border-radius: var(--nx-r-lg);
+    background: var(--nx-surface);
+    box-shadow: var(--nx-lift);
+  }
+  a.card,
+  .card-link {
+    transition:
+      border-color 0.2s,
+      transform 0.3s var(--nx-ease),
+      background-color 0.2s,
+      box-shadow 0.3s;
+  }
+  a.card:hover,
+  .card-link:hover {
+    border-color: color-mix(in oklab, var(--hue, var(--nx-accent)) 55%, var(--nx-line-strong));
+    transform: translateY(-3px);
+  }
+  /* The coloured tile that stands in for a subject's or a mode's icon. */
+  .tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid color-mix(in oklab, var(--hue, var(--nx-accent)) 44%, transparent);
+    border-radius: 12px;
+    background: color-mix(in oklab, var(--hue, var(--nx-accent)) 17%, var(--nx-surface));
+    color: color-mix(in oklab, var(--hue, var(--nx-accent)) 72%, var(--nx-text));
+    font: 700 14px/1 var(--nx-font-mono);
+    letter-spacing: -0.02em;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  }
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: color-mix(in oklab, var(--hue, var(--nx-neutral)) 15%, transparent);
+    color: color-mix(in oklab, var(--hue, var(--nx-neutral)) 70%, var(--nx-text));
+    font: 600 12px/1 var(--nx-font-sans);
+    white-space: nowrap;
+  }
+  /* A tag that stays grey even inside a coloured section. */
+  .tag-quiet {
+    background: color-mix(in oklab, var(--nx-neutral) 15%, transparent);
+    color: var(--nx-muted);
+  }
+}
+
+@keyframes nx-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-3px);
+  }
+}

@@ -1,0 +1,18 @@
+id: "method-area-and-metaspace"
+title: "Method area and Metaspace"
+summary: "Find out where class-level data lives: the method area of the specification, the permanent generation that implemented it up to Java 7, and Metaspace, the native-memory region that replaced PermGen in Java 8."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "List what the method area holds: run-time constant pools, field and method data, method bytecode."
+  - "Explain why PermGen was replaced by Metaspace and what changed for static fields and interned strings."
+  - "Interpret `OutOfMemoryError: Metaspace` and name its usual cause."
+  - "Use `-XX:MaxMetaspaceSize` deliberately."
+prerequisites:
+  - "runtime-data-areas"
+  - "class-loading"
+covers:
+  - "r10.method-area-and-metaspace"
+  - "n22.method-area"

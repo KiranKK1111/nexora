@@ -1,0 +1,17 @@
+id: "generic-classes"
+title: "Generic classes and interfaces"
+summary: "Write a type that works for any element type: declare a type parameter on the class, use it for fields, parameters and return types, and let each user fix it to a concrete type. See how the JDK's own `List<E>` and `Map<K, V>` are declared."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Declare a generic class or interface with one or more type parameters and follow the naming convention (`T`, `E`, `K`, `V`)."
+  - "Explain what the compiler substitutes when you write `Box<String>`."
+  - "Extend or implement a generic type, either fixing its type argument or passing a parameter through."
+  - "Explain why a static member cannot use the class's type parameter."
+prerequisites:
+  - "generics-basics"
+covers:
+  - "n16.generic-classes"
+  - "n16.type-parameter-declaration-levels"

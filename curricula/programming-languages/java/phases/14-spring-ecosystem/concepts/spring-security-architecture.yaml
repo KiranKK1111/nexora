@@ -1,0 +1,16 @@
+id: "spring-security-architecture"
+title: "Spring Security architecture"
+summary: "Security is a chain of servlet filters in front of your controllers. See how a request passes through it, how a `SecurityFilterChain` bean declares the rules, and where the authenticated user is kept for the rest of the request."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Trace a request through the security filter chain to the controller."
+  - "Configure security by defining a `SecurityFilterChain` bean with the lambda DSL."
+  - "Explain what the `SecurityContextHolder` stores and how long it lives."
+  - "Describe the secure defaults Boot applies when the security starter is added."
+prerequisites:
+  - "spring-mvc"
+covers:
+  - "r14.spring-security"

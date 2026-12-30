@@ -1,0 +1,18 @@
+id: "fileinputstream-and-fileoutputstream"
+title: "FileInputStream and FileOutputStream"
+summary: "Read and write the bytes of a file. Copy a binary file with a buffer-sized loop, choose between overwriting and appending, and see why reading one byte at a time from an unbuffered file stream is slow."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Copy a file byte-for-byte with a read-write loop and a byte array."
+  - "Open a FileOutputStream in overwrite or append mode and say what happens to an existing file in each."
+  - "Explain which exception is thrown when the file is missing or is a directory."
+  - "Explain why each single-byte `read()` on a FileInputStream is a call into the operating system."
+prerequisites:
+  - "byte-streams"
+  - "file-class"
+covers:
+  - "r08.fileinputstream"
+  - "r08.fileoutputstream"

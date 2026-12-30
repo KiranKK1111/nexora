@@ -1,0 +1,603 @@
+id: switch-expressions
+title: "Switch expressions and the arrow form"
+summary: "The modern switch: arrows instead of colons, no fall-through, and a switch that produces a value you can assign. Follow one value into a single arm and watch the result flow out."
+classification: modern
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Write a switch with arrow cases and explain why it cannot fall through."
+  - "Use a switch as an expression that produces a value."
+  - "Use `yield` to return a value from a block inside a switch expression."
+  - "Explain what exhaustive means and why a switch expression over an `int` or a `String` needs `default`."
+  - "Convert a classic switch statement into a switch expression."
+prerequisites: [switch-statement]
+covers:
+  - r02.switch-statements-and-modern-switch-expressions
+
+why: |
+  The classic switch has two weaknesses. Forgetting a `break` is a silent bug. And very often the whole purpose of a switch is to **choose a value** — the price for a size, the name for a number — which the classic form can only do indirectly: declare a variable first, assign it in every case, and hope no case was missed.
+
+  Java 14 made two additions standard that fix both. An **arrow case**, `case 6 -> …`, runs exactly one thing and stops; there is nothing to forget. And a switch can now be an **expression**: it evaluates to a value, like `a + b` does, and the compiler refuses to compile it unless every possible input produces one. This is the form to write in new code.
+
+analogy: |
+  A classic switch is the corridor of doors from the previous lesson: you enter at your door and keep walking. A switch expression is a **vending machine**. You press one button, exactly one product drops into the tray, and nothing else in the machine moves.
+
+  The button you press is the selector's value. Each arrow case is one button wired to one product. The tray is the place in your code where the switch expression stands — the right-hand side of an assignment, for example. A machine that had a button with nothing behind it would be faulty, which is why the compiler insists that every possible value leads to a result.
+
+explain:
+  beginner: |
+    An arrow case replaces the colon with `->`:
+
+    `case 6, 7 -> System.out.println("weekend");`
+
+    Read the arrow as "gives" or "does". Three things are different from the colon form:
+
+    - **Only the matching case runs.** There is no fall-through and no `break`.
+    - **One label can list several values**, separated by commas.
+    - **The switch can produce a value.** Put it on the right of `=` and write a value after each arrow:
+
+    `String kind = switch (day) { case 6, 7 -> "weekend"; default -> "weekday"; };`
+
+    Whichever arm matches, its value becomes the value of the whole switch and is stored in `kind`. Because this is an assignment statement, it ends with a semicolon after the closing brace.
+  intermediate: |
+    **What may follow an arrow.** Exactly one of: an expression (ending in `;`), a block in braces, or a `throw` statement. Two statements need a block.
+
+    **yield.** When an arm of a switch *expression* needs more than a single expression, use a block and finish it with `yield value;`. `yield` means "this is the result of the switch" — it is to a switch expression what `return` is to a method. A single-expression arm needs no `yield`; the expression itself is the result.
+
+    **Exhaustiveness.** A switch expression must produce a value for **every** possible selector value. An `int` has about four billion values and a `String` has unlimited ones, so listing cases can never cover them: `default` is required, and leaving it out is the compile error "the switch expression does not cover all possible input values". (When the selector is an enum, covering every constant of the enum is enough without `default`; enums are a later phase.)
+
+    **Statement or expression.** The two ideas are independent:
+
+    - arrow form used as a **statement** — the arms do something, no value is produced, and `default` is optional as before;
+    - arrow form used as an **expression** — the usual choice;
+    - colon form used as an **expression** — legal: every path must end in `yield`, and fall-through between cases still happens.
+
+    One switch cannot mix the two kinds of case: all arrows or all colons.
+
+    **Leaving.** You cannot jump out of a switch expression with `break`, `continue` or `return`. It has to finish by producing a value or throwing.
+  advanced: |
+    `yield` is a **contextual keyword**: it has its special meaning only as a statement inside a switch expression. It was not made a reserved word because existing code already used the name (`Thread.yield()` is one). The price is a small restriction: a type cannot be named `yield`, and a method named `yield` must be called with a qualifier, as in `Thread.yield()`.
+
+    An arrow case is not sugar for "colon plus break". Each arm with a block is its own scope, so two arms may declare a local variable with the same name — something the single shared scope of a colon-form switch forbids.
+
+    The type of a switch expression is worked out much as it is for the conditional operator `? :`. When it stands where a type is already known — the right-hand side of `int days = …`, an argument to a method — each arm's result must be assignable to that type. When it stands alone, for example as the initialiser of a `var`, numeric results of different types are promoted to a common type.
+
+    For an enum selector with every constant listed and no `default`, the compiler adds a hidden default arm that throws. It only fires if the enum gains a constant after the switch was compiled: `MatchException` since Java 21, `IncompatibleClassChangeError` before that. Leaving `default` out on purpose is therefore a technique, not laziness: when a constant is added, every switch that forgot it stops compiling.
+
+    The arrow form is also the foundation of **pattern matching for switch** (standard since Java 21): `case Integer i -> …`, `case String s when s.isEmpty() -> …` and an explicit `case null -> …`. Patterns are taught in a later phase; the rules in this lesson — one arm runs, the expression must be exhaustive — carry over unchanged.
+
+walkthrough:
+  title: "One arm runs, one value comes out"
+  intro: "The switch stands on the right-hand side of an assignment. Whatever the chosen arm produces becomes the value stored in `kind`."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int day = 6;
+            String kind = switch (day) {
+                case 1, 2, 3, 4, 5 -> "weekday";
+                case 6, 7 -> {
+                    System.out.println("no alarm today");
+                    yield "weekend";
+                }
+                default -> "invalid";
+            };
+            System.out.println(kind);
+        }
+    }
+  steps:
+    - title: "A switch that is asked for a value"
+      body: "Line 4 declares `kind` and needs a `String` to put in it. The right-hand side is an entire switch, from the word `switch` to the closing brace on line 11. The assignment cannot finish until the switch has produced a value."
+      lines: [4, 11]
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 6", col: 0, row: 1, tone: blue, state: active }
+          - { id: a1, label: "case 1,2,3,4,5 ->", col: 1, row: 0 }
+          - { id: v1, label: '"weekday"', col: 3, row: 0 }
+          - { id: a2, label: "case 6, 7 ->", col: 1, row: 1 }
+          - { id: log, label: "println(...)", sub: "no alarm today", col: 2, row: 1 }
+          - { id: y, label: 'yield "weekend"', col: 3, row: 1 }
+          - { id: a3, label: "default ->", col: 1, row: 2 }
+          - { id: v3, label: '"invalid"', col: 3, row: 2 }
+          - { id: kind, label: "kind", sub: "waiting for a value", col: 4, row: 1 }
+          - { id: out, label: "println(kind)", col: 5, row: 1 }
+        edges:
+          - { from: sel, to: a1 }
+          - { from: sel, to: a2 }
+          - { from: sel, to: a3 }
+          - { from: a1, to: v1 }
+          - { from: a2, to: log }
+          - { from: log, to: y }
+          - { from: a3, to: v3 }
+          - { from: v1, to: kind }
+          - { from: y, to: kind }
+          - { from: v3, to: kind }
+          - { from: kind, to: out }
+        groups:
+          - { label: "switch expression", nodes: [a1, v1, a2, log, y, a3, v3], tone: violet }
+    - title: "day is 6: choose the arm that lists 6"
+      body: "The selector is evaluated once. The label `case 6, 7` lists two values separated by a comma, and 6 is one of them, so this arm is chosen."
+      lines: [6]
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 6", col: 0, row: 1, tone: blue, state: done }
+          - { id: a1, label: "case 1,2,3,4,5 ->", col: 1, row: 0 }
+          - { id: v1, label: '"weekday"', col: 3, row: 0 }
+          - { id: a2, label: "case 6, 7 ->", col: 1, row: 1, tone: amber, state: active }
+          - { id: log, label: "println(...)", sub: "no alarm today", col: 2, row: 1 }
+          - { id: y, label: 'yield "weekend"', col: 3, row: 1 }
+          - { id: a3, label: "default ->", col: 1, row: 2 }
+          - { id: v3, label: '"invalid"', col: 3, row: 2 }
+          - { id: kind, label: "kind", sub: "waiting for a value", col: 4, row: 1 }
+          - { id: out, label: "println(kind)", col: 5, row: 1 }
+        edges:
+          - { from: sel, to: a1 }
+          - { from: sel, to: a2, state: flow }
+          - { from: sel, to: a3 }
+          - { from: a1, to: v1 }
+          - { from: a2, to: log }
+          - { from: log, to: y }
+          - { from: a3, to: v3 }
+          - { from: v1, to: kind }
+          - { from: y, to: kind }
+          - { from: v3, to: kind }
+          - { from: kind, to: out }
+        groups:
+          - { label: "switch expression", nodes: [a1, v1, a2, log, y, a3, v3], tone: violet }
+    - title: "Only that arm runs"
+      body: "This arm is a block, so its statements run in order. The first one prints a line. The other two arms are not merely skipped by a `break` — no path leads from one arm into another."
+      lines: [7]
+      output: "no alarm today"
+      callout: { kind: insight, text: "There is no arrow between one arm and the next. Fall-through is not prevented by a rule you must remember; it does not exist in this form." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 6", col: 0, row: 1, tone: blue, state: done }
+          - { id: a1, label: "case 1,2,3,4,5 ->", col: 1, row: 0, state: dim }
+          - { id: v1, label: '"weekday"', col: 3, row: 0, state: dim }
+          - { id: a2, label: "case 6, 7 ->", col: 1, row: 1, tone: amber, state: done }
+          - { id: log, label: "println(...)", sub: "no alarm today", col: 2, row: 1, tone: amber, state: active }
+          - { id: y, label: 'yield "weekend"', col: 3, row: 1 }
+          - { id: a3, label: "default ->", col: 1, row: 2, state: dim }
+          - { id: v3, label: '"invalid"', col: 3, row: 2, state: dim }
+          - { id: kind, label: "kind", sub: "waiting for a value", col: 4, row: 1 }
+          - { id: out, label: "println(kind)", col: 5, row: 1 }
+        edges:
+          - { from: sel, to: a1 }
+          - { from: sel, to: a2, state: done }
+          - { from: sel, to: a3 }
+          - { from: a1, to: v1 }
+          - { from: a2, to: log, state: flow }
+          - { from: log, to: y }
+          - { from: a3, to: v3 }
+          - { from: v1, to: kind }
+          - { from: y, to: kind }
+          - { from: v3, to: kind }
+          - { from: kind, to: out }
+        groups:
+          - { label: "switch expression", nodes: [a1, v1, a2, log, y, a3, v3], tone: violet }
+    - title: "yield names the result"
+      body: "A block can contain many statements, so Java needs to be told which value is the answer. `yield \"weekend\";` ends the block and hands that value out as the result of the whole switch."
+      lines: [8]
+      output: "no alarm today"
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 6", col: 0, row: 1, tone: blue, state: done }
+          - { id: a1, label: "case 1,2,3,4,5 ->", col: 1, row: 0, state: dim }
+          - { id: v1, label: '"weekday"', col: 3, row: 0, state: dim }
+          - { id: a2, label: "case 6, 7 ->", col: 1, row: 1, tone: amber, state: done }
+          - { id: log, label: "println(...)", sub: "no alarm today", col: 2, row: 1, tone: amber, state: done }
+          - { id: y, label: 'yield "weekend"', col: 3, row: 1, tone: green, state: active }
+          - { id: a3, label: "default ->", col: 1, row: 2, state: dim }
+          - { id: v3, label: '"invalid"', col: 3, row: 2, state: dim }
+          - { id: kind, label: "kind", sub: "waiting for a value", col: 4, row: 1 }
+          - { id: out, label: "println(kind)", col: 5, row: 1 }
+        edges:
+          - { from: sel, to: a1 }
+          - { from: sel, to: a2, state: done }
+          - { from: sel, to: a3 }
+          - { from: a1, to: v1 }
+          - { from: a2, to: log, state: done }
+          - { from: log, to: y, state: flow }
+          - { from: a3, to: v3 }
+          - { from: v1, to: kind }
+          - { from: y, to: kind }
+          - { from: v3, to: kind }
+          - { from: kind, to: out }
+        groups:
+          - { label: "switch expression", nodes: [a1, v1, a2, log, y, a3, v3], tone: violet }
+    - title: "The value lands in kind"
+      body: "The switch expression is now simply the value `\"weekend\"`, and the assignment that started on line 4 completes. The semicolon on line 11 ends that assignment statement."
+      lines: [4, 11]
+      output: "no alarm today"
+      metrics:
+        - { label: "kind", value: "\"weekend\"", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 6", col: 0, row: 1, tone: blue, state: done }
+          - { id: a1, label: "case 1,2,3,4,5 ->", col: 1, row: 0, state: dim }
+          - { id: v1, label: '"weekday"', col: 3, row: 0, state: dim }
+          - { id: a2, label: "case 6, 7 ->", col: 1, row: 1, tone: amber, state: done }
+          - { id: log, label: "println(...)", sub: "no alarm today", col: 2, row: 1, tone: amber, state: done }
+          - { id: y, label: 'yield "weekend"', col: 3, row: 1, tone: green, state: done }
+          - { id: a3, label: "default ->", col: 1, row: 2, state: dim }
+          - { id: v3, label: '"invalid"', col: 3, row: 2, state: dim }
+          - { id: kind, label: "kind", sub: "= \"weekend\"", col: 4, row: 1, tone: green, state: active }
+          - { id: out, label: "println(kind)", col: 5, row: 1 }
+        edges:
+          - { from: sel, to: a1 }
+          - { from: sel, to: a2, state: done }
+          - { from: sel, to: a3 }
+          - { from: a1, to: v1 }
+          - { from: a2, to: log, state: done }
+          - { from: log, to: y, state: done }
+          - { from: a3, to: v3 }
+          - { from: v1, to: kind }
+          - { from: y, to: kind, state: flow }
+          - { from: v3, to: kind }
+          - { from: kind, to: out }
+        groups:
+          - { label: "switch expression", nodes: [a1, v1, a2, log, y, a3, v3], tone: violet }
+    - title: "The program carries on"
+      body: "Line 12 prints the variable. From here on, `kind` is an ordinary `String` variable; nothing about it remembers that a switch produced its value."
+      lines: [12]
+      output: "no alarm today\nweekend"
+      metrics:
+        - { label: "kind", value: "\"weekend\"" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "day = 6", col: 0, row: 1, tone: blue, state: done }
+          - { id: a1, label: "case 1,2,3,4,5 ->", col: 1, row: 0, state: dim }
+          - { id: v1, label: '"weekday"', col: 3, row: 0, state: dim }
+          - { id: a2, label: "case 6, 7 ->", col: 1, row: 1, tone: amber, state: done }
+          - { id: log, label: "println(...)", sub: "no alarm today", col: 2, row: 1, tone: amber, state: done }
+          - { id: y, label: 'yield "weekend"', col: 3, row: 1, tone: green, state: done }
+          - { id: a3, label: "default ->", col: 1, row: 2, state: dim }
+          - { id: v3, label: '"invalid"', col: 3, row: 2, state: dim }
+          - { id: kind, label: "kind", sub: "= \"weekend\"", col: 4, row: 1, tone: green, state: done }
+          - { id: out, label: "println(kind)", col: 5, row: 1, tone: green, state: active }
+        edges:
+          - { from: sel, to: a1 }
+          - { from: sel, to: a2, state: done }
+          - { from: sel, to: a3 }
+          - { from: a1, to: v1 }
+          - { from: a2, to: log, state: done }
+          - { from: log, to: y, state: done }
+          - { from: a3, to: v3 }
+          - { from: v1, to: kind }
+          - { from: y, to: kind, state: done }
+          - { from: v3, to: kind }
+          - { from: kind, to: out, state: flow }
+        groups:
+          - { label: "switch expression", nodes: [a1, v1, a2, log, y, a3, v3], tone: violet }
+    - title: "A one-expression arm needs no yield"
+      body: "Had `day` been 3, the first arm would have been chosen. What follows its arrow is a single expression, so that expression **is** the result: no braces, no `yield`. Most arms in real code look like this."
+      lines: [5]
+      output: "no alarm today\nweekend"
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "if day were 3", col: 0, row: 1, tone: blue, state: done }
+          - { id: a1, label: "case 1,2,3,4,5 ->", col: 1, row: 0, tone: amber, state: active }
+          - { id: v1, label: '"weekday"', col: 3, row: 0, tone: green, state: active }
+          - { id: a2, label: "case 6, 7 ->", col: 1, row: 1, state: dim }
+          - { id: log, label: "println(...)", sub: "no alarm today", col: 2, row: 1, state: dim }
+          - { id: y, label: 'yield "weekend"', col: 3, row: 1, state: dim }
+          - { id: a3, label: "default ->", col: 1, row: 2, state: dim }
+          - { id: v3, label: '"invalid"', col: 3, row: 2, state: dim }
+          - { id: kind, label: "kind", sub: "would be \"weekday\"", col: 4, row: 1 }
+          - { id: out, label: "println(kind)", col: 5, row: 1 }
+        edges:
+          - { from: sel, to: a1, state: active }
+          - { from: sel, to: a2 }
+          - { from: sel, to: a3 }
+          - { from: a1, to: v1, state: active }
+          - { from: a2, to: log }
+          - { from: log, to: y }
+          - { from: a3, to: v3 }
+          - { from: v1, to: kind, state: active }
+          - { from: y, to: kind }
+          - { from: v3, to: kind }
+          - { from: kind, to: out }
+        groups:
+          - { label: "switch expression", nodes: [a1, v1, a2, log, y, a3, v3], tone: violet }
+    - title: "default makes the switch exhaustive"
+      body: "`day` is an `int`, so it could be 0, 8 or -40. The assignment must receive a value in every one of those cases too. `default` is the arm that guarantees it."
+      lines: [10]
+      output: "no alarm today\nweekend"
+      callout: { kind: warn, text: "Delete line 10 and the program no longer compiles: \"the switch expression does not cover all possible input values\". A classic switch statement would have compiled and silently done nothing." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: sel, label: "switch (day)", sub: "if day were 8", col: 0, row: 1, tone: blue, state: done }
+          - { id: a1, label: "case 1,2,3,4,5 ->", col: 1, row: 0, state: dim }
+          - { id: v1, label: '"weekday"', col: 3, row: 0, state: dim }
+          - { id: a2, label: "case 6, 7 ->", col: 1, row: 1, state: dim }
+          - { id: log, label: "println(...)", sub: "no alarm today", col: 2, row: 1, state: dim }
+          - { id: y, label: 'yield "weekend"', col: 3, row: 1, state: dim }
+          - { id: a3, label: "default ->", col: 1, row: 2, tone: amber, state: active }
+          - { id: v3, label: '"invalid"', col: 3, row: 2, tone: green, state: active }
+          - { id: kind, label: "kind", sub: "would be \"invalid\"", col: 4, row: 1 }
+          - { id: out, label: "println(kind)", col: 5, row: 1 }
+        edges:
+          - { from: sel, to: a1 }
+          - { from: sel, to: a2 }
+          - { from: sel, to: a3, state: active }
+          - { from: a1, to: v1 }
+          - { from: a2, to: log }
+          - { from: log, to: y }
+          - { from: a3, to: v3, state: active }
+          - { from: v1, to: kind }
+          - { from: y, to: kind }
+          - { from: v3, to: kind, state: active }
+          - { from: kind, to: out }
+        groups:
+          - { label: "switch expression", nodes: [a1, v1, a2, log, y, a3, v3], tone: violet }
+
+examples:
+  - title: "Arrow cases in a switch statement"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int level = 2;
+              switch (level) {
+                  case 1 -> System.out.println("low");
+                  case 2 -> System.out.println("medium");
+                  case 3 -> System.out.println("high");
+              }
+              System.out.println("checked");
+          }
+      }
+    notes:
+      - { lines: "4", text: "This switch is a statement: it is not assigned to anything and produces no value. It only uses the arrow form." }
+      - { lines: "6", text: "Only this arm runs. In the colon form, without a `break`, `high` would have been printed as well." }
+      - { lines: "8", text: "No semicolon after the brace, and no `default`: a switch statement over an `int` does not have to be exhaustive. With `level = 9` nothing would be printed by the switch." }
+    output: |
+      medium
+      checked
+  - title: "Choosing a value, with yield where a block is needed"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int month = 2;
+              boolean leapYear = true;
+              int days = switch (month) {
+                  case 4, 6, 9, 11 -> 30;
+                  case 2 -> {
+                      if (leapYear) {
+                          yield 29;
+                      }
+                      yield 28;
+                  }
+                  default -> 31;
+              };
+              System.out.println(days);
+          }
+      }
+    notes:
+      - { lines: "5", text: "`days` is declared and given its value in one statement. There is no moment at which it exists without a value." }
+      - { lines: "6", text: "Four months share one arm. The value after the arrow is the result for all of them." }
+      - { lines: "7-12", text: "An arm that needs statements uses a block. Every way through the block must end in `yield`." }
+      - { lines: "14", text: "The semicolon belongs to the declaration that began on line 5, not to the switch." }
+    output: |
+      29
+  - title: "The colon form can be an expression too"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              char grade = 'B';
+              int points = switch (grade) {
+                  case 'A':
+                      yield 4;
+                  case 'B':
+                      yield 3;
+                  case 'C':
+                      yield 2;
+                  default:
+                      yield 0;
+              };
+              System.out.println("Points: " + points);
+          }
+      }
+    notes:
+      - { lines: "5-12", text: "With colons, each group ends in `yield` instead of `break`. Fall-through still applies to this form: a group without `yield` would run on into the next one." }
+      - { lines: "11", text: "`default` is required here for the same reason as with arrows: the switch is an expression, so it must cover every `char`." }
+    output: |
+      Points: 3
+  - title: "Three things the compiler rejects"
+    runnable: false
+    code: |
+      int n = 2;
+
+      String a = switch (n) {
+          case 1 -> "one";
+          case 2 -> "two";
+      };                          // error: does not cover all possible input values
+
+      String b = switch (n) {
+          case 1 -> "one";
+          case 2: yield "two";    // error: different case kinds used in the switch
+          default -> "many";
+      };
+
+      String c = switch (n) {
+          case 1 -> System.out.println("one"); "one";   // error: two things after one arrow
+          default -> "many";
+      };
+    notes:
+      - { lines: "3-6", text: "An `int` has values other than 1 and 2. Add a `default` arm." }
+      - { lines: "8-12", text: "Arrows and colons cannot be mixed in one switch. Pick one form for all the cases." }
+      - { lines: "15", text: "An arrow is followed by one expression, one block or one `throw`. Use `{ System.out.println(\"one\"); yield \"one\"; }`." }
+
+useCases:
+  - "Mapping one value to another: a code to a label, a size to a price, a month to its length."
+  - "Initialising a variable (often a `final` one) whose value depends on several alternatives."
+  - "Passing the chosen value straight to a method: `System.out.println(switch (n) { … });`."
+  - "Replacing any classic switch whose cases all assign the same variable or all end in `break`."
+
+mistakes:
+  - title: "Leaving out default in a switch expression"
+    detail: "`String s = switch (n) { case 1 -> \"one\"; case 2 -> \"two\"; };` fails with \"the switch expression does not cover all possible input values\", because `n` could be any other `int`."
+    fix: "Add a `default ->` arm. Decide deliberately what the value should be for unexpected input."
+  - title: "Forgetting the semicolon after the closing brace"
+    detail: "`int days = switch (month) { … }` is a declaration statement, and it is not finished until its semicolon. A switch *statement*, by contrast, ends at the brace."
+    fix: "When the switch is the right-hand side of an assignment, write `};`."
+  - title: "Using return or break to produce the value"
+    detail: "Inside a switch expression, `return 29;` and `break;` are compile errors. Neither produces a value for the switch, and you may not jump out of an expression half-way."
+    fix: "Use `yield value;` in a block, or put the value directly after the arrow."
+  - title: "Writing yield in a single-expression arm"
+    detail: "`case 1 -> yield 30;` does not compile. `yield` is a statement, and after an arrow only an expression, a block or a `throw` is allowed."
+    fix: "Write `case 1 -> 30;`, or use a block: `case 1 -> { yield 30; }`."
+  - title: "Mixing arrows and colons"
+    detail: "A switch with `case 1 ->` and `case 2:` is rejected with \"different case kinds used in the switch\"."
+    fix: "Convert every case of the switch to the same form."
+  - title: "Expecting arrow cases to fall through"
+    detail: "Listing `case 1 ->` with an empty block above `case 2 -> …` does nothing for 1. Arrow cases never run into each other."
+    fix: "Put the values on one label: `case 1, 2 -> …`."
+
+bestPractices:
+  - "Use the arrow form for new code. Keep the colon form for reading and maintaining older code."
+  - "When a switch exists to compute a value, make it a switch expression and assign the result once."
+  - "Keep arms to a single expression where you can. An arm that needs a long block is asking to become a method."
+  - "Combine values that share a result into one label: `case 4, 6, 9, 11 -> 30;`."
+  - "Make `default` meaningful: a sensible fallback value, or (once you know exceptions) a `throw` that reports the unexpected input."
+  - "Line the arrows up one case per line. A switch expression reads best as a small table."
+
+comparison:
+  title: "Classic switch statement and switch expression"
+  columns: ["Aspect", "Classic: `case X:`", "Modern: `case X ->`"]
+  rows:
+    - ["Fall-through", "Yes, until `break`", "Never"]
+    - ["Several values, one result", "Stacked labels, or `case 1, 2:` since Java 14", "`case 1, 2 ->`"]
+    - ["Produces a value", "Only as an expression, using `yield`", "Yes: the value after the arrow, or `yield` in a block"]
+    - ["Missing a possible value", "Statement: compiles and does nothing", "Expression: compile error"]
+    - ["Scope of a variable declared in a case", "Shared by the whole switch", "Each block arm has its own"]
+    - ["Available since", "Java 1.0", "Java 14"]
+
+interview:
+  - q: "What is the difference between a switch statement and a switch expression?"
+    a: "A switch statement performs actions and produces no value. A switch expression evaluates to a value, so it can be assigned, returned or passed as an argument; it must be exhaustive — every possible selector value has to produce a result or throw — and it cannot be left with `break`, `continue` or `return`. Switch expressions have been a standard feature since Java 14."
+  - q: "What does yield do, and how is it different from return?"
+    a: "`yield value;` ends a switch expression's arm and makes `value` the result of that switch expression. `return` ends the whole method. `yield` is needed only when an arm is a block or uses the colon form; a single expression after an arrow is the result by itself."
+  - q: "Why does a switch expression need a default when a switch statement did not?"
+    a: "An expression must have a value whenever it is evaluated. If no case matched there would be nothing to assign, so the compiler requires the cases to cover every possible selector value. For `int` or `String` that is only possible with `default`. For an enum (or a sealed type) listing every alternative is enough."
+  - q: "Do arrow cases fall through?"
+    a: "No. Exactly one arm runs: the expression, block or `throw` to the right of the matching arrow. To share one result between several values, list them in one label separated by commas."
+  - q: "Is yield a keyword?"
+    a: "It is a contextual keyword. It has its special meaning only as a statement inside a switch expression, which kept older code that used the name compiling. A type cannot be named `yield`, and a method with that name has to be called with a qualifier, such as `Thread.yield()`."
+
+exercise:
+  title: "From statement to expression"
+  prompt: |
+    The starter program works out a price with a classic switch statement: a variable is declared empty, assigned in every case, and each case needs a `break`.
+
+    Rewrite it so that `price` is declared and given its value by **one switch expression** with arrow cases. There must be no `break` and no separate assignment to `price`. The output must stay the same.
+
+    Then delete the `default` arm, compile, and read what the compiler says.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            char size = 'M';
+            int price;
+            switch (size) {
+                case 'S':
+                    price = 80;
+                    break;
+                case 'M':
+                    price = 100;
+                    break;
+                case 'L':
+                case 'X':
+                    price = 130;
+                    break;
+                default:
+                    price = 0;
+            }
+            System.out.println("Price: " + price);
+        }
+    }
+  expectedOutput: |
+    Price: 100
+  hints:
+    - "Start with `int price = switch (size) {` and end with `};`."
+    - "The two stacked labels become one: `case 'L', 'X' -> 130;`."
+    - "After an arrow you write the value itself, not an assignment."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int n = 1;
+              switch (n) {
+                  case 1 -> System.out.print("A");
+                  case 2 -> System.out.print("B");
+                  default -> System.out.print("C");
+              }
+          }
+      }
+    options:
+      - "A"
+      - "AB"
+      - "ABC"
+      - "It does not compile because there is no break"
+    answer: 0
+    explain: "Arrow cases do not fall through, so only the arm for 1 runs. `ABC` is what the same switch would print in the colon form without `break` statements."
+  - type: mcq
+    prompt: "Why does `String s = switch (n) { case 1 -> \"one\"; case 2 -> \"two\"; };` fail to compile when `n` is an `int`?"
+    options:
+      - "A switch expression cannot produce a String"
+      - "The arms need `yield`"
+      - "The switch does not cover every possible value of `n`"
+      - "Arrow cases need `break`"
+    answer: 2
+    explain: "A switch expression must be exhaustive. `n` can hold values other than 1 and 2, and for those there would be nothing to assign, so a `default` arm is required. `yield` is only needed inside a block."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int n = 3;
+              int r = switch (n) {
+                  case 1, 2 -> 10;
+                  case 3 -> {
+                      int t = n * 2;
+                      yield t + 1;
+                  }
+                  default -> 0;
+              };
+              System.out.println(r);
+          }
+      }
+    options:
+      - "10"
+      - "6"
+      - "7"
+      - "0"
+    answer: 2
+    explain: "3 selects the block arm. `t` becomes 6 and `yield t + 1` makes 7 the value of the switch, which is stored in `r`. 6 is the value of `t`, not the yielded value."
+  - type: mcq
+    prompt: "Which statement about `yield` is correct?"
+    options:
+      - "It ends the method and returns a value to the caller"
+      - "It gives the result of a switch expression from inside a block or a colon-form case"
+      - "It is required after every arrow"
+      - "It can be used in a switch statement to leave the switch early"
+    answer: 1
+    explain: "`yield` supplies the value of a switch expression. A single expression after an arrow needs no `yield`, `return` is what ends a method, and leaving a switch *statement* is the job of `break`."
+
+related: [switch-statement, if-else, expressions-and-statements]
+references:
+  - { label: "JEP 361: Switch Expressions", url: "https://openjdk.org/jeps/361" }
+  - { label: "Switch expressions — Java Language Specification §15.28", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html" }
+  - { label: "Branching with switch expressions — dev.java", url: "https://dev.java/learn/language-basics/switch-expression/" }
+  - { label: "JEP 441: Pattern Matching for switch", url: "https://openjdk.org/jeps/441" }

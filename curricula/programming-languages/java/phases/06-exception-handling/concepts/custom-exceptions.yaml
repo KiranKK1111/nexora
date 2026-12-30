@@ -1,0 +1,369 @@
+id: custom-exceptions
+title: "Custom exceptions"
+summary: "Define your own exception classes when a built-in one cannot say what went wrong: pick the superclass, write the standard constructors and carry the facts a handler needs in fields."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: guide
+objectives:
+  - "Write a custom exception with the standard constructors."
+  - "Choose between a checked and an unchecked superclass and justify the choice."
+  - "Carry structured context in fields as well as in the message."
+  - "Decide when a standard exception is enough and a custom one is noise."
+prerequisites: [checked-vs-unchecked]
+covers:
+  - r06.custom-exceptions
+  - n07.custom-exceptions
+
+why: |
+  The JDK's exceptions describe programming-level failures: a bad argument, a null reference, an index out of range. They know nothing about your application. When a withdrawal is refused because the balance is too low, `IllegalStateException` is technically usable, but it tells the caller nothing it can act on — and a `catch (IllegalStateException e)` written to handle the refusal will also swallow every unrelated `IllegalStateException` thrown anywhere below.
+
+  An exception class of your own solves both problems. Its **type** gives callers something precise to catch, and its **fields** hand them the facts — which account, how much was missing — without anyone parsing a message string.
+
+analogy: |
+  A washing machine with a single red "fault" light forces the engineer to take it apart. A machine that shows `E21 — drain blocked, pump 2` tells the engineer which procedure to follow and where to look.
+
+  The red light is a generic exception. The code `E21` is the exception's class: it selects the handler. "Pump 2" is a field: a detail the handler reads. The sentence on the display is the message, written for a human.
+
+explain:
+  beginner: |
+    A custom exception is an ordinary class that extends an existing exception class. Two decisions make one:
+
+    - **The name** says what went wrong and ends in `Exception`: `InsufficientFundsException`, `OrderNotFoundException`.
+    - **The superclass** decides how it behaves. Extend `RuntimeException` for an unchecked exception, or `Exception` for a checked one.
+
+    Give it a constructor that takes a message and passes it up with `super(message)`. From then on it works like any other exception: `throw new InsufficientFundsException("...")`, and `catch (InsufficientFundsException e)` where you can deal with it.
+  intermediate: |
+    **Checked or unchecked.** Extend `Exception` only when the failure is an expected outcome that the *direct caller* can reasonably do something about, and you want the compiler to make them think about it. Extend `RuntimeException` when the failure is a bug, or when the code that can deal with it is many calls away. Most current Java code, including the major frameworks, uses unchecked exceptions for application errors. Never extend `Throwable` or `Error` directly.
+
+    **Constructors are not inherited**, so you write the ones you need. The conventional four mirror those of `Exception`:
+
+    - no arguments;
+    - `(String message)`;
+    - `(String message, Throwable cause)` — keeps the lower-level exception that triggered this one;
+    - `(Throwable cause)`.
+
+    Provide at least the message form and the message-plus-cause form. An exception that cannot carry a cause forces people to throw the cause away.
+
+    **Context belongs in fields.** Store what a handler may need — an id, an amount, a row number — in `final` fields with accessors, and build the message from the same values in the constructor. The handler reads the fields; the log shows the message.
+
+    **Group related exceptions under one base class**, such as `ImportException` with `MalformedRowException` below it. A caller who cares about the detail catches the subclass; one who does not catches the base type.
+  advanced: |
+    `Throwable` implements `Serializable`, so every exception is serializable. Fields you add should hold serializable values (or be `transient`), and a `serialVersionUID` keeps the compiler's lint check quiet. Keep exceptions immutable: `final` fields, no setters.
+
+    The expensive part of creating an exception is not the object but `fillInStackTrace()`, which the `Throwable` constructor calls to record the current stack. The protected constructor `(message, cause, enableSuppression, writableStackTrace)` lets a subclass skip that. It is justified only for exceptions thrown at very high rates as signals; an exception without a stack trace is much harder to debug.
+
+    The language puts two limits on exception classes. A generic class may not extend `Throwable`: `catch` selects a handler by run-time type, and type arguments are erased by then. A record cannot be an exception because a record cannot extend a class. Exception hierarchies can be `sealed` (Java 17), which lets a pattern-matching `switch` (Java 21) over a caught exception be checked for completeness.
+
+    Exception types are part of a module's public contract in the same way as its method signatures. Renaming one, or changing a checked exception to an unchecked one, breaks the callers' `catch` blocks and `throws` clauses. Design the small set of types callers will distinguish, and resist adding a class for every message.
+
+examples:
+  - title: "An unchecked exception that carries its facts"
+    runnable: true
+    code: |
+      public class Main {
+          static class InsufficientFundsException extends RuntimeException {
+              private final long requested;
+              private final long available;
+
+              InsufficientFundsException(long requested, long available) {
+                  super("requested " + requested + " but only " + available + " available");
+                  this.requested = requested;
+                  this.available = available;
+              }
+
+              long shortfall() {
+                  return requested - available;
+              }
+          }
+
+          static class Account {
+              private long balance;
+
+              Account(long balance) {
+                  this.balance = balance;
+              }
+
+              void withdraw(long amount) {
+                  if (amount > balance) {
+                      throw new InsufficientFundsException(amount, balance);
+                  }
+                  balance -= amount;
+              }
+          }
+
+          public static void main(String[] args) {
+              Account account = new Account(500);
+              account.withdraw(200);
+              try {
+                  account.withdraw(450);
+              } catch (InsufficientFundsException e) {
+                  System.out.println("Declined: " + e.getMessage());
+                  System.out.println("Short by " + e.shortfall());
+              }
+          }
+      }
+    notes:
+      - { lines: "2", text: "Extending `RuntimeException` makes it unchecked: `withdraw` needs no `throws` clause." }
+      - { lines: "6-7", text: "The constructor takes the facts, not a prepared sentence, and builds the message itself. Every throw site then produces the same wording." }
+      - { lines: "12-14", text: "Handlers get numbers they can compute with. Nobody has to pick digits out of the message." }
+      - { lines: "37", text: "The handler names exactly the failure it knows how to deal with. Any other exception from `withdraw` passes straight through." }
+    output: |
+      Declined: requested 450 but only 300 available
+      Short by 150
+  - title: "A checked base type, a subclass and a cause"
+    runnable: true
+    code: |
+      public class Main {
+          static class ImportException extends Exception {
+              ImportException(String message) {
+                  super(message);
+              }
+
+              ImportException(String message, Throwable cause) {
+                  super(message, cause);
+              }
+          }
+
+          static class MalformedRowException extends ImportException {
+              private final int row;
+
+              MalformedRowException(int row, String message, Throwable cause) {
+                  super("row " + row + ": " + message, cause);
+                  this.row = row;
+              }
+
+              int row() {
+                  return row;
+              }
+          }
+
+          static void checkHeader(String header) throws ImportException {
+              if (!header.equals("item,quantity")) {
+                  throw new ImportException("unexpected header: " + header);
+              }
+          }
+
+          static int parseQuantity(int row, String text) throws MalformedRowException {
+              try {
+                  return Integer.parseInt(text);
+              } catch (NumberFormatException e) {
+                  throw new MalformedRowException(row, "quantity is not a number", e);
+              }
+          }
+
+          public static void main(String[] args) {
+              String[] quantities = {"12", "7", "seven"};
+              int total = 0;
+              try {
+                  checkHeader("item,quantity");
+                  for (int i = 0; i < quantities.length; i++) {
+                      total += parseQuantity(i + 1, quantities[i]);
+                  }
+              } catch (MalformedRowException e) {
+                  System.out.println(e.getMessage());
+                  System.out.println("Row to fix: " + e.row());
+                  System.out.println("Cause: " + e.getCause().getMessage());
+              } catch (ImportException e) {
+                  System.out.println("Import stopped: " + e.getMessage());
+              }
+              System.out.println("Total so far: " + total);
+          }
+      }
+    notes:
+      - { lines: "2", text: "Extending `Exception` makes the whole family checked. A user's malformed file is an expected outcome, and the caller of the import can respond to it." }
+      - { lines: "7-9", text: "The message-plus-cause constructor. Without it, line 35 would have nowhere to put the original exception." }
+      - { lines: "12", text: "A more specific failure extends the base type and adds the row number." }
+      - { lines: "35", text: "The low-level `NumberFormatException` is passed along as the cause, so its details are not lost." }
+      - { lines: "47-51", text: "Subclass first, base class second. The first handler deals with a bad row; the second would catch any other import failure, such as a wrong header." }
+    output: |
+      row 3: quantity is not a number
+      Row to fix: 3
+      Cause: For input string: "seven"
+      Total so far: 19
+  - title: "The four conventional constructors"
+    runnable: false
+    code: |
+      public class OrderNotFoundException extends RuntimeException {
+          private static final long serialVersionUID = 1L;
+
+          public OrderNotFoundException() {
+          }
+
+          public OrderNotFoundException(String message) {
+              super(message);
+          }
+
+          public OrderNotFoundException(String message, Throwable cause) {
+              super(message, cause);
+          }
+
+          public OrderNotFoundException(Throwable cause) {
+              super(cause);
+          }
+      }
+    notes:
+      - { lines: "2", text: "Exceptions are serializable. Declaring the version id is conventional and avoids a compiler lint warning." }
+      - { lines: "4", text: "No message and no cause. Rarely the right choice: an exception without a message says very little." }
+      - { lines: "11", text: "The one to reach for when this exception is thrown in response to another." }
+      - { lines: "15", text: "With only a cause, the message becomes the cause's `toString()` text." }
+
+useCases:
+  - "Business rules that callers handle specifically: insufficient funds, a duplicate email address, an expired voucher."
+  - "A library or module boundary: one base exception type that tells callers the failure came from this module."
+  - "Translating low-level failures (SQL, I/O, parsing) into terms the calling layer understands, with the original as the cause."
+  - "Mapping failures to responses in a web application: one handler per exception type chooses the HTTP status."
+
+mistakes:
+  - title: "No constructor that accepts a cause"
+    detail: "With only a `(String message)` constructor, code that catches a low-level exception and throws yours has to drop the original. The stack trace then ends at your `throw` and the real reason is gone."
+    fix: "Always provide `(String message, Throwable cause)` and pass the caught exception to it."
+  - title: "Making every custom exception checked"
+    detail: "Extending `Exception` by habit spreads `throws` clauses through every signature between the throw and the handler, and callers who cannot do anything useful write empty `catch` blocks to satisfy the compiler."
+    fix: "Default to `RuntimeException`. Choose `Exception` only when the direct caller can and should recover."
+  - title: "Reinventing a standard exception"
+    detail: "`InvalidArgumentException`, `NullValueException` or `BadStateException` duplicate types every Java developer already knows, and tools and frameworks do not recognise them."
+    fix: "Throw `IllegalArgumentException`, `NullPointerException` or `IllegalStateException` for contract violations. Write your own type when the failure belongs to your domain."
+  - title: "Context only in the message"
+    detail: "A handler that needs the order id has to cut it out of `\"Order 4711 not found\"`, and breaks the day someone rewords the message."
+    fix: "Store the values in `final` fields with accessors and build the message from them."
+
+bestPractices:
+  - "End the class name in `Exception` and make it say what went wrong, not where: `PaymentDeclinedException`, not `PaymentServiceException2`."
+  - "Unchecked by default; checked only for expected failures the immediate caller can handle."
+  - "Provide the `(message)` and `(message, cause)` constructors at a minimum."
+  - "Keep exceptions immutable: `final` fields set in the constructor."
+  - "Give each module one base exception type and a small number of meaningful subclasses."
+  - "Write messages that include the relevant values, so the log line alone is enough to start investigating."
+  - "Document every exception a public method throws with `@throws`."
+
+security: |
+  Exception messages travel further than you expect: into log files, monitoring systems and, in careless applications, straight into an API response or an error page. Never put passwords, tokens, full card numbers or personal data into a message or into an exception's `toString()`. Identify the thing that failed by an id, not by its secret contents.
+
+comparison:
+  title: "A standard exception or your own?"
+  columns: ["Situation", "Throw", "Why"]
+  rows:
+    - ["An argument breaks the method's contract", "`IllegalArgumentException`", "Universally understood; it is the caller's bug"]
+    - ["The object is in the wrong state for this call", "`IllegalStateException`", "Same: a programming error, not a domain event"]
+    - ["The operation is not supported here", "`UnsupportedOperationException`", "The standard signal for it"]
+    - ["A business rule refuses the request", "Your own exception", "Callers need a precise type to catch and data to act on"]
+    - ["A lower layer failed and you are reporting it upwards", "Your own exception with the cause", "Hides the lower layer's types, keeps its evidence"]
+
+interview:
+  - q: "How do you create a custom exception?"
+    a: "Declare a class that extends `Exception` for a checked exception or `RuntimeException` for an unchecked one, name it after the failure, and add constructors that pass the message — and a cause — to the superclass constructor. Add `final` fields with accessors for any data a handler needs."
+  - q: "How do you decide whether a custom exception should be checked or unchecked?"
+    a: "Checked when the failure is an expected outcome outside the program's control and the immediate caller can reasonably recover, so forcing them to handle or declare it adds value. Unchecked for programming errors and for failures that only a distant layer can deal with, because a checked exception would pollute every signature in between. Current practice favours unchecked."
+  - q: "Why should a custom exception have a constructor that takes a Throwable cause?"
+    a: "Custom exceptions are often thrown from a `catch` block to translate a lower-level failure. The cause constructor links the new exception to the original, so the stack trace shows a `Caused by:` section with the real origin of the problem. Without it the original exception and its stack trace are lost."
+  - q: "Can an exception class be generic?"
+    a: "No. A generic class cannot extend `Throwable`. A `catch` clause picks its handler from the exception's run-time class, and type arguments do not exist at run time because of erasure, so `catch (MyException<String> e)` could never be checked."
+
+exercise:
+  title: "Reject impossible ages"
+  prompt: |
+    Registration should refuse an age below 0 or above 150 with an exception of its own.
+
+    - Declare a static nested class `InvalidAgeException` that extends `RuntimeException`. Its constructor takes the rejected age, passes the message `age out of range: <age>` to `super` and stores the age in a final field. Add a method `age()` that returns it.
+    - In `register`, throw it when the age is out of range.
+    - In `main`, catch `InvalidAgeException` instead of `RuntimeException` and print `Rejected <name>, age <age>` using `age()`.
+  starter: |
+    public class Main {
+        // Declare InvalidAgeException here.
+
+        static void register(String name, int age) {
+            // Throw InvalidAgeException when age is below 0 or above 150.
+            System.out.println("Registered " + name + " (" + age + ")");
+        }
+
+        public static void main(String[] args) {
+            String[] names = {"Asha", "Ben", "Chen"};
+            int[] ages = {34, -5, 200};
+            for (int i = 0; i < names.length; i++) {
+                try {
+                    register(names[i], ages[i]);
+                } catch (RuntimeException e) {
+                    System.out.println("Rejected " + names[i]);
+                }
+            }
+        }
+    }
+  expectedOutput: |
+    Registered Asha (34)
+    Rejected Ben, age -5
+    Rejected Chen, age 200
+  hints:
+    - "`static class InvalidAgeException extends RuntimeException { ... }` goes inside `Main`, next to the methods."
+    - "The first statement of the constructor is `super(\"age out of range: \" + age);`."
+    - "The check in `register` must come before the `println`, or the person is registered anyway."
+    - "Once the `catch` names `InvalidAgeException`, the variable `e` has the method `age()`."
+
+checkpoint:
+  - type: mcq
+    prompt: "`class QuotaExceededException extends Exception { ... }` is thrown by `upload()`. What follows?"
+    options:
+      - "It is unchecked; callers may ignore it"
+      - "It is checked; `upload()` must declare it and callers must catch or declare it"
+      - "It does not compile unless it also extends `RuntimeException`"
+      - "It can only be caught with `catch (Throwable t)`"
+    answer: 1
+    explain: "A direct subclass of `Exception` that is not under `RuntimeException` is checked, so the handle-or-declare rule applies. To make it unchecked it would have to extend `RuntimeException` instead — a class has exactly one superclass."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static class RetryException extends RuntimeException {
+              private final int attempts;
+
+              RetryException(String message, int attempts) {
+                  super(message + " after " + attempts + " attempts");
+                  this.attempts = attempts;
+              }
+
+              int attempts() {
+                  return attempts;
+              }
+          }
+
+          public static void main(String[] args) {
+              try {
+                  throw new RetryException("gave up", 3);
+              } catch (RuntimeException e) {
+                  System.out.println(e.getMessage());
+                  System.out.println(e instanceof RetryException r ? r.attempts() : -1);
+              }
+          }
+      }
+    options:
+      - "gave up after 3 attempts, then 3"
+      - "gave up, then 3"
+      - "gave up after 3 attempts, then -1"
+      - "It does not compile: `e` is a `RuntimeException`"
+    answer: 0
+    explain: "The message is whatever the constructor passed to `super`, so it includes the attempt count. The handler's variable has the type `RuntimeException`, but the object is still a `RetryException`, so the pattern match succeeds and reads the field. Catching the broader type does not change what was thrown."
+  - type: mcq
+    prompt: "A method catches `SQLException` and throws your `OrderLookupException`. Which constructor keeps the database error available for debugging?"
+    options:
+      - "`OrderLookupException()`"
+      - "`OrderLookupException(String message)`"
+      - "`OrderLookupException(String message, Throwable cause)`"
+      - "None; the original exception is always kept automatically"
+    answer: 2
+    explain: "Only a constructor that receives the caught exception and passes it to `super` records it as the cause. Java never links a caught exception to a newly thrown one by itself."
+  - type: mcq
+    prompt: "A method receives a negative `quantity`, which its documentation forbids. What should it throw?"
+    options:
+      - "A new `NegativeQuantityException extends Exception`"
+      - "`IllegalArgumentException` with a message that includes the value"
+      - "`Error`"
+      - "Nothing; return `-1`"
+    answer: 1
+    explain: "A caller passing an invalid argument is a programming error, and `IllegalArgumentException` is the standard, immediately recognisable way to report it. A custom checked exception would force every correct caller to handle a bug they do not have."
+
+related: [checked-vs-unchecked, rethrowing-and-chaining, exception-handling-design, throw-statement]
+references:
+  - { label: "Exception — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Exception.html" }
+  - { label: "Throwable — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Throwable.html" }
+  - { label: "Throwing exceptions — dev.java", url: "https://dev.java/learn/exceptions/throwing/" }
+  - { label: "Unchecked exceptions: the controversy — dev.java", url: "https://dev.java/learn/exceptions/unchecked-exception-controversy/" }

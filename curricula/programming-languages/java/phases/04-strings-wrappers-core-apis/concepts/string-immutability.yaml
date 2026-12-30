@@ -1,0 +1,428 @@
+id: string-immutability
+title: "String immutability"
+summary: "Watch a String refuse to change: every method that looks like an edit builds a new object and leaves the original exactly as it was. Then see the four things Java gains from that rule."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Predict the value of a String variable after a method such as `toUpperCase` or `concat` is called on it."
+  - "Explain the difference between reassigning a variable and changing an object."
+  - "Give four reasons the designers made String immutable."
+  - "Distinguish a `final` variable from an immutable object."
+prerequisites: [string-internals]
+covers:
+  - r04.string-immutability
+  - n11.string-immutability
+  - n11.final-vs-immutability
+  - n11.custom-immutable-class
+
+why: |
+  A string is handed around more than any other value: into methods, into maps as a key, between threads, into the code that opens files and network connections. If any of those receivers could alter the text, every one of the others would have to worry about it. You would defensively copy strings everywhere, and bugs would appear far from their cause.
+
+  Java removes the whole problem with one rule: **once a String object exists, its characters never change**. Anything that looks like a modification produces a different object. Until that picture is automatic, code like `name.trim();` on a line of its own will keep surprising you.
+
+analogy: |
+  A string is a printed page, not a whiteboard. You cannot rub out a word on a printed page. If you want the same text in capitals, you print a second page; the first one is still in your hand, unchanged. You may throw the first page away, or point at the new one instead — but that is a decision about which page you hold, not a change to either page.
+
+  The page is the `String` object. Your hand is the variable. `toUpperCase()` is the printer.
+
+explain:
+  beginner: |
+    No method of `String` changes the string it is called on. `toUpperCase()`, `trim()`, `replace()`, `concat()` and `substring()` all **return a new string** and leave the original alone.
+
+    So this does nothing useful:
+
+    `name.toUpperCase();`
+
+    The upper-case string is created and immediately thrown away, because nothing holds on to it. To keep the result you must store it:
+
+    `name = name.toUpperCase();`
+
+    That line does not change the old string either. It makes the variable `name` point at the new one.
+  intermediate: |
+    Two different things can happen to a string variable, and only one of them is possible.
+
+    - **Reassignment** — the variable is made to refer to a different object. Always allowed, unless the variable is `final`.
+    - **Mutation** — the object the variable refers to is altered. Never possible for a `String`.
+
+    This is why passing a string to a method is safe. The method receives a copy of the reference. It can point its own copy somewhere else, but it has no way to alter the object, so the caller's string is guaranteed to be the same afterwards.
+
+    `final` and *immutable* are separate ideas. `final` is a property of a **variable**: it cannot be reassigned. Immutability is a property of an **object**: its state cannot change. A `final StringBuilder` can still be appended to; a non-final `String` variable can be pointed at another string, but no string it ever points at can be edited.
+
+    Methods are allowed to return the **same** object when the result would be identical. The documentation promises this for some: `concat("")`, `trim()` on a string with no surrounding whitespace, and `replace(char, char)` when the character does not occur all return `this`. A new object is created only when the content actually differs.
+  advanced: |
+    `String` is immutable by construction, not by convention. The class is `final`, so no subclass can add mutable behaviour. The `value` array is `private final` and is never handed out: `toCharArray()` and `getBytes()` return copies, and constructors that take an array copy it in. There are no setters.
+
+    The designers accepted the cost — a new object per change — for four concrete benefits:
+
+    - **Sharing.** Two variables can safely point at one object, which is what makes the string pool possible. If one holder could edit the text, every other holder would see the edit.
+    - **Hashing.** The hash code can be cached, and a string used as a `HashMap` key can never move to the wrong bucket by being edited after insertion.
+    - **Thread safety.** An object that cannot change needs no lock. A string can be read by any number of threads without synchronisation.
+    - **Security.** File paths, class names, host names and SQL text are strings. A check such as "is this path inside the allowed directory?" stays true afterwards, because the caller cannot alter the string between the check and its use.
+
+    Immutability is the same recipe you would use for your own value classes: a `final` class, `private final` fields, no mutators, and "wither" methods that return a new instance — or `this` when nothing would change. Records give you most of it for free.
+
+    Strong encapsulation (enforced by default since Java 17) also stops reflection from reaching `String.value` unless the JVM is started with an explicit `--add-opens java.base/java.lang=...` option, so even the old reflection trick for "modifying" a string no longer works out of the box.
+
+walkthrough:
+  title: "Three new strings, zero changes"
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            String name = "nexora";
+            name.toUpperCase();
+            System.out.println(name);
+            String upper = name.toUpperCase();
+            System.out.println(upper);
+            name = name.concat("!");
+            System.out.println(name);
+        }
+    }
+  steps:
+    - title: "One variable, one String"
+      body: "The literal `\"nexora\"` is an object in the string pool. `name` holds a reference to it."
+      lines: [3]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: name, type: String, ref: s1, state: new }
+        heap:
+          - { id: s1, type: String, value: "\"nexora\"", region: pool, state: new }
+    - title: "toUpperCase builds a second object"
+      body: "The method reads the characters of `\"nexora\"` and creates a brand-new string, `\"NEXORA\"`, on the heap. The original is not touched. The call's result is not stored anywhere."
+      lines: [4]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: name, type: String, ref: s1 }
+        heap:
+          - { id: s1, type: String, value: "\"nexora\"", region: pool }
+          - { id: tmp, type: String, value: "\"NEXORA\"", state: new, note: "nothing refers to it" }
+    - title: "The result was thrown away"
+      body: "`name` still points at the lower-case string, so that is what prints. The upper-case object has no reference to it: it is garbage, waiting for the collector."
+      lines: [5]
+      output: "nexora"
+      callout: { kind: warn, text: "A String method called on a line by itself is almost always a bug. The compiler does not warn you; a good IDE does." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: name, type: String, ref: s1, state: active }
+        heap:
+          - { id: s1, type: String, value: "\"nexora\"", region: pool, state: active }
+          - { id: tmp, type: String, value: "\"NEXORA\"", state: garbage, note: "unreachable" }
+    - title: "Keep the result in a variable"
+      body: "This time the new string is assigned to `upper`. Two variables, two separate objects. Nothing links them: changing which object one variable points at can never affect the other."
+      lines: [6]
+      output: "nexora"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: name, type: String, ref: s1 }
+              - { name: upper, type: String, ref: s2, state: new }
+        heap:
+          - { id: s1, type: String, value: "\"nexora\"", region: pool }
+          - { id: s2, type: String, value: "\"NEXORA\"", state: new }
+    - title: "Now the upper-case text prints"
+      body: "`upper` refers to the new object, so `NEXORA` is printed. `name` is still `nexora`."
+      lines: [7]
+      output: "nexora\nNEXORA"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: name, type: String, ref: s1 }
+              - { name: upper, type: String, ref: s2, state: active }
+        heap:
+          - { id: s1, type: String, value: "\"nexora\"", region: pool }
+          - { id: s2, type: String, value: "\"NEXORA\"", state: active }
+    - title: "Reassignment moves the arrow"
+      body: "`concat` creates a third string, `\"nexora!\"`. The assignment then makes `name` point at it. The variable changed; the original `\"nexora\"` object did not — it is still in the pool, intact."
+      lines: [8]
+      output: "nexora\nNEXORA"
+      callout: { kind: insight, text: "`name = name.concat(\"!\")` reads like an edit, but it is two steps: build a new object, then re-aim the reference." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: name, type: String, ref: s3, state: changed }
+              - { name: upper, type: String, ref: s2 }
+        heap:
+          - { id: s1, type: String, value: "\"nexora\"", region: pool, state: dim, note: "unchanged" }
+          - { id: s4, type: String, value: "\"!\"", region: pool, state: dim }
+          - { id: s2, type: String, value: "\"NEXORA\"" }
+          - { id: s3, type: String, value: "\"nexora!\"", state: new }
+    - title: "Three results, no modifications"
+      body: "The last line prints the newest string. Over the whole program three strings were created by method calls and not a single existing string was altered."
+      lines: [9]
+      output: "nexora\nNEXORA\nnexora!"
+      metrics:
+        - { label: "strings created by methods", value: "3" }
+        - { label: "strings modified", value: "0", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: name, type: String, ref: s3, state: active }
+              - { name: upper, type: String, ref: s2 }
+        heap:
+          - { id: s1, type: String, value: "\"nexora\"", region: pool, state: dim, note: "unchanged" }
+          - { id: s4, type: String, value: "\"!\"", region: pool, state: dim }
+          - { id: s2, type: String, value: "\"NEXORA\"" }
+          - { id: s3, type: String, value: "\"nexora!\"", state: active }
+
+examples:
+  - title: "A method cannot change the caller's String"
+    runnable: true
+    code: |
+      public class Main {
+          static void shout(String text) {
+              text = text.toUpperCase() + "!";
+          }
+
+          static void shout(StringBuilder text) {
+              text.append("!");
+          }
+
+          public static void main(String[] args) {
+              String greeting = "hello";
+              shout(greeting);
+              System.out.println(greeting);
+
+              StringBuilder mutable = new StringBuilder("hello");
+              shout(mutable);
+              System.out.println(mutable);
+          }
+      }
+    notes:
+      - { lines: "3", text: "This reassigns the method's own parameter. The caller's variable still points at the original object, and that object cannot be altered." }
+      - { lines: "7", text: "`StringBuilder` is mutable. `append` changes the one object both the caller and the method refer to." }
+      - { lines: "13", text: "Prints `hello`: the string passed in is guaranteed unchanged." }
+      - { lines: "17", text: "Prints `hello!`: the builder was changed inside the method." }
+    output: |
+      hello
+      hello!
+  - title: "final is about the variable, immutable is about the object"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              final StringBuilder builder = new StringBuilder("draft");
+              builder.append(" v2");
+              System.out.println(builder);
+
+              String text = "draft";
+              text = text.concat(" v2");
+              System.out.println(text);
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "`builder` is `final`, so it can never point at another builder — yet the builder object itself changes freely." }
+      - { lines: "7-8", text: "`text` is not `final`, so it can be re-aimed at a new string — yet no string object was ever changed." }
+    output: |
+      draft v2
+      draft v2
+  - title: "Writing your own immutable class the way String does it"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Label draft = new Label("report");
+              Label same = draft.withSuffix("");
+              Label changed = draft.withSuffix("-final");
+
+              System.out.println(draft == same);
+              System.out.println(draft == changed);
+              System.out.println(draft.text() + " " + changed.text());
+
+              String s = "report";
+              System.out.println(s.concat("") == s);
+          }
+      }
+
+      final class Label {
+          private final String text;
+
+          Label(String text) {
+              this.text = text;
+          }
+
+          String text() {
+              return text;
+          }
+
+          Label withSuffix(String suffix) {
+              if (suffix.isEmpty()) {
+                  return this;
+              }
+              return new Label(text + suffix);
+          }
+      }
+    notes:
+      - { lines: "16-17", text: "The recipe: a `final` class, `private final` state, no setters." }
+      - { lines: "27-32", text: "The \"modifying\" method returns `this` when nothing would change and a new object otherwise — exactly the contract of `String.concat`." }
+      - { lines: "12", text: "`concat` with an empty argument is documented to return the same object, so `==` is `true`." }
+    output: |
+      true
+      false
+      report report-final
+      true
+
+useCases:
+  - "Using strings as `HashMap` keys and `HashSet` elements without fear that a key changes after insertion."
+  - "Sharing configuration values, constants and cached text between threads without locks."
+  - "Validating a file path, URL or SQL fragment once and trusting that it is still the same text when it is used."
+  - "Designing your own value types (money, coordinates, identifiers) on the same model."
+
+mistakes:
+  - title: "Calling a method and ignoring the result"
+    detail: "`input.trim();` or `name.replace(\"-\", \"\");` on a line of its own creates the new string and discards it. The variable still holds the original text."
+    fix: "Assign the result: `input = input.trim();`, or use it directly in an expression."
+  - title: "Expecting a method to change the argument you passed"
+    detail: "A method that does `s = s + \"x\"` only re-aims its own parameter. The caller sees no difference."
+    fix: "Return the new string and let the caller assign it."
+  - title: "Believing final makes an object immutable"
+    detail: "`final List<String> names` or `final StringBuilder sb` can still be modified through their methods. `final` only prevents the variable from being pointed at a different object."
+    fix: "For real immutability use an immutable type (`String`, a record, `List.of(...)`), not just a `final` variable."
+  - title: "Keeping secrets in a String"
+    detail: "Because a string cannot be overwritten, a password held in one stays in memory until the garbage collector happens to reclaim it, and may be copied into heap dumps."
+    fix: "APIs that handle passwords use `char[]` (for example `Console.readPassword()`), which can be zeroed as soon as it has been used."
+
+bestPractices:
+  - "Read every String method as \"returns a new string\" and never call one without using the result."
+  - "Chain transformations in one expression: `raw.trim().toLowerCase()`."
+  - "Use `StringBuilder` when you really need text that changes many times."
+  - "Model your own small value types as immutable classes or records; they inherit all of the benefits listed here."
+  - "Do not synchronise access to strings that are shared between threads — there is nothing to protect."
+
+performance: |
+  Immutability trades allocation for safety. Each transformation allocates a new `String` and usually a new array, and copies the characters: O(n) per call. For a handful of operations this is negligible — short-lived objects are the cheapest thing a modern garbage collector handles.
+
+  It becomes a real cost only when you transform the same growing text repeatedly, such as appending in a loop, which is quadratic. That is the job of `StringBuilder`.
+
+security: |
+  Immutability closes a class of *time-of-check to time-of-use* bugs. Code that checks a string (a path, a host name, a class name) and then uses it can rely on the checked value still being the value used, even if the caller is hostile and keeps a reference.
+
+  The flip side is that sensitive text cannot be erased. Prefer `char[]` or `byte[]` for passwords and keys, clear the array after use, and keep secrets out of log messages and exception text, which are strings that live on.
+
+comparison:
+  title: "final variable versus immutable object"
+  columns: ["Question", "final variable", "Immutable object"]
+  rows:
+    - ["What is protected?", "The reference stored in the variable", "The state inside the object"]
+    - ["Can the variable point somewhere else?", "No", "Yes, unless it is also `final`"]
+    - ["Can the object's content change?", "Yes, if its class allows it", "No"]
+    - ["Example", "`final StringBuilder sb` — still appendable", "`String s` — re-assignable, never editable"]
+    - ["Checked by", "The compiler, at each assignment", "The design of the class"]
+
+interview:
+  - q: "Why is String immutable in Java?"
+    a: "Four reasons. It lets identical strings be shared safely, which is what makes the string pool possible. It lets the hash code be cached and keeps strings reliable as hash-map keys. It makes strings thread-safe without locking. And it is a security property: paths, class names and connection strings cannot be altered after they have been validated."
+  - q: "How does the String class enforce immutability?"
+    a: "The class is `final`, so it cannot be subclassed. Its character array is `private final` and never exposed — constructors copy incoming arrays and `toCharArray`/`getBytes` return copies. There are no methods that modify the array; every transforming method returns another `String`."
+  - q: "What is the difference between final and immutable?"
+    a: "`final` applies to a variable and stops it being reassigned. Immutable describes an object whose state cannot change. They are independent: `final StringBuilder sb` is a fixed reference to a mutable object, while `String s` is a re-assignable reference to an immutable one."
+  - q: "After `String s = \"a\"; s = s + \"b\";` how many String objects exist and was the first one modified?"
+    a: "The first object, `\"a\"`, was not modified; it is still in the pool, as is the literal `\"b\"`. The concatenation created a third string, `\"ab\"`, on the heap, and `s` now refers to it."
+  - q: "Why is char[] preferred over String for passwords?"
+    a: "A string cannot be cleared, so the password remains in memory until garbage collection and can leak through heap dumps or accidental logging. A `char[]` can be overwritten with zeros immediately after use."
+
+exercise:
+  title: "The clean-up that did nothing"
+  prompt: |
+    `normalise` is supposed to remove surrounding spaces and convert the text to lower case, but the program prints the input unchanged.
+
+    Fix the method so the program prints the expected output. Do not change `main`.
+  starter: |
+    public class Main {
+        static String normalise(String raw) {
+            raw.trim();
+            raw.toLowerCase();
+            return raw;
+        }
+
+        public static void main(String[] args) {
+            System.out.println("[" + normalise("  Asha@Nexora.DEV ") + "]");
+        }
+    }
+  expectedOutput: |
+    [asha@nexora.dev]
+  hints:
+    - "Neither call changes `raw`. Each returns a new string that is currently being discarded."
+    - "You can chain the calls and return the result directly: `return raw.trim().toLowerCase();`"
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String s = "abc";
+              s.replace('a', 'x');
+              s.concat("def");
+              System.out.println(s);
+          }
+      }
+    options:
+      - "xbcdef"
+      - "xbc"
+      - "abcdef"
+      - "abc"
+    answer: 3
+    explain: "Both methods return new strings, and both results are discarded. `s` still refers to the original `\"abc\"`. `xbcdef` would be right only if strings were edited in place."
+  - type: mcq
+    prompt: "Which statement about `final String title = \"Guide\";` is true?"
+    options:
+      - "`final` is what makes the string's characters unchangeable"
+      - "The variable cannot be reassigned, and — separately — the String object cannot be modified"
+      - "`title.toUpperCase()` will not compile"
+      - "The string is stored on the stack because it is final"
+    answer: 1
+    explain: "`final` only fixes which object the variable refers to. The characters are unchangeable because of how `String` is written, with or without `final`. Calling `toUpperCase()` is fine: it returns a new string."
+  - type: mcq
+    prompt: "Why does the string pool depend on immutability?"
+    options:
+      - "Immutable objects are stored in a faster part of memory"
+      - "Pooled strings are shared by many references, so an edit through one would silently change the text seen through all the others"
+      - "Only immutable objects can be compared with `==`"
+      - "The garbage collector cannot move mutable objects"
+    answer: 1
+    explain: "Sharing is only safe when no holder can change the shared thing. If `\"yes\"` could be edited through one variable, every other use of the literal `\"yes\"` in the program would change too."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static void addSuffix(String s) {
+              s = s + "_v2";
+          }
+
+          public static void main(String[] args) {
+              String file = "report";
+              addSuffix(file);
+              System.out.println(file);
+          }
+      }
+    options:
+      - "report_v2"
+      - "report"
+      - "_v2"
+      - "It does not compile"
+    answer: 1
+    explain: "`addSuffix` re-aims its own parameter at a new string. The caller's variable `file` is a separate reference and still points at `\"report\"`, which cannot be altered."
+
+related: [string-pool, stringbuilder, string-concatenation]
+references:
+  - { label: "String — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" }
+  - { label: "The Java Language Specification, §4.3.3: The Class String", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html#jls-4.3.3" }
+  - { label: "JEP 403: Strongly Encapsulate JDK Internals", url: "https://openjdk.org/jeps/403" }

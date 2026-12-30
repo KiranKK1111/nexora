@@ -1,0 +1,14 @@
+id: "annotations"
+title: "Annotations"
+summary: "Annotations attach metadata to code without changing what it does by themselves. Use the built-in ones (`@Override`, `@Deprecated`, `@SuppressWarnings`, `@FunctionalInterface`, `@SafeVarargs`) and read the meta-annotations that govern every annotation: `@Retention`, `@Target`, `@Inherited`, `@Documented` and `@Repeatable`."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Explain what the compiler checks for each built-in annotation."
+  - "Predict from `@Retention` whether an annotation is visible in source only, in the class file or at run time."
+  - "Read `@Target` to say where an annotation may be placed, including type-use positions."
+prerequisites: []
+covers:
+  - "r12.annotations"

@@ -1,0 +1,526 @@
+id: association-aggregation-composition
+title: "Association, aggregation and composition"
+summary: "Three strengths of HAS-A. Watch in memory how a shared part outlives the objects that refer to it, while an owned part disappears together with its owner."
+classification: core
+difficulty: intermediate
+minutes: 22
+status: interactive
+objectives:
+  - "Define association, aggregation and composition and give an example of each."
+  - "Tell aggregation from composition by asking who creates the part and whether it can be shared."
+  - "Trace which objects become unreachable when a whole is dropped."
+  - "Use a defensive copy to turn accidental sharing into real ownership."
+prerequisites: [is-a-and-has-a, object-references, constructors]
+covers:
+  - r03.association
+  - r03.aggregation
+  - r03.composition
+  - n06.composition-vs-aggregation
+
+why: |
+  "A has a B" is written the same way every time: a field in A that refers to a B. But the field does not say how the two objects relate. A team has players, and those players exist before the team is formed and after it is dissolved. An order has line items, and a line item makes no sense outside its order. Both are a field.
+
+  The difference matters for correctness. If two objects share a part and one of them changes it, the other sees the change. If an object believes it owns a part that someone else also holds, its rules can be broken behind its back. Naming the three relationships gives you the questions to ask before writing the field.
+
+analogy: |
+  A doctor and a patient know each other, and neither is part of the other: that is plain **association**.
+
+  A football club has players. The players were people before they joined, may also play for a national side, and carry on when the club folds: that is **aggregation**, a whole made of parts it does not own.
+
+  A house has rooms. The rooms were built as part of that house, belong to no other house, and are gone when the house is demolished: that is **composition**, a whole that owns its parts.
+
+explain:
+  beginner: |
+    All three relationships mean that one object holds a reference to another. They differ in how strongly the two belong together.
+
+    - **Association**: two objects know about each other and work together. Neither owns the other. A doctor treats a patient.
+    - **Aggregation**: a "whole" refers to "parts" that can exist without it. The parts are made somewhere else and handed in. A team and its players.
+    - **Composition**: a "whole" creates its own parts and nobody else has them. When the whole is gone, so are the parts. A house and its rooms.
+
+    A quick way to tell the last two apart: who wrote `new` for the part? If the part was created outside and passed in, it is aggregation. If the whole created it for itself, it is composition.
+  intermediate: |
+    Java has no keyword for any of this. Association, aggregation and composition all compile to a field holding a reference. The distinction is a matter of design, about **ownership** and **lifetime**, and you enforce it through how you write the class.
+
+    Aggregation in code: the part arrives through a constructor or method parameter and the whole stores that reference. The caller still has its own reference, so the part can be used elsewhere and shared between several wholes. Any change to the part is visible through every reference to it.
+
+    Composition in code: the whole creates the part itself, keeps it in a private field and never gives the reference away. No other object can reach the part, so nothing else can change it, and the moment the whole becomes unreachable the part does too. The garbage collector then reclaims both.
+
+    Composition is the stronger guarantee and the one encapsulation needs: an object can only promise things about state it alone controls. When a part must come from outside but should still be owned, make a **defensive copy**: store a copy of what you were given, so the caller's reference and yours point at different objects.
+
+    Association is the general term; aggregation and composition are the two special cases where one side is a whole. Association can run in one direction (an order knows its customer) or both (a student knows their courses and each course knows its students).
+  advanced: |
+    The terms come from UML, where aggregation is drawn with a hollow diamond and composition with a filled one. UML's own authors describe plain aggregation as having almost no precise meaning beyond "whole and part"; composition is the one with real semantics: a part belongs to exactly one whole at a time and the whole is responsible for its lifetime. In practice the useful question is simply *who owns this object?*
+
+    In a garbage-collected language "the part dies with the whole" is a statement about reachability, not about destruction. Nothing is destroyed at the moment the whole is dropped; the part merely becomes unreachable and is reclaimed at some later collection. If the composed part holds a resource that must be released promptly, such as a file or a network connection, the whole must release it explicitly, typically by offering a `close` method that closes its parts.
+
+    Ownership leaks in ways the type system does not catch: a getter that returns the internal list, a constructor that stores the caller's array, an inner object that hands out `this`. Each turns intended composition into aggregation. Immutable parts remove the issue, since sharing something that cannot change is harmless, which is why value types such as `String` are never copied defensively.
+
+    Bidirectional associations need both ends kept consistent, and they create reference cycles. Cycles are no problem for Java's tracing garbage collectors, which reclaim unreachable objects regardless of how they refer to one another, but they do complicate `toString`, `equals` and serialization, each of which can recurse forever around the loop.
+
+walkthrough:
+  title: "Shared parts and owned parts in memory"
+  intro: "A player is created outside the teams that use her. An engine is created inside its car."
+  code: |
+    class Player {
+        String name;
+
+        Player(String name) {
+            this.name = name;
+        }
+    }
+
+    class Team {
+        Player captain;
+
+        Team(Player captain) {
+            this.captain = captain;
+        }
+    }
+
+    class Engine {
+        int power = 90;
+    }
+
+    class Car {
+        private Engine engine;
+
+        Car() {
+            engine = new Engine();
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Player asha = new Player("Asha");
+            Team club = new Team(asha);
+            Team national = new Team(asha);
+            Car car = new Car();
+
+            club = null;
+            car = null;
+        }
+    }
+  steps:
+    - title: "A Player exists on its own"
+      body: "`main` creates a `Player` and keeps a reference to her in `asha`. No team is involved yet: this object has a life of its own."
+      lines: [31]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: asha, type: Player, ref: p1, state: new }
+        heap:
+          - id: p1
+            type: Player
+            state: new
+            fields:
+              - { name: name, ref: s1 }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "A Team is handed the existing Player"
+      body: "The `Team` constructor receives the reference and stores it. No new `Player` is made: `club.captain` and `asha` point at the same object. The team refers to a part it did not create. This is **aggregation**."
+      lines: [32, 13]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: asha, type: Player, ref: p1 }
+              - { name: club, type: Team, ref: t1, state: new }
+        heap:
+          - id: p1
+            type: Player
+            fields:
+              - { name: name, ref: s1 }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+          - id: t1
+            type: Team
+            state: new
+            fields:
+              - { name: captain, ref: p1 }
+    - title: "A second Team shares the same Player"
+      body: "The national team is given the same reference. Three arrows now reach one `Player`. A change made through any of them, such as renaming her, is seen through all of them."
+      lines: [33]
+      callout: { kind: insight, text: "An aggregated part can be shared. That is its strength and its risk." }
+      metrics:
+        - { label: "references to the Player", value: "3", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: asha, type: Player, ref: p1 }
+              - { name: club, type: Team, ref: t1 }
+              - { name: national, type: Team, ref: t2, state: new }
+        heap:
+          - id: p1
+            type: Player
+            state: active
+            fields:
+              - { name: name, ref: s1 }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+          - id: t1
+            type: Team
+            fields:
+              - { name: captain, ref: p1 }
+          - id: t2
+            type: Team
+            state: new
+            fields:
+              - { name: captain, ref: p1 }
+    - title: "A Car builds its own Engine"
+      body: "`new Car()` runs a constructor that itself calls `new Engine()` and stores the result in a private field. `main` never sees the engine. Exactly one arrow leads to it, and that arrow starts inside the car. This is **composition**."
+      lines: [34, 25]
+      metrics:
+        - { label: "references to the Engine", value: "1", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: asha, type: Player, ref: p1 }
+              - { name: club, type: Team, ref: t1 }
+              - { name: national, type: Team, ref: t2 }
+              - { name: car, type: Car, ref: c1, state: new }
+        heap:
+          - id: p1
+            type: Player
+            fields:
+              - { name: name, ref: s1 }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+          - id: t1
+            type: Team
+            fields:
+              - { name: captain, ref: p1 }
+          - id: t2
+            type: Team
+            fields:
+              - { name: captain, ref: p1 }
+          - id: c1
+            type: Car
+            state: new
+            fields:
+              - { name: engine, ref: e1 }
+          - id: e1
+            type: Engine
+            state: new
+            fields:
+              - { name: power, value: "90" }
+    - title: "Drop a Team: the Player survives"
+      body: "`club = null` removes the only reference to the first `Team`, so that object is unreachable and can be collected. Its captain is not: `asha` and the national team still refer to her."
+      lines: [36]
+      metrics:
+        - { label: "references to the Player", value: "2" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: asha, type: Player, ref: p1 }
+              - { name: club, type: Team, value: "null", state: changed }
+              - { name: national, type: Team, ref: t2 }
+              - { name: car, type: Car, ref: c1 }
+        heap:
+          - id: p1
+            type: Player
+            state: active
+            fields:
+              - { name: name, ref: s1 }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+          - id: t1
+            type: Team
+            state: garbage
+            fields:
+              - { name: captain, ref: p1 }
+          - id: t2
+            type: Team
+            fields:
+              - { name: captain, ref: p1 }
+          - id: c1
+            type: Car
+            fields:
+              - { name: engine, ref: e1 }
+          - id: e1
+            type: Engine
+            fields:
+              - { name: power, value: "90" }
+    - title: "Drop the Car: the Engine goes with it"
+      body: "`car = null` makes the `Car` unreachable. The only reference to the `Engine` was inside that car, so the engine is unreachable too. Nobody had to delete it: an owned part cannot outlive its owner."
+      lines: [37]
+      callout: { kind: insight, text: "Same kind of arrow in both cases. What differs is who else holds one." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: asha, type: Player, ref: p1 }
+              - { name: club, type: Team, value: "null" }
+              - { name: national, type: Team, ref: t2 }
+              - { name: car, type: Car, value: "null", state: changed }
+        heap:
+          - id: p1
+            type: Player
+            fields:
+              - { name: name, ref: s1 }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+          - id: t1
+            type: Team
+            state: garbage
+            fields:
+              - { name: captain, ref: p1 }
+          - id: t2
+            type: Team
+            fields:
+              - { name: captain, ref: p1 }
+          - id: c1
+            type: Car
+            state: garbage
+            fields:
+              - { name: engine, ref: e1 }
+          - id: e1
+            type: Engine
+            state: garbage
+            fields:
+              - { name: power, value: "90" }
+
+examples:
+  - title: "Aggregation: one part seen through two wholes"
+    runnable: true
+    code: |
+      class Player {
+          String name;
+
+          Player(String name) {
+              this.name = name;
+          }
+      }
+
+      class Team {
+          private String label;
+          private Player captain;
+
+          Team(String label, Player captain) {
+              this.label = label;
+              this.captain = captain;
+          }
+
+          String describe() {
+              return label + " captain: " + captain.name;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Player asha = new Player("Asha");
+              Team club = new Team("Club", asha);
+              Team national = new Team("National", asha);
+
+              asha.name = "Asha K";
+              System.out.println(club.describe());
+              System.out.println(national.describe());
+          }
+      }
+    notes:
+      - { lines: "13-16", text: "The team stores the reference it was given. It does not create a player." }
+      - { lines: "26-27", text: "The same player object is handed to two teams." }
+      - { lines: "29", text: "One change, made through the variable in `main`." }
+      - { lines: "30-31", text: "Both teams show it, because both hold a reference to that one object." }
+    output: |
+      Club captain: Asha K
+      National captain: Asha K
+  - title: "Composition: parts created and kept inside"
+    runnable: true
+    code: |
+      class LineItem {
+          String product;
+          int quantity;
+
+          LineItem(String product, int quantity) {
+              this.product = product;
+              this.quantity = quantity;
+          }
+      }
+
+      class Order {
+          private LineItem[] items = new LineItem[3];
+          private int count;
+
+          void add(String product, int quantity) {
+              items[count] = new LineItem(product, quantity);
+              count++;
+          }
+
+          int totalQuantity() {
+              int total = 0;
+              for (int i = 0; i < count; i++) {
+                  total += items[i].quantity;
+              }
+              return total;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Order order = new Order();
+              order.add("pen", 3);
+              order.add("ink", 2);
+              System.out.println(order.totalQuantity());
+          }
+      }
+    notes:
+      - { lines: "12", text: "The order's own storage, private to it." }
+      - { lines: "15-18", text: "The caller passes plain values. The `LineItem` is created here, inside the order, and its reference never leaves." }
+      - { lines: "32-33", text: "`main` cannot obtain a `LineItem`, so it cannot change one behind the order's back." }
+    output: |
+      5
+  - title: "Association in both directions"
+    runnable: false
+    code: |
+      class Student {
+          private Course[] enrolled;
+      }
+
+      class Course {
+          private Student[] roster;
+      }
+    notes:
+      - { lines: "2", text: "A student knows the courses they take." }
+      - { lines: "6", text: "A course knows its students. Neither is a part of the other and neither owns the other: this is plain association." }
+
+useCases:
+  - "Aggregation: a department and its employees, a playlist and its songs, a shopping cart and the catalogue products it refers to."
+  - "Composition: an order and its line items, a document and its paragraphs, a game board and its squares."
+  - "Association: a doctor and a patient, an order and the customer who placed it."
+  - "Deciding whether a constructor should copy what it is given or keep the caller's reference."
+
+mistakes:
+  - title: "Sharing by accident"
+    detail: "A constructor that stores the array or object it receives leaves the caller holding a reference to the same thing. The class looks as if it owns the data, and the caller can still change it."
+    fix: "If the object should own the part, copy it on the way in, or create the part internally from plain values."
+  - title: "Handing out an owned part"
+    detail: "A getter that returns the internal array or list turns composition into aggregation: now outside code holds a reference too."
+    fix: "Return a copy or an unmodifiable view, or offer methods that answer the caller's question without exposing the part."
+  - title: "Looking for a keyword"
+    detail: "There is no syntax in Java that marks a field as aggregated or composed. Reading the field declaration alone cannot tell you which it is."
+    fix: "Look at where the part is created and who else can hold a reference to it."
+  - title: "Assuming the part is destroyed at once"
+    detail: "When the whole becomes unreachable, the part is only *eligible* for garbage collection. If it holds an open file or connection, that stays open until someone closes it."
+    fix: "Give the whole a method that releases the resources of its parts, and call it."
+
+bestPractices:
+  - "For every field that holds an object, decide who owns it and write the class accordingly."
+  - "Prefer composition for state an object's rules depend on."
+  - "Use aggregation deliberately, when sharing is the point."
+  - "Make shared parts immutable where possible: sharing something that cannot change is always safe."
+  - "Keep one side in charge of a two-way association, so the two ends cannot disagree."
+
+comparison:
+  title: "Three strengths of HAS-A"
+  columns: ["Aspect", "Association", "Aggregation", "Composition"]
+  rows:
+    - ["Meaning", "Objects know and use each other", "A whole refers to independent parts", "A whole owns its parts"]
+    - ["Who creates the part", "Either side, or neither", "Someone outside the whole", "The whole itself"]
+    - ["Can the part be shared", "Yes", "Yes", "No"]
+    - ["Part without the whole", "Carries on", "Carries on", "Unreachable once the whole is"]
+    - ["Example", "Doctor and patient", "Team and players", "House and rooms"]
+
+interview:
+  - q: "What is the difference between aggregation and composition?"
+    a: "Both are whole–part forms of HAS-A. In aggregation the part exists independently: it is created outside, may be shared by several wholes and survives when a whole goes away. In composition the whole creates and exclusively owns the part, so the part's lifetime is bound to the whole's."
+  - q: "How does Java distinguish them in code?"
+    a: "It does not; both are a field holding a reference. The distinction is a design decision enforced by how the class is written. Composition means creating the part internally, or copying what is passed in, and never exposing the reference. Aggregation means storing a reference the caller also keeps."
+  - q: "What does it mean in Java that a composed part dies with its owner?"
+    a: "It means the part becomes unreachable at the same time, because the owner held the only reference. The garbage collector reclaims it at some later point. There is no deterministic destruction, so resources held by parts must be released explicitly."
+  - q: "How are association, aggregation and composition related?"
+    a: "Association is the general relationship: objects of two classes are connected and collaborate. Aggregation is an association with a whole–part meaning where the parts are independent. Composition is a stronger aggregation where the whole owns the parts and controls their lifetime."
+
+exercise:
+  title: "Own your songs"
+  prompt: |
+    `Playlist` stores the array it is given, so it shares that array with `main`. When `main` later overwrites the first element, the playlist changes too and the program prints `Static noise`.
+
+    Change the `Playlist` constructor so the playlist owns its own copy of the songs. `main` must stay as it is, and the program must print `Dawn`.
+  starter: |
+    class Playlist {
+        private String[] songs;
+
+        Playlist(String[] songs) {
+            this.songs = songs;
+        }
+
+        String first() {
+            return songs[0];
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            String[] picks = {"Dawn", "Tide", "Ember"};
+            Playlist playlist = new Playlist(picks);
+
+            picks[0] = "Static noise";
+            System.out.println(playlist.first());
+        }
+    }
+  expectedOutput: |
+    Dawn
+  hints:
+    - "The problem is on the line `this.songs = songs;`: two variables, one array."
+    - "`songs.clone()` returns a new array with the same elements."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which situation is composition?"
+    options:
+      - "A `Library` is given `Member` objects that were created elsewhere and are also used by a `Gym`"
+      - "A `Book` creates its own `Chapter` objects in its constructor and never exposes them"
+      - "A `Teacher` method receives a `Student` parameter and reads its name"
+      - "A `Cat` class extends an `Animal` class"
+    answer: 1
+    explain: "Composition means the whole creates its parts and is the only holder of them. Members shared with a gym are aggregation, a parameter used briefly is plain association, and `extends` is IS-A, not HAS-A at all."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Wheel {
+          int pressure = 30;
+      }
+
+      class Bike {
+          Wheel front;
+
+          Bike(Wheel front) {
+              this.front = front;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Wheel spare = new Wheel();
+              Bike a = new Bike(spare);
+              Bike b = new Bike(spare);
+              a.front.pressure = 10;
+              System.out.println(b.front.pressure);
+          }
+      }
+    options:
+      - "30"
+      - "10"
+      - "0"
+      - "It throws a NullPointerException"
+    answer: 1
+    explain: "Both bikes were given the same `Wheel`, so `a.front` and `b.front` are two references to one object. Lowering the pressure through `a` is visible through `b`. It would print 30 only if each bike created or copied its own wheel."
+  - type: mcq
+    prompt: "In the walkthrough, why does the `Engine` become unreachable when `car` is set to `null`, while the `Player` stays reachable when `club` is set to `null`?"
+    options:
+      - "Because `engine` is declared `private` and `captain` is not"
+      - "Because the car held the only reference to its engine, while other references to the player still exist"
+      - "Because `Engine` has a primitive field and `Player` has a `String` field"
+      - "Because Java destroys composed objects immediately but not aggregated ones"
+    answer: 1
+    explain: "Reachability is the whole story: an object is garbage when no chain of references leads to it. `private` helps keep the engine's reference from spreading, but it is the absence of other references, not the keyword, that makes the engine unreachable."
+
+related: [is-a-and-has-a, object-references, encapsulation, immutable-objects, object-cloning, coupling-and-cohesion]
+references:
+  - { label: "JLS §12.6 — Unreachable objects and finalization", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.6" }
+  - { label: "Classes and objects — dev.java", url: "https://dev.java/learn/classes-objects/" }
+  - { label: "Secure Coding Guidelines for Java SE — mutability", url: "https://www.oracle.com/java/technologies/javase/seccodeguide.html" }

@@ -1,0 +1,15 @@
+id: "jar-war-ear-archives"
+title: "JAR, WAR and EAR archives"
+summary: "Three packaging formats, each a zip file with a required layout: a JAR for classes and libraries, a WAR for a web application with its `WEB-INF` directory, and an EAR bundling WARs and JARs for an application server. Most new services ship as one executable JAR, and EAR survives in older estates."
+classification: "core"
+difficulty: "beginner"
+minutes: 15
+status: "outline"
+objectives:
+  - "Describe the internal layout of a WAR and where classes, libraries and the deployment descriptor go."
+  - "Explain what an EAR contains and which kind of server can deploy it."
+  - "Choose between an executable JAR and a WAR for a new service and justify the choice."
+prerequisites:
+  - "web-servers-and-application-servers"
+covers:
+  - "n02.jar-vs-war-vs-ear"

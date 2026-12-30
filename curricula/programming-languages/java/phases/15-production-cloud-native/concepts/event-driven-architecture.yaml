@@ -1,0 +1,16 @@
+id: "event-driven-architecture"
+title: "Event-driven architecture"
+summary: "Services announce facts (\"order placed\") and other services react, without the publisher knowing who listens. Covers events versus commands, notification versus state-carrying events, schema evolution, and living with eventual consistency."
+classification: "core"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Distinguish an event from a command and name each correctly."
+  - "Compare thin notification events with events that carry the state consumers need."
+  - "Version event schemas so that old and new consumers keep working."
+  - "Explain eventual consistency to a product owner and design the user experience around it."
+prerequisites:
+  - "kafka-fundamentals"
+covers:
+  - "r15.event-driven-architecture"

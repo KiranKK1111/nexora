@@ -1,0 +1,489 @@
+id: object-type-casting
+title: "Object type casting and instanceof"
+summary: "A cast changes the type of the reference you look through, never the object. See one object viewed as two types, a safe downcast, a failed one, and how `instanceof` tests before you cast."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Distinguish upcasting from downcasting and say which one needs an explicit cast."
+  - "Apply the three checks a cast goes through: two by the compiler, one by the JVM."
+  - "Explain why a cast changes which members you can name but not which overridden method runs."
+  - "Use `instanceof`, including its pattern form, to downcast without risking `ClassCastException`."
+prerequisites: [inheritance, object-references, runtime-polymorphism, method-and-variable-hiding]
+covers:
+  - n06.object-type-casting
+
+why: |
+  Polymorphism lets you hold a `Dog` in a variable of type `Animal`, and that is usually what you want: the code works for every animal. The price is that through an `Animal` variable you can call only what every animal has. Sometimes you know more: this particular animal is a dog, and you need `fetch()`.
+
+  A **cast** tells the compiler to treat a reference as a more specific type. Because the compiler cannot always know whether you are right, the JVM checks at run time and stops the program if you are not. `instanceof` lets you ask first.
+
+analogy: |
+  A television can be operated with the basic remote that works for every device, or with its own full remote. Swapping remotes does nothing to the television: it is the same set with the same abilities. The basic remote simply has no button for the smart-TV menu.
+
+  The television is the object. The remote is the reference type. Upcasting is picking up the basic remote; downcasting is picking up the full one. If the device in front of you is in fact a radio, the TV remote does not work, and Java tells you so with a `ClassCastException` instead of letting you press buttons that do not exist.
+
+explain:
+  beginner: |
+    Every reference has two types attached to it:
+
+    - the **declared type** of the variable, which decides what you are allowed to write after the dot;
+    - the **actual type** of the object it refers to, fixed when the object was created with `new`.
+
+    **Upcasting** means treating an object as its parent type: `Animal animal = dog;`. It is always safe, because every dog is an animal, and Java does it for you with no special syntax.
+
+    **Downcasting** goes the other way: `Dog d = (Dog) animal;`. You must write the cast in parentheses, because not every animal is a dog. If the object really is a `Dog`, the cast succeeds. If it is something else, such as a `Cat`, the program stops with a `ClassCastException`.
+
+    To be safe, ask before casting: `if (animal instanceof Dog d) { d.fetch(); }`. The `if` is true only when the object is a dog, and `d` is then ready to use as a `Dog`.
+  intermediate: |
+    The general form is `A a = (C) b;`. Three checks apply.
+
+    - **Compile time, check 1: are the types related?** The declared type of `b` and the type `C` must be in a parent–child relationship in one direction or the other (or one must be an interface that the other could implement). Casting between unrelated classes, such as `Dog` to `Cat` or `String` to `Integer`, is rejected: `incompatible types`.
+    - **Compile time, check 2: does the result fit?** `C` must be assignable to `A`: the same type or a subtype.
+    - **Run time, check 3: is the object really a `C`?** The JVM looks at the actual class of the object. If it is `C` or a subclass of `C`, the cast succeeds; otherwise it throws `ClassCastException`. A `null` reference passes any cast and stays `null`.
+
+    **A cast never changes the object.** No conversion happens and no new object is made. The result is the same reference, seen through a different type. Two consequences follow:
+
+    - *Which members you may name* depends on the reference type, so after an upcast `animal.fetch()` does not compile.
+    - *Which overridden instance method runs* depends on the object, so `((Animal) dog).sound()` still runs `Dog`'s version. Fields and static methods are different: they are chosen by the reference type, as the lesson on hiding showed, so a cast does change which hidden field you read.
+
+    **`instanceof`** returns `true` when the object is an instance of the given type or of any subtype, and `false` for `null`. Since Java 16 the **pattern** form `x instanceof Dog d` tests, casts and declares `d` in one step. The variable `d` is in scope only where the test is known to have succeeded, including after `&&`: `if (x instanceof Dog d && d.isHungry())`.
+  advanced: |
+    Upcasts cost nothing: they exist only for the compiler. A downcast compiles to the `checkcast` instruction and `instanceof` to `instanceof`; both compare the object's class against the target type. HotSpot makes this cheap with a per-class display of supertypes for class targets and a small cache for interface targets, and the JIT removes checks it can prove from type profiles.
+
+    When a class is not `final`, the compiler accepts a cast from it to any **interface**, even one it does not implement, because some subclass might implement it. A cast from a `final` class to an interface it does not implement is rejected at compile time, and sealed hierarchies (Java 17) let the compiler rule out more impossible casts.
+
+    Arrays are covariant: a `Dog[]` can be upcast to `Animal[]`. Storing a `Cat` through that reference compiles and fails at run time with `ArrayStoreException`. Generics made the opposite choice (a `List<Dog>` is not a `List<Animal>`) and, because of type erasure, a cast to a parameterized type such as `(List<String>) obj` can only be checked as `List`; the compiler flags it as unchecked.
+
+    Frequent downcasting is a design smell. A chain of `if (x instanceof A) ... else if (x instanceof B) ...` usually means the behaviour belongs in an overridden method. Where the set of types is closed and the operation really is external to them, modern Java offers a checked alternative: pattern matching for `switch` (Java 21) over a sealed hierarchy, with the compiler verifying that every case is covered.
+
+    `instanceof` is also the standard first step of an `equals` method. Using it there (as opposed to comparing `getClass()`) allows subclasses to be equal to parent instances, which is sometimes wanted and sometimes a symmetry bug; the lesson on `equals` and `hashCode` discusses the choice.
+
+walkthrough:
+  title: "One object, several views"
+  intro: "Watch the type written next to each variable. The object's own type, in its header, never changes."
+  code: |
+    class Animal {
+        void eat() {
+            System.out.println("eating");
+        }
+    }
+
+    class Dog extends Animal {
+        void fetch() {
+            System.out.println("fetching");
+        }
+    }
+
+    class Cat extends Animal {
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Dog dog = new Dog();
+            Animal animal = dog;
+            animal.eat();
+            Dog again = (Dog) animal;
+            again.fetch();
+            Animal other = new Cat();
+            if (other instanceof Dog d) {
+                d.fetch();
+            } else {
+                System.out.println("not a dog");
+            }
+        }
+    }
+  steps:
+    - title: "A Dog object, seen as a Dog"
+      body: "`new Dog()` creates an object whose actual type is `Dog`, now and for as long as it exists. The variable `dog` has the declared type `Dog`, so both `eat()` and `fetch()` can be called through it."
+      lines: [18]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: dog, type: Dog, ref: o1, state: new }
+        heap:
+          - { id: o1, type: Dog, state: new, note: "actual type: Dog" }
+    - title: "Upcast: the same object as an Animal"
+      body: "No cast syntax is needed because every `Dog` is an `Animal`. The reference is copied; the object is untouched. Through `animal` only the members of `Animal` can be named: `animal.fetch()` would not compile."
+      lines: [19]
+      callout: { kind: insight, text: "The variable's type limits what you may call. It does not change what the object is." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: dog, type: Dog, ref: o1 }
+              - { name: animal, type: Animal, ref: o1, state: new }
+        heap:
+          - { id: o1, type: Dog, note: "actual type: Dog" }
+    - title: "Calling through the Animal view"
+      body: "`eat()` is declared in `Animal`, so the compiler accepts the call. At run time the method is looked up starting from the object's actual class, `Dog`, which inherits it."
+      lines: [20, 2, 3]
+      output: "eating"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: dog, type: Dog, ref: o1 }
+              - { name: animal, type: Animal, ref: o1, state: active }
+        heap:
+          - { id: o1, type: Dog, state: active, note: "actual type: Dog" }
+    - title: "Downcast: the JVM checks the object"
+      body: "`(Dog) animal` asks for a `Dog` view. The compiler allows it because `Dog` is a subclass of `Animal`. At run time the JVM inspects the object, finds that it really is a `Dog`, and lets the cast succeed. `again` is a third reference to the same object."
+      lines: [21]
+      metrics:
+        - { label: "run-time check", value: "object is a Dog: pass", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: dog, type: Dog, ref: o1 }
+              - { name: animal, type: Animal, ref: o1 }
+              - { name: again, type: Dog, ref: o1, state: new }
+        heap:
+          - { id: o1, type: Dog, state: active, note: "actual type: Dog" }
+    - title: "The Dog view allows fetch() again"
+      body: "`again` has the declared type `Dog`, so `fetch()` can be named. Nothing was converted: it is the object created on line 18."
+      lines: [22, 8, 9]
+      output: "eating\nfetching"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: dog, type: Dog, ref: o1 }
+              - { name: animal, type: Animal, ref: o1 }
+              - { name: again, type: Dog, ref: o1, state: active }
+        heap:
+          - { id: o1, type: Dog, state: active, note: "actual type: Dog" }
+    - title: "A different object behind an Animal variable"
+      body: "`other` also has the declared type `Animal`, but the object it refers to was created as a `Cat`. From the variable's type alone, the compiler cannot tell this case from the previous one."
+      lines: [23]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: dog, type: Dog, ref: o1 }
+              - { name: animal, type: Animal, ref: o1 }
+              - { name: again, type: Dog, ref: o1 }
+              - { name: other, type: Animal, ref: o2, state: new }
+        heap:
+          - { id: o1, type: Dog, state: dim, note: "actual type: Dog" }
+          - { id: o2, type: Cat, state: new, note: "actual type: Cat" }
+    - title: "instanceof asks before casting"
+      body: "`other instanceof Dog d` performs the same check a cast would, but answers `false` instead of failing. The object is a `Cat`, so the `else` branch runs and `d` is never created."
+      lines: [24, 26, 27]
+      output: "eating\nfetching\nnot a dog"
+      callout: { kind: warn, text: "Writing `(Dog) other` here compiles, and throws `ClassCastException` when it runs." }
+      metrics:
+        - { label: "run-time check", value: "object is a Cat: false", tone: rose }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: dog, type: Dog, ref: o1 }
+              - { name: animal, type: Animal, ref: o1 }
+              - { name: again, type: Dog, ref: o1 }
+              - { name: other, type: Animal, ref: o2, state: active }
+        heap:
+          - { id: o1, type: Dog, state: dim, note: "actual type: Dog" }
+          - { id: o2, type: Cat, state: active, note: "actual type: Cat" }
+
+examples:
+  - title: "A cast does not change which overridden method runs"
+    runnable: true
+    code: |
+      class Shape {
+          String name() {
+              return "shape";
+          }
+      }
+
+      class Circle extends Shape {
+          @Override
+          String name() {
+              return "circle";
+          }
+
+          int radius() {
+              return 5;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Circle circle = new Circle();
+              Shape shape = (Shape) circle;
+
+              System.out.println(shape.name());
+              System.out.println(shape == circle);
+              System.out.println(((Circle) shape).radius());
+          }
+      }
+    notes:
+      - { lines: "21", text: "An explicit upcast. It is allowed but unnecessary: `Shape shape = circle;` means the same." }
+      - { lines: "23", text: "The object is still a `Circle`, so the overriding method runs. The cast changed the view, not the behaviour." }
+      - { lines: "24", text: "Both variables hold the same reference." }
+      - { lines: "25", text: "`radius()` is not visible through `Shape`. The downcast, in its own parentheses, brings it back." }
+    output: |
+      circle
+      true
+      5
+  - title: "Testing and casting in one step with a pattern"
+    runnable: true
+    code: |
+      class Vehicle {
+      }
+
+      class Truck extends Vehicle {
+          int loadTonnes = 12;
+      }
+
+      class Bike extends Vehicle {
+      }
+
+      public class Main {
+          static String describe(Vehicle vehicle) {
+              if (vehicle instanceof Truck truck && truck.loadTonnes > 10) {
+                  return "heavy truck carrying " + truck.loadTonnes + " t";
+              }
+              if (vehicle instanceof Bike) {
+                  return "bike";
+              }
+              return "some vehicle";
+          }
+
+          public static void main(String[] args) {
+              Vehicle[] fleet = {new Truck(), new Bike(), new Vehicle(), null};
+              for (Vehicle vehicle : fleet) {
+                  System.out.println(describe(vehicle));
+              }
+          }
+      }
+    notes:
+      - { lines: "13", text: "If the object is a `Truck`, `truck` refers to it with type `Truck`. The part after `&&` runs only when the test succeeded, so `truck` can be used there." }
+      - { lines: "16", text: "The plain form, without a variable, when you only need the answer." }
+      - { lines: "23", text: "The last element is `null`. `instanceof` is `false` for `null`, so no check for it is needed." }
+    output: |
+      heavy truck carrying 12 t
+      bike
+      some vehicle
+      some vehicle
+  - title: "What the compiler rejects and what it cannot see"
+    runnable: false
+    code: |
+      class Animal { }
+      class Dog extends Animal { }
+      class Cat extends Animal { }
+
+      class Demo {
+          void run() {
+              Dog dog = new Dog();
+              Cat cat = (Cat) dog;
+
+              Animal animal = new Cat();
+              Dog oops = (Dog) animal;
+
+              Dog wrong = (Animal) dog;
+          }
+      }
+    notes:
+      - { lines: "8", text: "Compile-time error: `incompatible types: Dog cannot be converted to Cat`. The two classes are siblings; no `Dog` object can ever be a `Cat`." }
+      - { lines: "11", text: "Compiles: `Dog` is a subclass of `Animal`, so the cast might be right. At run time the object is a `Cat` and the line throws `ClassCastException`." }
+      - { lines: "13", text: "Compile-time error: the cast produces an `Animal`, and an `Animal` cannot be assigned to a `Dog` variable without a downcast." }
+
+useCases:
+  - "Implementing `equals(Object other)`: test with `instanceof`, then compare fields of the specific type."
+  - "Handling a mixed collection where a few element types need special treatment."
+  - "Working with APIs that return a general type, such as `Object`, when you know what is really inside."
+  - "Reaching subclass-specific methods after receiving an object through a parent-typed parameter."
+
+mistakes:
+  - title: "Downcasting without checking"
+    detail: "`(Dog) animal` compiles for any `Animal` reference. If the object is a `Cat`, the program stops with `ClassCastException` at that line."
+    fix: "Use `if (animal instanceof Dog d)` and work with `d` inside the block."
+  - title: "Thinking a cast converts the object"
+    detail: "A cast between reference types never creates or changes an object. Casting an `Animal` object to `Dog` does not make it gain a `fetch` method; it fails."
+    fix: "To get a different kind of object, create one. A cast only works when the object already is of the target type."
+  - title: "Expecting an upcast to select the parent's method"
+    detail: "`((Animal) dog).sound()` still runs `Dog.sound()`. Overridden instance methods are chosen by the object, and no cast can change that."
+    fix: "From inside the subclass, call the parent's version with `super.sound()`. From outside, there is deliberately no way."
+  - title: "Long instanceof chains"
+    detail: "A method that tests for five subclasses one after another must be edited each time a sixth is added, and nothing warns you when you forget."
+    fix: "Move the behaviour into an overridden method, or use a `switch` with type patterns over a sealed hierarchy so that the compiler checks completeness."
+
+bestPractices:
+  - "Declare variables and parameters with the most general type that offers what the code needs; then casts are rarely necessary."
+  - "Use the pattern form of `instanceof` (Java 16 and later) instead of a test followed by a separate cast."
+  - "Treat a downcast as a claim you must be able to justify from the surrounding code."
+  - "Do not write an explicit upcast unless it is needed to select an overloaded method."
+  - "If you downcast often, reconsider the design: the method you need probably belongs on the parent type."
+
+performance: |
+  An upcast is free. A downcast or an `instanceof` test is a comparison of class pointers, a few machine instructions, and the JIT frequently removes it altogether. Type checks are never the reason a program is slow; the cost of casting-heavy code is in maintenance.
+
+comparison:
+  title: "Upcasting and downcasting"
+  columns: ["Aspect", "Upcasting (child to parent)", "Downcasting (parent to child)"]
+  rows:
+    - ["Syntax", "Implicit: `Animal a = dog;`", "Explicit: `Dog d = (Dog) a;`"]
+    - ["Can fail at run time", "Never", "Yes: ClassCastException"]
+    - ["Checked by", "The compiler only", "The compiler, then the JVM"]
+    - ["Effect on accessible members", "Fewer: only the parent's", "More: the child's as well"]
+    - ["Effect on the object", "None", "None"]
+    - ["Typical reason", "Write code that works for all subtypes", "Reach a subtype-specific member"]
+
+interview:
+  - q: "What is the difference between upcasting and downcasting?"
+    a: "Upcasting treats an object as one of its supertypes; it is implicit and always safe. Downcasting treats a supertype reference as a subtype; it needs an explicit cast and is verified at run time, throwing `ClassCastException` if the object is not of the target type."
+  - q: "When does ClassCastException occur?"
+    a: "When a cast is executed and the object's actual class is neither the target type nor a subtype of it. The compiler accepted the cast because the declared types were related, but the particular object did not match."
+  - q: "Does casting change the object?"
+    a: "No. The object's class is fixed at creation. A cast yields the same reference with a different compile-time type, which changes the set of members that can be named and the resolution of fields, static methods and overloads, but not which overriding instance method executes."
+  - q: "What does `null instanceof String` evaluate to, and what does `(String) null` do?"
+    a: "`null instanceof String` is `false`: `instanceof` is never true for null. `(String) null` succeeds and yields null, because a null reference can be cast to any reference type."
+  - q: "What is pattern matching for instanceof?"
+    a: "Since Java 16, `obj instanceof Type name` tests the type and, when the test passes, binds `name` to the object already cast to `Type`. The binding is in scope only where the compiler can prove the test succeeded, which removes the separate cast and the chance of casting to the wrong type."
+
+exercise:
+  title: "Feed the animals, walk the dogs"
+  prompt: |
+    The array holds a mix of animals. Complete the loop so that for every animal it prints `<name> is fed`, and for every animal that is a `Dog` it also calls `walk()` on it straight afterwards.
+
+    Do not use a plain cast without a test, and do not change the classes.
+  starter: |
+    class Animal {
+        String name;
+
+        Animal(String name) {
+            this.name = name;
+        }
+    }
+
+    class Dog extends Animal {
+        Dog(String name) {
+            super(name);
+        }
+
+        void walk() {
+            System.out.println(name + " goes for a walk");
+        }
+    }
+
+    class Cat extends Animal {
+        Cat(String name) {
+            super(name);
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Animal[] animals = {new Dog("Rex"), new Cat("Misty"), new Dog("Luna")};
+
+            for (Animal animal : animals) {
+                // Print "<name> is fed", then walk the animal if it is a dog.
+            }
+        }
+    }
+  expectedOutput: |
+    Rex is fed
+    Rex goes for a walk
+    Misty is fed
+    Luna is fed
+    Luna goes for a walk
+  hints:
+    - "`animal.name` is available for every element because `name` is declared in `Animal`."
+    - "`animal.walk()` does not compile: the variable's type is `Animal`."
+    - "`if (animal instanceof Dog dog) { dog.walk(); }` tests and casts in one step."
+
+checkpoint:
+  - type: predict
+    prompt: "What happens when this program is compiled and run?"
+    code: |
+      class Fruit { }
+      class Apple extends Fruit { }
+      class Pear extends Fruit { }
+
+      public class Main {
+          public static void main(String[] args) {
+              Fruit fruit = new Pear();
+              Apple apple = (Apple) fruit;
+              System.out.println("done");
+          }
+      }
+    options:
+      - "It prints done"
+      - "It does not compile"
+      - "It compiles and throws ClassCastException at run time"
+      - "It compiles and `apple` is null"
+    answer: 2
+    explain: "The compiler sees a cast from `Fruit` to its subclass `Apple`, which is allowed. At run time the object is a `Pear`, which is not an `Apple`, so the cast throws `ClassCastException` before `done` is printed. A failed cast never produces null."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Printer {
+          String kind() {
+              return "printer";
+          }
+      }
+
+      class LaserPrinter extends Printer {
+          @Override
+          String kind() {
+              return "laser";
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              LaserPrinter laser = new LaserPrinter();
+              Printer plain = (Printer) laser;
+              System.out.println(plain.kind() + " " + (plain instanceof LaserPrinter));
+          }
+      }
+    options:
+      - "printer false"
+      - "printer true"
+      - "laser false"
+      - "laser true"
+    answer: 3
+    explain: "The upcast changes only the reference type. The object is still a `LaserPrinter`, so the overriding `kind()` runs and `instanceof LaserPrinter` is true. The answer `printer true` assumes that a cast can select the parent's version of an overridden method; it cannot."
+  - type: mcq
+    prompt: "`Dog` and `Cat` both extend `Animal`. Which line is rejected by the compiler?"
+    options:
+      - "`Animal a = new Dog();`"
+      - "`Dog d = (Dog) new Animal();`"
+      - "`Cat c = (Cat) new Dog();`"
+      - "`Object o = (Object) new Cat();`"
+    answer: 2
+    explain: "`Dog` and `Cat` are unrelated to each other, so no `Dog` object could ever be a `Cat` and the compiler refuses the cast. `(Dog) new Animal()` does compile, because the types are related, and fails only at run time."
+  - type: mcq
+    prompt: "`ref` is declared as `Animal ref = null;`. What is the value of `ref instanceof Animal`?"
+    options:
+      - "true, because the variable's type is Animal"
+      - "false"
+      - "It throws NullPointerException"
+      - "It does not compile"
+    answer: 1
+    explain: "`instanceof` looks at the object, not at the variable's declared type, and there is no object. For `null` the result is always `false`, without any exception."
+
+related: [runtime-polymorphism, method-and-variable-hiding, inheritance, equals-and-hashcode, interfaces]
+references:
+  - { label: "JLS 5.5: Casting contexts", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-5.html#jls-5.5" }
+  - { label: "JLS 15.20.2: The instanceof operator", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.20.2" }
+  - { label: "JEP 394: Pattern Matching for instanceof", url: "https://openjdk.org/jeps/394" }
+  - { label: "Pattern matching — dev.java", url: "https://dev.java/learn/pattern-matching/" }

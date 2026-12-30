@@ -1,0 +1,245 @@
+# CI - everything that must be true before code is merged or deployed.
+#
+# Runs:
+#   - on every pull request;
+#   - on every push to main, as the first stage of deploy.yml (which calls this
+#     file as a reusable workflow, so the checks run once per push, not twice);
+#   - by hand (Actions tab -> CI -> Run workflow).
+#
+# Third-party actions are pinned to major versions. The stricter option is to
+# pin each to a full commit SHA (and let Dependabot bump them); see
+# docs/deployment.md, "Hardening the pipeline".
+name: CI
+
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+# Least privilege: read the repository, nothing else. No job in this workflow
+# receives secrets.
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Validate content, types and tests, then prove both apps build.
+  # ---------------------------------------------------------------------------
+  verify:
+    name: Validate, typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # A newer push to the same pull request (or branch) cancels this run.
+    concurrency:
+      group: ci-verify-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies (exactly the lockfile)
+        run: npm ci --no-audit --no-fund
+
+      - name: Validate curriculum content
+        run: npm run curriculum:validate
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build web (static export) and sandbox gateway
+        run: npm run build
+
+      - name: Summarise the static export
+        if: always()
+        run: |
+          out="apps/web/out"
+          {
+            echo "## Static export (\`$out\`)"
+            echo
+            if [ ! -d "$out" ]; then
+              echo "No export was produced - the build failed before \`next build\` finished."
+              exit 0
+            fi
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Total size | $(du -sh "$out" | cut -f1) |"
+            echo "| Files | $(find "$out" -type f | wc -l) |"
+            echo "| HTML pages | $(find "$out" -type f -name '*.html' | wc -l) |"
+            echo "| JavaScript | $(find "$out" -type f -name '*.js' -print0 | du -ch --files0-from=- 2>/dev/null | tail -n1 | cut -f1) |"
+            echo "| CSS | $(find "$out" -type f -name '*.css' -print0 | du -ch --files0-from=- 2>/dev/null | tail -n1 | cut -f1) |"
+            if [ -f apps/sandbox-gateway/dist/server.mjs ]; then
+              echo "| Gateway bundle | $(du -h apps/sandbox-gateway/dist/server.mjs | cut -f1) |"
+            fi
+            echo
+            echo "<details><summary>15 largest files</summary>"
+            echo
+            echo '```'
+            find "$out" -type f -printf '%s\t%P\n' | sort -rn | head -n 15 \
+              | awk -F'\t' '{ printf "%8.1f KiB  %s\n", $1 / 1024, $2 }'
+            echo '```'
+            echo
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------------
+  # Deployment manifests must at least render. (This repository's manifests
+  # cannot be applied to a cluster from CI; rendering catches kustomize and
+  # YAML mistakes before a deploy does.)
+  # ---------------------------------------------------------------------------
+  manifests:
+    name: Render Kubernetes manifests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: ci-manifests-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Render every kustomization
+        run: |
+          set -euo pipefail
+          for dir in \
+            infrastructure/k8s/bootstrap \
+            infrastructure/k8s/overlays/production \
+            infrastructure/k8s/overlays/staging
+          do
+            echo "::group::kubectl kustomize $dir"
+            kubectl kustomize "$dir" > /tmp/rendered.yaml
+            grep -c '^kind:' /tmp/rendered.yaml | xargs echo "objects:"
+            echo "::endgroup::"
+          done
+
+      - name: Render the production overlay with each optional component
+        run: |
+          set -euo pipefail
+          overlay=infrastructure/k8s/overlays/production
+          for component in cloudflare sandbox-node-pool gvisor; do
+            echo "::group::production + components/$component"
+            cp "$overlay/kustomization.yaml" /tmp/kustomization.backup
+            # Uncomment the component's line in the overlay, render, restore.
+            sed -i "s|^  # - ../../components/$component\$|  - ../../components/$component|" "$overlay/kustomization.yaml"
+            grep -q "^  - ../../components/$component\$" "$overlay/kustomization.yaml"
+            kubectl kustomize "$overlay" > /dev/null
+            cp /tmp/kustomization.backup "$overlay/kustomization.yaml"
+            echo "ok"
+            echo "::endgroup::"
+          done
+
+      - name: Validate the local docker compose file
+        run: docker compose -f infrastructure/docker/docker-compose.yml config --quiet
+
+  # ---------------------------------------------------------------------------
+  # Pull requests only: build both container images (without pushing) and
+  # exercise the web image, so a broken Dockerfile or nginx config is caught
+  # in review rather than on main. On main, deploy.yml builds the real images.
+  # ---------------------------------------------------------------------------
+  images:
+    name: Build images (no push)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: ci-images-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build web image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: infrastructure/docker/web.Dockerfile
+          target: runtime
+          push: false
+          load: true
+          tags: nexora-web:ci
+          cache-from: type=gha,scope=web
+          # Pull requests from forks get a read-only cache; do not fail on that.
+          cache-to: type=gha,mode=max,scope=web,ignore-error=true
+
+      - name: Build sandbox-gateway image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: infrastructure/docker/sandbox-gateway.Dockerfile
+          target: production
+          push: false
+          load: true
+          tags: nexora-sandbox-gateway:ci
+          cache-from: type=gha,scope=sandbox-gateway
+          cache-to: type=gha,mode=max,scope=sandbox-gateway,ignore-error=true
+
+      - name: Check the nginx configuration
+        run: |
+          docker run --rm --read-only --tmpfs /tmp:uid=101,gid=101 \
+            nexora-web:ci -t
+
+      - name: Smoke-test the web image the way Kubernetes runs it
+        run: |
+          set -euo pipefail
+          # Read-only root filesystem, writable /tmp only, no capabilities.
+          docker run -d --name web --read-only --tmpfs /tmp:uid=101,gid=101 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            -p 127.0.0.1:8080:8080 nexora-web:ci
+          trap 'docker logs web | tail -n 30; docker rm -f web >/dev/null' EXIT
+
+          base=http://127.0.0.1:8080
+          for _ in $(seq 1 30); do
+            curl -fsS "$base/healthz" >/dev/null 2>&1 && break
+            sleep 1
+          done
+
+          status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          expect() { # expect <description> <actual> <wanted>
+            if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got '$2', wanted '$3'"; exit 1; fi
+          }
+
+          expect "healthz answers 200"           "$(status "$base/healthz")" 200
+          expect "home page answers 200"         "$(status "$base/")" 200
+          expect "unknown page answers 404"      "$(status "$base/definitely-not-a-page/")" 404
+          expect "dotfiles are not served"       "$(status "$base/.env")" 404
+
+          headers="$(curl -sI -H 'Accept-Encoding: gzip' "$base/")"
+          echo "$headers" | grep -qi '^content-security-policy:'  || { echo "FAIL no CSP header"; exit 1; }
+          echo "$headers" | grep -qi '^x-content-type-options: nosniff' || { echo "FAIL no nosniff header"; exit 1; }
+          echo "$headers" | grep -qi '^content-encoding: gzip'    || { echo "FAIL home page not gzip-encoded"; exit 1; }
+          echo "ok   security headers and gzip on the home page"
+
+          # The 404 page must carry the security headers and must not be cached.
+          headers404="$(curl -sI "$base/definitely-not-a-page/")"
+          echo "$headers404" | grep -qi '^content-security-policy:' || { echo "FAIL no CSP on 404"; exit 1; }
+          echo "$headers404" | grep -qi '^cache-control: no-store'  || { echo "FAIL 404 is cacheable"; exit 1; }
+          echo "ok   404 page: security headers, no-store"
+
+          # A content-hashed asset must be immutable for a year.
+          asset="$(docker exec web sh -c "find /usr/share/nginx/html/_next/static -type f -name '*.js' | head -n 1")"
+          asset="${asset#/usr/share/nginx/html}"
+          curl -gsI "$base$asset" | grep -qi '^cache-control: public, max-age=31536000, immutable' \
+            || { echo "FAIL $asset is not served as immutable"; exit 1; }
+          echo "ok   $asset is immutable"
+
+      - name: Check the gateway image runs as non-root with only the bundle
+        run: |
+          set -euo pipefail
+          user="$(docker image inspect nexora-sandbox-gateway:ci --format '{{.Config.User}}')"
+          [ "$user" = "1000:1000" ] || { echo "FAIL gateway image user is '$user'"; exit 1; }
+          docker run --rm --entrypoint node nexora-sandbox-gateway:ci \
+            -e "const fs=require('fs');const f=fs.readdirSync('/app/dist');if(f.join()!=='server.mjs'){console.error('unexpected files',f);process.exit(1)}"
+          echo "ok   runs as 1000:1000, /app/dist contains only server.mjs"

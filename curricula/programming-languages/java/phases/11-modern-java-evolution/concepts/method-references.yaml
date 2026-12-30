@@ -1,0 +1,17 @@
+id: "method-references"
+title: "Method references"
+summary: "Replace a lambda that only calls an existing method with `::`. Learn the three method forms — static, bound instance and unbound instance — and how the compiler matches each to the functional interface's parameters."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Write `Type::staticMethod`, `object::method` and `Type::instanceMethod` references and give the equivalent lambda for each."
+  - "Explain how the first parameter becomes the receiver in an unbound instance reference."
+  - "Predict when a bound receiver expression is evaluated."
+  - "Judge when a method reference reads better than a lambda and when it hides too much."
+prerequisites:
+  - "functional-interfaces"
+covers:
+  - "r11.method-references"
+  - "n03.method-references"

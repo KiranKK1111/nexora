@@ -1,0 +1,16 @@
+id: "printwriter-and-printstream"
+title: "PrintWriter and PrintStream"
+summary: "The classes behind `System.out`. `print`, `println` and `printf` turn any value into text, and a PrintWriter can open a file directly. Learn the difference between `write(100)` and `print(100)`, and the catch: these classes never throw `IOException`."
+classification: "core"
+difficulty: "beginner"
+minutes: 15
+status: "outline"
+objectives:
+  - "Write formatted text to a file with `println` and `printf`."
+  - "Predict the output of `write(100)` (the character with code 100) against `print(100)` (the digits)."
+  - "Detect a failed write with `checkError`, since no exception is thrown."
+  - "Tell PrintWriter (characters) from PrintStream (bytes) and say when auto-flush applies."
+prerequisites:
+  - "buffered-streams"
+covers:
+  - "n12.printwriter"

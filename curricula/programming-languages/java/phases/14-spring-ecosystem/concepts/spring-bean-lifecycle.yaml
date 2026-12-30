@@ -1,0 +1,16 @@
+id: "spring-bean-lifecycle"
+title: "Bean lifecycle"
+summary: "Between construction and use, a bean passes through a fixed sequence: dependencies injected, aware callbacks, post-processors, `@PostConstruct`, and possibly replacement by a proxy. Step through it, then through shutdown and `@PreDestroy`."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Order the lifecycle phases from instantiation to destruction."
+  - "Run initialisation and clean-up code with `@PostConstruct` and `@PreDestroy`."
+  - "Explain what a `BeanPostProcessor` is and how it lets the container swap a bean for a proxy."
+  - "Predict which callbacks run for a prototype-scoped bean."
+prerequisites:
+  - "spring-bean-scopes"
+covers:
+  - "r14.bean-lifecycle"

@@ -1,0 +1,16 @@
+id: "thread-interruption"
+title: "Interrupting a thread"
+summary: "Java cannot force a thread to stop; it can only ask. `interrupt()` sets a flag. A thread that is sleeping or waiting wakes up with `InterruptedException`; a thread that is busy must check the flag itself. Learn the cooperative cancellation protocol and the classic mistake of swallowing the exception."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Explain what `interrupt()` does to a sleeping or waiting thread, to a running one, and to one that sleeps later."
+  - "Tell `isInterrupted()` from the static `Thread.interrupted()`, which clears the flag."
+  - "Write a task that stops promptly and cleanly when it is interrupted."
+  - "Restore the flag with `Thread.currentThread().interrupt()` when an `InterruptedException` cannot be rethrown."
+prerequisites:
+  - "sleep-and-join"
+covers:
+  - "n08.thread-interruption"

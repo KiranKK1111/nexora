@@ -1,0 +1,16 @@
+id: "java-15-16-releases"
+title: "Java 15 and 16: text blocks, records and instanceof patterns final"
+summary: "Survey September 2020 and March 2021: text blocks became final in Java 15; records and pattern matching for `instanceof` became final in Java 16, which also added `Stream.toList()` and began to strongly encapsulate JDK internals by default. Sealed classes were a preview in both releases."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Match each feature to the release where it became final: text blocks (15), records and instanceof patterns (16)."
+  - "State that sealed classes were still a preview in Java 15 and 16."
+  - "Name the platform changes: ZGC and Shenandoah production-ready and Nashorn removed in 15; `Stream.toList` and stronger encapsulation in 16."
+prerequisites:
+  - "java-14-release"
+  - "sealed-classes"
+covers:
+  - "r11.java-15-16-records-and-pattern-matching-evolution"

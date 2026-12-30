@@ -1,0 +1,16 @@
+id: "scoped-values"
+title: "Scoped values"
+summary: "A `ScopedValue` (final in Java 25) passes immutable context — the current user, a request id — to every method called within a block, without adding parameters. It is bound for the length of one call and then gone, which removes the leaks and the mutation hazards of `ThreadLocal`."
+classification: "modern"
+difficulty: "advanced"
+minutes: 25
+status: "outline"
+objectives:
+  - "Bind a value with `ScopedValue.where(...).run(...)` and read it with `get()` further down the call chain."
+  - "Explain why a binding cannot be changed, only rebound for a nested scope."
+  - "Compare ScopedValue with ThreadLocal: lifetime, mutability, cost with very many virtual threads."
+  - "Decide which existing thread-locals are candidates for scoped values."
+prerequisites:
+  - "threadlocal"
+  - "virtual-threads"
+covers: []

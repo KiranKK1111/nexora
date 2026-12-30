@@ -1,0 +1,251 @@
+id: multi-catch
+title: "Multi-catch"
+summary: "Handle several unrelated exception types with one `catch` block using `|`, and know the two rules the compiler enforces on it."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "Combine handlers with identical bodies into one multi-catch block."
+  - "Explain why the alternatives may not be subclasses of one another."
+  - "Explain why the multi-catch parameter is implicitly final and what type it has."
+  - "Choose between separate handlers, a multi-catch and a superclass handler."
+prerequisites: [multiple-catch-blocks]
+covers:
+  - r06.multi-catch
+  - n07.multi-catch-block
+
+why: |
+  Different failures often deserve the same response. A row of a file is useless whether a field is missing or a field holds text instead of a number; either way you report the row and skip it. With one `catch` block per type, the same two lines are written twice, and the day someone improves the message in one copy, the other is forgotten.
+
+  Before Java 7 the usual way out was worse than the duplication: catch a common superclass such as `Exception`. That removes the copy, and also catches every other exception the block can raise — including the ones that signal a bug. Multi-catch, added in Java 7, gives one body to exactly the types you list and nothing else.
+
+explain:
+  beginner: |
+    A multi-catch block lists several exception types, separated by a vertical bar, followed by one variable name:
+
+    `catch (NumberFormatException | ArrayIndexOutOfBoundsException e) { … }`
+
+    Read the bar as "or". If the `try` block throws either of the listed exceptions, this block runs, and `e` refers to whichever exception it was. Any exception that is not in the list is not caught by it.
+
+    Use it when two or more failures need exactly the same response. When the responses differ, keep separate `catch` blocks.
+  intermediate: |
+    The rules:
+
+    - **One variable, at the end.** The types are separated by a single `|`; the parameter name appears once. `catch (A e | B e)` and `catch (A || B e)` are syntax errors.
+    - **No related alternatives.** If one listed type is a subclass of another, the compiler rejects the clause: `Alternatives in a multi-catch statement cannot be related by subclassing`. Listing `NumberFormatException | IllegalArgumentException` is redundant, because the superclass already covers the subclass. Name the superclass alone.
+    - **The parameter is implicitly final.** You cannot assign to `e` inside a multi-catch block; the compiler reports `multi-catch parameter e may not be assigned`. The parameter of an ordinary single-type `catch` is not final.
+    - **Only common members are available.** `e` may be any of the listed types, so you can call only what all of them share — in practice the methods of `Throwable` such as `getMessage()` and `getClass()`.
+
+    A multi-catch block is still one `catch` clause among others. It can sit beside ordinary handlers on the same `try`, and the ordering rule from the previous lesson applies to every type it lists: none of them may already be caught by a clause above it.
+  advanced: |
+    The declared type of a multi-catch parameter is the least upper bound of its alternatives: for `NumberFormatException | ArithmeticException` that is `RuntimeException`. This explains both restrictions. A method that exists on only one alternative cannot be called because the static type does not have it. And the parameter is final because the compiler tracks which exact classes `e` may hold; an assignment would break that knowledge.
+
+    That precision pays off when the handler throws the exception on. If the body ends with `throw e;`, the compiler knows that only the listed types can leave, not the wider upper-bound type, which matters once checked exceptions and `throws` clauses enter the picture later in this phase.
+
+    In the class file, a multi-catch produces **one** handler and several exception-table entries that point to it, one per alternative. The body is not duplicated, unlike the source it replaces. Old Java 6 code achieved a shared body by catching the superclass and testing with `instanceof`, or by calling a helper method from every handler; both read worse and the first widens what is caught.
+
+    Do not use multi-catch to list every exception a block might conceivably raise. A long list is a sign that the handler is positioned at a level where nothing specific can be done, and at such a level a deliberate general handler that logs the full stack trace is more honest.
+
+examples:
+  - title: "One response for two unrelated failures"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String[] row = {"120", "abc", "0"};
+              price(row, 0, 2);
+              price(row, 1, 0);
+              price(row, 0, 7);
+              price(row, 0, 0);
+          }
+
+          static void price(String[] row, int totalAt, int countAt) {
+              try {
+                  int total = Integer.parseInt(row[totalAt]);
+                  int count = Integer.parseInt(row[countAt]);
+                  System.out.println("unit price " + total / count);
+              } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
+                  System.out.println("bad row: " + e.getMessage());
+              } catch (ArithmeticException e) {
+                  System.out.println("count is zero");
+              }
+          }
+      }
+    notes:
+      - { lines: "15", text: "A missing field and a field that is not a number get the same treatment, so they share one handler. The two classes are unrelated, as the rule requires." }
+      - { lines: "16", text: "`getMessage()` is declared in `Throwable`, so it is available whichever alternative was thrown." }
+      - { lines: "17", text: "A zero count needs a different answer, so it keeps its own `catch` block on the same `try`." }
+    output: |
+      count is zero
+      bad row: For input string: "abc"
+      bad row: Index 7 out of bounds for length 3
+      unit price 1
+  - title: "Finding out which alternative arrived"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Object[] inputs = {"15", "1.5", 15};
+              for (Object input : inputs) {
+                  try {
+                      String text = (String) input;
+                      System.out.println(Integer.parseInt(text) * 2);
+                  } catch (NumberFormatException | ClassCastException e) {
+                      System.out.println(e.getClass().getSimpleName() + " for " + input);
+                  }
+              }
+          }
+      }
+    notes:
+      - { lines: "6", text: "The third element is an `Integer`, not a `String`, so this cast raises `ClassCastException`." }
+      - { lines: "7", text: "`\"1.5\"` is text but not a whole number: `NumberFormatException`." }
+      - { lines: "9", text: "The variable's declared type is the common superclass, but the object keeps its real class, and `getClass()` reports it." }
+    output: |
+      30
+      NumberFormatException for 1.5
+      ClassCastException for 15
+  - title: "Two clauses the compiler rejects"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  System.out.println(Integer.parseInt(args[0]));
+              } catch (NumberFormatException | IllegalArgumentException e) {
+                  System.out.println("related alternatives");
+              } catch (ArrayIndexOutOfBoundsException | NullPointerException e) {
+                  e = new NullPointerException("replaced");
+              }
+          }
+      }
+    notes:
+      - { lines: "5", text: "`NumberFormatException` extends `IllegalArgumentException`. Error: alternatives in a multi-catch statement cannot be related by subclassing. Writing `IllegalArgumentException` alone catches both." }
+      - { lines: "8", text: "Error: multi-catch parameter `e` may not be assigned. The parameter of a single-type handler such as `catch (NullPointerException e)` may be assigned, though it is rarely wise." }
+
+useCases:
+  - "Parsing code where a missing field and a malformed field are reported the same way."
+  - "Reflection, I/O and other library calls that declare several unrelated exceptions which all mean the operation failed for your purposes."
+  - "Replacing an over-broad `catch (Exception e)` with the exact list of failures the code was really written to handle."
+
+mistakes:
+  - title: "Listing a class together with its superclass"
+    detail: "`catch (ArithmeticException | RuntimeException e)` does not compile: the alternatives are related by subclassing. The superclass already catches the subclass, so the list says the same thing twice."
+    fix: "Keep only the superclass, or — if you did not mean to catch that much — only the specific classes."
+  - title: "Catching Exception to avoid writing two handlers"
+    detail: "`catch (Exception e)` merges the handlers, but it also receives every other exception the block can raise, now and after future changes. A `NullPointerException` from a bug gets the response you wrote for bad input."
+    fix: "List exactly the types you intend to handle in one multi-catch."
+  - title: "Calling a method only one alternative has"
+    detail: "In `catch (DateTimeParseException | NumberFormatException e)`, `e.getParsedString()` does not compile. The method exists on `DateTimeParseException` only, and `e` is typed as the common superclass of both."
+    fix: "Use separate handlers when a response needs type-specific details, or restrict the shared body to `Throwable` methods."
+  - title: "Merging handlers whose responses only look alike"
+    detail: "Two failures that print the same message today may need different treatment tomorrow — one is worth retrying, the other is not. Merging them hides that they are different situations."
+    fix: "Merge when the failures mean the same thing to this code, not merely because the current bodies happen to match."
+
+bestPractices:
+  - "Use multi-catch whenever two handlers would have identical bodies."
+  - "Prefer a precise list over a broad superclass; the list documents what the code expects to go wrong."
+  - "Keep the list short. More than three alternatives suggests the handler is at the wrong level."
+  - "Combine it freely with ordinary `catch` blocks on the same `try` for the failures that need their own response."
+
+comparison:
+  title: "Three ways to share a response"
+  columns: ["Aspect", "Separate catch blocks", "Multi-catch", "One superclass handler"]
+  rows:
+    - ["Handler code", "Written once per type", "Written once", "Written once"]
+    - ["What is caught", "Exactly the listed types", "Exactly the listed types", "The superclass and every subclass, including ones you did not think of"]
+    - ["Parameter", "May be reassigned", "Implicitly final", "May be reassigned"]
+    - ["Type-specific methods", "Available in each block", "Not available", "Not available"]
+    - ["Use it when", "Each failure needs its own response", "Unrelated failures need the same response", "Every failure of that family really is handled the same way"]
+
+interview:
+  - q: "What is a multi-catch block, and when was it introduced?"
+    a: "A `catch` clause that names several exception types separated by `|` and handles all of them with one body, for example `catch (IOException | SQLException e)`. It was added in Java 7 to remove duplicated handlers without resorting to a broad superclass catch."
+  - q: "What restrictions apply to multi-catch?"
+    a: "The alternatives must not be related by subclassing; the compiler rejects a list that contains a class and one of its superclasses. The parameter is implicitly final, so it cannot be assigned. And because the parameter's static type is the common supertype of the alternatives, only members shared by all of them can be used."
+  - q: "Why is the multi-catch parameter final when an ordinary catch parameter is not?"
+    a: "The compiler keeps track of the exact set of classes the parameter can hold, which lets it type a rethrown `e` precisely and type-check member access. Allowing assignment would let the variable refer to something outside that set. An ordinary single-type parameter has one declared type, so assignment within that type causes no such problem."
+  - q: "Does a multi-catch duplicate the handler in the compiled class?"
+    a: "No. The compiler emits one handler body and one exception-table entry per alternative, all pointing at that body. Separate catch blocks with copied code produce the code twice."
+
+exercise:
+  title: "One handler for two failures"
+  prompt: |
+    The program adds up the fields found at five positions. Empty and malformed fields are already skipped and counted, but position 4 does not exist, and the program stops there with an `ArrayIndexOutOfBoundsException`.
+
+    Change the existing handler into a multi-catch so that a missing position is skipped and counted in the same way as a malformed field. Do not add a second `catch` block.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String[] fields = {"18", "", "x7", "25"};
+            int[] positions = {0, 1, 2, 3, 4};
+            int sum = 0;
+            int skipped = 0;
+
+            for (int position : positions) {
+                try {
+                    sum += Integer.parseInt(fields[position]);
+                } catch (NumberFormatException e) {
+                    skipped++;
+                }
+            }
+
+            System.out.println("sum=" + sum + " skipped=" + skipped);
+        }
+    }
+  expectedOutput: |
+    sum=43 skipped=3
+  hints:
+    - "Separate the two exception types with a single `|` inside the parentheses."
+    - "The variable name `e` is written once, after the last type."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which `catch` clause compiles?"
+    options:
+      - "`catch (ArithmeticException | NumberFormatException e)`"
+      - "`catch (ArithmeticException e | NumberFormatException e)`"
+      - "`catch (ArithmeticException || NumberFormatException e)`"
+      - "`catch (RuntimeException | ArithmeticException e)`"
+    answer: 0
+    explain: "The types are separated by one `|` and share one parameter name. The second and third are syntax errors. The fourth lists a class with its own superclass, which the compiler rejects because the alternatives are related by subclassing."
+  - type: mcq
+    prompt: "Inside `catch (NumberFormatException | ArithmeticException e) { … }`, which statement is true?"
+    options:
+      - "`e` can be assigned a new exception object"
+      - "`e` is implicitly final, and only members common to both types can be used on it"
+      - "`e` is of type `Object`, so it must be cast before use"
+      - "The block runs twice if both exceptions occur"
+    answer: 1
+    explain: "A multi-catch parameter cannot be reassigned, and its static type is the common superclass of the alternatives — here `RuntimeException` — so the usual `Throwable` methods work without a cast. A `try` block stops at the first exception, so two cannot occur in one pass."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String[] items = {"3", "x"};
+              for (int i = 0; i <= 2; i++) {
+                  try {
+                      System.out.print(Integer.parseInt(items[i]) + " ");
+                  } catch (NumberFormatException | ArrayIndexOutOfBoundsException e) {
+                      System.out.print("? ");
+                  } catch (RuntimeException e) {
+                      System.out.print("! ");
+                  }
+              }
+              System.out.println("end");
+          }
+      }
+    options:
+      - "3 ? ! end"
+      - "3 ? ? end"
+      - "3 ? end"
+      - "3 ? ? ! end"
+    answer: 1
+    explain: "Index 0 prints `3`. Index 1 holds `\"x\"`, a `NumberFormatException`; index 2 does not exist, an `ArrayIndexOutOfBoundsException`. Both are alternatives of the first handler, so each prints `?`. The `RuntimeException` handler is never needed, and only one handler runs per exception."
+
+related: [multiple-catch-blocks, try-catch, rethrowing-and-chaining, exception-anti-patterns]
+references:
+  - { label: "JLS §14.20 — The try statement", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.20" }
+  - { label: "Catching multiple exception types (Java SE language guide)", url: "https://docs.oracle.com/javase/8/docs/technotes/guides/language/catch-multiple.html" }
+  - { label: "Catching and handling exceptions — dev.java", url: "https://dev.java/learn/exceptions/catching-handling/" }

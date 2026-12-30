@@ -1,0 +1,384 @@
+id: overriding-and-exceptions
+title: "Overriding and checked exceptions"
+summary: "An overriding method may declare fewer checked exceptions than the method it replaces, never more. See the rule, the reason for it and how it applies to interfaces and constructors."
+classification: core
+difficulty: intermediate
+minutes: 20
+status: guide
+objectives:
+  - "State what an overriding method may and may not declare in its `throws` clause."
+  - "Explain why the rule exists in terms of the caller."
+  - "Predict whether a call needs a handler from the declared type of the reference."
+  - "Apply the rule to interface implementations and explain the different rule for constructors."
+prerequisites: [throws-clause]
+covers:
+  - n06.overriding-and-checked-exceptions
+
+why: |
+  Overriding lets a subclass replace a method, and polymorphism lets a caller use that replacement without knowing it exists. A caller written against `Source` calls `source.read()` and may get the version from `FileSource`, `MemorySource` or a class that will be written next year.
+
+  The compiler has promised that caller something: every checked exception that can come out of `read()` is listed in `Source`, and the caller has been made to handle exactly those. If a subclass could add a checked exception of its own, that promise would be broken at run time, in code that compiled cleanly. The rule in this lesson is what keeps the two features — checked exceptions and overriding — from contradicting each other.
+
+analogy: |
+  A restaurant chain prints one allergen notice for every branch: dishes may contain nuts. Customers read the chain's notice, not each kitchen's recipe book. A branch may be stricter and run a nut-free kitchen; nobody is harmed by a risk that does not occur. A branch may not start cooking with shellfish, because no customer was warned.
+
+  The chain's notice is the parent method's `throws` clause, a branch is an overriding method, and the customer who relies on the notice is code that calls the method through a parent-type reference.
+
+explain:
+  beginner: |
+    When a subclass overrides a method, it has to respect what the parent method said about **checked** exceptions.
+
+    - It may declare the **same** checked exceptions.
+    - It may declare **fewer**, or none at all.
+    - It may declare a **subclass** of one the parent declares, which is a narrower promise.
+    - It may **not** declare a checked exception the parent does not, and it may not declare a broader one.
+
+    In short: an override can be safer than the original, never more dangerous. Unchecked exceptions are outside the rule. An override may throw any `RuntimeException` it likes, with or without declaring it.
+
+    If you break the rule the class does not compile. The error names both methods and ends with `overridden method does not throw` followed by the offending exception.
+  intermediate: |
+    Stated exactly: for every checked exception type in the overriding method's `throws` clause, the overridden method must declare that type or one of its superclasses.
+
+    Suppose the parent declares `void save() throws IOException`.
+
+    - `void save()` — allowed.
+    - `void save() throws IOException` — allowed.
+    - `void save() throws FileNotFoundException` — allowed; it is a subclass of `IOException`.
+    - `void save() throws IllegalStateException` — allowed; unchecked.
+    - `void save() throws Exception` — rejected; broader than `IOException`.
+    - `void save() throws IOException, SQLException` — rejected; `SQLException` is new.
+
+    If the parent method declares no checked exception, no override can ever throw one. The override has to catch it or wrap it in an unchecked exception.
+
+    Which handler a **caller** needs is decided by the declared type of the reference, not by the object. Through a variable of the parent type the call must handle whatever the parent declares, even when the object is of a subclass whose override declares nothing. Through a variable of that subclass type, no handler is needed.
+
+    **Interfaces** follow the same rule, because implementing an interface method is overriding it. `Runnable.run()` declares nothing, so a `run` method cannot let a checked exception out. `Callable.call()` is declared `throws Exception`, so an implementation may declare anything or nothing.
+
+    **Constructors** are not inherited and are never overridden, so the rule does not apply to them. They have a rule that points the other way. A subclass constructor always calls a superclass constructor, and that call cannot be wrapped in a `try`. If the superclass constructor declares a checked exception, the subclass constructor must declare it too, or a superclass of it. Beyond that it may add any checked exceptions of its own.
+  advanced: |
+    The rule covers every way one method stands in for another: a class method overriding a class method, a class method implementing an interface method, an interface method overriding one from a super-interface, and a static method **hiding** a static method of the superclass. It does not touch overloads or private methods, which override nothing.
+
+    A class can inherit the same method from several places: two interfaces, or a superclass and an interface. Its one implementation must satisfy all of them at once, so it may declare only checked exceptions that every one of the declarations permits. If one interface says `throws IOException` and another says `throws SQLException`, the implementation can declare neither. Declaring nothing always works.
+
+    Narrowing is useful. `AutoCloseable.close()` is declared `throws Exception`; `Closeable.close()` narrows that to `IOException`; a class of yours can narrow it to nothing, and callers that hold your concrete type are then spared a pointless handler. `Object.clone()` declares `CloneNotSupportedException`, and a class that supports cloning normally overrides it without the clause.
+
+    A `throws` clause may name a type variable. A method declared `<E extends Exception> void each(Action<E> action) throws E` lets the compiler infer, per call site, which checked exception a callback can throw.
+
+    The rule is enforced by the compiler only. The JVM does not check `throws` clauses when it links classes, and the specification states that changing a `throws` clause does not break binary compatibility. A library can therefore add a checked exception to an override, be recompiled alone and still load; callers compiled against the old version will meet a checked exception they have no handler for. It is a source-incompatible change and should be treated as a breaking one.
+
+    For unchecked exceptions the compiler is silent, but the reasoning still holds. An override that throws `UnsupportedOperationException` where the parent's documentation promises the operation works breaks callers as surely as a new checked exception would; the difference is that only tests and reviews will catch it.
+
+examples:
+  - title: "Three legal overrides and two kinds of caller"
+    runnable: true
+    code: |
+      import java.io.FileNotFoundException;
+      import java.io.IOException;
+
+      public class Main {
+          public static void main(String[] args) {
+              Source[] sources = {new Source(), new FileSource(), new MemorySource()};
+              for (Source source : sources) {
+                  try {
+                      System.out.println(source.read());
+                  } catch (IOException e) {
+                      System.out.println("failed: " + e.getMessage());
+                  }
+              }
+
+              MemorySource memory = new MemorySource();
+              System.out.println(memory.read());
+          }
+      }
+
+      class Source {
+          String read() throws IOException {
+              throw new IOException("no source configured");
+          }
+      }
+
+      class FileSource extends Source {
+          @Override
+          String read() throws FileNotFoundException {
+              throw new FileNotFoundException("data.txt is missing");
+          }
+      }
+
+      class MemorySource extends Source {
+          @Override
+          String read() {
+              return "cached data";
+          }
+      }
+    notes:
+      - { lines: "28", text: "Narrower than the parent: `FileNotFoundException` is a subclass of `IOException`. A handler for `IOException` still catches it." }
+      - { lines: "35", text: "No `throws` at all. This override cannot fail in a checked way, and says so." }
+      - { lines: "8-12", text: "The variable has type `Source`, so the compiler requires a handler for `IOException` on every pass of the loop, including the one where the object is a `MemorySource`." }
+      - { lines: "15-16", text: "The variable has type `MemorySource`. The compiler looks at that class's `read()`, which declares nothing, so no `try` is needed." }
+    output: |
+      failed: no source configured
+      failed: data.txt is missing
+      cached data
+      cached data
+  - title: "Overrides the compiler rejects"
+    runnable: false
+    code: |
+      import java.io.IOException;
+
+      class Parser {
+          void parse(String text) throws IOException {
+          }
+
+          void reset() {
+          }
+      }
+
+      class StrictParser extends Parser {
+          @Override
+          void parse(String text) throws Exception {
+          }
+
+          @Override
+          void reset() throws IOException {
+          }
+      }
+
+      class LenientParser extends Parser {
+          @Override
+          void parse(String text) throws IOException, InterruptedException {
+          }
+
+          @Override
+          void reset() throws IllegalStateException {
+          }
+      }
+    notes:
+      - { lines: "13", text: "Rejected: `parse(String) in StrictParser cannot override parse(String) in Parser; overridden method does not throw Exception`. `Exception` is broader than `IOException`." }
+      - { lines: "17", text: "Rejected. The parent's `reset()` declares nothing, so no checked exception may be added." }
+      - { lines: "23", text: "Rejected because of `InterruptedException`, a checked type that is not `IOException` or a subclass of it. The `IOException` part alone would be fine." }
+      - { lines: "27", text: "Accepted. `IllegalStateException` is unchecked and the rule does not apply to it." }
+  - title: "Constructors: the obligation runs the other way"
+    runnable: true
+    code: |
+      import java.io.IOException;
+
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  Connection connection = new SecureConnection("db.internal");
+                  System.out.println(connection.describe());
+                  new SecureConnection("");
+              } catch (IOException e) {
+                  System.out.println("cannot connect: " + e.getMessage());
+              }
+          }
+      }
+
+      class Connection {
+          private final String host;
+
+          Connection(String host) throws IOException {
+              if (host.isEmpty()) {
+                  throw new IOException("empty host");
+              }
+              this.host = host;
+          }
+
+          String describe() {
+              return "plain connection to " + host;
+          }
+      }
+
+      class SecureConnection extends Connection {
+          SecureConnection(String host) throws IOException {
+              super(host);
+          }
+
+          @Override
+          String describe() {
+              return "secure " + super.describe();
+          }
+      }
+    notes:
+      - { lines: "18", text: "The superclass constructor declares a checked exception." }
+      - { lines: "31-32", text: "`super(host)` can throw it, and that call cannot be placed inside a `try`. The subclass constructor has no choice but to declare `IOException` or a superclass of it." }
+      - { lines: "36", text: "`describe()` is an ordinary override. The parent version declares nothing, so this one may not declare a checked exception." }
+    output: |
+      secure plain connection to db.internal
+      cannot connect: empty host
+
+useCases:
+  - "Implementing `Runnable`, `Comparator`, `Function` and other interfaces whose methods declare no checked exceptions: failures inside must be caught or wrapped."
+  - "Designing a base class or interface: the `throws` clause you choose is the upper limit for every implementation that will ever exist."
+  - "Narrowing `close()` in your own resource classes so that callers need no handler."
+  - "Extending a class whose constructor can fail, such as a stream or connection wrapper."
+
+mistakes:
+  - title: "Adding a checked exception in an implementation"
+    detail: "The interface says `void handle(Event e);` and the implementation needs to write a file, so `throws IOException` is added to the implementing method. The class no longer compiles: the interface method does not throw `IOException`."
+    fix: "Catch the exception inside the method and either deal with it or wrap it in an unchecked exception with the original as its cause. If callers really must handle it, the interface itself has to declare it."
+  - title: "Declaring too little in the parent"
+    detail: "A base method written with no `throws` clause forbids checked exceptions in every subclass, forever. Changing it later breaks every caller."
+    fix: "When you design a method meant to be overridden, decide deliberately what failures implementations may report. Either declare a suitable checked exception up front or commit to unchecked ones."
+  - title: "Declaring `throws Exception` in the parent to keep options open"
+    detail: "It lifts every restriction on subclasses and pushes the cost to callers, who must handle `Exception` for every implementation, including the ones that cannot fail."
+    fix: "Declare the narrowest type that describes what an implementation can legitimately fail with."
+  - title: "Expecting the object's class to decide what must be caught"
+    detail: "`Source s = new MemorySource(); s.read();` does not compile without a handler, although `MemorySource.read()` declares nothing. The compiler checks against the declared type of `s`."
+    fix: "Declare the variable with the narrower type when you want its narrower contract, or handle what the wider type declares."
+
+bestPractices:
+  - "Mark every override with `@Override`; the compiler then checks the whole contract, the `throws` clause included."
+  - "In an override, declare only the checked exceptions it can actually throw. Narrowing is always allowed and helps callers that use the concrete type."
+  - "When an implementation cannot declare a checked exception, wrap it in an unchecked one and keep the cause; never swallow it."
+  - "Treat adding a checked exception to a public or overridable method as a breaking change."
+  - "Keep unchecked exceptions within the parent's documented contract too. The compiler will not stop you, and callers depend on it all the same."
+
+comparison:
+  title: "What an override may declare"
+  columns: ["Parent method declares", "Override may declare", "Override may not declare"]
+  rows:
+    - ["Nothing", "Nothing, or any unchecked exception", "Any checked exception"]
+    - ["`throws IOException`", "`IOException`, a subclass such as `FileNotFoundException`, or nothing", "`Exception`, `SQLException` or any checked type outside `IOException`"]
+    - ["`throws IOException, SQLException`", "Either, both, subclasses of either, or nothing", "A checked type outside both"]
+    - ["`throws Exception`", "Any exception, or nothing", "`Throwable`"]
+
+interview:
+  - q: "What is the rule for exceptions when overriding a method?"
+    a: "Each checked exception the overriding method declares must be the same as, or a subclass of, a checked exception declared by the overridden method. So the override may declare the same exceptions, narrower ones, fewer or none, but no new or broader checked exceptions. Unchecked exceptions are not restricted."
+  - q: "Why does the rule exist?"
+    a: "To keep the compiler's guarantee about checked exceptions true under polymorphism. Code that calls the method through a parent-type reference is checked against the parent's `throws` clause. At run time a subclass's method may execute instead; if it could throw an additional checked exception, that exception would reach code that was never required to handle it."
+  - q: "A parent method declares `throws IOException` and the override declares nothing. Does a caller need a try/catch?"
+    a: "It depends on the declared type of the reference. A call through a parent-type variable must catch or declare `IOException`, whatever the object is. A call through a variable of the subclass type needs nothing, because the compiler uses that class's declaration."
+  - q: "Does the rule apply to constructors?"
+    a: "No. Constructors are not inherited, so they are never overridden. The constraint is reversed: a subclass constructor invokes a superclass constructor and cannot wrap that invocation in a `try`, so it must declare every checked exception the invoked superclass constructor declares, or a supertype. It may declare additional checked exceptions freely."
+
+exercise:
+  title: "Fail without breaking the interface"
+  prompt: |
+    `Task.run()` declares no checked exception, and `UploadTask` has to call `send`, which is declared `throws IOException`.
+
+    Complete `UploadTask.run()`: call `send(name)`, catch the `IOException`, and throw `new IllegalStateException("upload of " + name, e)` so that the original exception travels along as the cause. Do not change the `Task` interface.
+  starter: |
+    import java.io.IOException;
+
+    public class Main {
+        public static void main(String[] args) {
+            Task[] tasks = {new PrintTask("report"), new UploadTask("report")};
+            for (Task task : tasks) {
+                try {
+                    task.run();
+                } catch (IllegalStateException e) {
+                    System.out.println("task failed: " + e.getMessage()
+                            + " (cause: " + e.getCause().getMessage() + ")");
+                }
+            }
+        }
+    }
+
+    interface Task {
+        void run();
+    }
+
+    class PrintTask implements Task {
+        private final String name;
+
+        PrintTask(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public void run() {
+            System.out.println("printing " + name);
+        }
+    }
+
+    class UploadTask implements Task {
+        private final String name;
+
+        UploadTask(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public void run() {
+            // Call send(name) and translate its IOException.
+        }
+
+        private void send(String file) throws IOException {
+            throw new IOException("server unreachable: " + file);
+        }
+    }
+  expectedOutput: |
+    printing report
+    task failed: upload of report (cause: server unreachable: report)
+  hints:
+    - "Adding `throws IOException` to `run()` is not an option: the interface method does not declare it."
+    - "Inside `run()`: `try { send(name); } catch (IOException e) { ... }`."
+    - "The two-argument constructor `new IllegalStateException(message, cause)` stores the original exception."
+
+checkpoint:
+  - type: mcq
+    prompt: "A class declares `void save() throws IOException`. Which override does **not** compile?"
+    options:
+      - "`void save()`"
+      - "`void save() throws FileNotFoundException`"
+      - "`void save() throws Exception`"
+      - "`void save() throws IllegalArgumentException`"
+    answer: 2
+    explain: "`Exception` is broader than `IOException`, so the override would be able to throw checked exceptions that callers of the parent method were never made to handle. Declaring nothing, a subclass or an unchecked exception is fine."
+  - type: predict
+    prompt: "What happens when you compile and run this program?"
+    code: |
+      import java.io.IOException;
+
+      public class Main {
+          public static void main(String[] args) {
+              Reader reader = new QuietReader();
+              System.out.println(reader.read());
+          }
+      }
+
+      class Reader {
+          String read() throws IOException {
+              return "from disk";
+          }
+      }
+
+      class QuietReader extends Reader {
+          @Override
+          String read() {
+              return "from memory";
+          }
+      }
+    options:
+      - "It prints from memory"
+      - "It prints from disk"
+      - "It does not compile: `main` has an unreported IOException"
+      - "It does not compile: `QuietReader.read()` must declare IOException"
+    answer: 2
+    explain: "The override is legal; dropping the clause is allowed. The problem is in `main`: the variable is declared as `Reader`, whose `read()` declares `IOException`, and the compiler checks the call against that type. Declaring the variable as `QuietReader` would make the program compile and print `from memory`."
+  - type: mcq
+    prompt: "Why may an override not add a checked exception?"
+    options:
+      - "Because the JVM would refuse to load the subclass"
+      - "Because code calling through the parent type was compiled without a handler for it"
+      - "Because checked exceptions cannot be thrown from subclasses"
+      - "Because `@Override` forbids a `throws` clause"
+    answer: 1
+    explain: "The compiler verifies callers against the parent's declaration. An extra checked exception from a subclass would arrive in code that the compiler had declared safe. The JVM itself does not check `throws` clauses; the rule lives entirely in the compiler."
+  - type: mcq
+    prompt: "`class Base { Base() throws IOException { } }` and `class Derived extends Base { }` with no constructor written. What happens?"
+    options:
+      - "It compiles; the default constructor of `Derived` catches the exception"
+      - "It compiles; constructors are not affected by checked exceptions"
+      - "It does not compile; `Derived` needs a constructor that declares `IOException`"
+      - "It does not compile; a constructor may never declare a checked exception"
+    answer: 2
+    explain: "The compiler-generated default constructor calls `super()` and has no `throws` clause, so the checked exception from `Base()` is unreported. Writing `Derived() throws IOException { }` fixes it. A subclass constructor must declare what the superclass constructor it calls declares."
+
+related: [throws-clause, checked-vs-unchecked, custom-exceptions, rethrowing-and-chaining, try-with-resources]
+references:
+  - { label: "Requirements in overriding and hiding — Java Language Specification §8.4.8.3", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.8.3" }
+  - { label: "Method throws — Java Language Specification §8.4.6", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.6" }
+  - { label: "Method and constructor throws: binary compatibility — Java Language Specification §13.4.21", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-13.html#jls-13.4.21" }

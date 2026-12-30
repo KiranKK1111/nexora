@@ -1,0 +1,17 @@
+id: "stream-collectors"
+title: "Collectors: grouping, partitioning, joining"
+summary: "Gather a stream into lists, sets and maps with `collect`, then go further: group elements by a key, split them in two with a predicate, join strings, and nest a downstream collector to count or sum within each group."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Collect to a list, a set and a map, and handle duplicate keys in `toMap` with a merge function."
+  - "Group with `groupingBy` and apply a downstream collector such as `counting`, `summingInt` or `mapping`."
+  - "Split a stream with `partitioningBy` and say how it differs from grouping by a boolean."
+  - "Build a delimited string with `joining`."
+  - "Contrast `Stream.toList()`, `Collectors.toList()` and `Collectors.toUnmodifiableList()`."
+prerequisites:
+  - "stream-terminal-operations"
+covers:
+  - "r11.collectors"

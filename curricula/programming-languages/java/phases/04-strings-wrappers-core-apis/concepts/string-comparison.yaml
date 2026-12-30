@@ -1,0 +1,421 @@
+id: string-comparison
+title: "Comparing strings"
+summary: "Four questions you can ask about two strings — same object, same text, same text ignoring case, which sorts first — and the method that answers each. Step through `equals` and `compareTo` one character at a time."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Choose between `==`, `equals`, `equalsIgnoreCase` and `compareTo` for a given need."
+  - "Trace how `compareTo` arrives at its number and say what its sign means."
+  - "Compare strings without risking a `NullPointerException`."
+  - "Explain why `\"10\"` sorts before `\"9\"` and `\"Zebra\"` before `\"apple\"`."
+prerequisites: [string-pool]
+covers:
+  - r04.string-comparison
+  - n11.equals-vs-double-equals
+
+why: |
+  Almost every decision a program makes about text is a comparison: is this the right password, is this command `quit`, does this name come before that one. Java offers several ways to compare strings and they answer different questions. Using the wrong one gives code that works in a test and fails with real input.
+
+  The classic failure is `==`. It compiles, it often returns `true` during development because both sides happen to be pooled literals, and it returns `false` in production when one side arrives from a form, a file or a database.
+
+analogy: |
+  Two people each hold a sheet of paper. "Are you holding the **same sheet**?" is one question; "do your sheets say the **same thing**?" is another. A librarian asks a third: "whose sheet goes **first on the shelf**?" — and answers by reading both from the left until the first letter that differs.
+
+  `==` is the first question, `equals` the second, `compareTo` the third.
+
+explain:
+  beginner: |
+    Use the method that matches your question.
+
+    - `a.equals(b)` — do `a` and `b` contain exactly the same characters? Case matters: `"Yes"` and `"yes"` are different.
+    - `a.equalsIgnoreCase(b)` — the same, but upper and lower case count as equal.
+    - `a.compareTo(b)` — which comes first in sorted order? The result is a negative number if `a` comes first, zero if they are equal, positive if `b` comes first.
+    - `a == b` — are `a` and `b` the very same object? This is almost never what you want for text.
+
+    If a variable might be `null`, put the string you know is not null on the left: `"quit".equals(command)` is safe, while `command.equals("quit")` throws when `command` is `null`.
+  intermediate: |
+    `equals` takes shortcuts before it looks at any character. Same reference? `true` at once. Argument not a `String`, or `null`? `false`. Different lengths? `false`. Only then does it compare the characters, stopping at the first difference.
+
+    `compareTo` walks both strings from index 0. At the first position where the characters differ it returns `a.charAt(i) - b.charAt(i)`. If one string runs out first — it is a prefix of the other — the result is `a.length() - b.length()`. Only the **sign** is part of the contract you should rely on.
+
+    The order is by `char` value, not by dictionary rules. All upper-case Latin letters (65–90) come before all lower-case ones (97–122), and digits compare as characters, so `"Zebra"` precedes `"apple"` and `"10"` precedes `"9"`. `compareToIgnoreCase` and the ready-made comparator `String.CASE_INSENSITIVE_ORDER` ignore case.
+
+    `==` between two references compiles only when one type could be converted to the other. `"a" == new StringBuilder("a")` is a compile-time error (incomparable types); `equals` accepts any object and simply returns `false` for a non-`String`. To compare a string with a `StringBuilder` by content, use `contentEquals`.
+
+    `Objects.equals(a, b)` is `true` when both are `null` or `a.equals(b)`, and never throws.
+  advanced: |
+    `equals` first checks that both strings have the same coder, then compares the backing byte arrays with a vectorised intrinsic, so comparing long equal strings is far faster than a `char`-by-`char` loop would suggest. Because the compiler turns `switch` on a string into a `hashCode` switch followed by `equals`, a string `switch` is case-sensitive and throws `NullPointerException` on `null`.
+
+    Case-insensitive comparison in `String` works character by character using `Character.toUpperCase` then `toLowerCase`, without regard to locale. That makes `equalsIgnoreCase` stable across machines — unlike `a.toLowerCase().equals(b.toLowerCase())`, which depends on the default locale: in a Turkish locale `"TITLE".toLowerCase()` contains a dotless `ı` and no longer equals `"title"`. If you must normalise case yourself, pass `Locale.ROOT`.
+
+    Two strings that look identical on screen can still be unequal. `é` can be one code point (`U+00E9`) or `e` followed by a combining accent (`U+0065 U+0301`). `equals` compares code units, so they differ; `java.text.Normalizer` converts both to one form first.
+
+    Human-friendly ordering (accents, `ä` next to `a`, language-specific rules) is the job of `java.text.Collator`, not `compareTo`.
+
+    `equals` returns at the first mismatch, so its running time reveals how many leading characters matched. For secrets — tokens, signatures, password hashes — that is a timing side channel; compare their bytes with `MessageDigest.isEqual`, which takes the same time wherever the difference is.
+
+walkthrough:
+  title: "equals and compareTo, one index at a time"
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            String a = "apple";
+            String b = "apply";
+            System.out.println(a.equals(b));
+            System.out.println(a.compareTo(b));
+            System.out.println("app".compareTo(a));
+            System.out.println("Apple".equalsIgnoreCase(a));
+        }
+    }
+  steps:
+    - title: "Two strings, side by side"
+      body: "Both strings have five characters. They are different objects with nearly the same text — only the last letter differs."
+      lines: [3, 4]
+      scene:
+        kind: cells
+        rows:
+          - label: "a"
+            cells: ["a", "p", "p", "l", "e"]
+          - label: "b"
+            cells: ["a", "p", "p", "l", "y"]
+    - title: "equals checks the cheap things first"
+      body: "Not the same object, the argument is a String, and both lengths are 5. None of the shortcuts settles it, so `equals` has to look at the characters."
+      lines: [5]
+      metrics:
+        - { label: "a.length()", value: "5" }
+        - { label: "b.length()", value: "5" }
+      scene:
+        kind: cells
+        rows:
+          - label: "a"
+            cells: ["a", "p", "p", "l", "e"]
+            caption: "length 5"
+          - label: "b"
+            cells: ["a", "p", "p", "l", "y"]
+            caption: "length 5"
+    - title: "Indices 0 to 3 match"
+      body: "Position by position the characters are the same: `a`, `p`, `p`, `l`. So far the strings could still be equal."
+      lines: [5]
+      scene:
+        kind: cells
+        rows:
+          - label: "a"
+            cells: [{ v: "a", state: found }, { v: "p", state: found }, { v: "p", state: found }, { v: "l", state: found }, "e"]
+            pointers: [{ at: 3, label: "i" }]
+          - label: "b"
+            cells: [{ v: "a", state: found }, { v: "p", state: found }, { v: "p", state: found }, { v: "l", state: found }, "y"]
+            pointers: [{ at: 3, label: "i" }]
+    - title: "Index 4 differs: equals is false"
+      body: "`e` is not `y`. One difference is enough — `equals` stops here and returns `false`."
+      lines: [5]
+      output: "false"
+      scene:
+        kind: cells
+        rows:
+          - label: "a"
+            cells: [{ v: "a", state: found }, { v: "p", state: found }, { v: "p", state: found }, { v: "l", state: found }, { v: "e", state: removed, sub: "101" }]
+            pointers: [{ at: 4, label: "i", tone: rose }]
+          - label: "b"
+            cells: [{ v: "a", state: found }, { v: "p", state: found }, { v: "p", state: found }, { v: "l", state: found }, { v: "y", state: removed, sub: "121" }]
+            pointers: [{ at: 4, label: "i", tone: rose }]
+    - title: "compareTo subtracts at that position"
+      body: "`compareTo` does the same walk, but at the first difference it returns one character value minus the other: `e` (101) minus `y` (121) is −20. Negative means `a` sorts before `b`."
+      lines: [6]
+      output: "false\n-20"
+      callout: { kind: insight, text: "Rely on the sign only. Write `a.compareTo(b) < 0`, never `== -1`." }
+      metrics:
+        - { label: "'e' - 'y'", value: "-20", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "a"
+            cells: [{ v: "a", state: dim }, { v: "p", state: dim }, { v: "p", state: dim }, { v: "l", state: dim }, { v: "e", state: compare, sub: "101" }]
+            pointers: [{ at: 4, label: "first difference" }]
+          - label: "b"
+            cells: [{ v: "a", state: dim }, { v: "p", state: dim }, { v: "p", state: dim }, { v: "l", state: dim }, { v: "y", state: compare, sub: "121" }]
+    - title: "A prefix sorts first"
+      body: "`\"app\"` against `\"apple\"`: all three shared positions match and then the first string runs out. With no differing character, the result is the difference of the lengths: 3 − 5 = −2."
+      lines: [7]
+      output: "false\n-20\n-2"
+      metrics:
+        - { label: "3 - 5", value: "-2", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "\"app\""
+            cells: [{ v: "a", state: found }, { v: "p", state: found }, { v: "p", state: found }]
+            caption: "length 3 — ends here"
+          - label: "a"
+            cells: [{ v: "a", state: found }, { v: "p", state: found }, { v: "p", state: found }, { v: "l", state: compare }, { v: "e", state: compare }]
+            caption: "length 5"
+    - title: "equalsIgnoreCase folds the case"
+      body: "`A` (65) and `a` (97) are different characters, so `equals` would say `false`. `equalsIgnoreCase` treats each pair as equal when they are the same letter in different case, and returns `true`."
+      lines: [8]
+      output: "false\n-20\n-2\ntrue"
+      scene:
+        kind: cells
+        rows:
+          - label: "\"Apple\""
+            cells: [{ v: "A", state: compare, sub: "65" }, { v: "p", state: found }, { v: "p", state: found }, { v: "l", state: found }, { v: "e", state: found }]
+          - label: "a"
+            cells: [{ v: "a", state: compare, sub: "97" }, { v: "p", state: found }, { v: "p", state: found }, { v: "l", state: found }, { v: "e", state: found }]
+            caption: "same letter, different case — counted as equal"
+
+examples:
+  - title: "Four comparisons, four different answers"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String typed = new String("Yes");
+
+              System.out.println(typed == "Yes");
+              System.out.println(typed.equals("Yes"));
+              System.out.println(typed.equals("yes"));
+              System.out.println(typed.equalsIgnoreCase("YES"));
+              System.out.println(typed.compareTo("Yes"));
+              System.out.println(typed.compareToIgnoreCase("yes"));
+          }
+      }
+    notes:
+      - { lines: "3", text: "`new String` stands in for text that arrives at run time — from a form, a file or the network. Such strings are never the pooled literal." }
+      - { lines: "5", text: "`false`: equal text, different objects." }
+      - { lines: "7", text: "`false`: `equals` is case-sensitive." }
+      - { lines: "9-10", text: "`compareTo` returns 0 exactly when `equals` would return `true`; the ignore-case variant returns 0 for strings that differ only in case." }
+    output: |
+      false
+      true
+      false
+      true
+      0
+      0
+  - title: "Comparing when one side may be null"
+    runnable: true
+    code: |
+      import java.util.Objects;
+
+      public class Main {
+          public static void main(String[] args) {
+              String role = null;
+
+              System.out.println("admin".equals(role));
+              System.out.println(Objects.equals(role, "admin"));
+              System.out.println(Objects.equals(role, null));
+              try {
+                  System.out.println(role.equals("admin"));
+              } catch (NullPointerException e) {
+                  System.out.println("NullPointerException");
+              }
+          }
+      }
+    notes:
+      - { lines: "7", text: "The literal is never null, and `equals(null)` is defined to return `false`." }
+      - { lines: "8-9", text: "`Objects.equals` handles null on either side; two nulls are equal." }
+      - { lines: "10-14", text: "Calling a method on a null reference throws. The `try`/`catch` only turns the failure into a printed line so that the program can finish." }
+    output: |
+      false
+      false
+      true
+      NullPointerException
+  - title: "Sort order is character order"
+    runnable: true
+    code: |
+      import java.util.Arrays;
+
+      public class Main {
+          public static void main(String[] args) {
+              String[] names = {"banana", "Cherry", "apple", "Banana"};
+
+              Arrays.sort(names);
+              System.out.println(Arrays.toString(names));
+
+              Arrays.sort(names, String.CASE_INSENSITIVE_ORDER);
+              System.out.println(Arrays.toString(names));
+
+              System.out.println("Zebra".compareTo("apple") < 0);
+              System.out.println("10".compareTo("9") < 0);
+          }
+      }
+    notes:
+      - { lines: "7", text: "Sorting strings uses `compareTo`. Upper-case letters have smaller `char` values than lower-case ones, so both capitalised words come first." }
+      - { lines: "10", text: "The same array sorted with a case-insensitive comparator. `Banana` and `banana` compare as equal and keep their existing relative order." }
+      - { lines: "14", text: "Compared as text, `\"10\"` starts with `1`, which is less than `9`. Parse to numbers when you want numeric order." }
+    output: |
+      [Banana, Cherry, apple, banana]
+      [apple, Banana, banana, Cherry]
+      true
+      true
+  - title: "A String never equals a StringBuilder"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String text = "java";
+              StringBuilder builder = new StringBuilder("java");
+
+              System.out.println(text.equals(builder));
+              System.out.println(text.contentEquals(builder));
+              System.out.println(text.equals(builder.toString()));
+              System.out.println(builder.equals(new StringBuilder("java")));
+          }
+      }
+    notes:
+      - { lines: "6", text: "`equals` returns `false` for any argument that is not a `String`, whatever its characters." }
+      - { lines: "7", text: "`contentEquals` compares the characters of any `CharSequence`." }
+      - { lines: "9", text: "`StringBuilder` does not override `equals`, so two builders are equal only if they are the same object." }
+    output: |
+      false
+      true
+      true
+      false
+
+useCases:
+  - "Checking commands, flags and enum-like text: `\"quit\".equals(input)`."
+  - "Case-insensitive matching of user names, e-mail domains, HTTP header names and file extensions."
+  - "Sorting names, keys and file names, with a comparator chosen for the audience."
+  - "Implementing `compareTo` or a `Comparator` for your own classes by delegating to the strings inside them."
+
+mistakes:
+  - title: "Using == to compare text"
+    detail: "`if (answer == \"yes\")` compares references. It is `true` only when both sides are the same object, which depends on where the strings came from."
+    fix: "`\"yes\".equals(answer)` or `\"yes\".equalsIgnoreCase(answer)`."
+  - title: "Calling equals on a variable that may be null"
+    detail: "`command.equals(\"quit\")` throws `NullPointerException` when `command` is `null`."
+    fix: "Put the constant first, or use `Objects.equals(command, \"quit\")`."
+  - title: "Testing compareTo against 1 or -1"
+    detail: "`compareTo` returns the size of the difference, such as −20 or 7, not just −1, 0 or 1. `if (a.compareTo(b) == -1)` is wrong for most inputs."
+    fix: "Test the sign: `< 0`, `== 0`, `> 0`."
+  - title: "Lower-casing both sides to ignore case"
+    detail: "`a.toLowerCase().equals(b.toLowerCase())` allocates two strings and depends on the default locale; on a Turkish system `\"TITLE\"` lower-cases to `\"tıtle\"`."
+    fix: "Use `equalsIgnoreCase`, or `toLowerCase(Locale.ROOT)` when you need a normalised key."
+  - title: "Sorting numbers that are stored as text"
+    detail: "Text order puts `\"10\"` before `\"9\"` and `\"100\"` before `\"25\"`."
+    fix: "Convert to numbers before sorting, or sort with a comparator that parses them."
+
+bestPractices:
+  - "Compare text with `equals`; treat every `==` between strings as a defect unless a comment explains it."
+  - "Write the known non-null string first, or use `Objects.equals`."
+  - "Use `equalsIgnoreCase` and `String.CASE_INSENSITIVE_ORDER` rather than converting case by hand."
+  - "Use only the sign of `compareTo`."
+  - "Sort text for people with `Collator`; sort keys for machines with `compareTo`."
+  - "Compare secrets in constant time with `MessageDigest.isEqual` on their bytes."
+
+performance: |
+  `==` is one reference comparison. `equals` is O(1) when the references are identical or the lengths differ, otherwise O(n) up to the first mismatch, executed by a vectorised intrinsic. `compareTo` is O(n) up to the first difference.
+
+  `equalsIgnoreCase` allocates nothing. Lower-casing both operands first allocates two new strings on every comparison.
+
+security: |
+  String `equals` leaks timing: the longer the matching prefix, the longer it runs. An attacker who can measure response times can use that to guess a secret one character at a time. Compare tokens, signatures and password hashes with `java.security.MessageDigest.isEqual(byte[], byte[])`.
+
+  Normalise before comparing identifiers that users choose. Without Unicode normalisation and consistent case folding, two user names that render identically can be distinct accounts.
+
+comparison:
+  title: "Which comparison answers which question"
+  columns: ["Expression", "Question it answers", "Result type", "When an operand is null"]
+  rows:
+    - ["`a == b`", "Are these the same object?", "boolean", "Works; `true` only if both are null"]
+    - ["`a.equals(b)`", "Same characters, same case?", "boolean", "Throws if `a` is null; `false` if `b` is null"]
+    - ["`a.equalsIgnoreCase(b)`", "Same characters, ignoring case?", "boolean", "Throws if `a` is null; `false` if `b` is null"]
+    - ["`a.compareTo(b)`", "Which sorts first?", "int: negative, zero or positive", "Throws if either is null"]
+    - ["`Objects.equals(a, b)`", "Same characters, null allowed?", "boolean", "Never throws"]
+
+interview:
+  - q: "What is the difference between == and equals() for strings?"
+    a: "`==` compares references: it is true only when both operands are the same object. `equals` is overridden in `String` to compare content, character by character. Two strings with identical text can be different objects — for example a literal and a string read from input — so `==` can be false when `equals` is true."
+  - q: "What does compareTo return?"
+    a: "A negative int if the receiver sorts before the argument, zero if they are equal, positive otherwise. Specifically it is the difference of the `char` values at the first position where they differ, or the difference of the lengths if one string is a prefix of the other. Only the sign should be relied on."
+  - q: "How do you compare strings safely when one may be null?"
+    a: "Call `equals` on a value known to be non-null, such as a literal — `\"x\".equals(s)` — or use `Objects.equals(a, b)`, which treats two nulls as equal and never throws."
+  - q: "Why is `\"apple\".compareTo(\"Banana\")` positive?"
+    a: "Comparison is by UTF-16 code unit value. Upper-case `B` is 66 and lower-case `a` is 97, so `\"apple\"` sorts after `\"Banana\"`. Use `compareToIgnoreCase`, `String.CASE_INSENSITIVE_ORDER` or a `Collator` for case-insensitive or language-aware order."
+  - q: "Why should a password hash not be compared with equals?"
+    a: "`equals` stops at the first differing character, so its duration depends on how much of the value matched. That timing difference can be measured. A constant-time comparison such as `MessageDigest.isEqual` removes the signal."
+
+exercise:
+  title: "A user-name check that works on real input"
+  prompt: |
+    `sameUser` should return `true` when the typed name matches the stored one **ignoring case**, and `false` otherwise — including when `typed` is `null`, without throwing.
+
+    At the moment it uses `==`. Fix it so the program prints the expected output.
+  starter: |
+    public class Main {
+        static boolean sameUser(String stored, String typed) {
+            return stored == typed;
+        }
+
+        public static void main(String[] args) {
+            String typed = new String("ASHA");
+            System.out.println(sameUser("asha", typed));
+            System.out.println(sameUser("asha", null));
+            System.out.println(sameUser("asha", "ben"));
+        }
+    }
+  expectedOutput: |
+    true
+    false
+    false
+  hints:
+    - "You need a content comparison that ignores case."
+    - "`stored.equalsIgnoreCase(typed)` returns `false` when `typed` is null, as long as `stored` itself is not null."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String a = "Java";
+              String b = "java";
+              System.out.println(a.equals(b) + " " + a.equalsIgnoreCase(b) + " " + (a.compareTo(b) < 0));
+          }
+      }
+    options:
+      - "false true true"
+      - "false true false"
+      - "true true false"
+      - "false false true"
+    answer: 0
+    explain: "`equals` is case-sensitive, so `false`. Ignoring case they match. `compareTo` compares `J` (74) with `j` (106); 74 − 106 is negative, so `a` sorts first and the last value is `true`."
+  - type: mcq
+    prompt: "`status` may be null. Which check for the text `done` can never throw?"
+    options:
+      - "`status.equals(\"done\")`"
+      - "`\"done\".equals(status)`"
+      - "`status.compareTo(\"done\") == 0`"
+      - "`status.equalsIgnoreCase(\"done\")`"
+    answer: 1
+    explain: "A literal is never null, and `equals(null)` returns `false`. The other three call a method on `status`, which throws `NullPointerException` when it is null."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("cat".compareTo("catalog"));
+          }
+      }
+    options:
+      - "0"
+      - "-4"
+      - "4"
+      - "-1"
+    answer: 1
+    explain: "`\"cat\"` is a prefix of `\"catalog\"`: no position differs, so the result is the difference in length, 3 − 7 = −4. It is not −1; `compareTo` does not normalise its result."
+  - type: mcq
+    prompt: "An array holds `\"item9\"`, `\"item10\"` and `\"item2\"`. In what order does `Arrays.sort` leave them?"
+    options:
+      - "item2, item9, item10"
+      - "item10, item2, item9"
+      - "item9, item2, item10"
+      - "item10, item9, item2"
+    answer: 1
+    explain: "The strings are compared character by character. After the common prefix `item`, the next characters are `1`, `2` and `9`, so `item10` comes first. Numeric order would need the numbers to be parsed."
+
+related: [string-pool, string-methods, objects-utility]
+references:
+  - { label: "String.compareTo — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html#compareTo(java.lang.String)" }
+  - { label: "Objects.equals — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Objects.html#equals(java.lang.Object,java.lang.Object)" }
+  - { label: "Collator — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/text/Collator.html" }
+  - { label: "MessageDigest.isEqual — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/security/MessageDigest.html#isEqual(byte[],byte[])" }

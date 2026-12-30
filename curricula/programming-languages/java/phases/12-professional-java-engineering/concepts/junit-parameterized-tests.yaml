@@ -1,0 +1,16 @@
+id: "junit-parameterized-tests"
+title: "Parameterized tests, nesting and extensions"
+summary: "Run one test body against a table of inputs with `@ParameterizedTest`, group related cases with `@Nested`, select subsets with `@Tag`, and plug extra behaviour into the lifecycle with the extension model."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Feed a test from `@ValueSource`, `@CsvSource`, `@EnumSource` and `@MethodSource`."
+  - "Organise a test class with `@Nested` and `@DisplayName` so that the report reads as a specification."
+  - "Include or exclude tagged tests from a build."
+  - "Register an extension with `@ExtendWith` and use `@TempDir` for file-system tests."
+prerequisites:
+  - "junit-jupiter"
+covers:
+  - "r12.junit-5"

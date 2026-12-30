@@ -1,0 +1,17 @@
+id: "spring-security-authentication"
+title: "Authentication"
+summary: "Establish who the caller is. An authentication filter extracts credentials, the `AuthenticationManager` delegates to providers, a `UserDetailsService` loads the account and a `PasswordEncoder` checks the hash. Build form login and HTTP Basic on top of the same machinery."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Describe the path from submitted credentials to a populated `Authentication` object."
+  - "Load users from a database with a custom `UserDetailsService`."
+  - "Store passwords with an adaptive hash through `PasswordEncoder` and upgrade old hashes."
+  - "Explain how the session keeps a user logged in between requests."
+prerequisites:
+  - "spring-security-architecture"
+covers:
+  - "r14.authentication"
+  - "r14.spring-security"

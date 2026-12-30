@@ -1,0 +1,15 @@
+id: "serial-and-parallel-collectors"
+title: "Serial and Parallel collectors"
+summary: "Start with the two simplest generational collectors: Serial, which stops the application and collects on one thread, and Parallel, which stops it and collects on many to maximise throughput."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Describe how the Serial and Parallel collectors collect the young and old generations."
+  - "Explain throughput as a goal and why long pauses are the price."
+  - "Select each collector with `-XX:+UseSerialGC` and `-XX:+UseParallelGC`."
+  - "Identify workloads that suit them: small heaps and single-CPU containers for Serial, batch jobs for Parallel."
+prerequisites:
+  - "generational-collection"
+covers: []

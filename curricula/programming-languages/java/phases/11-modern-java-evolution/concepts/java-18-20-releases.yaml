@@ -1,0 +1,16 @@
+id: "java-18-20-releases"
+title: "Java 18 to 20: UTF-8 by default and the road to 21"
+summary: "Survey three interim releases (March 2022 to March 2023). Final: UTF-8 as the default charset, the `jwebserver` simple web server and `@snippet` in Javadoc, all in Java 18, where finalization was also deprecated for removal. Preview only: virtual threads, record patterns and pattern matching for switch."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Explain what changed when UTF-8 became the default charset and which programs could notice."
+  - "Start the simple web server from the command line."
+  - "State which features were previews or incubators in Java 19 and 20 and that none of them was final before Java 21."
+prerequisites:
+  - "java-17-release"
+  - "virtual-threads-overview"
+covers:
+  - "r11.later-supported-java-lts-and-non-lts-releases"

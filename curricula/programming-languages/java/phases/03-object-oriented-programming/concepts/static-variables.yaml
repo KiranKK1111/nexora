@@ -1,0 +1,458 @@
+id: static-variables
+title: "Static variables"
+summary: "A static variable belongs to the class, not to any object. Watch one shared slot change while every object keeps its own separate fields."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Explain the difference between an instance variable and a static variable in terms of how many copies exist."
+  - "Trace a program that updates a static variable from several objects."
+  - "Access a static variable through its class name and say why access through a reference is misleading."
+  - "Declare a class-wide constant with `static final`."
+prerequisites: [classes-and-objects, fields-and-methods, constructors]
+covers:
+  - n01.static-variables
+  - r03.static-variables
+  - n05.static-modifier
+
+why: |
+  Every object gets its own copy of each field. That is right for a visitor's name, and wrong for "how many visitors have there been so far?" That number is a fact about all visitors together. If each object stored its own copy, there would be as many disagreeing counts as there are objects, and no count at all before the first object exists.
+
+  Marking a field `static` gives it exactly one storage slot that belongs to the class itself. The slot exists whether there are zero objects or a million, and every piece of code that reads it sees the same value.
+
+analogy: |
+  Think of a classroom. Each student has their own notebook: writing in one changes nothing in the others. On the wall hangs one whiteboard that the whole class shares: whoever writes on it, everybody reads the same thing, and the board is there even when the room is empty.
+
+  Notebooks are instance variables, one per object. The whiteboard is a static variable, one per class.
+
+explain:
+  beginner: |
+    Put the word `static` in front of a field and it stops being part of each object. There is one copy, owned by the class.
+
+    - An **instance variable** (no `static`) is created again for every object. Ten objects, ten copies.
+    - A **static variable** is created once. Ten objects, one copy. No objects, still one copy.
+
+    You reach a static variable through the class name: `Visitor.count`. Inside the class itself you can write just `count`.
+
+    Typical uses are a counter of how many objects were made, the next id to hand out, and constants such as `Math.PI`.
+  intermediate: |
+    A static variable is created when its class is initialized, which happens the first time the class is really used, and it receives a default value (`0`, `false`, `null`) exactly as an instance field does. An initializer such as `static int count = 0;` then runs once.
+
+    Java also lets you write `a.count`, where `a` is a reference. This does **not** look inside the object `a` points at. The compiler sees that `count` is static, looks only at the declared type of `a`, and rewrites the access to `Visitor.count`. Because the object is never consulted, the access even works when `a` is `null`. It reads as if the value belonged to one object, so most teams treat it as an error and compilers warn about it.
+
+    Add `final` to make a constant: `static final int MAX_SEATS = 4;`. One copy, never reassigned, named in `UPPER_SNAKE_CASE`.
+
+    Use an instance variable when each object needs its own value, and a static variable only when the value is truly a property of the class as a whole. A mutable static is global state: any code anywhere can change it, and every object is affected.
+  advanced: |
+    In HotSpot the static fields of a class are stored with its `java.lang.Class` object, on the ordinary heap. Older JVMs kept them in a separate permanent generation, which Java 8 removed. The bytecode instructions are `getstatic` and `putstatic`, which name the class and field directly; no object reference is involved, which is why access through a `null` reference cannot throw `NullPointerException`.
+
+    A static field lives as long as its class, and a class lives as long as the class loader that loaded it — for an ordinary application, until the JVM exits. Everything reachable from a static field is therefore kept alive by the garbage collector. A static collection that only ever grows is the classic Java memory leak.
+
+    Statics are per class **per class loader**: an application server that loads the same class through two loaders has two independent copies of its static state.
+
+    A static field has no built-in protection against concurrent use. `count++` is a read, an add and a write; two threads doing it at once can lose an update. Shared counters in concurrent code use `AtomicInteger` or a lock, which a later phase covers.
+
+    Statics are also not inherited as separate copies: a subclass that does not declare its own field shares the parent's single slot.
+
+walkthrough:
+  title: "One shared slot, many objects"
+  intro: "The green box is the class's own storage. Everything else on the right is an ordinary object."
+  code: |
+    class Visitor {
+        static int count = 0;
+        String name;
+
+        Visitor(String name) {
+            this.name = name;
+            count++;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Visitor a = new Visitor("Asha");
+            Visitor b = new Visitor("Ben");
+            System.out.println(Visitor.count);
+            System.out.println(a.count);
+        }
+    }
+  steps:
+    - title: "The class gets its storage first"
+      body: "Before any `Visitor` object exists, the JVM initializes the class. The static variable `count` is created once, inside the class's own storage, and set to 0."
+      lines: [2]
+      metrics:
+        - { label: "Visitor objects", value: "0" }
+        - { label: "copies of count", value: "1", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+        heap:
+          - id: cls
+            type: "Visitor (class)"
+            region: static
+            state: new
+            fields:
+              - { name: count, type: int, value: "0", state: new }
+    - title: "new Visitor creates an object"
+      body: "`new Visitor(\"Asha\")` allocates an object and runs the constructor. The object has a `name` field of its own. It has no `count` field: `count` is not part of any object."
+      lines: [13, 5, 6]
+      metrics:
+        - { label: "Visitor objects", value: "1" }
+        - { label: "copies of count", value: "1", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Visitor(name)"
+            state: active
+            vars:
+              - { name: this, type: Visitor, ref: v1 }
+              - { name: name, type: String, ref: s1 }
+        heap:
+          - id: cls
+            type: "Visitor (class)"
+            region: static
+            fields:
+              - { name: count, type: int, value: "0" }
+          - id: v1
+            type: Visitor
+            state: new
+            fields:
+              - { name: name, ref: s1 }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "count++ changes the class's slot"
+      body: "Still inside the constructor, `count++` runs. There is no `count` in the object, so the only place it can mean is the class's storage. The shared slot goes from 0 to 1."
+      lines: [7]
+      metrics:
+        - { label: "Visitor objects", value: "1" }
+        - { label: "count", value: "1", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Visitor(name)"
+            state: active
+            vars:
+              - { name: this, type: Visitor, ref: v1 }
+              - { name: name, type: String, ref: s1 }
+        heap:
+          - id: cls
+            type: "Visitor (class)"
+            region: static
+            state: changed
+            fields:
+              - { name: count, type: int, value: "1", state: changed }
+          - id: v1
+            type: Visitor
+            fields:
+              - { name: name, ref: s1 }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "The reference is stored in a"
+      body: "The constructor returns and `main` stores the reference to the new object in `a`. The object holds a name; the class holds the count."
+      lines: [13]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Visitor, ref: v1, state: new }
+        heap:
+          - id: cls
+            type: "Visitor (class)"
+            region: static
+            fields:
+              - { name: count, type: int, value: "1" }
+          - id: v1
+            type: Visitor
+            fields:
+              - { name: name, ref: s1 }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "A second object, the same slot"
+      body: "`new Visitor(\"Ben\")` repeats the pattern. A second object appears with its own `name`, and its constructor increments the **same** `count`. Two objects, still one counter."
+      lines: [14, 6, 7]
+      callout: { kind: insight, text: "Instance fields multiply with the objects. A static field never does." }
+      metrics:
+        - { label: "Visitor objects", value: "2" }
+        - { label: "count", value: "2", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Visitor, ref: v1 }
+              - { name: b, type: Visitor, ref: v2, state: new }
+        heap:
+          - id: cls
+            type: "Visitor (class)"
+            region: static
+            state: changed
+            fields:
+              - { name: count, type: int, value: "2", state: changed }
+          - id: v1
+            type: Visitor
+            fields:
+              - { name: name, ref: s1 }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+          - id: v2
+            type: Visitor
+            state: new
+            fields:
+              - { name: name, ref: s2 }
+          - { id: s2, type: String, value: "\"Ben\"", region: pool }
+    - title: "Read it through the class name"
+      body: "`Visitor.count` goes straight to the class's storage. No object is involved, so this line would work even if no `Visitor` had ever been created."
+      lines: [15]
+      output: "2"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Visitor, ref: v1 }
+              - { name: b, type: Visitor, ref: v2 }
+        heap:
+          - id: cls
+            type: "Visitor (class)"
+            region: static
+            state: active
+            fields:
+              - { name: count, type: int, value: "2", state: active }
+          - id: v1
+            type: Visitor
+            state: dim
+            fields:
+              - { name: name, ref: s1 }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool, state: dim }
+          - id: v2
+            type: Visitor
+            state: dim
+            fields:
+              - { name: name, ref: s2 }
+          - { id: s2, type: String, value: "\"Ben\"", region: pool, state: dim }
+    - title: "a.count reads the very same slot"
+      body: "`a.count` looks as if it asks Asha's object for a value. It does not. The compiler sees that `count` is static, uses only the type of `a`, and compiles the line as `Visitor.count`. The object `a` points at is never opened."
+      lines: [16]
+      output: "2\n2"
+      callout: { kind: warn, text: "Write `Visitor.count`, not `a.count`. The second form compiles, but it tells the reader something false." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Visitor, ref: v1, state: active }
+              - { name: b, type: Visitor, ref: v2 }
+        heap:
+          - id: cls
+            type: "Visitor (class)"
+            region: static
+            state: active
+            fields:
+              - { name: count, type: int, value: "2", state: active }
+          - id: v1
+            type: Visitor
+            state: dim
+            fields:
+              - { name: name, ref: s1 }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool, state: dim }
+          - id: v2
+            type: Visitor
+            state: dim
+            fields:
+              - { name: name, ref: s2 }
+          - { id: s2, type: String, value: "\"Ben\"", region: pool, state: dim }
+
+examples:
+  - title: "Handing out ticket numbers"
+    runnable: true
+    code: |
+      class Ticket {
+          static int nextNumber = 1;
+          static final int MAX_PER_PERSON = 4;
+          int number;
+
+          Ticket() {
+              number = nextNumber;
+              nextNumber++;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Ticket first = new Ticket();
+              Ticket second = new Ticket();
+              Ticket third = new Ticket();
+              System.out.println(first.number + " " + second.number + " " + third.number);
+              System.out.println("Next: " + Ticket.nextNumber);
+              System.out.println("Limit: " + Ticket.MAX_PER_PERSON);
+          }
+      }
+    notes:
+      - { lines: "2", text: "One shared slot that remembers which number to give out next." }
+      - { lines: "3", text: "`static final` makes a constant: one copy for the class, and it can never be reassigned." }
+      - { lines: "4", text: "An instance variable. Every ticket stores its own number." }
+      - { lines: "7-8", text: "Copy the shared value into this ticket, then advance the shared value for whoever comes next." }
+    output: |
+      1 2 3
+      Next: 4
+      Limit: 4
+  - title: "Why access through a reference misleads"
+    runnable: true
+    code: |
+      class Config {
+          static String mode = "dark";
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Config first = new Config();
+              Config second = new Config();
+              first.mode = "light";
+              System.out.println(second.mode);
+              System.out.println(Config.mode);
+
+              Config none = null;
+              System.out.println(none.mode);
+          }
+      }
+    notes:
+      - { lines: "9", text: "This looks like it changes one object. It changes the single class-wide `mode`." }
+      - { lines: "10", text: "So `second` appears to have changed too. Neither object ever held a `mode`." }
+      - { lines: "13-14", text: "Proof that no object is consulted: the reference is `null`, and the line still prints the value instead of failing." }
+    output: |
+      light
+      light
+      light
+
+useCases:
+  - "Constants shared by all code: `Math.PI`, `Integer.MAX_VALUE`, a `MAX_RETRIES` of your own."
+  - "Counters and id generators that must be unique across every object of a class."
+  - "One shared, expensive helper object, such as a logger, held in a `static final` field."
+  - "Caches and registries, with care, because whatever a static refers to stays in memory."
+
+mistakes:
+  - title: "Making a field static because the compiler complained"
+    detail: "Calling an instance field from `main` gives \"non-static variable cannot be referenced from a static context\". Adding `static` makes the error go away and silently turns per-object data into one shared value: every object now overwrites the others."
+    fix: "Create an object and use the field through it. Reserve `static` for data that really is class-wide."
+  - title: "Accessing a static through a reference"
+    detail: "`first.mode = \"light\"` reads as a change to one object but changes the value for the whole class."
+    fix: "Always write the class name: `Config.mode`."
+  - title: "Expecting each object to start with a fresh value"
+    detail: "A static variable is initialized once, when the class is initialized, not once per object. A static counter does not go back to zero when you create another object."
+    fix: "If each object needs its own starting value, the field must not be static."
+  - title: "Using a mutable static as a convenient global"
+    detail: "Any code can change it at any time, so a bug shows up far from its cause, tests interfere with one another, and two threads can corrupt it."
+    fix: "Keep mutable state in objects and pass those objects to the code that needs them. Make statics `final` wherever possible."
+
+bestPractices:
+  - "Access static members through the class name, never through a reference."
+  - "Make a static field `final` unless you have a specific reason to change it later."
+  - "Name constants in `UPPER_SNAKE_CASE`."
+  - "Keep mutable static state `private` and change it only through methods of its class."
+  - "Do not let a static collection grow without limit: nothing in it can be garbage collected."
+
+performance: |
+  A static variable costs one slot per class regardless of the number of objects, so moving a value that is identical in every object from an instance field to a `static final` constant saves memory in proportion to the object count. Reading a static is as cheap as reading a local once the class is initialized.
+
+interview:
+  - q: "What is the difference between a static variable and an instance variable?"
+    a: "An instance variable is part of each object: one copy per object, created when the object is, reached through a reference. A static variable belongs to the class: exactly one copy, created when the class is initialized, existing even with no objects and reached through the class name."
+  - q: "Can you access a static variable through a null reference?"
+    a: "Yes. The compiler resolves a static access from the declared type of the expression and emits `getstatic` on the class, so the reference's value is never dereferenced and no `NullPointerException` occurs. It is legal and bad style."
+  - q: "When is a static variable initialized?"
+    a: "Once, when its class is initialized: the first time an instance is created, a static method is called or a non-constant static field is used. It first receives a default value, then static initializers and static blocks run in the order they appear in the source."
+  - q: "Why can a static field cause a memory leak?"
+    a: "A static field stays reachable for as long as its class is loaded, which is normally the life of the application. Any object it refers to, directly or through a collection, cannot be garbage collected. A static map or list that is only added to grows until memory runs out."
+
+exercise:
+  title: "Count the players"
+  prompt: |
+    Give `Player` two static variables: one that counts how many players have been created and one that adds up all their scores. Update both in the constructor.
+
+    Then make `main` print the two values through the class name, in the format shown in the expected output.
+  starter: |
+    class Player {
+        String name;
+        int score;
+
+        Player(String name, int score) {
+            this.name = name;
+            this.score = score;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Player a = new Player("Asha", 40);
+            Player b = new Player("Ben", 25);
+            Player c = new Player("Chen", 35);
+
+            // Print the number of players and the total score.
+        }
+    }
+  expectedOutput: |
+    Players: 3
+    Total score: 100
+  hints:
+    - "Declare `static int playerCount;` and `static int totalScore;` inside `Player`."
+    - "The constructor runs once per object, so it is the place to update both."
+    - "Read them as `Player.playerCount` and `Player.totalScore`."
+
+checkpoint:
+  - type: mcq
+    prompt: "A class declares `static int total;` and `int value;`. A program creates five objects of that class. How many `total` slots and `value` slots exist?"
+    options:
+      - "Five of each"
+      - "One `total` and five `value`"
+      - "Five `total` and one `value`"
+      - "One of each"
+    answer: 1
+    explain: "Instance variables are created per object, so there are five `value` slots. A static variable is created once per class, however many objects exist."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Box {
+          static int made = 0;
+          int id;
+
+          Box() {
+              made++;
+              id = made;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Box a = new Box();
+              Box b = new Box();
+              a.made = 10;
+              Box c = new Box();
+              System.out.println(b.id + " " + c.id + " " + Box.made);
+          }
+      }
+    options:
+      - "2 3 3"
+      - "2 11 11"
+      - "2 3 10"
+      - "10 11 11"
+    answer: 1
+    explain: "After two boxes `made` is 2 and `b.id` is 2. `a.made = 10` sets the one shared slot, not something inside `a`. Creating `c` increments it to 11 and copies 11 into `c.id`. `b.id` is an instance field and keeps its 2."
+  - type: mcq
+    prompt: "Which line is the recommended way to read the static variable `count` of class `Visitor` from another class?"
+    options:
+      - "`new Visitor(\"x\").count`"
+      - "`visitor.count`, using any existing reference"
+      - "`Visitor.count`"
+      - "`count`"
+    answer: 2
+    explain: "The class name states the truth: the value belongs to the class. A reference also compiles but suggests the value is per object, and a bare `count` only works inside `Visitor` itself."
+
+related: [static-methods, static-blocks, final-keyword, fields-and-methods]
+references:
+  - { label: "JLS §8.3.1.1 — static fields", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.3.1.1" }
+  - { label: "JLS §12.4 — Initialization of classes and interfaces", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.4" }
+  - { label: "More on classes — dev.java", url: "https://dev.java/learn/classes-objects/more-on-classes/" }

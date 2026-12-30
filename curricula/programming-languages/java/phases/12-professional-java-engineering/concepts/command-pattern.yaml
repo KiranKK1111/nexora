@@ -1,0 +1,15 @@
+id: "command-pattern"
+title: "Command pattern"
+summary: "Turn a request into an object that can be stored, queued, logged, retried or undone. A `Runnable` handed to an executor is the smallest command there is."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Model an operation as a command object with `execute` and, where needed, `undo`."
+  - "Build an undo stack from executed commands."
+  - "Explain how commands separate the code that decides what to do from the code that decides when."
+prerequisites:
+  - "strategy-pattern"
+covers:
+  - "r12.command"

@@ -1,0 +1,16 @@
+id: "happens-before"
+title: "The happens-before relationship"
+summary: "Happens-before is the JMM's single rule of visibility: if action A happens-before action B, then B sees the effects of A. Learn the edges that create it — unlocking then locking a monitor, a volatile write then read, `start()`, `join()` — and use them to prove a piece of code safe."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "List the happens-before rules for monitors, volatile fields, thread start, thread termination and interruption."
+  - "Chain happens-before edges to show that a read must see a particular write."
+  - "Explain how a volatile write also makes earlier ordinary writes by the same thread visible."
+  - "Explain the visibility that `java.util.concurrent` classes promise, such as putting into a concurrent collection."
+prerequisites:
+  - "java-memory-model"
+covers:
+  - "r09.happens-before-relationship"

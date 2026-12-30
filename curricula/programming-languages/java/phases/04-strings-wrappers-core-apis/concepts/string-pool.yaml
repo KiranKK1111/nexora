@@ -1,0 +1,429 @@
+id: string-pool
+title: "The string pool and interning"
+summary: "See why two identical literals are one object, why `new String(\"java\")` makes a second one, and what `intern()` does to bring a heap string back to the shared copy."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Predict whether two String references point at the same object."
+  - "Count the objects created by a literal, by `new String(...)` and by a concatenation."
+  - "Tell a compile-time constant expression from a concatenation that happens at run time."
+  - "Explain what `intern()` returns and when using it is a bad idea."
+prerequisites: [string-internals, string-immutability]
+covers:
+  - r04.string-pool
+  - n11.string-object-creation
+  - n11.string-constant-pool
+  - n11.string-interning
+  - n11.string-faqs
+
+why: |
+  Programs repeat the same text constantly: `"id"`, `"name"`, `"GET"`, `"true"`, the same column names in every query. If each occurrence were its own object, memory would fill with identical copies.
+
+  Because strings can never change, identical ones can be shared safely. The JVM keeps a table of shared strings — the **string pool** — and makes every identical literal in your program refer to the same object. That saves memory, and it also explains one of the most common beginner bugs: `==` between two strings sometimes says `true` and sometimes `false` for the same text.
+
+analogy: |
+  A library keeps one reference copy of each dictionary on an open shelf. Everyone who asks for "the Oxford dictionary" is pointed at that same book — nobody may write in it, so sharing is harmless. If you insist on your own copy, the library photocopies it for you: same words, different book. Later you can walk to the shelf and ask "which book here matches mine?" and be handed the shared one.
+
+  The open shelf is the pool. A literal is a request for the shelf copy. `new String(...)` is the photocopy. `intern()` is the walk back to the shelf.
+
+explain:
+  beginner: |
+    When you write a string in double quotes, Java stores it once in a special area called the **string pool**. Write the same text again anywhere in the program and you get the **same object**, not a second copy.
+
+    `new String("java")` is different: `new` always builds a fresh object, so you get a second string with the same characters.
+
+    This matters because `==` on objects asks "is this the same object?", not "is this the same text?". Two strings with identical text can be two different objects. To compare text, always use `equals`.
+  intermediate: |
+    Three rules decide where a string comes from.
+
+    - **A literal is pooled.** `"java"` refers to the one pooled object with that content, however many times and in however many classes it appears.
+    - **`new` never returns a pooled object.** `new String("java")` creates a separate object on the ordinary heap. The literal used as its argument is still pooled, so this one expression involves up to two objects: the pooled literal (created once, the first time that literal is used anywhere) and a new heap object every time the line runs.
+    - **A string computed at run time is not pooled.** The result of `a + b`, `substring`, `toUpperCase`, `String.valueOf(...)`, reading a file or parsing input is a normal heap object.
+
+    There is one exception to the third rule. A concatenation whose operands are all **compile-time constants** is evaluated by the compiler: `"ja" + "va"` is written into the class file as the single literal `"java"`. A `final` variable initialised with a constant counts as a constant too; an ordinary variable does not, even if it obviously holds a literal.
+
+    `s.intern()` looks in the pool for a string equal to `s`. If one exists it returns that pooled object; if not, it adds `s` to the pool and returns it. Either way, for any two strings `a.intern() == b.intern()` exactly when `a.equals(b)`.
+  advanced: |
+    The pool is the JVM's **StringTable**, a native hash table of references to `String` objects. The objects themselves live in the normal Java heap — they have done since Java 7; before that they sat in the permanent generation, where a large number of interned strings could exhaust a fixed-size area. The table's bucket count can be set with `-XX:StringTableSize` and inspected with `-XX:+PrintStringTableStatistics`.
+
+    A literal is not created when the class is loaded but when the instruction that uses it first runs: the `ldc` bytecode resolves the constant-pool entry, which interns the string. From then on the entry points directly at the pooled object.
+
+    Pooled strings are not immortal. The table holds its entries weakly, so a string added with `intern()` is collected once nothing else refers to it. A literal stays alive for as long as the class that contains it is loaded, which for application classes usually means the whole run.
+
+    `new String(original)` copies neither characters nor array: the new object shares the `value` array of the original and only the small `String` header is duplicated. It is still a distinct object, so `==` is `false`.
+
+    Interning has costs. Every call is a hash lookup in a table shared by the whole JVM, and interning large numbers of distinct strings (user input, generated ids) grows that table and slows it down. When the goal is to save memory on many duplicate strings, G1's string deduplication (`-XX:+UseStringDeduplication`) shares the backing arrays automatically, and an application-level `Map<String, String>` gives you a pool you can bound and discard.
+
+    Only `String` gets a pool with language support because it is the only class with a literal form, it is immutable, and it is by far the most duplicated type. The wrapper caches (`Integer.valueOf` for small values) are the same idea on a small scale.
+
+walkthrough:
+  title: "Literal, new and intern"
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            String a = "java";
+            String b = "java";
+            String c = new String("java");
+            String d = c.intern();
+            System.out.println(a == b);
+            System.out.println(a == c);
+            System.out.println(a.equals(c));
+            System.out.println(a == d);
+        }
+    }
+  steps:
+    - title: "A literal goes into the pool"
+      body: "The first time the literal `\"java\"` is used, the JVM creates one String object for it and records it in the string pool. `a` refers to that pooled object."
+      lines: [3]
+      metrics:
+        - { label: "String objects", value: "1" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: String, ref: p1, state: new }
+        heap:
+          - { id: p1, type: String, value: "\"java\"", region: pool, state: new }
+    - title: "The same literal is reused"
+      body: "The second `\"java\"` does not create anything. The pool already holds a string with those characters, so `b` receives a reference to the same object as `a`."
+      lines: [4]
+      callout: { kind: insight, text: "Sharing is safe only because nobody can change the object. Immutability is what makes the pool possible." }
+      metrics:
+        - { label: "String objects", value: "1", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: String, ref: p1 }
+              - { name: b, type: String, ref: p1, state: new }
+        heap:
+          - { id: p1, type: String, value: "\"java\"", region: pool, state: active }
+    - title: "new always makes a new object"
+      body: "`new String(\"java\")` asks explicitly for a fresh object. It is created on the ordinary heap, outside the pool, with the same characters as the literal it was built from."
+      lines: [5]
+      callout: { kind: warn, text: "There is almost never a reason to write `new String(\"...\")`. It only adds an object." }
+      metrics:
+        - { label: "String objects", value: "2", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: String, ref: p1 }
+              - { name: b, type: String, ref: p1 }
+              - { name: c, type: String, ref: h1, state: new }
+        heap:
+          - { id: p1, type: String, value: "\"java\"", region: pool }
+          - { id: h1, type: String, value: "\"java\"", region: heap, state: new, note: "same text, different object" }
+    - title: "intern() finds the pooled twin"
+      body: "`c.intern()` asks the pool: do you have a string equal to this one? It does, so the pooled object is returned and `d` points at it. `c` itself is not moved or changed."
+      lines: [6]
+      metrics:
+        - { label: "String objects", value: "2" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: String, ref: p1 }
+              - { name: b, type: String, ref: p1 }
+              - { name: c, type: String, ref: h1 }
+              - { name: d, type: String, ref: p1, state: new }
+        heap:
+          - { id: p1, type: String, value: "\"java\"", region: pool, state: active }
+          - { id: h1, type: String, value: "\"java\"", region: heap }
+    - title: "a == b: one object"
+      body: "`==` compares the two references. `a` and `b` hold the same reference, so the result is `true`."
+      lines: [7]
+      output: "true"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: String, ref: p1, state: active }
+              - { name: b, type: String, ref: p1, state: active }
+              - { name: c, type: String, ref: h1, state: dim }
+              - { name: d, type: String, ref: p1, state: dim }
+        heap:
+          - { id: p1, type: String, value: "\"java\"", region: pool, state: active }
+          - { id: h1, type: String, value: "\"java\"", region: heap, state: dim }
+    - title: "a == c: two objects"
+      body: "`a` points into the pool, `c` at the heap copy. The text is identical but the references differ, so `==` is `false`."
+      lines: [8]
+      output: "true\nfalse"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: String, ref: p1, state: active }
+              - { name: b, type: String, ref: p1, state: dim }
+              - { name: c, type: String, ref: h1, state: active }
+              - { name: d, type: String, ref: p1, state: dim }
+        heap:
+          - { id: p1, type: String, value: "\"java\"", region: pool, state: active }
+          - { id: h1, type: String, value: "\"java\"", region: heap, state: active }
+    - title: "equals compares the characters"
+      body: "`equals` ignores where the objects live and compares their content. Both hold `java`, so it returns `true`. This is the comparison you nearly always want."
+      lines: [9]
+      output: "true\nfalse\ntrue"
+      callout: { kind: tip, text: "`==` answers “same object?”. `equals` answers “same text?”." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: String, ref: p1, state: active }
+              - { name: b, type: String, ref: p1, state: dim }
+              - { name: c, type: String, ref: h1, state: active }
+              - { name: d, type: String, ref: p1, state: dim }
+        heap:
+          - { id: p1, type: String, value: "\"java\"", region: pool, state: active }
+          - { id: h1, type: String, value: "\"java\"", region: heap, state: active }
+    - title: "a == d: interning restored identity"
+      body: "`d` came from `intern()`, which returned the pooled object — the same one `a` refers to. So `==` is `true` again."
+      lines: [10]
+      output: "true\nfalse\ntrue\ntrue"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: String, ref: p1, state: active }
+              - { name: b, type: String, ref: p1, state: dim }
+              - { name: c, type: String, ref: h1, state: dim }
+              - { name: d, type: String, ref: p1, state: active }
+        heap:
+          - { id: p1, type: String, value: "\"java\"", region: pool, state: active }
+          - { id: h1, type: String, value: "\"java\"", region: heap, state: dim }
+
+examples:
+  - title: "Constant folding: which concatenations are pooled"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String whole = "java";
+              String folded = "ja" + "va";
+
+              final String constantPart = "ja";
+              String alsoFolded = constantPart + "va";
+
+              String part = "ja";
+              String built = part + "va";
+
+              System.out.println(whole == folded);
+              System.out.println(whole == alsoFolded);
+              System.out.println(whole == built);
+              System.out.println(whole == built.intern());
+              System.out.println(whole.equals(built));
+          }
+      }
+    notes:
+      - { lines: "4", text: "Both operands are literals, so the compiler does the concatenation itself. The class file contains the single literal `\"java\"`." }
+      - { lines: "6-7", text: "A `final` variable initialised with a constant is itself a constant, so this is folded at compile time too." }
+      - { lines: "9-10", text: "`part` is an ordinary variable. The compiler will not assume its value, so the concatenation runs at run time and produces a new heap string." }
+      - { lines: "14", text: "`false`: same text, but `built` is not the pooled object." }
+      - { lines: "15", text: "`intern()` returns the pooled `\"java\"`, so identity holds again." }
+    output: |
+      true
+      true
+      false
+      true
+      true
+  - title: "Counting objects made by new String"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String first = new String("pool");
+              String second = new String("pool");
+
+              System.out.println(first == second);
+              System.out.println(first.equals(second));
+              System.out.println(first.intern() == second.intern());
+              System.out.println(first.intern() == "pool");
+          }
+      }
+    notes:
+      - { lines: "3", text: "Two objects are involved: the pooled literal `\"pool\"` (created the first time this literal is used) and a new heap object." }
+      - { lines: "4", text: "The literal already exists, so this line creates exactly one more heap object. Three String objects in total." }
+      - { lines: "8", text: "Both heap strings intern to the same pooled object." }
+    output: |
+      false
+      true
+      true
+      true
+  - title: "A literal is shared across classes"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Config.MODE == "prod");
+              System.out.println(Config.mode() == "prod");
+          }
+      }
+
+      class Config {
+          static final String MODE = "prod";
+
+          static String mode() {
+              return "prod";
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "The same literal in two different classes is one object. The pool belongs to the whole JVM, not to a class or a method." }
+    output: |
+      true
+      true
+
+useCases:
+  - "Explaining a failing `==` comparison between a literal and a string that came from input, a file or a database."
+  - "Answering \"how many objects does this line create?\" — a staple of Java interviews."
+  - "Reducing memory in a parser or cache that sees the same few thousand strings millions of times."
+  - "Reading heap dumps and understanding why many references point at one `String`."
+
+mistakes:
+  - title: "Comparing strings with =="
+    detail: "`if (role == \"admin\")` works in a quick test where `role` came from a literal, then fails in production where it came from a request or a database, because that string is a separate heap object."
+    fix: "Compare text with `equals`: `\"admin\".equals(role)`."
+  - title: "Writing new String(\"...\") out of habit"
+    detail: "It creates an extra object every time the line runs and defeats sharing, with no benefit."
+    fix: "Assign the literal directly: `String s = \"text\";`."
+  - title: "Assuming every concatenation of literals is pooled"
+    detail: "`String part = \"ja\"; String s = part + \"va\";` is not a constant expression, because `part` is not `final`. The result is a new heap object and `s == \"java\"` is `false`."
+    fix: "Do not rely on identity at all. If you must reason about it, remember that only literals and `final` constants are folded by the compiler."
+  - title: "Interning everything to save memory"
+    detail: "Interning unbounded, mostly unique data (user names, UUIDs) fills the JVM-wide string table with entries that are looked up once, costing time and memory instead of saving them."
+    fix: "Intern only small, heavily repeated vocabularies, or use an application-level map or G1 string deduplication."
+
+bestPractices:
+  - "Use `equals` (or `equalsIgnoreCase`) for every text comparison; treat `==` on strings as a bug in review."
+  - "Create strings from literals, not with `new String(...)`."
+  - "Put repeated text in `static final` constants; you get a name, one definition and compile-time folding."
+  - "Reach for `intern()` only after measuring, and only for a bounded set of values."
+
+performance: |
+  Using a literal costs nothing at run time after its first use: the reference is already resolved. `intern()` is a hash-table lookup that must hash the string and, on a hit, compare characters — much more expensive than it looks when called in a hot loop.
+
+  The pool saves memory in proportion to duplication. A program that mentions `"status"` in 500 places has one object, not 500. It saves nothing for strings created at run time unless you intern them, and interning distinct strings makes things worse.
+
+comparison:
+  title: "Three ways a string comes into being"
+  columns: ["Expression", "Where the object lives", "New object each time the line runs?", "`== \"java\"`"]
+  rows:
+    - ["`\"java\"`", "String pool", "No — one shared object", "true"]
+    - ["`\"ja\" + \"va\"`", "String pool (folded by the compiler)", "No", "true"]
+    - ["`new String(\"java\")`", "Ordinary heap", "Yes", "false"]
+    - ["`part + \"va\"` with non-final `part`", "Ordinary heap", "Yes", "false"]
+    - ["`anything.intern()`", "String pool", "No — returns the pooled object", "true"]
+
+interview:
+  - q: "How many objects does `String s = new String(\"hello\");` create?"
+    a: "Up to two. The literal `\"hello\"` is one object in the string pool, created the first time that literal is used anywhere in the JVM. `new` then creates a second, separate object on the heap every time the statement runs. If the literal was already pooled, only one new object is created."
+  - q: "What is the string pool and where is it?"
+    a: "A JVM-wide table of unique String objects, used for all string literals and for strings added by `intern()`. Since Java 7 the pooled objects live in the normal heap; earlier they were in the permanent generation."
+  - q: "What does intern() do?"
+    a: "It returns the canonical pooled string equal to the receiver: the existing pooled object if there is one, otherwise the receiver itself after adding it to the pool. After interning, equal strings are the same object, so `a.intern() == b.intern()` is equivalent to `a.equals(b)`."
+  - q: "Why is `\"a\" + \"b\" == \"ab\"` true but `x + \"b\" == \"ab\"` false when `x` is `\"a\"`?"
+    a: "The first is a compile-time constant expression; the compiler replaces it with the literal `\"ab\"`, which is pooled. The second involves a non-constant variable, so it is evaluated at run time and produces a new heap object. Declaring `x` as `final` with a constant initialiser makes the second expression constant as well."
+  - q: "Are pooled strings ever garbage collected?"
+    a: "Yes. The string table holds its entries weakly, so an interned string that nothing else references can be collected. Literals remain reachable for as long as the class that defines them is loaded."
+  - q: "Why does only String have a constant pool?"
+    a: "Strings are immutable, extremely common and heavily duplicated, and they are the only objects with a literal syntax, so the compiler knows their value. Sharing them saves substantial memory. Mutable objects cannot be shared this way because a change through one reference would be visible through all."
+
+exercise:
+  title: "Same text, same object?"
+  prompt: |
+    `fromInput` is built at run time, so it is not the pooled object even though its text is `admin`.
+
+    Complete the three marked lines so that the program prints, in order: whether `fromInput` and `role` are the same object, whether they have the same text, and whether the pooled version of `fromInput` is the same object as `role`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String role = "admin";
+            String fromInput = new StringBuilder("ad").append("min").toString();
+
+            boolean sameObject = false;      // replace with a real comparison
+            boolean sameText = false;        // replace with a real comparison
+            String canonical = fromInput;    // get the pooled string instead
+
+            System.out.println(sameObject);
+            System.out.println(sameText);
+            System.out.println(canonical == role);
+        }
+    }
+  expectedOutput: |
+    false
+    true
+    true
+  hints:
+    - "`==` compares references; `equals` compares characters."
+    - "`fromInput.intern()` returns the pooled string with the same text."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String a = "hi";
+              String b = new String("hi");
+              String c = "h" + "i";
+              System.out.println((a == b) + " " + (a == c));
+          }
+      }
+    options:
+      - "true true"
+      - "false true"
+      - "false false"
+      - "true false"
+    answer: 1
+    explain: "`new` always creates a separate heap object, so `a == b` is `false`. `\"h\" + \"i\"` is a constant expression that the compiler folds into the literal `\"hi\"`, the same pooled object as `a`."
+  - type: mcq
+    prompt: "A loop runs `String s = new String(\"x\");` 1,000 times. How many String objects are created in total, assuming the literal `\"x\"` had not been used before?"
+    options:
+      - "1"
+      - "1,000"
+      - "1,001"
+      - "2,000"
+    answer: 2
+    explain: "The literal is created once and pooled; each iteration's `new` creates one more heap object. 2,000 is the tempting answer, but the literal is not re-created on each pass."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String prefix = "data";
+              String a = prefix + "base";
+              String b = "database";
+              System.out.println((a == b) + " " + (a.intern() == b));
+          }
+      }
+    options:
+      - "true true"
+      - "false false"
+      - "false true"
+      - "true false"
+    answer: 2
+    explain: "`prefix` is not `final`, so the concatenation happens at run time and `a` is a heap object: `a == b` is `false`. `a.intern()` returns the pooled `\"database\"`, which is the object `b` refers to."
+  - type: mcq
+    prompt: "Which statement about `intern()` is correct?"
+    options:
+      - "It moves the string's characters into the pool and makes the original object unusable"
+      - "It returns a pooled string equal to the receiver, adding the receiver to the pool if none exists"
+      - "It makes `equals` faster for that string"
+      - "It must be called before a string can be used as a map key"
+    answer: 1
+    explain: "`intern()` returns the canonical representative. It does not alter the receiver or the way `equals` works, and map keys never need interning because maps compare with `hashCode` and `equals`."
+
+related: [string-comparison, string-concatenation, integer-cache]
+references:
+  - { label: "String.intern — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html#intern()" }
+  - { label: "The Java Language Specification, §3.10.5: String Literals", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-3.html#jls-3.10.5" }
+  - { label: "The Java Language Specification, §15.29: Constant Expressions", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.29" }

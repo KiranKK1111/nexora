@@ -1,0 +1,285 @@
+id: expressions-and-statements
+title: "Expressions and statements"
+summary: "Tell the code that produces a value from the code that performs an action, see how one nests inside the other, and understand why the compiler says `not a statement`."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "Identify the expressions inside a line of code and state the type and value of each."
+  - "Classify a statement as a declaration, an expression statement, a block, an empty statement or a control statement."
+  - "Explain which expressions may stand alone as statements and why `5 + 3;` is rejected."
+  - "Use the fact that an assignment is itself an expression, and recognise when that is a hazard."
+prerequisites: [lexical-structure, variables]
+covers:
+  - r02.expressions
+  - r02.statements
+
+why: |
+  Tokens are words; they still need grammar. Java's grammar has two main building blocks. An **expression** is a piece of code that works something out and hands back a value. A **statement** is a complete instruction that does something. Programs are sequences of statements, and most statements contain expressions.
+
+  The distinction is practical. It tells you what can go where: anything that expects a value — the right side of `=`, the inside of `println(...)`, a condition — accepts any expression of the right type, however complicated. And it explains two compiler messages beginners meet constantly: `not a statement`, when a value is computed and then dropped, and `illegal start of expression`, when an instruction is written where a value was expected.
+
+analogy: |
+  In a recipe, "the juice of two lemons" is a phrase: it names a quantity of something, but it does not tell you to do anything. "Pour the juice of two lemons into the bowl." is a sentence: a complete instruction, ending with a full stop, with the phrase inside it.
+
+  An expression is the phrase. A statement is the sentence, and its full stop is the semicolon. A recipe made only of phrases would never cook anything, and a sentence usually needs at least one phrase to say what to work with.
+
+explain:
+  beginner: |
+    An **expression** is anything that has a value. All of these are expressions:
+
+    - `42` — a literal: its value is 42
+    - `age` — a variable: its value is whatever the variable holds
+    - `price * 2` — a calculation
+    - `"Hello, " + name` — text joined to more text
+    - `age > 18` — a comparison: its value is `true` or `false`
+
+    A **statement** is one complete instruction. It tells the computer to *do* something: create a variable, store a value, print a line. Most statements end with a semicolon.
+
+    Expressions live inside statements. In `int area = width * height;` the whole line is a statement ("create `area` and store this in it"), and `width * height` is an expression inside it ("the value to store"). In `System.out.println(area + 2);` the statement prints, and `area + 2` is the expression that supplies what to print.
+
+    Expressions can be built from smaller expressions without limit: `(width + 1) * (height + 1)` contains `width + 1`, `height + 1`, `width`, `height` and `1`, each with its own value.
+  intermediate: |
+    **Every expression has a type and a value.** The type is known when the program is compiled: `width * height` is an `int` if both variables are `int`; `age > 18` is a `boolean`. The value is produced when the program runs. Wherever Java expects a value of some type, any expression of that type will do.
+
+    **The kinds of statement.**
+
+    - A **declaration statement** creates a local variable: `int count = 0;`
+    - An **expression statement** is an expression followed by a semicolon, run for its effect: `count = 5;` or `System.out.println(count);`
+    - A **block** is a group of statements inside braces, `{ ... }`. It counts as one statement and can go anywhere a single statement can. It also forms a scope for the variables declared in it.
+    - The **empty statement** is a semicolon by itself, `;`. It does nothing.
+    - **Control statements** decide which statements run and how often: `if`, `switch`, `while`, `do`, `for`, `break`, `continue`, `return`. Later lessons in this phase cover each one.
+
+    **Not every expression can be a statement.** Only expressions that *do* something are allowed to stand alone:
+
+    - an assignment: `x = 5;`, `x += 2;`
+    - an increment or decrement: `x++;`, `--x;`
+    - a method call: `System.out.println(x);`
+    - an object creation: `new StringBuilder();`
+
+    Anything else — `5 + 3;`, `x;`, `"hello";`, `x > 2;` — is rejected with `not a statement`. Such a line would compute a value and throw it away, which is always a mistake, so the language forbids it.
+
+    **Assignment is an expression.** `x = 5` stores 5 in `x` and *also* has the value 5. That is what makes `a = b = 0;` work: `b = 0` runs first and its value, 0, is then assigned to `a`. It also means `System.out.println(x = 7);` compiles, assigns and prints 7.
+
+    **Some method calls have no value.** `System.out.println(...)` returns nothing (its return type is `void`), so it can only be used as a statement: `int n = System.out.println("hi");` does not compile.
+  advanced: |
+    **Side effects.** An expression has a *side effect* if evaluating it changes something besides producing its value: assigning, incrementing, printing, creating an object. The rule about expression statements is really a rule about side effects — the four permitted forms are exactly the ones that can have an effect, and that is the only reason to evaluate an expression and ignore its result. The check is syntactic, though. A call to a method that changes nothing and whose result is ignored still compiles, which is how a line such as `text.trim();` slips through and achieves nothing.
+
+    **Declarations are not ordinary statements.** In the grammar, a local variable declaration is a *block statement*: it may appear directly inside a block but not as the single body of a control statement. `if (ready) int x = 1;` is an error, because a variable declared there could never be used. `if (ready) { int x = 1; }` is legal.
+
+    **Constant expressions.** An expression built only from literals, `final` variables initialised with constants, and operators is a *constant expression*. The compiler evaluates it and stores only the result: `int secondsPerDay = 60 * 60 * 24;` costs nothing at run time, because the class file contains 86400. Constant expressions are also the only values allowed as `case` labels, and they get special treatment in narrowing assignments (`byte b = 10 + 5;` compiles) and in reachability analysis.
+
+    **Normal and abrupt completion.** The specification describes both expressions and statements as completing either *normally* or *abruptly*. An expression completes abruptly when it throws an exception, for example an integer division by zero. A statement also completes abruptly on `break`, `continue` and `return`. Operands are evaluated left to right, and if one completes abruptly the rest of the expression is never evaluated.
+
+    **Expressions keep absorbing statements.** Modern Java has moved several constructs to the expression side: `switch` can be an expression that yields a value (Java 14), and a lambda body is either a single expression or a block. The reason is the one this lesson started with: an expression can be used anywhere a value is needed, which makes code shorter and removes the temporary variables that statement-only forms require.
+
+examples:
+  - title: "Expressions inside statements"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int width = 4;
+              int height = 3;
+              int area = width * height;
+
+              System.out.println(area);
+              System.out.println(width * height + 2);
+              System.out.println("Area: " + (width * height));
+              System.out.println(area > 10);
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "Declaration statements. The expressions `4` and `3` are literals: the simplest expressions there are." }
+      - { lines: "5", text: "The expression `width * height` has type `int` and value 12. The statement stores that value in `area`." }
+      - { lines: "8", text: "`println` accepts any expression. The multiplication is done first, then 2 is added: 14." }
+      - { lines: "9", text: "A `String` expression. The parentheses make sure the multiplication is finished before the result is joined to the text." }
+      - { lines: "10", text: "`area > 10` is an expression of type `boolean`. 12 is greater than 10, so its value is `true`." }
+    output: |
+      12
+      14
+      Area: 12
+      true
+  - title: "An assignment has a value"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int a;
+              int b;
+              a = b = 7;
+              System.out.println(a + b);
+
+              int c;
+              System.out.println(c = 5);
+              System.out.println(c);
+          }
+      }
+    notes:
+      - { lines: "5", text: "Read from the right: `b = 7` stores 7 and has the value 7, and that value is then assigned to `a`." }
+      - { lines: "9", text: "The assignment `c = 5` is used as the argument. It stores 5 in `c` and its value, 5, is printed." }
+      - { lines: "10", text: "`c` really was assigned on the previous line. Legal, but hiding an assignment inside another statement is easy to miss — do not do it in real code." }
+    output: |
+      14
+      5
+      5
+  - title: "Blocks and the empty statement"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int total = 10;
+              ;
+              {
+                  int bonus = 5;
+                  total = total + bonus;
+              }
+              System.out.println(total);;
+          }
+      }
+    notes:
+      - { lines: "4", text: "A semicolon on its own is the empty statement. It compiles and does nothing." }
+      - { lines: "5-8", text: "A block: two statements grouped by braces. `bonus` exists only inside it; the change to `total` survives because `total` was declared outside." }
+      - { lines: "9", text: "The second semicolon is another empty statement. Harmless here, but a sign of careless typing." }
+    output: |
+      15
+  - title: "Expressions that cannot stand alone"
+    runnable: false
+    code: |
+      int x = 5;
+
+      x + 1;
+      x;
+      "hello";
+      x > 2;
+
+      x = x + 1;
+      x++;
+      System.out.println(x);
+    notes:
+      - { lines: "3-6", text: "Each of these is a valid expression, but none is a valid statement. The compiler reports `not a statement` for every one: the value would be computed and discarded." }
+      - { lines: "8", text: "An assignment changes `x`, so it may be a statement." }
+      - { lines: "9", text: "`x++` adds one to `x`. It has an effect, so it may be a statement." }
+      - { lines: "10", text: "A method call may always be a statement." }
+
+useCases:
+  - "Reading compiler errors: `not a statement` means a value was computed and dropped; `illegal start of expression` means a statement or keyword appeared where a value was expected."
+  - "Simplifying code by nesting: passing an expression straight to a method instead of storing it in a variable that is used once."
+  - "Deciding when to introduce a variable: a complicated expression becomes readable when its parts are computed in separate, well-named statements."
+  - "Debugging step by step: a debugger stops at statements, so splitting one long statement into several gives you more places to look at values."
+
+mistakes:
+  - title: "Computing a value and not using it"
+    detail: "`total + 5;` does not add 5 to `total`. It is not even accepted: the compiler reports `not a statement`, because the sum is not stored anywhere."
+    fix: "Store the result: `total = total + 5;`."
+  - title: "A stray semicolon after a control statement's header"
+    detail: "In `if (ready); { start(); }` the semicolon is an empty statement and becomes the whole body of the `if`. The block after it is a separate statement that always runs. The same slip after `while (...)` or `for (...)` makes the loop repeat nothing. (`if` and the loops are covered later in this phase.)"
+    fix: "Never put a semicolon between the closing parenthesis and the opening brace. Always use braces, so the mistake is easy to see."
+  - title: "Using a void method call as a value"
+    detail: "`String s = System.out.println(\"hi\");` fails with `incompatible types: void cannot be converted to String`. `println` performs an action and gives nothing back."
+    fix: "Use a call as a value only when the method returns one. Build the text first, then print it."
+  - title: "Hiding an assignment inside another expression"
+    detail: "Because `x = 5` has a value, lines such as `total = (count = 3) * 2;` are legal. They change two variables in one statement and readers overlook the inner one."
+    fix: "One assignment per statement. The only widely accepted exception is chaining the same value: `a = b = 0;`."
+  - title: "Declaring a variable as the whole body of a control statement"
+    detail: "`if (ok) int x = 1;` is rejected: a declaration is only allowed directly inside a block."
+    fix: "Add braces — and then notice the variable is unusable outside them, which usually means it should be declared before the `if`."
+
+bestPractices:
+  - "Write one statement per line."
+  - "Let each statement do one thing: either compute and store, or act. Avoid assignments buried inside larger expressions."
+  - "Break a long expression into named intermediate variables when a reader would otherwise have to hold more than two or three steps in their head."
+  - "Add parentheses where the grouping of an expression might be misread, even if the language does not need them."
+  - "Always use braces for the body of a control statement, even when it is a single statement."
+
+interview:
+  - q: "What is the difference between an expression and a statement?"
+    a: "An expression is evaluated to produce a value and has a type, for example `a + b` or `x > 0`. A statement is a complete unit of execution that performs an action, such as a declaration, an assignment followed by a semicolon, a block or a loop. Expressions appear inside statements; a statement is not a value and cannot be used where one is required."
+  - q: "Which expressions can be used as statements?"
+    a: "Assignments (including compound assignments), pre- and post-increment and decrement, method invocations and class instance creation expressions. Each becomes an expression statement when followed by a semicolon. Other expressions, such as `a + b;`, are rejected with `not a statement`."
+  - q: "Why does `a = b = c = 0;` compile?"
+    a: "An assignment is an expression whose value is the value that was assigned, and the assignment operator groups from right to left. So `c = 0` is evaluated first, its value 0 is assigned to `b`, and the value of that is assigned to `a`."
+  - q: "What is the empty statement and where does it cause bugs?"
+    a: "A lone semicolon. It is legal anywhere a statement is and does nothing. It causes bugs when typed after the header of an `if`, `for` or `while`, because it becomes that statement's entire body and the block that follows is no longer controlled by it."
+  - q: "What is a constant expression?"
+    a: "An expression made only of literals, operators and `final` variables initialised with constants, of primitive type or `String`. The compiler evaluates it at compile time. It is required for `case` labels and allows implicit narrowing in assignments such as `byte b = 100;`."
+
+exercise:
+  title: "From expression to statement"
+  prompt: |
+    Two lines in this program are bare expressions, so it does not compile. Each one computes something useful and then drops it.
+
+    Turn each into a proper statement that keeps the value, and complete the two `println` calls so that the program prints the expected output.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int price = 40;
+            int quantity = 3;
+
+            price * quantity;
+            price * quantity + 15;
+
+            System.out.println("Subtotal: ");
+            System.out.println("With delivery: ");
+        }
+    }
+  expectedOutput: |
+    Subtotal: 120
+    With delivery: 135
+  hints:
+    - "A value survives only if it is stored in a variable or passed to a method."
+    - "Declare `int subtotal = price * quantity;` and reuse `subtotal` for the second calculation."
+    - "Join text and a value with `+`: `\"Subtotal: \" + subtotal`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which of these lines is NOT a valid statement? Assume `int count = 0;` was declared earlier."
+    options:
+      - "`count++;`"
+      - "`count = count + 1;`"
+      - "`count + 1;`"
+      - "`;`"
+    answer: 2
+    explain: "`count + 1` produces a value and changes nothing, so it is not allowed to stand alone: `not a statement`. The increment and the assignment both change `count`, and a lone semicolon is the legal (if useless) empty statement."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int x;
+              int y = (x = 4) * 2;
+              System.out.println(x + " " + y);
+          }
+      }
+    options:
+      - "4 8"
+      - "0 8"
+      - "It does not compile: `x` is read before it is assigned"
+      - "8 4"
+    answer: 0
+    explain: "`x = 4` is an expression. It stores 4 in `x` and has the value 4, which is then multiplied by 2 and stored in `y`. By line 5 `x` has definitely been assigned, so the compiler is satisfied."
+  - type: mcq
+    prompt: "In `int area = width * height;`, what is `width * height`?"
+    options:
+      - "A statement inside an expression"
+      - "An expression inside a declaration statement"
+      - "A declaration"
+      - "A block"
+    answer: 1
+    explain: "`width * height` produces a value, so it is an expression. The whole line, which creates `area` and stores that value, is a declaration statement. Statements contain expressions, not the other way round."
+  - type: mcq
+    prompt: "Why does Java reject the line `5 + 3;`?"
+    options:
+      - "Literals cannot be added without variables"
+      - "The result is not used and the expression has no effect, so it is not a legal statement"
+      - "A statement must start with a keyword"
+      - "The semicolon should be left out after an expression"
+    answer: 1
+    explain: "Only expressions that can have an effect — assignment, increment or decrement, method call, object creation — may be used as statements. `5 + 3` is a perfectly good expression; it is just not allowed to be a whole statement."
+
+related: [variables, arithmetic-operators, assignment-operators, operator-precedence, if-else]
+references:
+  - { label: "Expressions, statements and blocks — dev.java", url: "https://dev.java/learn/language-basics/expressions-statements-blocks/" }
+  - { label: "JLS Chapter 14 — Blocks, Statements, and Patterns", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html" }
+  - { label: "JLS Chapter 15 — Expressions", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html" }

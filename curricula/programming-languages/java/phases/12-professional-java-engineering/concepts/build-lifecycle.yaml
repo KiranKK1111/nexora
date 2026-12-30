@@ -1,0 +1,14 @@
+id: "build-lifecycle"
+title: "The build lifecycle"
+summary: "Every build tool walks the same road: resolve dependencies, compile, run tests, package, verify, publish. Follow one source file from the repository to a versioned artifact in a registry and see what each stage produces and what makes it fail."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Name the stages of a Java build in order and the output of each."
+  - "Explain what makes a build reproducible: pinned versions, a wrapper script and no dependence on the developer's machine."
+  - "Distinguish snapshot from release versions and local from remote repositories."
+prerequisites: []
+covers:
+  - "r12.build-lifecycle"

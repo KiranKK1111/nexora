@@ -1,0 +1,15 @@
+id: "single-responsibility"
+title: "Single Responsibility Principle"
+summary: "A class should have one reason to change. Watch a class that parses, validates, stores and emails get pulled apart along the lines of who asks for each change."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "State the principle in terms of reasons to change, not number of methods."
+  - "Find the separate responsibilities hidden in one large class."
+  - "Split a class without scattering one idea across many tiny ones."
+prerequisites:
+  - "oop-design-principles"
+covers:
+  - "r12.solid-principles"

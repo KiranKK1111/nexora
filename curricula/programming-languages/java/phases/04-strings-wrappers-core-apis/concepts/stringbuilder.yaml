@@ -1,0 +1,464 @@
+id: stringbuilder
+title: "StringBuilder"
+summary: "A piece of text you are allowed to change. Look at the buffer inside a StringBuilder, see `append` fill it, watch it move to a bigger array when it runs out, and learn what `insert`, `delete` and `toString` really cost."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Build and edit text with `append`, `insert`, `replace`, `delete`, `reverse` and `setLength`."
+  - "Distinguish a builder's length from its capacity and trace what happens when the capacity is exceeded."
+  - "Explain why appending is cheap and inserting at the front is not."
+  - "Say when to give a builder an initial capacity."
+prerequisites: [string-immutability, string-concatenation]
+covers:
+  - r04.stringbuilder
+  - n11.stringbuilder
+  - n11.stringbuffer-methods
+  - n11.method-chaining
+
+why: |
+  Immutable strings are safe to share but wasteful to assemble: every small change produces a whole new object. Code that builds text piece by piece — a report line by line, JSON field by field, a path segment by segment — needs something it can keep writing into.
+
+  `StringBuilder` is that thing: a resizable buffer of characters with methods to append, insert, replace and delete in place. You do the building in the builder and call `toString()` once, at the end, to get the immutable `String` everyone else can safely use.
+
+analogy: |
+  A `String` is a printed page. A `StringBuilder` is a whiteboard with a marker and an eraser. You write at the end, squeeze a word in at the front (after shuffling everything along), rub part of it out. When the board is full you fetch a bigger board and copy everything across before carrying on. When the text is finally right, you photograph it — that photograph is the `String`.
+
+  The board is the internal array, its size is the **capacity**, the amount written so far is the **length**, and the photograph is `toString()`.
+
+explain:
+  beginner: |
+    A `StringBuilder` holds text that can change.
+
+    - `append(x)` adds to the end. `x` can be a string, a number, a character, a boolean — almost anything.
+    - `insert(i, x)` puts `x` in at index `i`.
+    - `delete(start, end)` and `deleteCharAt(i)` remove characters.
+    - `replace(start, end, text)` swaps a range for new text.
+    - `reverse()` turns the text around.
+    - `length()` says how many characters it holds, `charAt(i)` reads one.
+    - `toString()` gives you an ordinary `String` with the current content.
+
+    Unlike `String` methods, these change the builder itself. They also return the same builder, so you can write `sb.append("a").append(1).append('!')`.
+  intermediate: |
+    Inside a builder is an array and a counter. **Capacity** is the size of the array; **length** is how much of it is in use. `new StringBuilder()` starts with a capacity of 16; `new StringBuilder("abc")` starts with the text's length plus 16; `new StringBuilder(n)` starts with exactly `n`.
+
+    When an operation needs more room than the array has, the builder allocates a new array of **twice the old capacity plus 2** (or the size actually needed, if that is larger), copies the existing characters across and carries on. You never see this happen; you only pay for it.
+
+    Costs follow from the array:
+
+    - `append` at the end is one write per character, plus an occasional resize.
+    - `insert` and `delete` must shift every character after the position, so they are slowest at the front.
+    - `charAt` and `setCharAt` go straight to one slot.
+    - `toString()` copies the used part into a new `String`, because the builder may keep changing afterwards.
+
+    `setLength(n)` cuts the text to `n` characters or pads it with `\u0000` characters; `setLength(0)` empties a builder so it can be reused. The ranges follow the usual rule: start inclusive, end exclusive.
+
+    Two builders with the same text are not `equals`: `StringBuilder` does not override `equals` or `hashCode`. Compare their `toString()` results, or use `compareTo` (Java 11).
+  advanced: |
+    `StringBuilder` and `StringBuffer` share their implementation in the package-private `AbstractStringBuilder`: a `byte[] value`, a `byte coder` and an `int count`. Like `String` since Java 9, the buffer is compact — one byte per character while everything is Latin-1 — and is **inflated** to two bytes per character the first time a wider character is appended. `capacity()` is reported in characters either way.
+
+    The growth rule `(capacity * 2) + 2` makes appending **amortised O(1)**: n appends cause about log₂ n resizes and copy fewer than 2n characters in total. The documented contract is in `ensureCapacity`: the new capacity is the larger of the requested minimum and twice the old capacity plus 2.
+
+    The buffer never shrinks by itself. A builder that once held a megabyte keeps a megabyte array after `setLength(0)`; `trimToSize()` asks it to release the slack. Characters beyond `count` are simply ignored, not cleared, when you delete.
+
+    `StringBuilder` has no synchronisation at all, which is the point: a builder is almost always a local variable used by one thread. Sharing one between threads without a lock corrupts its count and content.
+
+    Overload traps are worth knowing. `new StringBuilder('a')` does not create a builder containing `a`; the `char` widens to `int` and you get an empty builder with capacity 97. `sb.append('a' + 1)` appends `98`, because the addition is done in `int`. And `append` of a `null` reference appends the four letters `null`.
+
+    Java 21 added `repeat(CharSequence, int)` and `repeat(int codePoint, int)` to append repeated text without a loop.
+
+walkthrough:
+  title: "Length, capacity and the hidden array"
+  intro: "This builder is created with a capacity of only 4 so that you can see it grow. A default builder starts at 16."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            StringBuilder sb = new StringBuilder(4);
+            sb.append("ja");
+            sb.append("va");
+            sb.append('!');
+            sb.insert(0, '>');
+            sb.deleteCharAt(5);
+            String result = sb.toString();
+            System.out.println(result + " length=" + sb.length() + " capacity=" + sb.capacity());
+        }
+    }
+  steps:
+    - title: "An empty buffer with four slots"
+      body: "The builder allocates an array of four slots. None is used, so the length is 0 while the capacity is 4."
+      lines: [3]
+      metrics:
+        - { label: "length", value: "0" }
+        - { label: "capacity", value: "4" }
+      scene:
+        kind: cells
+        rows:
+          - label: "value"
+            cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+            pointers: [{ at: 0, label: "count" }]
+    - title: "append writes at the end"
+      body: "`append(\"ja\")` copies two characters into the first free slots and moves the count to 2. The same object changed — no new builder, no new string."
+      lines: [4]
+      metrics:
+        - { label: "length", value: "2", tone: green }
+        - { label: "capacity", value: "4" }
+      scene:
+        kind: cells
+        rows:
+          - label: "value"
+            cells: [{ v: "j", state: new }, { v: "a", state: new }, { v: "", state: empty }, { v: "", state: empty }]
+            pointers: [{ at: 2, label: "count" }]
+    - title: "Two more characters: full"
+      body: "`append(\"va\")` fills the remaining slots. Length and capacity are both 4; there is no room for anything else."
+      lines: [5]
+      metrics:
+        - { label: "length", value: "4", tone: amber }
+        - { label: "capacity", value: "4", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "value"
+            cells: ["j", "a", { v: "v", state: new }, { v: "a", state: new }]
+            pointers: [{ at: 4, label: "count" }]
+    - title: "No room: a bigger array"
+      body: "`append('!')` needs a fifth slot. Arrays cannot grow, so the builder allocates a new one. The new capacity is twice the old plus two: 4 × 2 + 2 = 10."
+      lines: [6]
+      callout: { kind: insight, text: "Roughly doubling each time keeps resizes rare: a builder that reaches a million characters has resized only about twenty times." }
+      metrics:
+        - { label: "length", value: "4" }
+        - { label: "capacity", value: "4 → 10", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "old array"
+            cells: ["j", "a", "v", "a"]
+          - label: "new array"
+            cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "Copy across, then append"
+      body: "The four existing characters are copied into the new array, the old array is dropped, and `!` goes into slot 4. From the outside, `append` just worked."
+      lines: [6]
+      metrics:
+        - { label: "characters copied", value: "4", tone: amber }
+        - { label: "length", value: "5", tone: green }
+        - { label: "capacity", value: "10" }
+      scene:
+        kind: cells
+        rows:
+          - label: "old array"
+            dim: true
+            cells: [{ v: "j", state: dim }, { v: "a", state: dim }, { v: "v", state: dim }, { v: "a", state: dim }]
+            caption: "no longer referenced — garbage"
+          - label: "new array"
+            cells: [{ v: "j", state: moved }, { v: "a", state: moved }, { v: "v", state: moved }, { v: "a", state: moved }, { v: "!", state: new }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+            pointers: [{ at: 5, label: "count" }]
+    - title: "insert at the front shifts everything"
+      body: "To put `>` at index 0, all five existing characters move one slot to the right first. The cost of an insert grows with the number of characters after the insertion point."
+      lines: [7]
+      callout: { kind: warn, text: "Inserting at index 0 in a loop is quadratic. Append and call `reverse()` once, or build the pieces in the right order." }
+      metrics:
+        - { label: "characters shifted", value: "5", tone: amber }
+        - { label: "length", value: "6" }
+        - { label: "capacity", value: "10" }
+      scene:
+        kind: cells
+        rows:
+          - label: "value"
+            cells: [{ v: ">", state: new }, { v: "j", state: moved }, { v: "a", state: moved }, { v: "v", state: moved }, { v: "a", state: moved }, { v: "!", state: moved }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+            pointers: [{ at: 6, label: "count" }]
+    - title: "deleteCharAt at the end is cheap"
+      body: "Index 5 holds `!`, the last character. Nothing sits after it, so nothing shifts: the count simply drops to 5. The capacity stays 10 — a builder never shrinks on its own."
+      lines: [8]
+      metrics:
+        - { label: "characters shifted", value: "0", tone: green }
+        - { label: "length", value: "5" }
+        - { label: "capacity", value: "10" }
+      scene:
+        kind: cells
+        rows:
+          - label: "value"
+            cells: [">", "j", "a", "v", "a", { v: "!", state: removed }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+            pointers: [{ at: 5, label: "count" }]
+    - title: "toString copies the used part"
+      body: "`toString()` creates a new, immutable String from slots 0 to `count - 1`. It has to copy: the builder is still alive and could change again."
+      lines: [9]
+      scene:
+        kind: cells
+        rows:
+          - label: "value"
+            cells: [{ v: ">", state: active }, { v: "j", state: active }, { v: "a", state: active }, { v: "v", state: active }, { v: "a", state: active }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+            pointers: [{ at: 5, label: "count" }]
+          - label: "result (String)"
+            cells: [{ v: ">", state: new }, { v: "j", state: new }, { v: "a", state: new }, { v: "v", state: new }, { v: "a", state: new }]
+    - title: "Five characters in ten slots"
+      body: "The printed line shows the two numbers side by side: the text is 5 characters long, the array behind it has room for 10."
+      lines: [10]
+      output: ">java length=5 capacity=10"
+      metrics:
+        - { label: "length", value: "5" }
+        - { label: "capacity", value: "10" }
+      scene:
+        kind: cells
+        rows:
+          - label: "value"
+            cells: [">", "j", "a", "v", "a", { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+            pointers: [{ at: 5, label: "count" }]
+          - label: "result (String)"
+            cells: [">", "j", "a", "v", "a"]
+
+playground:
+  simulator: dynamic-array
+  title: "Try it: fill a buffer and watch it grow"
+  intro: "Add elements past the capacity and count how many are copied at each resize; then remove from the front and from the end and compare the shifting. The simulator doubles the array, which is StringBuilder's rule without the extra 2."
+  config:
+    initialCapacity: 4
+    growth: "2x"
+    label: "value"
+
+examples:
+  - title: "Editing in place"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              StringBuilder sb = new StringBuilder("2025");
+              sb.append('-').append(1).append('-').append(31);
+              System.out.println(sb);
+
+              sb.insert(5, '0');
+              System.out.println(sb);
+
+              sb.replace(0, 4, "1999");
+              System.out.println(sb);
+
+              sb.deleteCharAt(4);
+              System.out.println(sb);
+
+              sb.delete(6, sb.length());
+              System.out.println(sb);
+
+              sb.reverse();
+              System.out.println(sb);
+
+              sb.setLength(2);
+              sb.setCharAt(0, '9');
+              System.out.println(sb + " " + sb.length());
+          }
+      }
+    notes:
+      - { lines: "4", text: "Every `append` returns the builder itself, so the calls chain. A `char`, an `int` and another `char` are each converted to text." }
+      - { lines: "7", text: "Index 5 is the `1` of the month; the zero is inserted in front of it." }
+      - { lines: "10", text: "`replace(0, 4, ...)` swaps indices 0 to 3 for the new text." }
+      - { lines: "13", text: "Removes the first hyphen, at index 4." }
+      - { lines: "16", text: "Deletes from index 6 to the end, leaving six characters." }
+      - { lines: "22-23", text: "`setLength(2)` keeps only the first two characters; `setCharAt` overwrites one of them." }
+    output: |
+      2025-1-31
+      2025-01-31
+      1999-01-31
+      199901-31
+      199901
+      109991
+      90 2
+  - title: "Watching the capacity"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              StringBuilder sb = new StringBuilder();
+              System.out.println(sb.length() + " " + sb.capacity());
+
+              sb.append("0123456789abcdef");
+              System.out.println(sb.length() + " " + sb.capacity());
+
+              sb.append('g');
+              System.out.println(sb.length() + " " + sb.capacity());
+
+              System.out.println(new StringBuilder("abc").capacity());
+              System.out.println(new StringBuilder(100).capacity());
+
+              sb.ensureCapacity(200);
+              System.out.println(sb.capacity());
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "A default builder: empty, with room for 16." }
+      - { lines: "6-7", text: "Exactly 16 characters fit without growing." }
+      - { lines: "9-10", text: "The 17th forces a resize to 16 × 2 + 2 = 34." }
+      - { lines: "12", text: "Built from a string: its length plus 16." }
+      - { lines: "15-16", text: "`ensureCapacity` grows to the larger of the request and twice-plus-two: here 200." }
+    output: |
+      0 16
+      16 16
+      17 34
+      19
+      100
+      200
+  - title: "A palindrome check in one chain"
+    runnable: true
+    code: |
+      public class Main {
+          static boolean isPalindrome(String text) {
+              return new StringBuilder(text).reverse().toString().equals(text);
+          }
+
+          public static void main(String[] args) {
+              System.out.println(isPalindrome("level"));
+              System.out.println(isPalindrome("java"));
+
+              StringBuilder a = new StringBuilder("same");
+              StringBuilder b = new StringBuilder("same");
+              System.out.println(a.equals(b));
+              System.out.println(a.compareTo(b) == 0);
+          }
+      }
+    notes:
+      - { lines: "3", text: "Wrap, reverse, convert back, compare. `String` has no `reverse` method; the builder does." }
+      - { lines: "12", text: "`false`: builders do not override `equals`, so this compares references." }
+      - { lines: "13", text: "`compareTo` (Java 11) compares the characters." }
+    output: |
+      true
+      false
+      false
+      true
+
+useCases:
+  - "Assembling output in a loop: report lines, CSV rows, generated SQL or HTML."
+  - "Implementing `toString()` for a class with many fields."
+  - "Algorithms that edit text in place: reversing, masking, inserting separators."
+  - "Parsers and tokenisers that collect the characters of the current token."
+
+mistakes:
+  - title: "Passing a char to the constructor"
+    detail: "`new StringBuilder('x')` compiles, but the `char` is widened to the `int` 120 and treated as a capacity. The builder is empty."
+    fix: "`new StringBuilder(\"x\")`, or create the builder and `append('x')`."
+  - title: "Comparing builders with equals"
+    detail: "`sb1.equals(sb2)` is `false` for two different builders with identical text, and a builder is never equal to a `String`."
+    fix: "Compare `sb1.toString().equals(sb2.toString())`, use `sb1.compareTo(sb2) == 0`, or `string.contentEquals(sb)`."
+  - title: "Concatenating inside append"
+    detail: "`sb.append(a + \", \" + b)` first builds a temporary string and then copies it in — the work the builder was meant to avoid."
+    fix: "`sb.append(a).append(\", \").append(b)`."
+  - title: "Inserting or deleting at the front in a loop"
+    detail: "Each `insert(0, x)` or `deleteCharAt(0)` shifts the whole content, so n of them cost O(n²)."
+    fix: "Append and reverse once at the end, or track a start index instead of deleting."
+  - title: "Sharing a builder between threads"
+    detail: "Two threads appending at once can overwrite each other's characters or throw `ArrayIndexOutOfBoundsException`, because nothing coordinates the count and the array."
+    fix: "Keep each builder inside one method or one thread. If text really must be built by several threads, protect it with a lock or collect the parts separately."
+
+bestPractices:
+  - "Declare the builder as a local variable, build, call `toString()` once, and let it go."
+  - "Pass an initial capacity when you can estimate the final length; it removes every intermediate resize."
+  - "Chain `append` calls instead of concatenating their arguments."
+  - "Reuse a builder inside a loop with `setLength(0)` rather than allocating a new one per iteration, when profiling shows it matters."
+  - "Return `String`, not `StringBuilder`, from public methods: hand out the finished, immutable result."
+
+performance: |
+  `append` is amortised O(1) per character; `charAt`, `setCharAt` and `length` are O(1); `insert`, `delete`, `deleteCharAt` and `replace` are O(n) in the characters after the position; `reverse` and `toString` are O(n).
+
+  A correctly sized builder allocates exactly two arrays over its life: its own buffer and the one inside the final `String`. An undersized one allocates about log₂ of the growth factor more and copies the content each time, which is still linear in total. The buffer never shrinks, so a long-lived builder that was once large keeps holding that memory until `trimToSize()` or until it is collected.
+
+comparison:
+  title: "String and StringBuilder"
+  columns: ["Aspect", "String", "StringBuilder"]
+  rows:
+    - ["Can its content change?", "No", "Yes"]
+    - ["`s + x` / `append(x)`", "New object every time", "Writes into the existing buffer"]
+    - ["Safe to share between threads", "Yes, always", "No"]
+    - ["`equals` compares", "Characters", "References (not overridden)"]
+    - ["Usable as a map key", "Yes", "No — it has no content-based `hashCode`"]
+    - ["Typical role", "The finished value you pass around", "The workbench you build it on"]
+
+interview:
+  - q: "What is the default capacity of a StringBuilder and how does it grow?"
+    a: "16 characters for the no-argument constructor, or the initial string's length plus 16. When more room is needed the capacity becomes twice the old capacity plus 2, or the required size if that is larger, and the existing characters are copied into the new array."
+  - q: "Why is StringBuilder faster than String for repeated appends?"
+    a: "A `String` is immutable, so each append creates a new string and copies everything so far: O(n²) for n appends. A `StringBuilder` writes into a buffer that grows geometrically, so n appends cost O(n) in total."
+  - q: "What is the difference between length() and capacity()?"
+    a: "`length()` is the number of characters currently in the builder. `capacity()` is the size of the internal array — how many characters fit before the next reallocation. Length is always less than or equal to capacity."
+  - q: "Is StringBuilder thread-safe?"
+    a: "No. None of its methods is synchronised. It is designed for use by a single thread, typically as a local variable. `StringBuffer` has the same API with synchronised methods."
+  - q: "Why does toString() copy the characters instead of sharing the array?"
+    a: "The resulting `String` must be immutable, but the builder can still be modified after `toString()` returns. Sharing the array would let later appends or edits change the string."
+
+exercise:
+  title: "Mask a card number"
+  prompt: |
+    Print the card number with every digit except the last four replaced by `*`.
+
+    Do it with a `StringBuilder` and `setCharAt` — do not build a new `String` for every character.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String card = "4111111111111234";
+            StringBuilder masked = new StringBuilder(card);
+
+            // Overwrite every character except the last four with '*'.
+
+            System.out.println(masked);
+        }
+    }
+  expectedOutput: |
+    ************1234
+  hints:
+    - "The characters to hide have indices 0 to `masked.length() - 5`."
+    - "`for (int i = 0; i < masked.length() - 4; i++) { masked.setCharAt(i, '*'); }`"
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              StringBuilder sb = new StringBuilder("abc");
+              sb.append("de").reverse();
+              sb.insert(1, '-');
+              System.out.println(sb);
+          }
+      }
+    options:
+      - "edcba"
+      - "e-dcba"
+      - "-edcba"
+      - "a-bcde"
+    answer: 1
+    explain: "`append` changes the builder to `abcde`, `reverse` to `edcba`, and `insert(1, '-')` places the hyphen at index 1, after the `e`. Unlike `String`, every call modified the same object."
+  - type: mcq
+    prompt: "`new StringBuilder()` receives 17 single-character appends. What is its capacity afterwards?"
+    options:
+      - "17"
+      - "32"
+      - "34"
+      - "24"
+    answer: 2
+    explain: "The default capacity is 16. The 17th character triggers a resize to 16 × 2 + 2 = 34. 32 would be plain doubling, and 24 is `ArrayList`'s 1.5× rule."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              StringBuilder sb = new StringBuilder('A');
+              sb.append('B');
+              System.out.println(sb + " " + sb.length());
+          }
+      }
+    options:
+      - "AB 2"
+      - "B 1"
+      - "65B 3"
+      - "It does not compile"
+    answer: 1
+    explain: "There is no constructor taking a `char`. The `char` `'A'` widens to the `int` 65 and selects the capacity constructor, so the builder starts empty. Only `B` is appended."
+  - type: mcq
+    prompt: "Which operation on a builder holding 100,000 characters is the most expensive?"
+    options:
+      - "`append('x')` when there is spare capacity"
+      - "`charAt(99_999)`"
+      - "`insert(0, 'x')`"
+      - "`setCharAt(0, 'x')`"
+    answer: 2
+    explain: "Inserting at index 0 shifts all 100,000 characters one slot to the right. The other three touch a single slot."
+
+related: [stringbuffer, string-concatenation, string-methods]
+references:
+  - { label: "StringBuilder — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/StringBuilder.html" }
+  - { label: "The StringBuilder class — dev.java", url: "https://dev.java/learn/numbers-strings/string-builders/" }

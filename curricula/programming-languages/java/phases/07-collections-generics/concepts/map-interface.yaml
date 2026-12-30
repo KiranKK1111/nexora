@@ -1,0 +1,19 @@
+id: "map-interface"
+title: "The Map interface"
+summary: "A map stores values under unique keys. Learn the core operations, the three views — keys, values and entries — and how to loop over a map through `Map.Entry` without looking every key up a second time."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Use `put`, `get`, `containsKey`, `containsValue`, `remove`, `size` and `putAll`."
+  - "Iterate a map through `entrySet()`, `keySet()` and `values()` and say which view fits which task."
+  - "Explain that the views are live: removing from a view removes from the map."
+  - "Read and update an entry with `getKey`, `getValue` and `setValue`."
+  - "Explain why Map is part of the framework but does not extend Collection."
+prerequisites:
+  - "collection-interface"
+covers:
+  - "r07.map"
+  - "n15.map-interface"
+  - "n15.map-entry"

@@ -1,0 +1,16 @@
+id: "jdbc-connections"
+title: "Database connections"
+summary: "A `Connection` is a live session with the database, and it is expensive. Open one from a JDBC URL, close it reliably with try-with-resources, and see why obtaining it from a `DataSource` is preferred to calling `DriverManager` directly."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Open a connection from a URL, user and password and close it, its statements and its result sets in the right order."
+  - "Explain what the database and the network do when a connection is established."
+  - "Configure access through a `DataSource` so that credentials and pooling stay out of the calling code."
+  - "Handle `SQLException` using its SQL state and vendor error code."
+prerequisites:
+  - "jdbc-driver-types"
+covers:
+  - "r13.database-connections"

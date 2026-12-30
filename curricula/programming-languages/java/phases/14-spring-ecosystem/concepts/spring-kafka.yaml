@@ -1,0 +1,17 @@
+id: "spring-kafka"
+title: "Kafka integration with Spring for Apache Kafka"
+summary: "Send records with `KafkaTemplate` and receive them in a `@KafkaListener` method. Covers the essentials needed to do this safely: topics, partitions and consumer groups in brief, serialization, offset commits, retries and dead-letter topics."
+classification: "modern"
+difficulty: "advanced"
+minutes: 45
+status: "outline"
+objectives:
+  - "Publish a keyed record and explain how the key determines the partition."
+  - "Consume records in a listener and control when the offset is committed."
+  - "Configure JSON serialization and handle a record that cannot be deserialized."
+  - "Route repeatedly failing records to a dead-letter topic after retries with back-off."
+prerequisites:
+  - "spring-transactions"
+  - "spring-boot-externalized-configuration"
+covers:
+  - "r14.kafka-integration"

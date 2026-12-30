@@ -1,0 +1,18 @@
+id: "transient-in-serialization"
+title: "transient, static and final fields in serialization"
+summary: "Not every field belongs in the stream. A `transient` field is skipped and comes back as `0`, `false` or `null`; a `static` field was never part of the object. See why a `transient final` field sometimes appears to keep its value and sometimes does not."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Mark fields `transient` to keep secrets, caches and non-serializable resources out of the stream."
+  - "Predict the value of each field after deserialization for the combinations of `transient`, `static` and `final`."
+  - "Explain why `static` fields are not written and why adding `transient` to them changes nothing."
+  - "Explain why a `transient final` field initialised with a compile-time constant still reads as that constant, while one initialised any other way comes back as the default."
+prerequisites:
+  - "serialization"
+covers:
+  - "n13.transient-keyword"
+  - "n13.static-vs-transient"
+  - "n13.transient-vs-final"

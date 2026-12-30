@@ -1,0 +1,553 @@
+id: singleton-pattern
+title: "The singleton pattern"
+summary: "Guarantee that a class has exactly one instance. Watch every caller receive the same object, then learn which ways of writing a singleton are safe and when not to use one at all."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Write an eagerly and a lazily initialised singleton with a private constructor and a static accessor."
+  - "Trace in memory why two calls to the accessor return the same object."
+  - "Explain why naive lazy initialisation is unsafe with several threads, and name the safe alternatives."
+  - "Give the drawbacks of singletons and the usual alternative."
+prerequisites: [static-variables, static-factory-methods, access-modifiers]
+covers:
+  - r03.singleton-pattern
+  - n06.singleton-classes
+
+why: |
+  Some things exist once in a program, and a second copy would be wrong and not merely wasteful: the application's loaded configuration, a registry that hands out unique ids, the object representing the running JVM. If any code could write `new Settings()`, two parts of the program might each hold their own settings object, change it, and disagree about what the settings are.
+
+  The singleton pattern makes a second instance impossible. The class takes creation out of everyone else's hands, creates one object itself, and gives every caller a reference to that one object.
+
+analogy: |
+  A building has one fire-alarm control panel. Nobody installs their own; there is a known place where the panel is, and everyone who needs it goes there. Whoever silences the alarm silences it for the whole building, because there is only one panel to silence.
+
+  The class is the building, the private constructor is the rule that nobody else may install a panel, and `getInstance()` is the sign pointing to where the one panel is.
+
+explain:
+  beginner: |
+    A **singleton** is a class that allows only one object of itself to exist. It is built from three pieces you already know.
+
+    - A **private constructor**, so that no code outside the class can write `new Settings()`.
+    - A **private static field** that holds the one instance. Static means it belongs to the class, so there is exactly one such field.
+    - A **public static method**, by convention `getInstance()`, that returns the instance.
+
+    Every caller writes `Settings.getInstance()` and receives a reference to the same object. If one caller changes it, all the others see the change, because there is nothing else to see.
+  intermediate: |
+    There are two classic ways to decide **when** the instance is created.
+
+    **Eager initialisation** creates it when the class is initialised:
+
+    `private static final Settings INSTANCE = new Settings();`
+
+    The accessor just returns the field. It is short, the field can be `final`, and it is safe when several threads are involved, because the JVM guarantees that a class is initialised exactly once.
+
+    **Lazy initialisation** leaves the field `null` and creates the object on the first call to `getInstance()`:
+
+    `if (instance == null) { instance = new Settings(); }`
+
+    This postpones the cost until the object is needed. In a program with a single thread it is correct. With several threads — independent paths of execution running at the same time, covered in a later phase — it is broken: two threads can both find the field `null` and each create an instance.
+
+    The private constructor has a second effect: no class can extend the singleton, because a subclass constructor must call a superclass constructor and cannot reach a private one.
+
+    The JDK's own example is `Runtime.getRuntime()`, which returns the single object representing the running Java application.
+  advanced: |
+    **Making lazy creation thread-safe.** In order of preference:
+
+    - **Enum singleton.** `enum Settings { INSTANCE; ... }`. The language guarantees one instance per constant, created safely during class initialisation. It is also the only form that survives serialization (writing an object out as bytes and reading it back) and reflection (inspecting and invoking class members at run time) without extra code, because the JVM refuses to instantiate enum types by either route. This is the recommended form when the singleton does not need to extend a class.
+    - **Eager static field.** Usually lazy enough: a class is initialised only on first use, so `INSTANCE` is created when `getInstance()` is first called unless the class has other static members that are touched earlier.
+    - **Initialization-on-demand holder.** A private static nested class holds the instance in a static final field. The nested class is initialised only when `getInstance()` first refers to it, and class initialisation is thread-safe, so this is lazy and correct with no locking code.
+    - **Synchronized accessor.** Declaring `getInstance()` `synchronized` lets one thread in at a time. Correct, but every call pays for the lock, not just the first.
+    - **Double-checked locking.** Check the field, lock only if it is null, check again inside the lock. It is correct **only if the field is `volatile`**; without it another thread may see a reference to an object whose constructor has not finished.
+
+    **What "one instance" means.** One per class loader. A class loaded by two class loaders — common in application servers and plugin systems — is two classes with two singletons. A hand-written singleton can also be duplicated by reflection calling the private constructor, and by deserialization unless the class defines `readResolve`.
+
+    **Why singletons are used sparingly.** A singleton is global mutable state reached through a static call. Any method may depend on it without that dependency appearing in its parameters, which hides coupling. Tests cannot easily substitute a fake, and state left in the singleton by one test leaks into the next. The usual modern approach is to create one instance at start-up and **pass it** to the objects that need it — dependency injection — so that "there is only one" is a decision of the application's wiring and not a restriction built into the class.
+
+walkthrough:
+  title: "One object, however many times you ask"
+  intro: "This is the lazy variant, run by a single thread."
+  code: |
+    class Settings {
+        private static Settings instance;
+
+        private String theme = "light";
+
+        private Settings() {
+        }
+
+        static Settings getInstance() {
+            if (instance == null) {
+                instance = new Settings();
+            }
+            return instance;
+        }
+
+        String theme() {
+            return theme;
+        }
+
+        void setTheme(String theme) {
+            this.theme = theme;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Settings a = Settings.getInstance();
+            Settings b = Settings.getInstance();
+            a.setTheme("dark");
+            System.out.println(b.theme());
+            System.out.println(a == b);
+        }
+    }
+  steps:
+    - title: "The class holds an empty slot"
+      body: "`instance` is a static field, so it lives with the class, not inside any object. No `Settings` object exists yet and the field holds `null`."
+      lines: [2]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+        heap:
+          - id: cls
+            type: "Settings (class)"
+            region: static
+            fields:
+              - { name: instance, value: "null" }
+    - title: "First call: nothing there yet"
+      body: "`main` calls `Settings.getInstance()`. The method tests the static field and finds `null`, so the condition on line 10 is true."
+      lines: [27, 9, 10]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "getInstance()"
+            state: active
+            vars: []
+        heap:
+          - id: cls
+            type: "Settings (class)"
+            region: static
+            fields:
+              - { name: instance, value: "null", state: active }
+    - title: "Create the one instance"
+      body: "`new Settings()` is allowed here because the code is inside the class, where the private constructor is accessible. The new object's reference is stored in the static field."
+      lines: [11]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "getInstance()"
+            state: active
+            vars: []
+        heap:
+          - id: cls
+            type: "Settings (class)"
+            region: static
+            fields:
+              - { name: instance, ref: s1, state: changed }
+          - id: s1
+            type: Settings
+            state: new
+            fields:
+              - { name: theme, ref: light }
+          - { id: light, type: String, value: "\"light\"", region: pool }
+    - title: "The caller receives a reference"
+      body: "The method returns the value of the static field. `a` now points at the object, and so does the class."
+      lines: [13, 27]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Settings, ref: s1, state: new }
+        heap:
+          - id: cls
+            type: "Settings (class)"
+            region: static
+            fields:
+              - { name: instance, ref: s1 }
+          - id: s1
+            type: Settings
+            fields:
+              - { name: theme, ref: light }
+          - { id: light, type: String, value: "\"light\"", region: pool }
+    - title: "Second call skips the creation"
+      body: "This time the field is not `null`, so line 11 does not run. The method returns the reference it already has, and `b` receives the same one as `a`."
+      lines: [28, 10, 13]
+      callout: { kind: insight, text: "No second object was created. `a`, `b` and the static field are three references to one object." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Settings, ref: s1 }
+              - { name: b, type: Settings, ref: s1, state: new }
+        heap:
+          - id: cls
+            type: "Settings (class)"
+            region: static
+            fields:
+              - { name: instance, ref: s1, state: active }
+          - id: s1
+            type: Settings
+            fields:
+              - { name: theme, ref: light }
+          - { id: light, type: String, value: "\"light\"", region: pool }
+    - title: "A change through a"
+      body: "`a.setTheme(\"dark\")` makes the object's `theme` field point at a different string. There is only one `Settings` object, so this is the theme for everyone."
+      lines: [29, 20, 21]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Settings, ref: s1, state: active }
+              - { name: b, type: Settings, ref: s1 }
+        heap:
+          - id: cls
+            type: "Settings (class)"
+            region: static
+            fields:
+              - { name: instance, ref: s1 }
+          - id: s1
+            type: Settings
+            state: changed
+            fields:
+              - { name: theme, ref: dark, state: changed }
+          - { id: light, type: String, value: "\"light\"", region: pool, state: dim }
+          - { id: dark, type: String, value: "\"dark\"", region: pool }
+    - title: "Seen through b"
+      body: "`b.theme()` reads the same object and returns `dark`. `a == b` compares the two references and confirms they are identical."
+      lines: [30, 31]
+      output: "dark\ntrue"
+      callout: { kind: warn, text: "This sharing is the purpose of a singleton and also its danger: any code anywhere can change state that all other code depends on." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Settings, ref: s1, state: active }
+              - { name: b, type: Settings, ref: s1, state: active }
+        heap:
+          - id: cls
+            type: "Settings (class)"
+            region: static
+            fields:
+              - { name: instance, ref: s1 }
+          - id: s1
+            type: Settings
+            fields:
+              - { name: theme, ref: dark }
+          - { id: light, type: String, value: "\"light\"", region: pool, state: dim }
+          - { id: dark, type: String, value: "\"dark\"", region: pool }
+
+examples:
+  - title: "Eager singleton"
+    runnable: true
+    code: |
+      final class IdGenerator {
+          private static final IdGenerator INSTANCE = new IdGenerator();
+
+          private int last;
+
+          private IdGenerator() {
+          }
+
+          static IdGenerator getInstance() {
+              return INSTANCE;
+          }
+
+          int next() {
+              last++;
+              return last;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(IdGenerator.getInstance().next());
+              System.out.println(IdGenerator.getInstance().next());
+              IdGenerator same = IdGenerator.getInstance();
+              System.out.println(same.next());
+              System.out.println(same == IdGenerator.getInstance());
+          }
+      }
+    notes:
+      - { lines: "2", text: "The instance is created once, when the class is initialised. `final` guarantees the field can never be pointed at another object." }
+      - { lines: "6-7", text: "An empty private constructor exists only to stop outside code from calling `new IdGenerator()`." }
+      - { lines: "21-24", text: "Three calls from different expressions all advance the same counter, because they all reach the same object." }
+    output: |
+      1
+      2
+      3
+      true
+  - title: "Enum singleton"
+    runnable: true
+    code: |
+      enum AppClock {
+          INSTANCE;
+
+          private int ticks;
+
+          void tick() {
+              ticks++;
+          }
+
+          int ticks() {
+              return ticks;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              AppClock.INSTANCE.tick();
+              AppClock.INSTANCE.tick();
+              AppClock clock = AppClock.INSTANCE;
+              System.out.println(clock.ticks());
+              System.out.println(clock == AppClock.INSTANCE);
+          }
+      }
+    notes:
+      - { lines: "1-2", text: "An enum with a single constant. The language guarantees that exactly one `AppClock` object exists; no private constructor or accessor method is needed. The lesson on enums explains the mechanism." }
+      - { lines: "4-12", text: "An enum can have fields and methods like any class." }
+      - { lines: "17", text: "The instance is reached through the constant's name." }
+    output: |
+      2
+      true
+  - title: "Lazy and thread-safe: two correct forms"
+    runnable: false
+    code: |
+      // 1. Initialization-on-demand holder: lazy, thread-safe, no locking code.
+      final class Cache {
+          private Cache() {
+          }
+
+          private static class Holder {
+              static final Cache INSTANCE = new Cache();
+          }
+
+          static Cache getInstance() {
+              return Holder.INSTANCE;
+          }
+      }
+
+      // 2. Double-checked locking: correct only because the field is volatile.
+      final class Pool {
+          private static volatile Pool instance;
+
+          private Pool() {
+          }
+
+          static Pool getInstance() {
+              Pool local = instance;
+              if (local == null) {
+                  synchronized (Pool.class) {
+                      local = instance;
+                      if (local == null) {
+                          local = new Pool();
+                          instance = local;
+                      }
+                  }
+              }
+              return local;
+          }
+      }
+    notes:
+      - { lines: "6-8", text: "`Holder` is a class declared inside `Cache`. The JVM initialises it — and so creates the instance — only when line 11 first refers to it, and it guarantees that initialisation happens once even if many threads arrive together." }
+      - { lines: "17", text: "`volatile` makes every thread see the latest value of the field and a fully constructed object. Leaving it out is the classic broken version of this idiom." }
+      - { lines: "24-27", text: "The first check avoids the lock on every call after the first. The second check, inside the lock, handles two threads that both passed the first check." }
+
+useCases:
+  - "A single source of configuration loaded once at start-up."
+  - "Registries and id generators whose values must be unique across the program."
+  - "Access to a resource that exists once: `Runtime.getRuntime()`, a logging backend, a hardware device."
+  - "Stateless helper objects where one instance is enough, often written as an enum."
+
+mistakes:
+  - title: "Leaving the constructor accessible"
+    detail: "Without a private constructor, any code can write `new Settings()` and the class is not a singleton, whatever its accessor does."
+    fix: "Declare the constructor `private`."
+  - title: "Lazy initialisation in multi-threaded code"
+    detail: "Two threads can both evaluate `instance == null` as true before either assigns the field. Each creates an object, and the program ends up with two \"singletons\" holding different state."
+    fix: "Use an enum, an eagerly initialised `static final` field or the holder idiom."
+  - title: "Double-checked locking without volatile"
+    detail: "A thread outside the lock may read a non-null reference to an object that another thread is still constructing, and use it half-initialised."
+    fix: "Declare the field `volatile`, or prefer the holder idiom, which needs no such care."
+  - title: "Treating a singleton as a convenient global variable"
+    detail: "Calling `Settings.getInstance()` from everywhere makes every class secretly depend on it. The classes cannot be tested or reused without the real singleton and whatever state earlier code left in it."
+    fix: "Obtain the instance in one place and pass it to the objects that need it through their constructors."
+  - title: "Assuming one instance per machine or per server"
+    detail: "A singleton is unique within one class loader in one JVM. Several class loaders, or several JVMs behind a load balancer, each have their own."
+    fix: "For state that must be unique across processes, use an external store such as a database."
+
+bestPractices:
+  - "Prefer an enum with a single constant for a true singleton."
+  - "Otherwise use a `private static final` instance: simple, final and thread-safe."
+  - "Reach for lazy initialisation only when creating the instance is expensive and may not be needed; then use the holder idiom."
+  - "Declare a class-based singleton `final` and keep its constructor private."
+  - "Keep mutable state in a singleton to a minimum, and make access to it thread-safe if several threads use it."
+  - "Depend on an interface and receive the instance as a constructor argument instead of calling `getInstance()` deep inside your code."
+
+performance: |
+  An eager singleton's accessor returns a constant field and is inlined by the JIT, so it costs nothing measurable. A `synchronized` accessor takes a lock on every call, which becomes a bottleneck when many threads call it frequently; the holder idiom and correctly written double-checked locking avoid that cost after the first call.
+
+security: |
+  A hand-written singleton's guarantee can be broken from outside the language's normal rules. Reflection can make the private constructor accessible and invoke it; deserializing a serializable singleton creates a second object unless the class defines `readResolve` to return the existing one. Enum singletons are protected against both by the JVM, which is a strong reason to prefer them wherever the single instance guards something that matters.
+
+comparison:
+  title: "Ways to write a singleton"
+  columns: ["Approach", "Created", "Thread-safe", "Notes"]
+  rows:
+    - ["Eager static final field", "When the class is initialised", "Yes", "Simplest class-based form"]
+    - ["Lazy with a null check", "On the first call", "No", "Single-threaded code only"]
+    - ["Synchronized accessor", "On the first call", "Yes", "Locks on every call"]
+    - ["Holder idiom", "On the first call", "Yes", "Lazy without locking code"]
+    - ["Double-checked locking", "On the first call", "Only with volatile", "Easy to get wrong"]
+    - ["Enum with one constant", "When the enum is initialised", "Yes", "Also safe against reflection and serialization"]
+
+interview:
+  - q: "How do you implement a singleton in Java?"
+    a: "Make the constructor private, hold the single instance in a private static field and expose it through a public static method. The simplest robust forms are a `private static final` field initialised at declaration, or an enum with one constant."
+  - q: "Why is lazy initialisation with a plain null check not thread-safe?"
+    a: "The check and the assignment are separate steps. Two threads can both see `null`, both call the constructor and both assign the field, so two instances exist and callers may hold different ones."
+  - q: "Why does double-checked locking need volatile?"
+    a: "Without it, the write of the reference and the writes inside the constructor may become visible to another thread in a different order, so a thread that skips the lock can see a non-null reference to an incompletely initialised object. `volatile` guarantees the object is fully constructed before the reference is visible."
+  - q: "Why is an enum the preferred way to write a singleton?"
+    a: "It is concise, the JVM guarantees a single instance created in a thread-safe way, and it cannot be duplicated by reflection or by serialization. Its only limitation is that an enum cannot extend another class."
+  - q: "How can a class-based singleton be broken?"
+    a: "By reflection, calling `setAccessible(true)` on the private constructor; by serialization, since deserializing creates a new object unless `readResolve` returns the existing instance; by cloning if the class supports it; and by loading the class through more than one class loader."
+  - q: "What are the disadvantages of the singleton pattern?"
+    a: "It introduces global state and hidden dependencies, makes unit testing harder because the instance cannot easily be replaced, couples callers to a concrete class, and invites concurrency problems when the shared instance is mutable."
+
+exercise:
+  title: "Turn VisitCounter into a singleton"
+  prompt: |
+    `getInstance()` currently creates a new `VisitCounter` on every call, so each visit is recorded in a different object and then lost.
+
+    Make `VisitCounter` a singleton:
+
+    - make the constructor private,
+    - keep the single instance in a `private static final` field,
+    - return that instance from `getInstance()`.
+
+    Do not change `main`.
+  starter: |
+    class VisitCounter {
+        private int visits;
+
+        VisitCounter() {
+        }
+
+        static VisitCounter getInstance() {
+            return new VisitCounter();
+        }
+
+        void record() {
+            visits++;
+        }
+
+        int visits() {
+            return visits;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            VisitCounter.getInstance().record();
+            VisitCounter.getInstance().record();
+            VisitCounter.getInstance().record();
+            System.out.println(VisitCounter.getInstance().visits());
+            System.out.println(VisitCounter.getInstance() == VisitCounter.getInstance());
+        }
+    }
+  expectedOutput: |
+    3
+    true
+  hints:
+    - "Declare `private static final VisitCounter INSTANCE = new VisitCounter();` inside the class."
+    - "`getInstance()` should contain a single statement: `return INSTANCE;`."
+    - "Add `private` in front of the constructor so that `new VisitCounter()` works only inside the class."
+
+checkpoint:
+  - type: mcq
+    prompt: "What is the purpose of the private constructor in a singleton?"
+    options:
+      - "It makes the object immutable"
+      - "It prevents code outside the class from creating further instances"
+      - "It makes the class load faster"
+      - "It is required for static methods to work"
+    answer: 1
+    explain: "With a private constructor, `new` works only inside the class, so the class alone decides how many instances exist. It has nothing to do with immutability: a singleton's fields can change freely."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Config {
+          private static Config instance;
+          private int level = 1;
+
+          private Config() {
+          }
+
+          static Config get() {
+              if (instance == null) {
+                  instance = new Config();
+              }
+              return instance;
+          }
+
+          void raise() {
+              level++;
+          }
+
+          int level() {
+              return level;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Config first = Config.get();
+              first.raise();
+              Config second = Config.get();
+              second.raise();
+              System.out.println(first.level() + " " + (first == second));
+          }
+      }
+    options:
+      - "2 false"
+      - "2 true"
+      - "3 true"
+      - "3 false"
+    answer: 2
+    explain: "The second call to `get()` finds the field already set and returns the same object. Both `raise()` calls therefore increase the same `level`, from 1 to 3, and the two references are identical."
+  - type: mcq
+    prompt: "Which form of singleton is thread-safe without any explicit locking and also cannot be duplicated through reflection?"
+    options:
+      - "Lazy initialisation with `if (instance == null)`"
+      - "Double-checked locking without `volatile`"
+      - "An enum with a single constant"
+      - "A public constructor with a static counter"
+    answer: 2
+    explain: "Enum constants are created during class initialisation, which the JVM performs exactly once, and the JVM refuses to create enum instances reflectively. The plain null check can create two instances under concurrent first calls, and double-checked locking is broken without `volatile`."
+  - type: mcq
+    prompt: "A class `Printer` has `private static final Printer INSTANCE = new Printer();` and a private constructor. Can another class declare `class ColorPrinter extends Printer`?"
+    options:
+      - "Yes, because the class is not declared final"
+      - "No, because a subclass constructor cannot call the private superclass constructor"
+      - "Yes, but only in the same file"
+      - "No, because classes with static fields cannot be extended"
+    answer: 1
+    explain: "Every constructor of a subclass must begin by calling a superclass constructor. The only one `Printer` has is private and therefore inaccessible to `ColorPrinter`, so the subclass does not compile."
+
+related: [static-factory-methods, static-variables, enums, static-nested-classes, dependency-injection-fundamentals, non-access-modifiers]
+references:
+  - { label: "Runtime — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Runtime.html" }
+  - { label: "JLS §12.4 — Initialization of classes and interfaces", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.4" }
+  - { label: "JLS §8.9 — Enum classes", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.9" }
+  - { label: "JLS §17.4 — The Java memory model", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.4" }

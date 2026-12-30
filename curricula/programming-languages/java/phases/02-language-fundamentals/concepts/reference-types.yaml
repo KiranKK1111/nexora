@@ -1,0 +1,452 @@
+id: reference-types
+title: "Reference types"
+summary: "A primitive variable holds its value; a reference variable holds an arrow to an object somewhere else. Watch both being copied, see two names share one object, and find out what null and garbage really are."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Tell a primitive variable from a reference variable and say what each one stores."
+  - "Predict what happens to the original when a primitive or a reference is copied and the copy is used."
+  - "Explain what null means and why using it throws NullPointerException."
+  - "Describe when an object becomes garbage and who removes it."
+prerequisites: [variables, primitive-data-types]
+covers:
+  - r02.reference-types
+  - n01.types-of-variables
+  - n20.new-and-array-operators
+  - n01.jvm-memory-areas-summary
+
+why: |
+  The eight primitive types are small and fixed in size: an `int` is always 32 bits. Most data is not like that. A piece of text can be three characters or three million; a list of scores can have any length. Java cannot reserve a fixed-size box inside the variable for something whose size it does not know.
+
+  So for everything that is not a primitive, Java stores the data elsewhere, in an **object**, and gives the variable only a small fixed-size **reference** to it. That single design decision explains a long list of behaviour that otherwise looks arbitrary: why changing an array through one variable changes it for another, why `==` on two equal-looking strings can be false, what `null` is, and why Java never asks you to free memory.
+
+analogy: |
+  A primitive variable is a sticky note with the number written on it. Copy the note and you have two independent numbers.
+
+  A reference variable is a sticky note with the **address of a house** written on it. Copy the note and you have two notes with the same address — still one house. If someone follows either note and repaints the door, everyone holding that address finds a repainted door. A note with nothing written on it is `null`: there is no house to visit. And a house whose address is on nobody's note can never be visited again, so the city demolishes it — that is garbage collection.
+
+explain:
+  beginner: |
+    Every variable in Java is one of two kinds.
+
+    - A **primitive** variable (`int`, `double`, `char`, `boolean` and the other four) holds the value itself.
+    - A **reference** variable holds a *reference*: something that leads to an object. The object holds the actual data.
+
+    You have already used a reference type: `String`. In `String name = "Asha";` the characters live in a `String` object, and `name` refers to that object. An array is the other one you will meet in this phase: `int[] scores = {70, 80, 90};` creates one object that holds three numbers, and `scores` refers to it.
+
+    A reference variable may also refer to nothing at all. That is written `null`:
+
+    - `String nickname = null;`
+
+    Asking `null` to do something — `nickname.length()` — stops the program with a `NullPointerException`, because there is no object there to answer.
+  intermediate: |
+    **Where things live.** Local variables live in the *stack frame* of the method that is running. Objects live in a separate area called the **heap**. A primitive variable's frame slot contains the value. A reference variable's slot contains a reference into the heap.
+
+    **Creating objects.** The `new` operator creates an object on the heap and yields a reference to it: `new int[3]` creates an array of three ints, `new StringBuilder("Hi")` creates an object holding changeable text. String literals and array initialisers such as `{1, 2, 3}` create objects without the word `new`, but the result is the same kind of thing: an object, and a reference to it.
+
+    **Assignment copies what is in the variable.** This one rule covers both kinds:
+
+    - `int b = a;` copies a value. Afterwards `a` and `b` are independent.
+    - `int[] second = first;` copies a reference. Afterwards `first` and `second` refer to the **same** array. No array was copied. A change made through `second` is visible through `first`, because there is only one object.
+
+    **Comparing.** `==` compares what is in the variables. For primitives that is the values. For references it is the references themselves: `a == b` is true only when both refer to the very same object, not when two different objects have equal contents. The comparison lesson returns to this.
+
+    **Destroying objects.** Java has no `delete`. An object stays alive as long as some chain of references from a running method can still reach it. When none can, it is *garbage*, and the **garbage collector** reclaims its memory at some later time of its own choosing.
+
+    Reference types come in three families — classes (such as `String`), interfaces and arrays. Variables are also classified by where they are declared: **local** variables inside a method, and **instance** and **static** variables inside a class, which arrive with the object model in the next phase. Either kind of position can hold either kind of content.
+  advanced: |
+    A reference is not specified to be a memory address. The JVM may move objects while the program runs — compacting collectors do so constantly — and updates every reference to match. On 64-bit HotSpot a reference normally occupies 4 bytes thanks to *compressed ordinary object pointers*, which are scaled offsets rather than raw addresses; heaps beyond roughly 32 GB fall back to 8-byte references. Java gives you no way to see or do arithmetic on the bits, which is what makes this freedom possible.
+
+    The local-variable slots of a frame and the heap are two of the JVM's run-time data areas. The specification defines these: a **method area** shared by all threads, holding per-class data such as the run-time constant pool, field and method information and method bytecode; the **heap**, also shared, where every object and array is allocated; one **JVM stack per thread**, made of frames, one frame per method call, each holding that call's local variables and operand stack; a **pc register** per thread, pointing at the instruction being executed; and **native method stacks** for methods written in other languages. The memory phase of this roadmap takes each of them apart.
+
+    "Reachable" is defined from *roots*: local variables and operand stacks of live frames, static fields, and a few JVM-internal references. Setting a variable to `null` does not free anything by itself; it only removes one path. Assigning `null` to local variables "to help the GC" is almost never useful — the JIT already knows a variable is dead after its last use.
+
+    Two further facts become important later. Because a reference can be copied freely, *immutable* objects such as `String` are safe to share: nobody can change the house, so it does not matter how many notes carry its address. And equal string literals are deliberately shared — the compiler and JVM keep one object per distinct literal — which is why `==` sometimes appears to work on strings and then fails on text built at run time.
+
+walkthrough:
+  title: "Values on the stack, objects on the heap"
+  intro: "Three lines work with a primitive, then the same three moves are repeated with a reference to an array."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int a = 10;
+            int b = a;
+            b = 99;
+            int[] first = new int[] {1, 2, 3};
+            int[] second = first;
+            second[0] = 50;
+            System.out.println(a + " " + first[0]);
+            first = null;
+            second = null;
+        }
+    }
+  steps:
+    - title: "A primitive holds its value"
+      body: "`int a = 10;` reserves a slot named `a` in the frame of `main` and writes 10 into it. The number is *in* the variable. Nothing else is involved."
+      lines: [3]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "10", state: new }
+        heap: []
+    - title: "Copying a primitive copies the value"
+      body: "`int b = a;` reads the 10 out of `a` and writes a second 10 into a new slot. There are now two separate numbers that happen to be equal."
+      lines: [4]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "10" }
+              - { name: b, type: int, value: "10", state: new }
+        heap: []
+    - title: "Changing the copy leaves the original"
+      body: "`b = 99;` overwrites the slot of `b`. The slot of `a` is a different slot, so it still holds 10."
+      lines: [5]
+      callout: { kind: insight, text: "Primitive variables never share. Each one owns its value." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "10" }
+              - { name: b, type: int, value: "99", state: changed }
+        heap: []
+    - title: "new creates an object on the heap"
+      body: "`new int[] {1, 2, 3}` builds an array object on the heap. The variable `first` does not contain the three numbers. It contains a reference — drawn as an arrow — to the object that does."
+      lines: [6]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "10" }
+              - { name: b, type: int, value: "99" }
+              - { name: first, type: "int[]", ref: arr, state: new }
+        heap:
+          - { id: arr, type: "int[]", cells: ["1", "2", "3"], state: new }
+    - title: "Copying a reference copies the arrow"
+      body: "`int[] second = first;` follows exactly the same rule as line 4: copy what is in the variable. What is in `first` is a reference, so `second` gets the same reference. The heap is untouched — there is still one array."
+      lines: [7]
+      callout: { kind: warn, text: "Assigning an array or any other object never copies the object. It gives you a second name for the same one." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "10" }
+              - { name: b, type: int, value: "99" }
+              - { name: first, type: "int[]", ref: arr }
+              - { name: second, type: "int[]", ref: arr, state: new }
+        heap:
+          - { id: arr, type: "int[]", cells: ["1", "2", "3"] }
+    - title: "A change through one name"
+      body: "`second[0] = 50;` follows the arrow in `second` to the array and overwrites its first element. Neither variable changed: both still hold the same reference. The object they share changed."
+      lines: [8]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "10" }
+              - { name: b, type: int, value: "99" }
+              - { name: first, type: "int[]", ref: arr }
+              - { name: second, type: "int[]", ref: arr, state: active }
+        heap:
+          - id: arr
+            type: "int[]"
+            state: changed
+            cells: [{ v: "50", state: changed }, "2", "3"]
+    - title: "...is seen through the other"
+      body: "Line 9 reads `a`, which is still 10, and `first[0]`, which follows the arrow in `first` to the same array and finds 50. Compare the two halves of the output: the copied primitive was independent, the copied reference was not."
+      lines: [9]
+      output: "10 50"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "10", state: active }
+              - { name: b, type: int, value: "99" }
+              - { name: first, type: "int[]", ref: arr, state: active }
+              - { name: second, type: "int[]", ref: arr }
+        heap:
+          - id: arr
+            type: "int[]"
+            cells: [{ v: "50", state: active }, "2", "3"]
+    - title: "null: a reference to nothing"
+      body: "`first = null;` erases the arrow in `first`. The array is unharmed, because `second` still refers to it. From now on `first[0]` would throw `NullPointerException`: there is no object at the end of `first`."
+      lines: [10]
+      output: "10 50"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "10" }
+              - { name: b, type: int, value: "99" }
+              - { name: first, type: "int[]", value: "null", state: changed }
+              - { name: second, type: "int[]", ref: arr }
+        heap:
+          - { id: arr, type: "int[]", cells: ["50", "2", "3"] }
+    - title: "Unreachable means garbage"
+      body: "`second = null;` removes the last arrow. No variable anywhere leads to the array, so the program can never use it again. It is now garbage, and the garbage collector will reclaim its memory at some later moment. You never free it yourself."
+      lines: [11]
+      output: "10 50"
+      callout: { kind: insight, text: "An object lives exactly as long as something can still reach it. Java has `new` but no `delete`." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: a, type: int, value: "10" }
+              - { name: b, type: int, value: "99" }
+              - { name: first, type: "int[]", value: "null" }
+              - { name: second, type: "int[]", value: "null", state: changed }
+        heap:
+          - { id: arr, type: "int[]", cells: ["50", "2", "3"], state: garbage, note: "unreachable" }
+
+examples:
+  - title: "Copying a value and copying a reference"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int x = 5;
+              int y = x;
+              y = y + 1;
+              System.out.println(x + " " + y);
+
+              StringBuilder first = new StringBuilder("Hi");
+              StringBuilder second = first;
+              second.append(" there");
+              System.out.println(first);
+              System.out.println(first == second);
+          }
+      }
+    notes:
+      - { lines: "4-6", text: "`y` is an independent copy of the number, so adding to `y` leaves `x` at 5." }
+      - { lines: "8", text: "A `StringBuilder` is an object holding text that can be changed in place. `new` creates it on the heap and `first` refers to it." }
+      - { lines: "9", text: "No second `StringBuilder` is created. `second` refers to the same object as `first`." }
+      - { lines: "10-11", text: "`append` changes the one shared object through `second`; printing through `first` shows the change." }
+      - { lines: "12", text: "On references, `==` asks whether both variables refer to the same object. They do." }
+    output: |
+      5 6
+      Hi there
+      true
+  - title: "Equal contents are not the same object"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] a = {1, 2};
+              int[] b = {1, 2};
+              int[] c = a;
+
+              System.out.println(a == b);
+              System.out.println(a == c);
+
+              c[0] = 9;
+              System.out.println(a[0] + " " + b[0]);
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "Two initialisers, two separate array objects, even though they contain the same numbers." }
+      - { lines: "7", text: "`a` and `b` refer to different objects, so `==` is false." }
+      - { lines: "8", text: "`c` was copied from `a`, so both hold the same reference." }
+      - { lines: "10-11", text: "Writing through `c` changes the array that `a` also refers to. The array behind `b` is a different object and keeps its 1." }
+    output: |
+      false
+      true
+      9 1
+  - title: "Checking for null before using a reference"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String name = "Asha";
+              String nickname = null;
+
+              System.out.println(name.length());
+              System.out.println(nickname);
+              System.out.println(nickname == null);
+
+              if (nickname != null) {
+                  System.out.println(nickname.length());
+              }
+              System.out.println("done");
+          }
+      }
+    notes:
+      - { lines: "4", text: "`nickname` is declared and initialised, but it refers to no object." }
+      - { lines: "7", text: "Printing a null reference is allowed: `println` shows the text `null`." }
+      - { lines: "10-12", text: "An `if` runs its block only when the condition is true. Here it is false, so `length()` is never called on `null`." }
+    output: |
+      4
+      null
+      true
+      done
+  - title: "What a NullPointerException looks like"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String nickname = null;
+              System.out.println(nickname.length());
+              System.out.println("never printed");
+          }
+      }
+    notes:
+      - { lines: "4", text: "This compiles: the compiler only checks that `String` has a `length()` method. At run time there is no object to call it on, the JVM throws `NullPointerException` naming line 4, and the program stops." }
+      - { lines: "5", text: "Never reached. An exception that nobody handles ends `main`." }
+
+useCases:
+  - "Understanding every API you will ever call: methods receive and return references, so who else can see a change is always the first question."
+  - "Deliberate sharing: several parts of a program holding a reference to one shopping cart, one configuration, one connection."
+  - "Representing absence: a search that finds nothing can return `null` (later phases show safer alternatives)."
+
+mistakes:
+  - title: "Believing that assignment copies the object"
+    detail: "`int[] backup = scores;` does not make a backup. Both variables refer to one array, so changing `scores[0]` also changes what `backup[0]` reads."
+    fix: "Ask for a real copy: `int[] backup = scores.clone();` creates a second array with the same elements."
+  - title: "Comparing contents with =="
+    detail: "`==` on references is true only for the very same object. Two arrays or two strings with identical contents can compare false."
+    fix: "Use `==` on references only to ask about identity or `null`. Contents are compared with methods such as `equals` and `Arrays.equals`, covered later."
+  - title: "Using a reference that is null"
+    detail: "Calling a method on `null`, reading its `length`, or indexing it compiles without complaint and throws `NullPointerException` when the line runs."
+    fix: "Give references a real object when you declare them where possible. Where `null` is a legitimate value, test `x != null` before using `x`."
+  - title: "Thinking null is an empty object"
+    detail: "`\"\"` is a real `String` object with length 0; an array created with `new int[0]` is a real array with no elements. `null` is no object at all, and `null.length()` fails where `\"\".length()` returns 0."
+    fix: "Prefer an empty string or an empty array to `null` when you mean nothing in it."
+  - title: "Expecting a primitive to be null"
+    detail: "`int count = null;` does not compile. A primitive slot always holds a value of its type; there is no arrow to erase."
+    fix: "Pick a meaningful starting value such as 0, or use a reference type when absence must be representable."
+
+bestPractices:
+  - "When you see `=` between two reference variables, read it as “now also refers to”, never as “becomes a copy of”."
+  - "Initialise a reference to a real object at its declaration whenever you can."
+  - "Treat `null` as something to check at the edges of your code, not something to pass around inside it."
+  - "Do not set variables to `null` to free memory; let them go out of scope."
+  - "Make a copy on purpose (`clone()`, `Arrays.copyOf`) when two parts of a program must not affect each other."
+
+performance: |
+  Copying a reference costs the same as copying an `int`: a few bytes, regardless of whether the object behind it holds ten values or ten million. That is why passing large objects around in Java is cheap.
+
+  The price is paid elsewhere. Every object carries a header (typically 12–16 bytes on HotSpot) and reaching its data needs one extra hop through the reference. An `int[]` of a million elements is one object and one hop; a million separate small objects are a million headers scattered over the heap.
+
+comparison:
+  title: "Primitive and reference variables"
+  columns: ["Aspect", "Primitive variable", "Reference variable"]
+  rows:
+    - ["Holds", "The value itself", "A reference to an object on the heap"]
+    - ["Types", "The 8 built in: byte, short, int, long, float, double, char, boolean", "Everything else: String, arrays, every class and interface"]
+    - ["Assignment b = a", "Copies the value; a and b are independent", "Copies the reference; a and b share one object"]
+    - ["a == b", "Compares values", "Compares identity: the same object?"]
+    - ["Can be null", "No", "Yes"]
+    - ["Size of the variable", "Fixed by the type: 1 to 8 bytes", "The same for every type: one reference"]
+
+interview:
+  - q: "What is the difference between a primitive type and a reference type?"
+    a: "A primitive variable stores the value directly and there are exactly eight such types. A reference variable stores a reference to an object on the heap; the object holds the data. Consequences: assigning a primitive copies the value, assigning a reference copies only the reference so both variables share one object; `==` compares values for primitives and identity for references; only references can be `null`."
+  - q: "Where are local variables and objects stored?"
+    a: "A local variable — primitive or reference — is stored in the stack frame of the method call that declared it, and disappears when that call returns. Every object, including arrays and strings, is allocated on the heap. So `int[] a = new int[3]` puts a reference in the frame and the three ints in a heap object."
+  - q: "Why does Java have no delete operator?"
+    a: "Because memory is managed by the garbage collector. An object is eligible for collection when it is no longer reachable from any live thread's stack, any static field or another reachable object. The collector finds such objects and reclaims them, which removes whole classes of bugs: freeing too early, freeing twice, and forgetting to free."
+  - q: "What is null, and what happens when you use it?"
+    a: "`null` is the reference value that refers to no object. It can be assigned to a variable of any reference type and to no primitive. Reading it, comparing it with `==` and printing it are fine. Dereferencing it — calling a method, reading a field or `length`, indexing it as an array — throws `NullPointerException` at run time."
+  - q: "After int[] b = a; b[0] = 7; what is a[0]?"
+    a: "7. The assignment copied the reference, not the array, so `a` and `b` refer to the same array object and a write through either is visible through both."
+
+exercise:
+  title: "Make the backup real"
+  prompt: |
+    The program is meant to keep a backup of the scores before changing them, but it prints `0`: `backup` is only a second name for the same array.
+
+    Change the program so that `backup` refers to its **own** array with the same three numbers. Calling `clone()` on an array — `scores.clone()` — creates a new array object with the same elements and gives back a reference to it.
+
+    Then add one more line at the end that prints whether `scores` and `backup` refer to the same object.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int[] scores = {70, 80, 90};
+            int[] backup = scores;
+
+            scores[0] = 0;
+
+            System.out.println(backup[0]);
+        }
+    }
+  expectedOutput: |
+    70
+    false
+  hints:
+    - "Only the right-hand side of line 4 needs to change."
+    - "`==` between two reference variables is true only when both refer to the same object."
+    - "`System.out.println(scores == backup);`"
+
+checkpoint:
+  - type: mcq
+    prompt: "What does a variable of type `String` contain?"
+    options:
+      - "The characters of the text"
+      - "A reference to a String object, or null"
+      - "The length of the text"
+      - "A copy of the String object"
+    answer: 1
+    explain: "`String` is a reference type. The characters live in an object on the heap; the variable holds only a reference to that object, or `null` when it refers to nothing."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] p = {1, 2, 3};
+              int[] q = p;
+              q[1] = 20;
+              p = new int[] {7, 8, 9};
+              System.out.println(p[1] + " " + q[1]);
+          }
+      }
+    options:
+      - "20 20"
+      - "8 2"
+      - "8 20"
+      - "8 8"
+    answer: 2
+    explain: "After line 4 both names refer to one array, and line 5 changes its middle element to 20. Line 6 makes `p` refer to a brand-new array; `q` is not affected and still refers to the first one. So `p[1]` is 8 and `q[1]` is 20. `8 2` forgets that line 5 changed the shared array."
+  - type: mcq
+    prompt: "A program contains `String s = null;` followed by `System.out.println(s.length());`. What happens?"
+    options:
+      - "It does not compile"
+      - "It prints 0"
+      - "It prints null"
+      - "It compiles, then throws NullPointerException when that line runs"
+    answer: 3
+    explain: "The compiler only checks types, and `String` has a `length()` method. At run time `s` refers to no object, so the call throws `NullPointerException`. It would print 0 for the empty string `\"\"`, which is a real object."
+  - type: mcq
+    prompt: "When does an object become eligible for garbage collection?"
+    options:
+      - "As soon as the method that created it returns"
+      - "When a variable that referred to it is set to null"
+      - "When no reference that the program can still reach leads to it"
+      - "When the program calls delete on it"
+    answer: 2
+    explain: "Reachability is the only test. Setting one variable to `null` is not enough if another variable still refers to the object, and an object can outlive the method that created it as long as something still refers to it. Java has no `delete`."
+
+related: [variables, primitive-data-types, arrays, array-variables-and-aliasing, comparison-operators, method-calls-and-pass-by-value]
+references:
+  - { label: "JLS §4.3 — Reference types and values", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html" }
+  - { label: "JVMS §2.5 — Run-time data areas", url: "https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-2.html" }
+  - { label: "Creating variables and naming them — dev.java", url: "https://dev.java/learn/language-basics/variables/" }

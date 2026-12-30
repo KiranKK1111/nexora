@@ -1,0 +1,363 @@
+id: collection-interface
+title: "The Collection interface"
+summary: "Learn the operations every list, set and queue shares — adding, removing, testing membership, bulk operations and conversion to an array — and keep `Collection`, the interface, apart from `Collections`, the helper class."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Use `add`, `remove`, `contains`, `size`, `isEmpty` and `clear` on any collection."
+  - "Predict the result of the bulk operations `addAll`, `removeAll`, `retainAll` and `containsAll`."
+  - "Explain why `contains` and `remove` depend on the element's `equals` method."
+  - "Distinguish the `Collection` interface from the `Collections` utility class."
+prerequisites: [collections-framework-overview, generics-basics]
+covers:
+  - r07.collection
+  - n15.collection-interface-methods
+  - n15.collection-vs-collections
+
+why: |
+  Lists, sets and queues store their elements in very different ways, but a large part of what you do with them is the same: put something in, take something out, ask whether something is there, ask how many there are, visit them all. If each class had its own names for those operations, every helper method would have to be written once per class.
+
+  `Collection<E>` collects those shared operations in one interface. Learn its dozen methods once and you can use them on an `ArrayList`, a `HashSet`, a `TreeSet`, an `ArrayDeque` and every other collection in the JDK or in a library. Code that only needs these operations can accept a `Collection` and work with all of them.
+
+explain:
+  beginner: |
+    Every list, set and queue understands these methods:
+
+    - `add(e)` — put an element in. Returns `true` if the collection changed. A set returns `false` when the element was already there.
+    - `remove(e)` — take **one** matching element out. Returns `true` if something was removed.
+    - `contains(e)` — is an equal element present?
+    - `size()` and `isEmpty()` — how many elements, and are there none?
+    - `clear()` — remove everything.
+
+    Four **bulk** methods work with a whole second collection at once:
+
+    - `addAll(other)` — add every element of `other`.
+    - `removeAll(other)` — remove every element that also appears in `other`.
+    - `retainAll(other)` — keep only the elements that also appear in `other`.
+    - `containsAll(other)` — are all elements of `other` present?
+
+    And a for-each loop visits every element: `for (String s : collection) { … }`.
+  intermediate: |
+    **What `Collection` leaves open.** It does not say whether elements have an order, whether duplicates are allowed or whether there are positions. There is no `get(index)` on a `Collection`; that belongs to `List`. Each sub-interface tightens the contract: `List.add` always appends and returns `true`, `Set.add` refuses a duplicate and returns `false`.
+
+    **Equality decides.** `contains(x)`, `remove(x)`, `removeAll`, `retainAll` and `containsAll` all look for an element that is *equal* to `x`, meaning `x.equals(element)` is true. A class that does not override `equals` is only equal to itself, so `contains(new Badge("A1"))` is `false` even when a badge with the same code is in the collection. Strings, wrapper types, enums and records compare by content.
+
+    **Return values.** Every modifying method returns `true` when the collection was changed by the call. `removeAll` and `retainAll` remove *all* occurrences, while `remove(x)` removes a single one.
+
+    **Getting an array.** `toArray()` returns an `Object[]`. To get a typed array pass one in: `names.toArray(new String[0])`, or `names.toArray(String[]::new)` since Java 11.
+
+    **Inherited and default methods.** `iterator()` and `forEach` come from `Iterable`. Since Java 8, `removeIf(condition)` removes every element that matches a test, and `stream()` starts a stream pipeline.
+
+    **`Collection` is not `Collections`.** `Collection` is the interface described here. `Collections`, with an `s`, is a class of static helper methods that take collections as arguments: `Collections.sort(list)`, `Collections.max(c)`, `Collections.frequency(c, x)`, `Collections.unmodifiableList(list)`.
+  advanced: |
+    **Optional operations.** The modifying methods are documented as optional. An unmodifiable collection (`List.of(…)`, `Collections.unmodifiableSet(…)`) implements `Collection` yet throws `UnsupportedOperationException` from `add`, `remove` and `clear`. A method that receives a `Collection` from a caller should not assume it can change it.
+
+    **Costs differ behind the same method name.** `contains` scans the whole of an `ArrayList` (O(n)), computes one hash in a `HashSet` (O(1) on average) and walks a tree path in a `TreeSet` (O(log n)). That makes `list.removeAll(otherList)` and `list.retainAll(otherList)` O(n × m): for each element of one list, the other is scanned. Passing a `HashSet` as the argument brings it down to O(n).
+
+    **Not always `equals`.** Sorted collections decide membership with their comparison (`compareTo` or a `Comparator`), and `IdentityHashMap`'s views use `==`. With a `TreeSet` ordered by a case-insensitive comparator, `contains("ANA")` is true when `"ana"` is present.
+
+    **Nulls.** Whether `null` may be an element is up to the implementation: `ArrayList` and `HashSet` accept it; `ArrayDeque`, `PriorityQueue`, the concurrent collections and the `List.of` family reject it. `List.of("a").contains(null)` even throws `NullPointerException` instead of returning `false`.
+
+    **Equality of collections themselves** is defined by the sub-interfaces: two lists are equal when they hold equal elements in the same order, two sets when they hold the same elements. A list is never equal to a set. `Collection` leaves `equals` as inherited from `Object`.
+
+    Writing your own collection rarely means implementing all the methods: `AbstractCollection` supplies everything in terms of `iterator()` and `size()`.
+
+examples:
+  - title: "The same calls on a list and on a set"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.Collection;
+      import java.util.TreeSet;
+
+      public class Main {
+          static void fill(Collection<String> c) {
+              System.out.println(c.add("kiwi") + " " + c.add("plum") + " " + c.add("kiwi"));
+              System.out.println(c + " size=" + c.size());
+              System.out.println(c.remove("kiwi") + " " + c.remove("pear"));
+              System.out.println(c + " contains kiwi: " + c.contains("kiwi"));
+          }
+
+          public static void main(String[] args) {
+              fill(new ArrayList<>());
+              fill(new TreeSet<>());
+          }
+      }
+    notes:
+      - { lines: "6", text: "The method is written once against `Collection` and works for both classes." }
+      - { lines: "7", text: "A list accepts the second `\"kiwi\"` and returns `true`. A set already has it and returns `false`." }
+      - { lines: "9", text: "`remove` takes out one matching element and reports whether it found one. `\"pear\"` was never there, so the second call returns `false`." }
+      - { lines: "10", text: "The list still holds its second `\"kiwi\"`; the set has none left." }
+    output: |
+      true true true
+      [kiwi, plum, kiwi] size=3
+      true false
+      [plum, kiwi] contains kiwi: true
+      true true false
+      [kiwi, plum] size=2
+      true false
+      [plum] contains kiwi: false
+  - title: "Bulk operations"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> team = new ArrayList<>(List.of("ana", "bo", "cy", "bo"));
+              List<String> away = List.of("bo", "dee");
+
+              System.out.println(team.containsAll(List.of("ana", "cy")));
+
+              List<String> present = new ArrayList<>(team);
+              System.out.println(present.removeAll(away));
+              System.out.println(present);
+
+              List<String> common = new ArrayList<>(team);
+              common.retainAll(away);
+              System.out.println(common);
+
+              team.addAll(away);
+              System.out.println(team);
+          }
+      }
+    notes:
+      - { lines: "11", text: "The bulk methods change the collection they are called on, so the example works on copies. `new ArrayList<>(team)` copies the elements of any collection." }
+      - { lines: "12", text: "`removeAll` removes **every** `\"bo\"`, not just the first, and returns `true` because the list changed." }
+      - { lines: "16", text: "`retainAll` is the opposite: it keeps only elements that also appear in `away`. Both `\"bo\"` entries stay." }
+      - { lines: "19", text: "`addAll` on a list appends in the order of the argument." }
+    output: |
+      true
+      true
+      [ana, cy]
+      [bo, bo]
+      [ana, bo, cy, bo, bo, dee]
+  - title: "contains and remove rely on equals"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.Collection;
+
+      public class Main {
+          static class Badge {
+              final String code;
+
+              Badge(String code) {
+                  this.code = code;
+              }
+          }
+
+          record Ticket(String code) {}
+
+          public static void main(String[] args) {
+              Collection<Badge> badges = new ArrayList<>();
+              badges.add(new Badge("A1"));
+              System.out.println(badges.contains(new Badge("A1")));
+
+              Collection<Ticket> tickets = new ArrayList<>();
+              tickets.add(new Ticket("A1"));
+              System.out.println(tickets.contains(new Ticket("A1")));
+              System.out.println(tickets.remove(new Ticket("A1")));
+              System.out.println(tickets.isEmpty());
+          }
+      }
+    notes:
+      - { lines: "5-11", text: "`Badge` does not override `equals`, so it inherits the version from `Object`: a badge is equal only to itself." }
+      - { lines: "18", text: "This is a second `Badge` object. No element is equal to it, so the answer is `false`." }
+      - { lines: "13", text: "A record gets an `equals` that compares its components." }
+      - { lines: "22-23", text: "A different `Ticket` object with the same code is equal to the stored one, so it is found and can be used to remove it." }
+    output: |
+      false
+      true
+      true
+      true
+  - title: "Arrays, removeIf and the Collections helpers"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.Collection;
+      import java.util.Collections;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              Collection<Integer> scores = new ArrayList<>(List.of(72, 95, 72, 60));
+
+              Integer[] copy = scores.toArray(new Integer[0]);
+              System.out.println(copy.length + " " + copy[1]);
+
+              System.out.println(Collections.max(scores));
+              System.out.println(Collections.frequency(scores, 72));
+
+              scores.removeIf(score -> score < 70);
+              System.out.println(scores);
+
+              scores.clear();
+              System.out.println(scores.size() + " " + scores.isEmpty());
+          }
+      }
+    notes:
+      - { lines: "10", text: "The argument tells `toArray` which array type to create. The result is a new array, independent of the collection." }
+      - { lines: "13-14", text: "`Collections` — with an `s` — is a class of static helpers. You pass the collection in as an argument." }
+      - { lines: "16", text: "`removeIf` removes every element for which the test is true, in one safe pass." }
+    output: |
+      4 95
+      95
+      2
+      [72, 95, 72]
+      0 true
+
+useCases:
+  - "Method parameters that only need to read or fill a group of elements: `void saveAll(Collection<Order> orders)`."
+  - "Set-style questions on any collection: what is in both, what is in one but not the other, is everything required present."
+  - "Copying between collection types through the copy constructors: `new HashSet<>(list)`, `new ArrayList<>(set)`."
+  - "Handing data to APIs that expect arrays with `toArray`."
+
+mistakes:
+  - title: "Confusing Collection with Collections"
+    detail: "`Collection.sort(list)` does not exist, and `Collections` cannot be the type of a variable holding elements. One is an interface you implement and declare; the other is a toolbox of static methods."
+    fix: "Types and parameters: `Collection<E>`. Helpers: `Collections.sort(list)`, `Collections.max(c)`."
+  - title: "Expecting contains to find an equal-looking object"
+    detail: "For a class without its own `equals`, `contains` and `remove` succeed only for the very same object. The lookup returns `false` and nothing is removed, with no error."
+    fix: "Give the class `equals` and `hashCode`, or use a record."
+  - title: "Ignoring the boolean results"
+    detail: "`set.add(x)` returning `false` is the cheapest way to learn that `x` was a duplicate, and `remove(x)` returning `false` means nothing was there. Code that calls `contains` first does the search twice."
+    fix: "Use the return value: `if (!seen.add(id)) { /* duplicate */ }`."
+  - title: "Calling bulk operations on the original"
+    detail: "`a.retainAll(b)` changes `a`. If `a` is still needed, or is an unmodifiable collection, the result is lost data or an `UnsupportedOperationException`."
+    fix: "Work on a copy: `var common = new ArrayList<>(a); common.retainAll(b);`."
+  - title: "Using removeAll with a large list argument"
+    detail: "`bigList.removeAll(otherBigList)` calls `otherBigList.contains` for every element, and each call scans that list."
+    fix: "Pass a `HashSet`: `bigList.removeAll(new HashSet<>(otherBigList))`."
+
+bestPractices:
+  - "Accept `Collection<E>` (or `Iterable<E>`) in parameters when the method does not need indexes or ordering."
+  - "Use the bulk methods and `removeIf` instead of loops that add or remove one element at a time."
+  - "Prefer `isEmpty()` to `size() == 0`; it states the intent and is never slower."
+  - "Make sure element classes have a correct `equals` (and `hashCode`) before relying on `contains` or `remove`."
+  - "Do not modify a collection that was passed to you unless the method's contract says so."
+
+comparison:
+  title: "Collection and Collections"
+  columns: ["Aspect", "Collection", "Collections"]
+  rows:
+    - ["What it is", "An interface in `java.util`", "A final class in `java.util` with only static methods"]
+    - ["Role", "The root type of lists, sets and queues", "Algorithms and wrappers that operate on collections"]
+    - ["How you use it", "As a variable or parameter type", "By calling `Collections.method(...)`"]
+    - ["Typical members", "`add`, `remove`, `contains`, `size`, `iterator`", "`sort`, `binarySearch`, `reverse`, `max`, `unmodifiableList`"]
+
+interview:
+  - q: "What is the difference between Collection and Collections?"
+    a: "`Collection` is the root interface of the framework for groups of elements; `List`, `Set` and `Queue` extend it. `Collections` is a utility class of static methods that work on collections — sorting, searching, reversing, and wrappers such as `unmodifiableList` and `synchronizedList`."
+  - q: "What do removeAll and retainAll do, and what do they return?"
+    a: "`a.removeAll(b)` removes from `a` every element that is contained in `b`; `a.retainAll(b)` removes from `a` every element that is *not* contained in `b`. Both return `true` if `a` changed. Membership is tested with `b.contains`, so the cost depends on what kind of collection `b` is."
+  - q: "How does contains decide that an element is present?"
+    a: "By equality: it looks for an element `e` such that `Objects.equals(o, e)`. Hash-based collections first use `hashCode` to find the bucket; sorted collections use the comparison instead of `equals`. A class that does not override `equals` is found only by the identical object."
+  - q: "How do you convert a collection to an array?"
+    a: "`toArray()` gives an `Object[]`. For a typed array use `c.toArray(new String[0])` or, since Java 11, `c.toArray(String[]::new)`. The array is a fresh copy; later changes to either do not affect the other."
+  - q: "Why does add return a boolean?"
+    a: "It reports whether the collection changed. For a list that is always `true`; for a set it is `false` when the element was already present, which makes `add` a combined test-and-insert."
+
+exercise:
+  title: "Who is missing?"
+  prompt: |
+    `invited` lists the people asked to a meeting and `arrived` the people who turned up. Using only bulk operations on the three prepared copies, work out:
+
+    - who was invited but did not arrive,
+    - who arrived without being invited,
+    - who arrived and was invited.
+
+    Do not write a loop.
+  starter: |
+    import java.util.ArrayList;
+    import java.util.Collection;
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<String> invited = List.of("ana", "bo", "cy", "dee");
+            List<String> arrived = List.of("cy", "eve", "ana");
+
+            Collection<String> missing = new ArrayList<>(invited);
+            // 1. Remove everyone who arrived.
+
+            Collection<String> uninvited = new ArrayList<>(arrived);
+            // 2. Remove everyone who was invited.
+
+            Collection<String> welcome = new ArrayList<>(arrived);
+            // 3. Keep only the people who were invited.
+
+            System.out.println("Missing: " + missing);
+            System.out.println("Uninvited: " + uninvited);
+            System.out.println("Welcome: " + welcome);
+            System.out.println("Everyone came: " + arrived.containsAll(invited));
+        }
+    }
+  expectedOutput: |
+    Missing: [bo, dee]
+    Uninvited: [eve]
+    Welcome: [cy, ana]
+    Everyone came: false
+  hints:
+    - "`removeAll(other)` removes every element that `other` contains."
+    - "`retainAll(other)` keeps only the elements that `other` contains."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.ArrayList;
+      import java.util.Collection;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              Collection<Integer> a = new ArrayList<>(List.of(1, 2, 2, 3));
+              Collection<Integer> b = List.of(2, 3, 4);
+              a.removeAll(b);
+              System.out.println(a + " " + a.size());
+          }
+      }
+    options:
+      - "[1] 1"
+      - "[1, 2] 2"
+      - "[2, 2, 3] 3"
+      - "[1, 2, 2, 3] 4"
+    answer: 0
+    explain: "`removeAll` removes every element of `a` that `b` contains, including both 2s. Only 1 is left. `[1, 2]` would be right if each element of `b` removed a single occurrence, which is what `remove` does, not `removeAll`. `[2, 2, 3]` is the result of `retainAll`."
+  - type: mcq
+    prompt: "`names` is a `Set<String>` that already contains `\"ana\"`. What does `names.add(\"ana\")` do?"
+    options:
+      - "Throws an exception because of the duplicate"
+      - "Adds a second \"ana\" and returns `true`"
+      - "Leaves the set unchanged and returns `false`"
+      - "Replaces the element and returns `true`"
+    answer: 2
+    explain: "A set holds each element at most once. `add` reports through its return value that nothing changed. A duplicate is not an error, so no exception is thrown."
+  - type: mcq
+    prompt: "A class `Coin` does not override `equals`. `coins` contains `new Coin(5)`. What does `coins.contains(new Coin(5))` return?"
+    options:
+      - "`true`, because both coins have the value 5"
+      - "`false`, because the inherited `equals` compares identity and these are two objects"
+      - "It does not compile"
+      - "It throws `ClassCastException`"
+    answer: 1
+    explain: "`contains` asks `equals`. Without an override, `Object.equals` is `==`, and the argument is a different object from the stored one. Making `Coin` a record, or overriding `equals` and `hashCode`, makes the answer `true`."
+  - type: mcq
+    prompt: "Which call is valid?"
+    options:
+      - "`Collection.sort(list)`"
+      - "`Collections<String> c = new ArrayList<>();`"
+      - "`Collections.max(scores)`"
+      - "`new Collection<String>()`"
+    answer: 2
+    explain: "`Collections` is the utility class and `max` is one of its static methods. `Collection` is an interface: it has no `sort`, and it cannot be instantiated. `Collections` is not a generic type you can declare variables of."
+
+related: [iterators, list-interface, set-interface, queue-interface, collections-utility-class, equals-and-hashcode]
+references:
+  - { label: "Collection — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Collection.html" }
+  - { label: "Collections — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Collections.html" }
+  - { label: "Storing Elements in a Collection — dev.java", url: "https://dev.java/learn/api/collections-framework/collection-interface/" }

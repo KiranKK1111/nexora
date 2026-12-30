@@ -1,0 +1,407 @@
+id: method-overriding
+title: "Method overriding"
+summary: "Replace an inherited method with a version that suits the subclass, and learn every rule the compiler enforces on the replacement: parameters, return type, access, exceptions, and what cannot be overridden at all."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: guide
+objectives:
+  - "Override an inherited method and extend it with `super.method()`."
+  - "Use `@Override` to make the compiler confirm that a method really overrides."
+  - "Apply the rules for a legal override: signature, covariant return type, access and checked exceptions."
+  - "Identify methods that cannot be overridden: private, final, static and constructors."
+  - "Tell an override from an accidental overload."
+prerequisites: [inheritance, super-keyword, method-overloading, access-modifiers]
+covers:
+  - r03.method-overriding
+  - n06.method-overriding
+  - n06.overriding-rules
+  - n06.overriding-and-checked-exceptions
+  - n06.overriding-var-arg-methods
+  - n06.overloading-vs-overriding
+
+why: |
+  Inheritance gives a subclass its parent's methods exactly as written. Often one of them is almost right but not quite: every account can `withdraw`, but a limited account must refuse large amounts; every shape can report its `area`, but each shape computes it differently.
+
+  Without overriding, the subclass would need a new method name (`withdrawLimited`), and every caller would have to know which kind of account it holds and which name to use. Overriding keeps the one name and lets each class supply the behaviour that is correct for its own objects.
+
+analogy: |
+  A company handbook says how expenses are approved. The research department has its own rule for the same situation, and for its staff the department rule applies instead of the general one. Nobody outside needs to know which rule a person follows; they just say "get this approved".
+
+  The handbook rule is the superclass method, the department's rule is the **override**, and "instead of, under the same heading" is the point: an override must answer the same call, not a slightly different one.
+
+explain:
+  beginner: |
+    A subclass **overrides** a method by declaring a method with the same name and the same parameter types as one it inherits. For objects of the subclass, the new version replaces the inherited one.
+
+    Write `@Override` on the line above it. That is an **annotation**: a label for the compiler. This one says "I intend this to replace an inherited method — report an error if it does not". It catches spelling mistakes and wrong parameter types that would otherwise silently create a second, unrelated method.
+
+    Inside the override, `super.withdraw(amount)` runs the parent's version, so you can add to the inherited behaviour instead of rewriting it.
+
+    Which version runs is decided by the **object**, not by the type of the variable. An `Account` variable holding a `LimitedAccount` object runs `LimitedAccount`'s `withdraw`.
+  intermediate: |
+    For a subclass method to override an inherited instance method:
+
+    - **Same signature.** The name and parameter types must match. A different parameter list is an *overload*: a second method next to the inherited one.
+    - **Compatible return type.** For a reference type it may be the same type or a **subtype** (a *covariant* return, since Java 5): a method returning `Shape` can be overridden to return `Circle`. Primitive and `void` return types must match exactly.
+    - **Access no narrower.** The order is `private`, package-private, `protected`, `public`. The override may keep the parent's level or widen it; narrowing is a compile error, because code holding a parent-typed reference is entitled to call the method.
+    - **No new checked exceptions.** Some exceptions are *checked*: a method that may throw one must list it in a `throws` clause, and callers must deal with it (a later phase covers exceptions). An override may declare the same checked exceptions, narrower ones or none, never additional or broader ones. Unchecked exceptions are not restricted.
+
+    What cannot be overridden:
+
+    - **`private` methods.** They are not inherited. A subclass method with the same name is a new, unrelated method.
+    - **`final` methods.** The modifier exists to forbid it.
+    - **`static` methods.** A subclass can declare the same static signature, but that *hides* the parent's method; it is not an override. A later lesson in this module covers hiding. An instance method may not override a static one, nor the reverse.
+    - **Constructors.** They are not inherited at all.
+
+    An `abstract` method, one declared without a body, *must* be overridden by the first concrete subclass, and an override may itself be declared `abstract` to hand the obligation further down. Abstract classes have their own lesson.
+
+    A varargs method follows the same signature rule. Given `log(String... parts)` in the parent, `log(String part)` in the child is an overload. `log(String[] parts)` does override it, with a compiler warning, since `String...` is an array parameter underneath.
+  advanced: |
+    The JVM identifies a method by name and **descriptor**, and the descriptor includes the return type. A covariant override therefore has a different descriptor from the method it replaces. To make dispatch work, `javac` adds a synthetic **bridge method** to the subclass with the parent's descriptor, which simply calls the real one. The same technique supports overriding generic methods.
+
+    An ordinary call compiles to `invokevirtual`, which selects the implementation from the receiver's class. `super.m()` compiles to `invokespecial`, which names the parent's implementation directly; that is why there is no way to write `super.super.m()` and no way for outside code to reach an overridden version through an object.
+
+    Overriding is decided per pair of methods using accessibility. A package-private method is not inherited by a subclass in another package, so a same-signature method there does not override it; calls through the parent type keep running the parent's code. `@Override` exposes this as an error.
+
+    The parameter types must be the same after generic types are erased; you cannot override `add(Object o)` with `add(String s)`. Java has no contravariant parameters.
+
+    Whether a method can be overridden affects performance only slightly: the JIT inlines calls to methods that have a single loaded implementation and undoes the optimisation if a subclass that overrides them is loaded later. Marking methods `final` for speed is unnecessary; do it to protect behaviour that subclasses must not change.
+
+    Behavioural compatibility is not checked by the compiler. An override should accept everything the parent method accepts and keep its promises (the Liskov substitution principle); one that throws for inputs the parent handled breaks every caller that holds the parent type.
+
+examples:
+  - title: "Override, and reuse the parent's version"
+    runnable: true
+    code: |
+      class Account {
+          int balance = 1000;
+
+          void withdraw(int amount) {
+              balance -= amount;
+              System.out.println("Withdrew " + amount + ", balance " + balance);
+          }
+      }
+
+      class LimitedAccount extends Account {
+          @Override
+          void withdraw(int amount) {
+              if (amount > 300) {
+                  System.out.println("Refused " + amount + ": over the limit");
+                  return;
+              }
+              super.withdraw(amount);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Account account = new LimitedAccount();
+              account.withdraw(200);
+              account.withdraw(500);
+          }
+      }
+    notes:
+      - { lines: "11", text: "`@Override` asks the compiler to verify that the method below replaces an inherited one." }
+      - { lines: "17", text: "The normal case is delegated to the parent, so the balance logic exists in one place." }
+      - { lines: "23-25", text: "The variable is typed `Account`, the object is a `LimitedAccount`. The object decides: the limit applies." }
+    output: |
+      Withdrew 200, balance 800
+      Refused 500: over the limit
+  - title: "An accidental overload"
+    runnable: true
+    code: |
+      class Alarm {
+          void trigger(Object source) {
+              System.out.println("Alarm: generic trigger");
+          }
+      }
+
+      class SmokeAlarm extends Alarm {
+          void trigger(String source) {
+              System.out.println("Smoke alarm from " + source);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Alarm alarm = new SmokeAlarm();
+              alarm.trigger("kitchen");
+
+              SmokeAlarm smoke = new SmokeAlarm();
+              smoke.trigger("kitchen");
+          }
+      }
+    notes:
+      - { lines: "8", text: "The parameter is `String`, not `Object`: a different signature. `SmokeAlarm` now has two `trigger` methods, the inherited one and this one. Adding `@Override` here would be reported as an error, which is the point of writing it." }
+      - { lines: "16", text: "Through an `Alarm` reference the compiler knows only `trigger(Object)`. `SmokeAlarm` never replaced that method, so the parent's code runs." }
+      - { lines: "19", text: "Through a `SmokeAlarm` reference both methods are visible and `trigger(String)` is the more specific match." }
+    output: |
+      Alarm: generic trigger
+      Smoke alarm from kitchen
+  - title: "A narrower return type and wider access"
+    runnable: true
+    code: |
+      class Shape {
+          protected Shape copy() {
+              System.out.println("copying a Shape");
+              return new Shape();
+          }
+      }
+
+      class Circle extends Shape {
+          int radius = 3;
+
+          @Override
+          public Circle copy() {
+              System.out.println("copying a Circle");
+              Circle c = new Circle();
+              c.radius = radius;
+              return c;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Circle original = new Circle();
+              original.radius = 9;
+              Circle duplicate = original.copy();
+              System.out.println(duplicate.radius);
+
+              Shape shape = original;
+              Shape other = shape.copy();
+              System.out.println(other == original);
+          }
+      }
+    notes:
+      - { lines: "12", text: "Two permitted changes at once: the return type narrows from `Shape` to `Circle` (covariant), and access widens from `protected` to `public`." }
+      - { lines: "24", text: "Because the declared return type is `Circle`, the result needs no cast when called through a `Circle` reference." }
+      - { lines: "28", text: "Through a `Shape` reference the declared return type is `Shape`, yet `Circle`'s method is the one that runs." }
+    output: |
+      copying a Circle
+      9
+      copying a Circle
+      false
+  - title: "Overrides the compiler rejects"
+    runnable: false
+    code: |
+      import java.io.IOException;
+
+      class Base {
+          public void open() { }
+          int size() { return 0; }
+          final void lock() { }
+          void save() throws IOException { }
+          static void reset() { }
+      }
+
+      class Broken extends Base {
+          void open() { }
+          long size() { return 0; }
+          void lock() { }
+          void save() throws Exception { }
+          void reset() { }
+      }
+    notes:
+      - { lines: "12", text: "Access narrowed from `public` to package-private: `attempting to assign weaker access privileges; was public`." }
+      - { lines: "13", text: "Primitive return types must match exactly; `long` is not a subtype of `int`." }
+      - { lines: "14", text: "`lock()` is `final` in `Base`." }
+      - { lines: "15", text: "`Exception` is broader than `IOException`. A caller holding a `Base` reference is prepared only for `IOException`." }
+      - { lines: "16", text: "An instance method cannot override a static method." }
+
+useCases:
+  - "Specialising behaviour in a hierarchy: each `Shape` computes its own `area`, each `Account` applies its own rules."
+  - "Giving your classes meaningful `toString`, `equals` and `hashCode`, which are overrides of methods inherited from `Object`."
+  - "Framework extension points: you override a method the framework calls at the right moment."
+  - "Wrapping inherited behaviour with a check, a log line or a count before calling `super`."
+
+mistakes:
+  - title: "Changing the parameter type and getting an overload"
+    detail: "`equals(Dog other)` instead of `equals(Object other)`, or `trigger(String)` instead of `trigger(Object)`. The code compiles, and calls made through the parent type quietly keep using the parent's method."
+    fix: "Put `@Override` on every method meant to override. The compiler then rejects a signature that does not match."
+  - title: "Narrowing the access modifier"
+    detail: "The parent's method is `public` and the override is written without a modifier. The compiler refuses, because callers of the parent type could no longer call it."
+    fix: "Keep the same access level or widen it."
+  - title: "Believing a private method was overridden"
+    detail: "The parent has `private void check()` and calls it from another method; the subclass declares its own `check()`. The parent's code still calls the parent's private method. The two are unrelated."
+    fix: "If subclasses are meant to change the step, make it `protected` in the parent."
+  - title: "Replacing behaviour the parent depends on"
+    detail: "An override that skips `super.method()` may leave out bookkeeping the parent performs there, and the object ends up in a state its other methods do not expect."
+    fix: "Read what the inherited method does before replacing it. Call `super.method()` unless the intent is a full replacement."
+  - title: "Adding a checked exception in the override"
+    detail: "The parent's method declares no checked exception; the override wants to declare `throws IOException`. It does not compile, since existing callers have no handler for it."
+    fix: "Handle the exception inside the override, or throw an unchecked exception that wraps it."
+
+bestPractices:
+  - "Always write `@Override`. It costs nothing and turns a silent mistake into a compile error."
+  - "Keep the meaning of the method. Code written against the parent type must still work with your subclass."
+  - "Extend with `super.method()` instead of copying the parent's code into the override."
+  - "Mark methods `final` when the class's correctness depends on them not being changed."
+  - "Use a covariant return type when the override always returns the subclass type; it saves callers a cast."
+  - "Do not override a method only to do nothing or to throw; that usually means the class should not extend that parent."
+
+comparison:
+  title: "Overloading and overriding"
+  columns: ["Aspect", "Overloading", "Overriding"]
+  rows:
+    - ["Where", "Usually the same class; an inherited method can be overloaded too", "A subclass, replacing an inherited instance method"]
+    - ["Parameter types", "Must differ", "Must be the same"]
+    - ["Return type", "Anything; not used for selection", "Same, or a subtype for reference types"]
+    - ["Access modifier", "No restriction", "Same or wider"]
+    - ["Checked exceptions", "No restriction", "Same, narrower or none"]
+    - ["Chosen by", "The compiler, from declared argument types", "The JVM, from the object's class"]
+    - ["Chosen when", "Compile time (early, static binding)", "Run time (late, dynamic binding)"]
+    - ["Private, static, final methods", "Can be overloaded", "Cannot be overridden"]
+    - ["Purpose", "One name for one operation on different inputs", "One call that behaves correctly for each kind of object"]
+
+interview:
+  - q: "What are the rules for overriding a method?"
+    a: "Same name and parameter types; a return type that is the same or, for reference types, a subtype; access that is the same or wider; and no checked exceptions beyond those the parent method declares. The parent's method must be inherited and must not be final, static or private."
+  - q: "What is a covariant return type?"
+    a: "An overriding method may declare a return type that is a subtype of the overridden method's return type, for example `Circle copy()` overriding `Shape copy()`. It has been allowed since Java 5 and applies to reference types only. The compiler generates a bridge method so that the JVM still sees a method with the original descriptor."
+  - q: "Can you override a private or a static method?"
+    a: "No. Private methods are not inherited, so a same-named method in a subclass is a new method. Static methods are resolved from the declared type at compile time; redeclaring one in a subclass hides the parent's but does not take part in run-time dispatch."
+  - q: "Why can an override not reduce visibility or add checked exceptions?"
+    a: "Code that holds a parent-typed reference is compiled against the parent's method: it may call it and it handles only the exceptions listed there. If a subclass object could make the call inaccessible or throw an unexpected checked exception, substituting a subclass for its parent would break correct code."
+  - q: "What does @Override do?"
+    a: "It makes the compiler verify that the method overrides or implements a method from a supertype, and report an error otherwise. It does not change behaviour at run time; it prevents accidental overloads and catches signature changes in the parent."
+  - q: "What is the difference between overloading and overriding?"
+    a: "Overloading is several methods with the same name and different parameter lists, selected by the compiler from the declared argument types. Overriding is a subclass replacing an inherited method with the same signature, selected at run time from the class of the object the method is called on."
+
+exercise:
+  title: "Pay the sales team"
+  prompt: |
+    A `SalesPerson` is paid the base salary plus a bonus. Override `pay()` in `SalesPerson` so that the program prints the expected output.
+
+    Reuse the parent's calculation instead of reading `baseSalary` again, and mark the method so the compiler checks it is a real override. Do not change `printPay()` or `main`.
+  starter: |
+    class Employee {
+        String name;
+        int baseSalary;
+
+        Employee(String name, int baseSalary) {
+            this.name = name;
+            this.baseSalary = baseSalary;
+        }
+
+        int pay() {
+            return baseSalary;
+        }
+
+        void printPay() {
+            System.out.println(name + " is paid " + pay());
+        }
+    }
+
+    class SalesPerson extends Employee {
+        int bonus;
+
+        SalesPerson(String name, int baseSalary, int bonus) {
+            super(name, baseSalary);
+            this.bonus = bonus;
+        }
+
+        // Override pay() here.
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Employee first = new Employee("Asha", 5000);
+            Employee second = new SalesPerson("Ben", 4000, 750);
+            first.printPay();
+            second.printPay();
+        }
+    }
+  expectedOutput: |
+    Asha is paid 5000
+    Ben is paid 4750
+  hints:
+    - "The signature must be exactly `int pay()`, with `@Override` above it."
+    - "`super.pay()` gives the base salary as the parent computes it."
+    - "`printPay()` is inherited unchanged, yet its call to `pay()` reaches your override when the object is a `SalesPerson`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Parent {
+          void show(long x) {
+              System.out.println("Parent long");
+          }
+      }
+
+      class Child extends Parent {
+          void show(int x) {
+              System.out.println("Child int");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Parent p = new Child();
+              p.show(5);
+          }
+      }
+    options:
+      - "Child int"
+      - "Parent long"
+      - "It does not compile: show is declared twice"
+      - "It prints both lines"
+    answer: 1
+    explain: "`show(int)` has a different signature from `show(long)`, so it is an overload, not an override. Through a `Parent` reference the compiler can only choose `show(long)`, and `Child` never replaced that method. With `@Override` on the child's method this mistake would not have compiled."
+  - type: mcq
+    prompt: "`Shape` declares `protected Shape copy()`. Which declaration in `Circle extends Shape` is a legal override?"
+    options:
+      - "`private Shape copy()`"
+      - "`protected Object copy()`"
+      - "`public Circle copy()`"
+      - "`Shape copy()` with no access modifier"
+    answer: 2
+    explain: "Access may widen (`protected` to `public`) and the return type may narrow to a subtype (`Circle`). `private` and package-private narrow the access, and `Object` is a supertype of `Shape`, not a subtype."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Base {
+          private void hello() {
+              System.out.println("Base hello");
+          }
+
+          void run() {
+              hello();
+          }
+      }
+
+      class Sub extends Base {
+          void hello() {
+              System.out.println("Sub hello");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              new Sub().run();
+          }
+      }
+    options:
+      - "Sub hello"
+      - "Base hello"
+      - "It does not compile: hello() has weaker access in Base"
+      - "It prints both lines"
+    answer: 1
+    explain: "`Base.hello()` is private, so it is not inherited and cannot be overridden. `Sub.hello()` is a separate method that happens to share the name. The call inside `run()` is bound to `Base`'s private method."
+  - type: mcq
+    prompt: "A parent method is declared `void load() throws IOException`, where `IOException` is a checked exception. Which override does NOT compile?"
+    options:
+      - "`void load()`"
+      - "`void load() throws IOException`"
+      - "`void load() throws Exception`"
+      - "`void load() throws RuntimeException`"
+    answer: 2
+    explain: "`Exception` is broader than `IOException`, so callers prepared for the parent's contract would be unprepared for it. Declaring nothing, the same exception, or an unchecked exception such as `RuntimeException` is allowed."
+
+related: [method-overloading, runtime-polymorphism, method-and-variable-hiding, super-keyword, abstract-classes, final-keyword]
+references:
+  - { label: "JLS §8.4.8 — Inheritance, overriding and hiding", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.8" }
+  - { label: "JLS §8.4.5 — Method result and return-type substitutability", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.5" }
+  - { label: "Override — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Override.html" }
+  - { label: "Overriding methods — dev.java", url: "https://dev.java/learn/inheritance/overriding/" }

@@ -1,0 +1,16 @@
+id: "jni"
+title: "JNI and the Foreign Function & Memory API"
+summary: "See how Java calls native libraries: the Java Native Interface, with its `native` methods and hand-written C glue, and its modern replacement for new code, the Foreign Function & Memory API, final in Java 22."
+classification: "legacy"
+difficulty: "advanced"
+minutes: 25
+status: "outline"
+objectives:
+  - "Describe the path of a `native` method call from bytecode to a function in a shared library."
+  - "Explain why JNI code is hard to write safely and what a mistake in it can do to the whole JVM."
+  - "Outline how the Foreign Function & Memory API calls a C function without any native glue code."
+  - "State the status of both: JNI remains supported, the FFM API is the recommended choice since Java 22, and Java 24 warns about native access that was not enabled."
+prerequisites:
+  - "pc-register-and-native-method-stacks"
+covers:
+  - "n22.jni"

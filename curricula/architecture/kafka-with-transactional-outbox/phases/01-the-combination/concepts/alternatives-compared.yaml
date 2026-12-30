@@ -1,0 +1,14 @@
+id: alternatives-compared
+title: The alternatives, compared
+summary: 'Two-phase commit, Kafka transactions, listen-to-yourself, event sourcing and a plain queue table, each set against the outbox with Kafka: what problem each one actually solves.'
+classification: advanced
+difficulty: advanced
+minutes: 30
+status: outline
+objectives:
+- Say what Kafka transactions do and do not cover.
+- Explain the listen-to-yourself pattern and its limits.
+- Pick the lightest approach that meets a stated guarantee.
+prerequisites:
+- outbox-and-kafka-together
+covers: []

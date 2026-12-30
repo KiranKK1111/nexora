@@ -1,0 +1,15 @@
+id: "map-compute-and-merge"
+title: "Map methods for compute-if-absent and merge"
+summary: "Replace the check-get-put dance with one call. `getOrDefault`, `putIfAbsent`, `computeIfAbsent`, `computeIfPresent`, `compute` and `merge` (all since Java 8) make counting, grouping and caching short and, on a concurrent map, atomic."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Count occurrences with `merge` and group values with `computeIfAbsent`."
+  - "Predict what each method does when the key is absent, present, or present with a `null` value."
+  - "Explain what returning `null` from a remapping function does to the entry."
+  - "Use `forEach`, `replaceAll` and `entrySet().removeIf` instead of hand-written loops."
+prerequisites:
+  - "hashmap"
+covers: []

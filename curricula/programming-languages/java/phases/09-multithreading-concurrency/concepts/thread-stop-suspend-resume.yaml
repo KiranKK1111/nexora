@@ -1,0 +1,17 @@
+id: "thread-stop-suspend-resume"
+title: "Thread.stop, suspend and resume"
+summary: "Java 1.0 let one thread kill or freeze another. `stop` could leave shared objects half-updated and `suspend` froze a thread while it still held its locks, so both were deprecated in Java 1.2. On current JDKs they no longer work: `stop()` throws `UnsupportedOperationException` since Java 20. Interruption replaced them."
+classification: "legacy"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Explain how stopping a thread in the middle of an update corrupts the data it was changing."
+  - "Explain how suspending a thread that holds a lock leads to deadlock."
+  - "Rewrite code that used `stop` to use interruption or a volatile flag."
+  - "Recognise these calls in old code and in old textbook lifecycle diagrams with a “suspended” state."
+prerequisites:
+  - "thread-interruption"
+covers:
+  - "n08.stopping-a-thread"
+  - "n08.suspend-and-resume"

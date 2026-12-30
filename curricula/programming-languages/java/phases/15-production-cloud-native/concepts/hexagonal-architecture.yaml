@@ -1,0 +1,16 @@
+id: "hexagonal-architecture"
+title: "Hexagonal architecture"
+summary: "Put the application core in the middle and let it define ports: interfaces for what it offers and what it needs. Adapters at the edge connect those ports to HTTP, a database or a message broker, so that any of them can be replaced or faked in a test."
+classification: "core"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Distinguish driving (inbound) ports and adapters from driven (outbound) ones."
+  - "Arrange packages so that the core has no dependency on a framework or driver."
+  - "Test a use case with in-memory adapters and no infrastructure."
+  - "Judge when the indirection is worth it and when a simple layered service is enough."
+prerequisites:
+  - "ddd-tactical-patterns"
+covers:
+  - "r15.hexagonal-architecture"

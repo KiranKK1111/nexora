@@ -1,0 +1,15 @@
+id: "logging-fundamentals"
+title: "Logging fundamentals"
+summary: "Why `System.out.println` is not logging. Loggers, levels, handlers and formatters, shown with the JDK's own `java.util.logging` and `System.Logger`, which need no dependency; and how to decide what deserves a log line at which level."
+classification: "core"
+difficulty: "beginner"
+minutes: 25
+status: "outline"
+objectives:
+  - "Explain the roles of logger, level, handler (appender) and formatter (layout)."
+  - "Choose a level for a message and predict whether a given configuration will emit it."
+  - "Log an exception with its stack trace instead of only its message."
+  - "State what must never be written to a log: passwords, tokens and personal data."
+prerequisites: []
+covers:
+  - "r12.logging"

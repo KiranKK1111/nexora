@@ -1,0 +1,16 @@
+id: "n-plus-one-queries"
+title: "The N+1 query problem"
+summary: "One query loads a hundred orders; a loop then fires one more query per order for its customer. Count the statements in the SQL log, then remove them with `JOIN FETCH`, an entity graph or batch fetching."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Detect an N+1 pattern from the SQL log or statement statistics."
+  - "Fix it with a fetch join and explain the duplicate-row and pagination caveats."
+  - "Apply an entity graph or batch size when a fetch join does not fit."
+  - "Add a test that fails when the number of statements grows."
+prerequisites:
+  - "lazy-and-eager-loading"
+covers:
+  - "r13.lazy-and-eager-loading"

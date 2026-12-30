@@ -1,0 +1,20 @@
+id: "jit-compilation"
+title: "Interpreter, JIT compilation and tiered compilation"
+summary: "Follow a method from interpreted bytecode to optimised machine code: the interpreter runs it and counts, C1 compiles it quickly with profiling, C2 recompiles the hot ones aggressively, and the JVM deoptimises when a guess turns out wrong."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Explain why interpreting alone is slow and why compiling everything up front is not the answer either."
+  - "Describe the tiers from interpreter through C1 to C2 and what triggers each step."
+  - "Explain profile-guided speculation and deoptimisation."
+  - "Explain warm-up and its consequences for benchmarks and freshly started services."
+  - "Describe the code cache and what happens when it fills."
+prerequisites:
+  - "hotspot-jvm"
+  - "jvm-stacks-and-frames"
+covers:
+  - "r10.jit-compilation"
+  - "n22.execution-engine-interpreter"
+  - "n22.jit-compiler"

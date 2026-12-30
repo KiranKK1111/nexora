@@ -1,0 +1,16 @@
+id: "service-discovery"
+title: "Service discovery"
+summary: "Instances come and go and their addresses change. Each instance registers itself with a registry such as Eureka or Consul and sends heartbeats; callers look up a service by name and balance requests across the healthy instances."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Trace registration, heartbeat, lookup and eviction of an instance."
+  - "Call another service by logical name through a load-balanced client."
+  - "Compare client-side discovery with server-side discovery and platform DNS."
+  - "Describe what callers see while the registry holds a stale entry."
+prerequisites:
+  - "spring-cloud-overview"
+covers:
+  - "r14.service-discovery"

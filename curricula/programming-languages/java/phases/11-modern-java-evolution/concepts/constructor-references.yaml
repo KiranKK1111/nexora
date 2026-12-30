@@ -1,0 +1,17 @@
+id: "constructor-references"
+title: "Constructor references"
+summary: "Pass a constructor as a function with `ClassName::new`: the functional interface's parameters select which constructor runs, and `int[]::new` does the same for arrays."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Write a constructor reference and the lambda it stands for."
+  - "Explain how the target functional interface decides which overloaded constructor is called."
+  - "Use constructor references as factories in `Supplier`, `Function` and `Collectors.toCollection`."
+  - "Use an array constructor reference with `Stream.toArray`."
+prerequisites:
+  - "method-references"
+covers:
+  - "r11.constructor-references"
+  - "n03.constructor-references"

@@ -1,0 +1,17 @@
+id: "maven-lifecycle-and-plugins"
+title: "Maven lifecycle, phases and plugins"
+summary: "Maven's default lifecycle is a fixed sequence of phases; all real work is done by plugin goals bound to them. See why `mvn verify` compiles and tests first, which plugin runs at each phase, and how to bind an extra goal."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "List the main phases of the default lifecycle and predict which run for a given command."
+  - "Distinguish a lifecycle phase from a plugin goal."
+  - "Configure the compiler, Surefire and Failsafe plugins and pin plugin versions."
+  - "Use profiles to vary a build without copying the POM."
+prerequisites:
+  - "maven-pom"
+covers:
+  - "r12.maven"
+  - "r12.build-lifecycle"

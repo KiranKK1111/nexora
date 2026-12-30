@@ -1,0 +1,18 @@
+id: "memory-leaks"
+title: "Memory leaks in Java"
+summary: "A garbage collector cannot free what is still referenced. Learn the usual culprits — static collections, caches without eviction, listeners never removed, thread-locals in pooled threads, class loaders — and the path from a rising heap graph to the reference that causes it."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Define a memory leak in a garbage-collected language as unwanted reachability."
+  - "Recognise the common leak patterns in code review."
+  - "Read the different `OutOfMemoryError` messages and say which area each points to."
+  - "Outline an investigation: confirm with GC logs, capture a heap dump, find the dominating objects and their path to a GC root."
+prerequisites:
+  - "garbage-collection-basics"
+  - "soft-weak-phantom-references"
+covers:
+  - "r10.memory-leaks"
+  - "n17.memory-leaks"

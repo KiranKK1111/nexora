@@ -1,0 +1,330 @@
+id: objects-utility
+title: "The Objects utility class"
+summary: "A dozen static helpers in `java.util.Objects` that make null handling short and safe: comparing, hashing, printing, supplying defaults and rejecting a `null` at the door instead of crashing three calls later."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "Compare, hash and print values that may be `null` without writing null checks by hand."
+  - "Validate arguments with `requireNonNull` so that a mistake fails where it is made."
+  - "Supply defaults with `requireNonNullElse` and `requireNonNullElseGet`."
+  - "Implement `equals` and `hashCode` with `Objects.equals` and `Objects.hash`."
+prerequisites: [string-comparison]
+covers:
+  - r04.objects-utility
+
+why: |
+  Any reference in Java can be `null`, and calling a method on `null` throws `NullPointerException`. The defensive code is always the same: `a == null ? b == null : a.equals(b)`, `x != null ? x.toString() : "null"`, `if (arg == null) throw new NullPointerException("arg")`. Written by hand thousands of times, it is noise at best and subtly wrong at worst.
+
+  The more serious problem is *where* a null blows up. A constructor quietly stores a null argument; the crash comes much later, in another method, with a stack trace that does not mention the caller who passed it. `java.util.Objects` (Java 7) packages the null-safe operations as static methods and gives you a one-line way to fail early.
+
+explain:
+  beginner: |
+    `Objects` — with an `s` — is a class of static helper methods in `java.util`. Do not confuse it with `Object`, the parent of all classes.
+
+    - `Objects.equals(a, b)` — `true` if both are `null`, or if `a.equals(b)`. Never throws.
+    - `Objects.toString(x)` — the text of `x`, or `"null"`. `Objects.toString(x, "n/a")` uses your default instead.
+    - `Objects.isNull(x)` and `Objects.nonNull(x)` — the same as `x == null` and `x != null`.
+    - `Objects.requireNonNull(x, "message")` — returns `x`, or throws `NullPointerException` with your message if it is `null`.
+    - `Objects.requireNonNullElse(x, fallback)` — returns `x` if it is not `null`, otherwise the fallback.
+  intermediate: |
+    **Failing fast.** `requireNonNull` belongs at the start of constructors and public methods: `this.name = Objects.requireNonNull(name, "name must not be null");`. It returns its argument, so validation and assignment are one statement. An object can then never exist in a half-valid state, and the exception points at the caller that broke the rule.
+
+    **Defaults.** `requireNonNullElse(value, fallback)` returns the fallback when the value is `null` — and throws if the fallback is `null` too, so the result is guaranteed non-null. `requireNonNullElseGet(value, supplier)` computes the fallback only when it is needed, for defaults that are expensive to create.
+
+    **`equals` and `hashCode`.** `Objects.equals(field, other.field)` handles null fields. `Objects.hash(a, b, c)` combines several values into one hash code, treating `null` as 0. `Objects.hashCode(x)` is the single-value form.
+
+    **Comparing and bounds.** `Objects.compare(a, b, comparator)` returns 0 for identical references and otherwise delegates to the comparator. `Objects.checkIndex(index, length)` (Java 9) throws `IndexOutOfBoundsException` with a standard message unless `0 <= index < length`; `checkFromToIndex` and `checkFromIndexSize` validate ranges.
+
+    `isNull` and `nonNull` exist mainly to be passed as method references — `stream.filter(Objects::nonNull)`. In an ordinary `if`, `x == null` is just as clear.
+  advanced: |
+    `requireNonNull` throws `NullPointerException`, not `IllegalArgumentException`. That is the JDK's own convention for a null argument and the one most code follows. The overload taking a `Supplier<String>` builds the message only on failure, which matters when the message is assembled by concatenation on a hot path.
+
+    The JVM produces *helpful* `NullPointerException` messages (JEP 358, introduced in Java 14 and on by default since Java 15) that name the variable or method call that was null. They make accidental NPEs easier to diagnose, but they do not replace explicit checks: an unchecked null still fails late and far away.
+
+    `Objects.hash(...)` is a var-args method. Each call allocates an array and boxes primitive arguments, so in a class that is hashed millions of times — a key in a large map — a hand-written `31 * h + ...` combination, or a record's generated `hashCode`, is measurably faster. `Objects.hash(x)` with a single argument is not equal to `Objects.hashCode(x)`; do not mix them in one class hierarchy.
+
+    `Objects.equals` calls `a.equals(b)`, so it is exactly as symmetric and as correct as that `equals` implementation; for arrays it compares references. `Objects.deepEquals` compares array contents, nested arrays included. `Objects.toIdentityString(o)` (Java 19) returns what `Object.toString` would, even if the class overrides it.
+
+    The JIT treats the index-checking methods as intrinsics and can remove redundant bounds checks around them, which is why JDK code uses them in place of hand-written comparisons.
+
+examples:
+  - title: "Null-safe equals, toString and defaults"
+    runnable: true
+    code: |
+      import java.util.Objects;
+
+      public class Main {
+          public static void main(String[] args) {
+              String missing = null;
+              String language = "java";
+
+              System.out.println(Objects.equals(missing, language));
+              System.out.println(Objects.equals(missing, null));
+              System.out.println(Objects.toString(missing));
+              System.out.println(Objects.toString(missing, "n/a"));
+              System.out.println(Objects.requireNonNullElse(missing, "guest"));
+              System.out.println(Objects.requireNonNullElse(language, "guest"));
+              System.out.println(Objects.isNull(missing) + " " + Objects.nonNull(language));
+          }
+      }
+    notes:
+      - { lines: "8-9", text: "No exception whichever side is null. Two nulls count as equal." }
+      - { lines: "10-11", text: "The one-argument form prints the word `null`; the two-argument form prints your replacement." }
+      - { lines: "12-13", text: "The fallback is used only when the first argument is null." }
+    output: |
+      false
+      true
+      null
+      n/a
+      guest
+      java
+      true true
+  - title: "Reject a null where it enters"
+    runnable: true
+    code: |
+      import java.util.Objects;
+
+      public class Main {
+          public static void main(String[] args) {
+              Account account = new Account("ACC-1", "Asha");
+              System.out.println(account.id() + " " + account.owner());
+
+              try {
+                  new Account("ACC-2", null);
+              } catch (NullPointerException e) {
+                  System.out.println(e.getMessage());
+              }
+          }
+      }
+
+      final class Account {
+          private final String id;
+          private final String owner;
+
+          Account(String id, String owner) {
+              this.id = Objects.requireNonNull(id, "id must not be null");
+              this.owner = Objects.requireNonNull(owner, "owner must not be null");
+          }
+
+          String id() {
+              return id;
+          }
+
+          String owner() {
+              return owner;
+          }
+      }
+    notes:
+      - { lines: "21-22", text: "Check and assign in one statement. If either argument is null the constructor throws and no `Account` is created." }
+      - { lines: "9", text: "The failure happens here, on the line that passed the null — not later, when some other method calls `owner().length()`." }
+      - { lines: "11", text: "The message is the one given to `requireNonNull`." }
+    output: |
+      ACC-1 Asha
+      owner must not be null
+  - title: "equals and hashCode for a class with a nullable field"
+    runnable: true
+    code: |
+      import java.util.Objects;
+
+      public class Main {
+          public static void main(String[] args) {
+              Point plain = new Point(1, 2, null);
+              Point alsoPlain = new Point(1, 2, null);
+              Point named = new Point(1, 2, "home");
+
+              System.out.println(plain.equals(alsoPlain));
+              System.out.println(plain.hashCode() == alsoPlain.hashCode());
+              System.out.println(plain.equals(named));
+          }
+      }
+
+      final class Point {
+          private final int x;
+          private final int y;
+          private final String label;
+
+          Point(int x, int y, String label) {
+              this.x = x;
+              this.y = y;
+              this.label = label;
+          }
+
+          @Override
+          public boolean equals(Object other) {
+              return other instanceof Point p
+                      && x == p.x
+                      && y == p.y
+                      && Objects.equals(label, p.label);
+          }
+
+          @Override
+          public int hashCode() {
+              return Objects.hash(x, y, label);
+          }
+      }
+    notes:
+      - { lines: "31", text: "`label` may be null. `label.equals(p.label)` would throw; `Objects.equals` does not." }
+      - { lines: "36", text: "One call combines all three fields, treating a null field as 0. Equal objects get equal hash codes because the same fields are used in both methods." }
+    output: |
+      true
+      true
+      false
+  - title: "Index checks and null-safe comparison"
+    runnable: true
+    code: |
+      import java.util.Objects;
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Objects.checkIndex(2, 3));
+              try {
+                  Objects.checkIndex(5, 3);
+              } catch (IndexOutOfBoundsException e) {
+                  System.out.println(e.getMessage());
+              }
+
+              int order = Objects.compare("apple", "Banana", String.CASE_INSENSITIVE_ORDER);
+              System.out.println(order < 0);
+          }
+      }
+    notes:
+      - { lines: "5", text: "A valid index is returned unchanged, so the call can be used inline." }
+      - { lines: "7", text: "Index 5 in a length of 3: the standard exception with the standard message." }
+      - { lines: "12", text: "`compare` delegates to the comparator you pass; here, alphabetical order ignoring case." }
+    output: |
+      2
+      Index 5 out of bounds for length 3
+      true
+
+useCases:
+  - "Validating constructor and method arguments in one line each."
+  - "Writing `equals` and `hashCode` for classes whose fields may be null."
+  - "Supplying defaults for optional configuration values and request parameters."
+  - "Filtering nulls out of streams with `Objects::nonNull`."
+  - "Bounds-checking in your own array-backed data structures."
+
+mistakes:
+  - title: "Storing an unchecked argument"
+    detail: "A constructor that assigns a null parameter to a field creates an object that fails later, in a different method, with a stack trace that hides who passed the null."
+    fix: "`this.field = Objects.requireNonNull(field, \"field must not be null\");`"
+  - title: "Passing null as the fallback of requireNonNullElse"
+    detail: "`Objects.requireNonNullElse(value, null)` throws `NullPointerException` when `value` is null, because the method promises a non-null result."
+    fix: "If null is an acceptable result, use a conditional expression; otherwise pass a real default."
+  - title: "Building an expensive default eagerly"
+    detail: "`requireNonNullElse(config, loadDefaultConfig())` runs `loadDefaultConfig()` every time, even when `config` is present, because arguments are evaluated before the call."
+    fix: "`requireNonNullElseGet(config, () -> loadDefaultConfig())` runs it only when needed."
+  - title: "Using Objects.equals on arrays"
+    detail: "Arrays do not override `equals`, so `Objects.equals(arr1, arr2)` compares references and is `false` for two arrays with the same contents."
+    fix: "`Arrays.equals` for one-dimensional arrays, `Objects.deepEquals` or `Arrays.deepEquals` for nested ones."
+  - title: "Using requireNonNull to validate user input"
+    detail: "A missing form field is an expected situation, not a programming error. Answering it with `NullPointerException` produces a server error instead of a helpful message."
+    fix: "Keep `requireNonNull` for contracts between pieces of code; validate external input explicitly and report it properly."
+
+bestPractices:
+  - "Check non-null parameters at the top of every public constructor and method with `requireNonNull` and a message naming the parameter."
+  - "Use `Objects.equals` whenever either operand may be null."
+  - "Use `requireNonNullElse` for cheap defaults and `requireNonNullElseGet` for costly ones."
+  - "Build `equals` and `hashCode` from the same fields; prefer a record when the class is plain data."
+  - "Avoid `Objects.hash` in classes that are hashed extremely often; measure, then hand-roll if needed."
+  - "Write `x == null` in ordinary conditions and keep `Objects::isNull` and `Objects::nonNull` for method references."
+
+performance: |
+  The methods are tiny and are inlined by the JIT; `requireNonNull` on a non-null value costs nothing measurable. The exception is `Objects.hash`, which allocates a var-args array and boxes primitives on each call.
+
+comparison:
+  title: "By hand and with Objects"
+  columns: ["Task", "By hand", "With Objects"]
+  rows:
+    - ["Null-safe equality", "`a == null ? b == null : a.equals(b)`", "`Objects.equals(a, b)`"]
+    - ["Null-safe text", "`x == null ? \"n/a\" : x.toString()`", "`Objects.toString(x, \"n/a\")`"]
+    - ["Reject null", "`if (x == null) throw new NullPointerException(\"x\");`", "`Objects.requireNonNull(x, \"x\")`"]
+    - ["Default value", "`x != null ? x : fallback`", "`Objects.requireNonNullElse(x, fallback)`"]
+    - ["Combine hash codes", "`31 * (31 * a.hashCode() + b.hashCode()) + ...`", "`Objects.hash(a, b, ...)`"]
+    - ["Bounds check", "`if (i < 0 || i >= n) throw ...`", "`Objects.checkIndex(i, n)`"]
+
+interview:
+  - q: "What is the difference between Object and Objects?"
+    a: "`java.lang.Object` is the root class every class extends. `java.util.Objects` is a final utility class of static methods — `equals`, `hash`, `toString`, `requireNonNull` and others — for working with object references, especially ones that may be null."
+  - q: "Why call Objects.requireNonNull when the code would throw NullPointerException anyway?"
+    a: "To fail fast. Without the check, a null can be stored and cause an exception much later in unrelated code. `requireNonNull` throws immediately at the boundary, with a message naming the offending parameter, and guarantees the object never holds an invalid state."
+  - q: "How does Objects.equals(a, b) behave with nulls?"
+    a: "It returns `true` if both arguments are null, `false` if exactly one is null, and otherwise the result of `a.equals(b)`. It never throws for null arguments."
+  - q: "What is the difference between requireNonNullElse and requireNonNullElseGet?"
+    a: "Both return the first argument when it is non-null. `requireNonNullElse` takes a ready-made default, which is always evaluated; `requireNonNullElseGet` takes a `Supplier` that is invoked only when the first argument is null. Both throw if the resulting default is null."
+  - q: "Is there a downside to Objects.hash?"
+    a: "It is a var-args method, so each call creates an array and boxes any primitives. For most classes that is irrelevant; for keys hashed at very high frequency a manual combination avoids the allocation."
+
+exercise:
+  title: "A display name that never crashes"
+  prompt: |
+    `displayName` should return the nickname if there is one, otherwise the full name, otherwise the text `anonymous`. At the moment it throws `NullPointerException` when the nickname is missing.
+
+    Rewrite the method body using `Objects.requireNonNullElse`. Do not change `main`.
+  starter: |
+    import java.util.Objects;
+
+    public class Main {
+        static String displayName(String nickname, String fullName) {
+            return nickname.isEmpty() ? fullName : nickname;
+        }
+
+        public static void main(String[] args) {
+            System.out.println(displayName("Ash", "Asha Rao"));
+            System.out.println(displayName(null, "Ben Okri"));
+            System.out.println(displayName(null, null));
+        }
+    }
+  expectedOutput: |
+    Ash
+    Ben Okri
+    anonymous
+  hints:
+    - "`Objects.requireNonNullElse(a, b)` returns `a` unless it is null."
+    - "The fallback can itself be a call to `requireNonNullElse`."
+    - "`Objects.requireNonNullElse(nickname, Objects.requireNonNullElse(fullName, \"anonymous\"))`"
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.Objects;
+
+      public class Main {
+          public static void main(String[] args) {
+              String a = null;
+              String b = null;
+              System.out.println(Objects.equals(a, b) + " " + Objects.toString(a, "none") + " " + Objects.equals("x", a));
+          }
+      }
+    options:
+      - "true none false"
+      - "false none false"
+      - "true null false"
+      - "It throws NullPointerException"
+    answer: 0
+    explain: "Two nulls are equal according to `Objects.equals`. The two-argument `toString` returns the default for null. A non-null value never equals null."
+  - type: mcq
+    prompt: "Why is `this.name = Objects.requireNonNull(name);` in a constructor better than plain `this.name = name;`?"
+    options:
+      - "It converts a null into an empty string"
+      - "It makes the field immutable"
+      - "A null argument fails immediately, at the call that passed it, instead of later somewhere else"
+      - "It prevents `NullPointerException` from ever being thrown"
+    answer: 2
+    explain: "`requireNonNull` does throw `NullPointerException` — deliberately and early. The benefit is that the failure occurs at the source of the mistake and no invalid object is created."
+  - type: mcq
+    prompt: "What does `Objects.requireNonNullElse(null, null)` do?"
+    options:
+      - "Returns null"
+      - "Returns an empty Optional"
+      - "Throws NullPointerException"
+      - "Does not compile"
+    answer: 2
+    explain: "The method guarantees a non-null result. When the first argument is null it returns the default after checking that the default is non-null, and throws if it is not."
+
+related: [optional, string-comparison, autoboxing-and-unboxing]
+references:
+  - { label: "Objects — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Objects.html" }
+  - { label: "JEP 358: Helpful NullPointerExceptions", url: "https://openjdk.org/jeps/358" }

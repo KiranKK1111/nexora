@@ -1,0 +1,17 @@
+id: "lock-conditions"
+title: "Condition: wait and notify for explicit locks"
+summary: "A `Condition` is what `wait` and `notify` become with a `Lock`: `await`, `signal` and `signalAll`. One lock can have several conditions, so a bounded buffer can wake only producers when there is room and only consumers when there is data."
+classification: "core"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Create conditions with `lock.newCondition()` and use `await` and `signal` while holding the lock."
+  - "Rebuild the bounded buffer with separate `notFull` and `notEmpty` conditions."
+  - "Explain why `await` still belongs in a loop."
+  - "Use `await` with a timeout and `awaitUninterruptibly`."
+prerequisites:
+  - "reentrantlock"
+  - "producer-consumer"
+covers:
+  - "r09.condition"

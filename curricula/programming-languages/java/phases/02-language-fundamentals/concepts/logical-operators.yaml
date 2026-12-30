@@ -1,0 +1,549 @@
+id: logical-operators
+title: "Logical operators and short-circuit evaluation"
+summary: "Combine yes-or-no answers with `&&`, `||` and `!`, and watch Java skip the right-hand side of an expression when the left-hand side has already decided the result."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Combine boolean expressions with `&&`, `||`, `!` and `^` and predict the result."
+  - "Trace which operands of a short-circuit expression are evaluated and which are skipped."
+  - "Use the guard idiom to protect a division or a method call on a possibly null reference."
+  - "Explain how `&` and `|` on booleans differ from `&&` and `||`."
+  - "Rewrite a negated condition using De Morgan's laws."
+prerequisites: [char-and-boolean, comparison-operators, increment-and-decrement]
+covers:
+  - n20.short-circuit-operators
+  - n20.bitwise-operators
+
+why: |
+  One comparison is rarely enough. A discount applies if the customer is a member **and** the basket is over a limit. A form is rejected if the name is missing **or** the age is negative. The logical operators join single yes-or-no answers into the conditions real programs need.
+
+  They also do something no arithmetic operator does: `&&` and `||` can decide **not to evaluate** their right-hand side. That is not an optimisation detail you may ignore. It is what makes `x != 0 && total / x > 5` safe to write, and it is the reason a counter incremented on the right-hand side sometimes does not move. Java has a second pair, `&` and `|`, that looks almost the same and never skips anything — mixing them up turns a safe guard into a crash.
+
+analogy: |
+  A security guard checks two things at a door: do you have a badge, and does the badge open this room? If you have no badge, the guard does not walk to the reader to test it — the answer is already no. That is `&&`: the second check happens only when the first one passed.
+
+  At a different door the rule is "staff badge **or** a visitor pass". If you show a staff badge, nobody asks about the visitor pass. That is `||`: the second check happens only when the first one failed.
+
+  A guard who insists on performing both checks every time, even when the first has settled the matter, is `&` and `|`. With no badge to put in the reader, that second check fails badly.
+
+explain:
+  beginner: |
+    The logical operators work on `boolean` values and produce a `boolean`.
+
+    - `a && b` — **and**: true only when both `a` and `b` are true.
+    - `a || b` — **or**: true when at least one of them is true.
+    - `!a` — **not**: turns true into false and false into true.
+
+    Read them aloud as "and", "or" and "not": `age >= 18 && hasTicket` is "age is at least 18 and has a ticket".
+
+    Java reads `a && b` from left to right and stops as soon as it knows the answer:
+
+    - In `a && b`, if `a` is false the result is false whatever `b` is, so `b` is not looked at.
+    - In `a || b`, if `a` is true the result is true whatever `b` is, so `b` is not looked at.
+
+    This is called **short-circuit evaluation**, and you will use it constantly to put a safety check first: `count != 0 && total / count > 10` never divides by zero, because the division only happens when the first part was true.
+  intermediate: |
+    **The operators.** Six operators accept `boolean` operands:
+
+    - `!a` — logical complement. Works on `boolean` only; `!5` does not compile.
+    - `a && b`, `a || b` — the **conditional** (short-circuit) operators. Both operands must be `boolean`.
+    - `a & b`, `a | b` — the same truth tables as `&&` and `||`, but **both operands are always evaluated**.
+    - `a ^ b` — exclusive or: true when exactly one operand is true, that is, when they differ. It always needs both operands, so there is no short-circuit form of it.
+
+    `&`, `|` and `^` have a second life: applied to integers they combine the individual bits of the two numbers. That use, and `~`, the integer counterpart of `!`, are covered in the lesson on bitwise operators.
+
+    **When the right operand is skipped, everything in it is skipped** — including side effects. In `ready && ++attempts < 3`, the counter is incremented only when `ready` is true. With `&` it would be incremented every time.
+
+    **The guard idiom.** Put the condition that makes the second one safe on the left:
+
+    - `divisor != 0 && value / divisor > 2` — no division by zero.
+    - `name != null && name.length() > 3` — no method call on `null`.
+    - `name == null || name.length() == 0` — the mirror image with `||`: "missing or empty".
+
+    Reversing the two operands compiles, and fails at run time for exactly the inputs the guard was meant for.
+
+    **Precedence.** `!` binds tightest, then the comparisons, then `&`, `^`, `|`, then `&&`, and `||` last. So `a || b && c` means `a || (b && c)`. When `&&` and `||` are mixed, add parentheses even where they are not needed.
+
+    **De Morgan's laws** tell you how to push a `!` inside parentheses: flip each part and swap the operator.
+
+    - `!(a && b)` is the same as `!a || !b`
+    - `!(a || b)` is the same as `!a && !b`
+
+    "Not (raining and cold)" means "not raining, or not cold" — it does not mean "not raining and not cold".
+  advanced: |
+    The specification calls `&&` and `||` the **conditional-and** and **conditional-or** operators and defines them in terms of control flow: the right operand is evaluated only if the left one did not already determine the result. `javac` compiles them to conditional jumps — there is no "logical and" instruction in the bytecode — while `&` on two booleans compiles to the integer instruction `iand` with no branch at all.
+
+    That makes `&` occasionally attractive for two trivially cheap, side-effect-free operands, because it avoids a branch the processor might mispredict. The JIT compiler already makes this transformation when it is safe and profitable, so write `&&` and `||` for meaning and leave `&` on booleans for the rare case where you truly need both sides to run.
+
+    Short-circuiting interacts with the compiler's **definite assignment** analysis. In `x != null && (n = x.length()) > 0`, the variable `n` is definitely assigned only where the whole expression is known to be true. The compiler tracks "assigned when true" and "assigned when false" separately through `&&`, `||` and `!`, which is why a variable set on the right of `&&` can be used inside the `if` body but not after it.
+
+    The same analysis powers pattern variables: after `obj instanceof String s && s.length() > 3`, the name `s` is usable on the right of `&&` because that side runs only when the test succeeded. With `||` it would not be in scope.
+
+    There are compound forms `&=`, `|=` and `^=` for booleans (`allValid &= check;`), but no `&&=` or `||=`. Note that `allValid &= expensiveCheck()` always performs the check, even when `allValid` is already false.
+
+    Operands of type `Boolean` (the wrapper class) are unboxed first, so a `null` `Boolean` in a condition throws `NullPointerException` — one more reason to keep conditions on primitive `boolean` values.
+
+walkthrough:
+  title: "Which operands actually run?"
+  intro: "Four conditions, each made of a left operand and a right operand. Follow the arrows to see when the right one is evaluated and when it is skipped."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int a = 0;
+            int b = 12;
+            System.out.println(a != 0 && b / a > 2);
+
+            a = 4;
+            System.out.println(a != 0 && b / a > 2);
+            System.out.println(a == 4 || b / a > 2);
+
+            a = 0;
+            System.out.println(a != 0 & b / a > 2);
+        }
+    }
+  steps:
+    - title: "Two conditions joined by &&"
+      body: "Line 5 asks two questions: is `a` different from zero, **and** is `b / a` greater than 2? With `a` equal to 0, the second question contains a division by zero. Whether that division happens depends on the operator in the middle."
+      lines: [3, 4, 5]
+      metrics:
+        - { label: "a", value: "0" }
+        - { label: "b", value: "12" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: left, label: "a != 0", sub: "left operand", col: 0, row: 1, tone: blue }
+          - { id: op, label: "&&", sub: "and", col: 1, row: 1, tone: amber }
+          - { id: right, label: "b / a > 2", sub: "right operand", col: 2, row: 0, tone: blue }
+          - { id: result, label: "result", sub: "not known yet", col: 3, row: 1 }
+        edges:
+          - { from: left, to: op }
+          - { from: op, to: right, label: "left is true" }
+          - { from: op, to: result, label: "left is false" }
+          - { from: right, to: result }
+    - title: "The left operand always runs first"
+      body: "Java evaluates `a != 0`. Since `a` is 0, the answer is `false`. The left operand of any operator is evaluated before the right one — nothing has been skipped yet."
+      lines: [5]
+      metrics:
+        - { label: "a", value: "0" }
+        - { label: "b", value: "12" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: left, label: "a != 0", sub: "false", col: 0, row: 1, tone: blue, state: active }
+          - { id: op, label: "&&", sub: "and", col: 1, row: 1, tone: amber }
+          - { id: right, label: "b / a > 2", sub: "right operand", col: 2, row: 0, tone: blue }
+          - { id: result, label: "result", sub: "not known yet", col: 3, row: 1 }
+        edges:
+          - { from: left, to: op, state: flow }
+          - { from: op, to: right, label: "left is true" }
+          - { from: op, to: result, label: "left is false" }
+          - { from: right, to: result }
+    - title: "false && anything is false"
+      body: "An \"and\" needs both sides to be true. One side is already false, so no value of the right operand could rescue the result. `&&` takes the shortcut straight to the answer."
+      lines: [5]
+      callout: { kind: insight, text: "`&&` stops at the first false. The right operand is evaluated only when the left one is true." }
+      metrics:
+        - { label: "a", value: "0" }
+        - { label: "b", value: "12" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: left, label: "a != 0", sub: "false", col: 0, row: 1, tone: blue, state: done }
+          - { id: op, label: "&&", sub: "left decided it", col: 1, row: 1, tone: amber, state: active }
+          - { id: right, label: "b / a > 2", sub: "skipped", col: 2, row: 0, tone: blue, state: dim }
+          - { id: result, label: "result", sub: "not known yet", col: 3, row: 1 }
+        edges:
+          - { from: left, to: op, state: done }
+          - { from: op, to: right, label: "left is true" }
+          - { from: op, to: result, label: "left is false", state: flow }
+          - { from: right, to: result }
+    - title: "The division never happens"
+      body: "The result is `false`, and `b / a` was never computed. That is why the line prints a value instead of failing with a division by zero. Putting the safety check on the left of `&&` is called a **guard**."
+      lines: [5]
+      output: "false"
+      metrics:
+        - { label: "a", value: "0" }
+        - { label: "b", value: "12" }
+        - { label: "divisions done", value: "0", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: left, label: "a != 0", sub: "false", col: 0, row: 1, tone: blue, state: done }
+          - { id: op, label: "&&", sub: "left decided it", col: 1, row: 1, tone: amber, state: done }
+          - { id: right, label: "b / a > 2", sub: "skipped", col: 2, row: 0, tone: blue, state: dim }
+          - { id: result, label: "false", sub: "result", col: 3, row: 1, tone: green, state: active }
+        edges:
+          - { from: left, to: op, state: done }
+          - { from: op, to: right, label: "left is true" }
+          - { from: op, to: result, label: "left is false", state: done }
+          - { from: right, to: result }
+    - title: "Now the left side is true"
+      body: "Line 7 changes `a` to 4, and line 8 asks the same question again. This time `a != 0` is `true`. A true left side decides nothing for an \"and\" — the answer now depends entirely on the right operand, so `&&` has to evaluate it."
+      lines: [7, 8]
+      output: "false"
+      metrics:
+        - { label: "a", value: "4", tone: amber }
+        - { label: "b", value: "12" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: left, label: "a != 0", sub: "true", col: 0, row: 1, tone: blue, state: done }
+          - { id: op, label: "&&", sub: "needs the right side", col: 1, row: 1, tone: amber, state: active }
+          - { id: right, label: "b / a > 2", sub: "right operand", col: 2, row: 0, tone: blue }
+          - { id: result, label: "result", sub: "not known yet", col: 3, row: 1 }
+        edges:
+          - { from: left, to: op, state: done }
+          - { from: op, to: right, label: "left is true", state: flow }
+          - { from: op, to: result, label: "left is false" }
+          - { from: right, to: result }
+    - title: "The right operand decides"
+      body: "`b / a` is 12 / 4 = 3, and 3 > 2 is `true`. Both sides are true, so the whole expression is `true`. The division was safe because the guard had already established that `a` is not zero."
+      lines: [8]
+      output: "false\ntrue"
+      metrics:
+        - { label: "a", value: "4" }
+        - { label: "b", value: "12" }
+        - { label: "b / a", value: "3" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: left, label: "a != 0", sub: "true", col: 0, row: 1, tone: blue, state: done }
+          - { id: op, label: "&&", sub: "and", col: 1, row: 1, tone: amber, state: done }
+          - { id: right, label: "b / a > 2", sub: "3 > 2 is true", col: 2, row: 0, tone: blue, state: active }
+          - { id: result, label: "true", sub: "result", col: 3, row: 1, tone: green, state: active }
+        edges:
+          - { from: left, to: op, state: done }
+          - { from: op, to: right, label: "left is true", state: done }
+          - { from: op, to: result, label: "left is false" }
+          - { from: right, to: result, state: flow }
+    - title: "|| is the mirror image"
+      body: "Line 9 uses \"or\". `a == 4` is `true`, and an \"or\" needs only one true side, so the result is `true` at once and the right operand is skipped. `||` takes its shortcut on a **true** left side, exactly where `&&` has to keep going."
+      lines: [9]
+      output: "false\ntrue\ntrue"
+      callout: { kind: insight, text: "`||` stops at the first true. The right operand is evaluated only when the left one is false." }
+      metrics:
+        - { label: "a", value: "4" }
+        - { label: "b", value: "12" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: left, label: "a == 4", sub: "true", col: 0, row: 1, tone: blue, state: done }
+          - { id: op, label: "||", sub: "left decided it", col: 1, row: 1, tone: amber, state: done }
+          - { id: right, label: "b / a > 2", sub: "skipped", col: 2, row: 0, tone: blue, state: dim }
+          - { id: result, label: "true", sub: "result", col: 3, row: 1, tone: green, state: active }
+        edges:
+          - { from: left, to: op, state: done }
+          - { from: op, to: right, label: "left is false" }
+          - { from: op, to: result, label: "left is true", state: flow }
+          - { from: right, to: result }
+    - title: "A single & never takes the shortcut"
+      body: "Line 11 sets `a` back to 0, and line 12 repeats the very first condition with `&` instead of `&&`. The left side is `false` again. The truth table of `&` is the same as that of `&&`, but it has no shortcut: it always goes on to evaluate the right operand."
+      lines: [11, 12]
+      output: "false\ntrue\ntrue"
+      metrics:
+        - { label: "a", value: "0", tone: amber }
+        - { label: "b", value: "12" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: left, label: "a != 0", sub: "false", col: 0, row: 1, tone: blue, state: done }
+          - { id: op, label: "&", sub: "always both sides", col: 1, row: 1, tone: amber, state: active }
+          - { id: right, label: "b / a > 2", sub: "right operand", col: 2, row: 0, tone: blue }
+          - { id: result, label: "result", sub: "not known yet", col: 3, row: 1 }
+        edges:
+          - { from: left, to: op, state: done }
+          - { from: op, to: right, label: "always", state: flow }
+          - { from: right, to: result }
+    - title: "So the right side runs, and fails"
+      body: "`b / a` is now 12 / 0. Integer division by zero throws `ArithmeticException`, the program stops, and line 12 prints nothing. One missing character turned a working guard into a crash."
+      lines: [12]
+      output: "false\ntrue\ntrue"
+      callout: { kind: warn, text: "Use `&&` and `||` for conditions. `&` and `|` on booleans evaluate both sides every time, so they cannot protect anything." }
+      metrics:
+        - { label: "a", value: "0" }
+        - { label: "b", value: "12" }
+        - { label: "b / a", value: "12 / 0", tone: rose }
+      scene:
+        kind: flow
+        nodes:
+          - { id: left, label: "a != 0", sub: "false", col: 0, row: 1, tone: blue, state: done }
+          - { id: op, label: "&", sub: "always both sides", col: 1, row: 1, tone: amber, state: done }
+          - { id: right, label: "b / a > 2", sub: "ArithmeticException", col: 2, row: 0, tone: rose, state: error }
+          - { id: result, label: "no result", sub: "program stops", col: 3, row: 1, tone: rose, state: error }
+        edges:
+          - { from: left, to: op, state: done }
+          - { from: op, to: right, label: "always", state: done }
+          - { from: right, to: result, state: error }
+
+examples:
+  - title: "and, or, not and exclusive or"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int age = 25;
+              boolean hasTicket = true;
+
+              System.out.println(age >= 18 && hasTicket);
+              System.out.println(age < 18 || !hasTicket);
+              System.out.println(!(age >= 18));
+              System.out.println(hasTicket ^ age > 60);
+          }
+      }
+    notes:
+      - { lines: "6", text: "Both sides are true, so the \"and\" is true." }
+      - { lines: "7", text: "`age < 18` is false and `!hasTicket` is false. An \"or\" of two false values is false." }
+      - { lines: "8", text: "The parentheses are needed: `!` binds tighter than `>=`, and `!age` would not compile." }
+      - { lines: "9", text: "The comparison is done first. `true ^ false` is true: exactly one side is true." }
+    output: |
+      true
+      false
+      false
+      true
+  - title: "A skipped operand skips its side effects"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int calls = 0;
+
+              boolean first = false && ++calls > 0;
+              System.out.println(first + " " + calls);
+
+              boolean second = false & ++calls > 0;
+              System.out.println(second + " " + calls);
+
+              boolean third = true || ++calls > 0;
+              System.out.println(third + " " + calls);
+
+              boolean fourth = true | ++calls > 0;
+              System.out.println(fourth + " " + calls);
+          }
+      }
+    notes:
+      - { lines: "5", text: "The left side is false, so `&&` skips the right side. `++calls` does not run and `calls` stays 0." }
+      - { lines: "8", text: "`&` evaluates both sides. `calls` becomes 1, even though the result was already certain to be false." }
+      - { lines: "11", text: "The left side is true, so `||` skips the right side. `calls` stays 1." }
+      - { lines: "14", text: "`|` evaluates both sides again: `calls` becomes 2." }
+    output: |
+      false 0
+      false 1
+      true 1
+      true 2
+  - title: "Guarding a method call on a reference that may be null"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String name = null;
+              System.out.println(name != null && name.length() > 3);
+              System.out.println(name == null || name.length() == 0);
+
+              name = "Asha";
+              System.out.println(name != null && name.length() > 3);
+              System.out.println(name == null || name.length() == 0);
+          }
+      }
+    notes:
+      - { lines: "4", text: "`name` is `null`, so the left side is false and `name.length()` is never called. Without the guard this line would throw `NullPointerException`." }
+      - { lines: "5", text: "The \"missing or empty\" test. The left side is true, so `||` stops before touching `name`." }
+      - { lines: "8-9", text: "With a real string both guards let the second test through: the length is 4." }
+    output: |
+      false
+      true
+      true
+      false
+  - title: "De Morgan's laws"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              boolean raining = true;
+              boolean cold = false;
+
+              System.out.println(!(raining && cold));
+              System.out.println(!raining || !cold);
+
+              System.out.println(!(raining || cold));
+              System.out.println(!raining && !cold);
+          }
+      }
+    notes:
+      - { lines: "6-7", text: "The same condition written two ways: negate each part and turn `&&` into `||`." }
+      - { lines: "9-10", text: "And the other law: negate each part and turn `||` into `&&`." }
+    output: |
+      true
+      true
+      false
+      false
+  - title: "What the logical operators refuse"
+    runnable: false
+    code: |
+      int count = 5;
+      boolean a = count && true;     // error: && needs boolean operands, count is an int
+      boolean b = !count;            // error: ! needs a boolean operand
+      boolean c = count > 0 && 10;   // error: 10 is not a boolean
+      int bits = count & 3;          // fine, but a different operation: & on two ints combines bits
+    notes:
+      - { lines: "2-4", text: "Java never treats a number as true or false. A condition must be a real `boolean`." }
+      - { lines: "5", text: "With integer operands `&` is the bitwise operator, taught in its own lesson. Only with boolean operands is it a logical \"and\"." }
+
+useCases:
+  - "Range checks: `0 <= index && index < size`."
+  - "Guards before a risky operation: a zero check before dividing, a null check before calling a method."
+  - "Validation rules: an input is rejected when it is missing **or** too long **or** contains a forbidden character."
+  - "Feature and permission checks that combine several flags: `loggedIn && (admin || owner)`."
+  - "`^` for \"exactly one of the two\": one of two options chosen, but not both."
+
+mistakes:
+  - title: "Using & or | where && or || was meant"
+    detail: "`name != null & name.length() > 0` evaluates both sides, so the method is called on `null` and throws `NullPointerException`. The truth table is identical, so tests with non-null data pass and the bug only shows up for the input the guard was written for."
+    fix: "Use `&&` and `||` for every condition. Reach for `&` or `|` on booleans only when you deliberately need both sides to run."
+  - title: "Putting the guard on the wrong side"
+    detail: "`total / count > 10 && count != 0` divides first and checks afterwards. Operands are evaluated left to right, so the guard arrives too late."
+    fix: "The check that makes the other one safe always goes on the left."
+  - title: "Hiding a side effect in the right operand"
+    detail: "In `valid && ++checked > 0` the counter moves only when `valid` is true. Code that expects `checked` to count every pass through the line is wrong for half of its inputs."
+    fix: "Do the side effect in its own statement, then write a condition that only reads values."
+  - title: "Negating a compound condition part by part"
+    detail: "The opposite of `age >= 18 && hasTicket` is not `age < 18 && !hasTicket`. That version is true only when both checks fail; it misses the cases where one of them fails."
+    fix: "Apply De Morgan: negate each part **and** swap the operator, giving `age < 18 || !hasTicket`. Or simply wrap the original in `!( ... )`."
+  - title: "Mixing && and || without parentheses"
+    detail: "`admin || owner && active` means `admin || (owner && active)` because `&&` binds tighter. An inactive admin gets through, which may not be what was intended."
+    fix: "Add parentheses whenever both operators appear in one condition, even when precedence already gives the grouping you want."
+  - title: "Comparing a boolean with true or false"
+    detail: "`ready == true` is just a longer `ready`, and one missing `=` turns it into the assignment `ready = true`, which compiles and is always true."
+    fix: "Write `ready` and `!ready`."
+
+bestPractices:
+  - "Use `&&` and `||` for conditions by default."
+  - "Order operands so that the cheap, protective check comes first and the expensive or risky one second."
+  - "Keep conditions free of side effects: no `++`, no assignments inside them."
+  - "Name a complicated condition: `boolean inRange = low <= x && x <= high;` reads better than repeating the expression."
+  - "Parenthesise any expression that mixes `&&` with `||`."
+  - "Prefer positive conditions; use De Morgan's laws to remove a `!` in front of a long parenthesised expression."
+
+performance: |
+  Short-circuiting saves whatever the skipped operand would have cost. When both operands are safe to evaluate, put the cheaper one first: `count > 0 && isExpensiveCheck` avoids the expensive part for every empty case. For two trivial comparisons the difference is immeasurable — the JIT compiler handles both forms well — so choose the order for correctness and readability first.
+
+comparison:
+  title: "Truth table (the single-character forms give the same results but always evaluate b)"
+  columns: ["a", "b", "a && b", "a || b", "a ^ b"]
+  rows:
+    - ["false", "false", "false — b skipped", "false", "false"]
+    - ["false", "true", "false — b skipped", "true", "true"]
+    - ["true", "false", "false", "true — b skipped", "true"]
+    - ["true", "true", "true", "true — b skipped", "false"]
+
+interview:
+  - q: "What is the difference between `&` and `&&` in Java?"
+    a: "With boolean operands both compute a logical \"and\", but `&&` short-circuits: if the left operand is false, the right one is not evaluated. `&` always evaluates both. In addition, `&` also works on integer operands, where it combines them bit by bit; `&&` accepts only booleans."
+  - q: "What is short-circuit evaluation and why does it matter?"
+    a: "`&&` and `||` evaluate their left operand first and evaluate the right operand only when the result is still undecided: `&&` when the left is true, `||` when the left is false. It matters for correctness, not just speed — it lets the left operand guard the right one, as in `obj != null && obj.isReady()`, and it means side effects on the right may not happen."
+  - q: "What does `int x = 5; boolean r = x > 10 && x++ < 20;` leave in `x`?"
+    a: "5. `x > 10` is false, so `&&` never evaluates `x++ < 20`. `r` is false and `x` is unchanged."
+  - q: "State De Morgan's laws."
+    a: "`!(a && b)` equals `!a || !b`, and `!(a || b)` equals `!a && !b`. To negate a compound condition you negate each operand and swap `&&` with `||`."
+  - q: "Can `!` be applied to an int in Java?"
+    a: "No. `!` requires a `boolean` operand; Java does not treat zero as false or non-zero as true. The integer complement operator is `~`, which flips every bit of the number."
+  - q: "When would you deliberately use `|` or `&` on booleans?"
+    a: "When both operands must be evaluated for their side effects — for example running two validation steps that each record their own error — or with the compound forms `|=` and `&=` to accumulate a flag. For ordinary conditions the short-circuit forms are the right choice."
+
+exercise:
+  title: "Three guarded conditions"
+  prompt: |
+    Replace each `false` with one boolean expression that matches the description above it. The data is chosen so that an unguarded expression fails at run time: a division by zero in the first, a `NullPointerException` in the second.
+
+    Do not change the values of `items`, `totalPrice` or `coupon`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int items = 0;
+            int totalPrice = 250;
+            String coupon = null;
+
+            // True when there is at least one item and the average price per item
+            // (totalPrice / items) is above 100.
+            boolean freeShipping = false;
+
+            // True when there is no usable coupon: coupon is null, or it has length 0.
+            boolean noCoupon = false;
+
+            // True when exactly one of freeShipping and noCoupon is true.
+            boolean exactlyOne = false;
+
+            System.out.println(freeShipping);
+            System.out.println(noCoupon);
+            System.out.println(exactlyOne);
+        }
+    }
+  expectedOutput: |
+    false
+    true
+    true
+  hints:
+    - "For the first one, the check `items != 0` must come before the division and be joined to it with the operator that can skip its right side."
+    - "For the second, which operator stops as soon as its left side is true?"
+    - "\"Exactly one of two\" is what `^` computes."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int x = 5;
+              boolean result = x > 10 && x++ < 20;
+              System.out.println(result + " " + x);
+          }
+      }
+    options:
+      - "false 6"
+      - "false 5"
+      - "true 6"
+      - "true 5"
+    answer: 1
+    explain: "`x > 10` is false, so `&&` skips its right operand entirely. `x++` never runs and `x` is still 5. \"false 6\" would be the answer for `&`, which evaluates both sides."
+  - type: mcq
+    prompt: "`text` is a `String` variable that currently holds `null`. Which expression throws a `NullPointerException`?"
+    options:
+      - "`text != null && text.length() > 0`"
+      - "`text == null || text.length() == 0`"
+      - "`text != null & text.length() > 0`"
+      - "`text == null || text.length() > 0`"
+    answer: 2
+    explain: "A single `&` always evaluates its right operand, so `text.length()` is called on `null`. In the other three the left operand decides the result (`false` for `&&`, `true` for `||`) and the method call is skipped."
+  - type: mcq
+    prompt: "Which expression is equivalent to `!(a || b)` for all boolean values of `a` and `b`?"
+    options:
+      - "`!a || !b`"
+      - "`!a && !b`"
+      - "`a && b`"
+      - "`!a ^ !b`"
+    answer: 1
+    explain: "De Morgan: negate each operand and swap the operator. \"Neither a nor b\" means a is false **and** b is false. `!a || !b` is the negation of `a && b`, a different condition."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int n = 0;
+              boolean r = true | n++ > 0;
+              System.out.println(r + " " + n);
+          }
+      }
+    options:
+      - "true 0"
+      - "true 1"
+      - "false 1"
+      - "It does not compile"
+    answer: 1
+    explain: "`|` on booleans evaluates both operands. `n++ > 0` compares the old value 0 with 0 (false) and then `n` becomes 1. `true | false` is true. With `||` the right side would have been skipped and `n` would still be 0."
+
+related: [comparison-operators, bitwise-and-shift-operators, operator-precedence, if-else]
+references:
+  - { label: "Conditional-and, conditional-or and boolean logical operators — The Java Language Specification, chapter 15", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html" }
+  - { label: "Definite Assignment — The Java Language Specification, chapter 16", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-16.html" }
+  - { label: "Using operators in your programs — dev.java", url: "https://dev.java/learn/language-basics/using-operators/" }

@@ -1,0 +1,226 @@
+id: installing-java
+title: "Installing Java"
+summary: "Choose a JDK, install it on Windows, macOS or Linux, and prove from a terminal that the compiler and the launcher both work."
+classification: core
+difficulty: beginner
+minutes: 25
+status: guide
+objectives:
+  - "Choose a suitable JDK version and distribution and explain the choice."
+  - "Install a JDK on Windows, macOS or Linux."
+  - "Verify an installation with `java -version` and `javac -version` and interpret the output."
+  - "Compile and run a test program from the terminal on your own machine."
+  - "Diagnose the two most common installation problems: command not found, and the wrong version answering."
+prerequisites: [jdk-jre-jvm]
+covers:
+  - r01.java-installation
+
+why: |
+  You can learn a great deal in the browser-based Coding Lab, but sooner or later you need Java on your own computer: to work offline, to use an IDE, to build real projects. Installation is where many beginners lose their first evening — not because it is hard, but because the download page offers a dozen similar-looking choices and the terminal says "command not found" without explaining why.
+
+  This lesson makes the choices for you, explains them, and ends with a short test that tells you unambiguously whether the installation works.
+
+explain:
+  beginner: |
+    You install one thing: a **JDK** (Java Development Kit). It contains the compiler, the JVM and the standard library.
+
+    **Which version?** A **long-term-support (LTS)** release: **Java 25**, or Java 21. Everything in this roadmap works on both.
+
+    **From whom?** Java is open source, and several organisations publish free, tested builds of the same code. Any of them is fine. A common vendor-neutral choice is **Eclipse Temurin**, from the Adoptium project. Others include Oracle JDK, Amazon Corretto, Azul Zulu and Microsoft's build of OpenJDK.
+
+    **How?**
+
+    - **Windows:** download the `.msi` installer for your processor (usually x64) and run it. If the installer offers options to *add Java to PATH* and *set JAVA_HOME*, switch both on.
+    - **macOS:** download the `.pkg` installer — `aarch64` for Apple-silicon Macs, `x64` for Intel Macs — and run it.
+    - **Linux:** install the JDK package from your distribution's package manager, or download the `.tar.gz` archive and unpack it.
+
+    **Check it.** Close any open terminal window, open a new one, and type:
+
+    `java -version`
+
+    `javac -version`
+
+    Each should print a version number starting with 25 (or 21). If both do, you are ready.
+  intermediate: |
+    **Where the JDK ends up.** Knowing the installation directory helps with every later setup step.
+
+    - Windows: under `C:\Program Files\`, in a folder named after the vendor and version.
+    - macOS: `/Library/Java/JavaVirtualMachines/<name>.jdk/Contents/Home`. The command `/usr/libexec/java_home` prints the home directory of the default JDK, and `/usr/libexec/java_home -V` lists every JDK installed.
+    - Linux packages: under `/usr/lib/jvm/`.
+
+    That directory is the JDK's **home**. Inside it, `bin` holds the commands (`java`, `javac`, `jar`, `jshell`).
+
+    **Package managers** do the download and setup in one step and make upgrades easy. Examples: `winget` on Windows, Homebrew on macOS, `apt` or `dnf` on Linux, and SDKMAN! on macOS and Linux, which can also switch between several installed versions. Package names differ between systems and change over time, so look up the current command on your distribution's site instead of copying one from an old tutorial.
+
+    **Reading the version output.** `java -version` prints three lines: the version and release date, the runtime build, and the JVM. Words to recognise: `LTS`, the vendor's name (for example `Temurin`), `64-Bit Server VM` (HotSpot) and `mixed mode` (interpreter plus JIT compiler). `javac -version` prints one line such as `javac 25`.
+
+    **The two commands test different things.** `java` exists in any runtime; `javac` only in a JDK. If `java -version` works and `javac -version` does not, you have a runtime without development tools, or the JDK's `bin` directory is not on your PATH.
+
+    **Several versions can coexist.** Each JDK is a self-contained directory. Which one answers when you type `java` is decided by your PATH, covered in the next lesson.
+  advanced: |
+    All mainstream distributions are built from the same OpenJDK source and pass the same compatibility test suite, so for learning the choice does not matter. For production it is a decision about **updates and licence**: how long the vendor publishes security fixes for a given release, how quickly after each quarterly patch date, on which platforms, and under what terms. Read the current terms of whichever build you deploy; they have changed more than once and differ between versions of the same vendor's JDK.
+
+    Keep the JDK patched. Security updates are released on a fixed quarterly schedule (January, April, July and October), and the version string gains an update number each time: `21.0.1`, `21.0.2` and so on. A JDK installed once and never updated is a liability on any machine that handles untrusted input.
+
+    The `release` file in the JDK home is a plain-text description of the build: `JAVA_VERSION`, `IMPLEMENTOR`, the operating system and architecture it was built for. It is the quickest way to identify an unknown JDK directory without running it.
+
+    A JDK does not have to be installed system-wide. Unpacking an archive anywhere and calling its `bin/java` by full path works, which is how build servers and containers pin exact versions. Build tools go further: Gradle and Maven can declare a **toolchain** so that the build itself locates or downloads the required JDK, and the project no longer depends on what happens to be first on a developer's PATH. In containers, the usual practice is a base image that already contains the chosen JDK or a runtime trimmed with `jlink`.
+
+    On Apple-silicon Macs and ARM Linux or Windows machines, install the `aarch64` build. An x64 build may run through emulation, but noticeably slower.
+
+examples:
+  - title: "Verifying the installation (terminal session, not Java)"
+    runnable: false
+    code: |
+      $ java -version
+      openjdk version "25" 2025-09-16 LTS
+      OpenJDK Runtime Environment Temurin-25+36 (build 25+36-LTS)
+      OpenJDK 64-Bit Server VM Temurin-25+36 (build 25+36-LTS, mixed mode, sharing)
+
+      $ javac -version
+      javac 25
+    notes:
+      - { lines: "1", text: "Asks the launcher which Java it is. The `$` stands for your terminal's prompt; do not type it. On Windows the prompt looks like `C:\\>` and the commands are the same." }
+      - { lines: "2-4", text: "Typical output for one particular build. Your vendor name, build number and update number will differ; what matters is that the first number is the version you installed." }
+      - { lines: "6-7", text: "Asks the compiler. If this fails while the first command works, you have a runtime but no JDK on your PATH." }
+  - title: "A test program for your new installation"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("Java is installed and working.");
+              System.out.println("Version: " + System.getProperty("java.version"));
+              System.out.println("Vendor: " + System.getProperty("java.vendor"));
+              System.out.println("Home: " + System.getProperty("java.home"));
+          }
+      }
+    notes:
+      - { lines: "3", text: "If you see this line, the whole chain works: the compiler produced a class file and the JVM ran it." }
+      - { lines: "4-6", text: "The running JVM reports its own version, vendor and installation directory. The values depend on your installation, so no output is shown." }
+      - { lines: "6", text: "The home directory is especially useful when several JDKs are installed: it shows which one actually ran." }
+  - title: "Compiling and running it yourself (terminal session, not Java)"
+    runnable: false
+    code: |
+      $ mkdir hello
+      $ cd hello
+      (save the program above as Main.java in this folder)
+      $ javac Main.java
+      $ java Main
+      Java is installed and working.
+      Version: 25
+      ...
+    notes:
+      - { lines: "1-2", text: "Make an empty folder for the experiment and move into it. These two commands work the same in Windows, macOS and Linux terminals." }
+      - { lines: "4", text: "Compile. Silence means success: the folder now also contains `Main.class`." }
+      - { lines: "5", text: "Run. Note that it is `java Main`, without `.class`." }
+
+useCases:
+  - "Setting up a new development machine."
+  - "Adding a second JDK next to an existing one because a project needs a different version."
+  - "Preparing a build server or container image with a pinned JDK version."
+  - "Checking what is installed on a server before deploying to it."
+
+mistakes:
+  - title: "Testing in a terminal that was already open"
+    detail: "A terminal reads its settings when it starts. A window that was open during installation does not know about the new JDK and still reports that `java` is not found."
+    fix: "Close every terminal window and open a new one before testing."
+  - title: "\"java is not recognized\" or \"command not found\""
+    detail: "The JDK is installed, but the terminal does not know where. The folder containing the `java` program is not listed in the PATH setting."
+    fix: "Re-run the installer with the add-to-PATH option enabled, or add the JDK's `bin` directory to PATH yourself, as described in the lesson on environment variables."
+  - title: "An older Java answers"
+    detail: "`java -version` works but prints a version you did not just install. Another Java, installed earlier, comes first on PATH."
+    fix: "Find which one is answering with `where java` on Windows or `which java` on macOS and Linux, then reorder PATH or remove the old installation."
+  - title: "Downloading the build for the wrong processor"
+    detail: "An x64 installer on an Apple-silicon Mac either fails or runs slowly through emulation. An ARM build on an Intel machine does not run at all."
+    fix: "Choose `aarch64` (also written ARM64) for Apple silicon and other ARM machines, and `x64` for Intel and AMD processors."
+  - title: "Following an old tutorial to the JRE download"
+    detail: "There has been no separate JRE download for current versions since Java 11, and a JRE would not contain the compiler in any case."
+    fix: "Download a JDK."
+
+bestPractices:
+  - "Install an LTS release — Java 25, or 21 — from a reputable OpenJDK distribution."
+  - "Verify with both `java -version` and `javac -version`, in a new terminal."
+  - "Prefer a package manager or version manager where one is available: upgrades become one command."
+  - "Apply the quarterly security updates."
+  - "Record which JDK a project needs in the project itself, through the build tool, instead of relying on each machine's default."
+
+security: |
+  Download JDKs only from the vendor's own site or your operating system's official package repositories, and check the published checksum for manual downloads. A tampered JDK compromises everything compiled or run with it. Keep installed JDKs up to date: each quarterly update fixes publicly documented vulnerabilities, and an unpatched runtime on a server is a known target.
+
+comparison:
+  title: "Installing on each operating system"
+  columns: ["Step", "Windows", "macOS", "Linux"]
+  rows:
+    - ["Usual installer", "`.msi` installer, or `winget`", "`.pkg` installer, or Homebrew", "Distribution package (`apt`, `dnf`), or SDKMAN!"]
+    - ["Processor build", "x64 for most PCs; ARM64 for ARM laptops", "aarch64 for Apple silicon; x64 for Intel", "x64 or aarch64, matching the machine"]
+    - ["Typical location", "A vendor folder under `C:\\Program Files\\`", "`/Library/Java/JavaVirtualMachines/`", "`/usr/lib/jvm/`"]
+    - ["Find the active java", "`where java`", "`which java`", "`which java`"]
+    - ["List installed JDKs", "Look in the install folder", "`/usr/libexec/java_home -V`", "`ls /usr/lib/jvm`"]
+
+interview:
+  - q: "What do you need to install to develop in Java?"
+    a: "A JDK. It includes the runtime (JVM and standard library) and the development tools such as `javac`. A runtime alone can run programs but cannot compile them."
+  - q: "How do you check which Java version is installed?"
+    a: "Run `java -version` for the runtime and `javac -version` for the compiler. They report the version of whichever installation is found first on the PATH, which may not be the only one installed."
+  - q: "What is the difference between Oracle JDK and OpenJDK builds such as Temurin?"
+    a: "They are built from the same OpenJDK source code and pass the same compatibility tests, so the language and libraries are identical. They differ in who provides them, the licence terms, how long each release receives updates and which platforms are supported."
+  - q: "Can several JDK versions be installed on one machine?"
+    a: "Yes. Each JDK is a self-contained directory. The version used by default is the one whose `bin` directory comes first on the PATH; tools can also be pointed at a specific one through JAVA_HOME or build-tool toolchains."
+
+exercise:
+  title: "Run the installation check"
+  prompt: |
+    Run the program in the Coding Lab first and note the version it reports.
+
+    Then do the real exercise on your own computer: install a JDK, save this program as `Main.java` in an empty folder, compile it with `javac Main.java` and run it with `java Main`. Compare the version, vendor and home directory with what the lab reported.
+
+    Finally, add one line that prints the name of your operating system using the property `os.name`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("Java is installed and working.");
+            System.out.println("Version: " + System.getProperty("java.version"));
+            System.out.println("Vendor: " + System.getProperty("java.vendor"));
+            System.out.println("Home: " + System.getProperty("java.home"));
+        }
+    }
+  hints:
+    - "The new line follows the same pattern: `System.out.println(\"OS: \" + System.getProperty(\"os.name\"));`"
+    - "If `javac` is not found on your machine, open a new terminal window first; if it still is not found, the next lesson on environment variables shows how to fix it."
+    - "The output differs from machine to machine, which is why this exercise has no fixed expected output."
+
+checkpoint:
+  - type: mcq
+    prompt: "On a new machine, `java -version` prints a version but `javac -version` says the command is not found. What is the most likely explanation?"
+    options:
+      - "The JDK is damaged and must be reinstalled"
+      - "Only a runtime is installed or on the PATH, not a full JDK"
+      - "`javac` must be started from inside `java`"
+      - "The Java version is too new"
+    answer: 1
+    explain: "`java` is part of every runtime, while `javac` exists only in a JDK. The launcher working proves a runtime is reachable; the compiler missing means no JDK `bin` directory is on the PATH."
+  - type: mcq
+    prompt: "Which download is the right one for learning Java today?"
+    options:
+      - "The JRE of the newest version"
+      - "A JDK of an LTS release such as 25 or 21"
+      - "The JVM on its own"
+      - "Java 8, because most tutorials use it"
+    answer: 1
+    explain: "You need the development tools, so it must be a JDK, and an LTS release matches current teaching material and stays supported. There is no separate JRE or JVM download for current versions, and Java 8 lacks a decade of language features."
+  - type: mcq
+    prompt: "You installed Java 25, opened a new terminal, and `java -version` reports version 17. What should you check first?"
+    options:
+      - "Whether the Java 25 download was corrupted"
+      - "Which `java` is found first on the PATH"
+      - "Whether your processor supports Java 25"
+      - "Whether Java 17 has expired"
+    answer: 1
+    explain: "Both versions are installed, and the terminal runs the first `java` it finds on the PATH — here an older one. `where java` on Windows or `which java` elsewhere shows which file is answering."
+
+related: [jdk-jre-jvm, environment-variables, ide-setup, java-history]
+references:
+  - { label: "Eclipse Temurin downloads — Adoptium", url: "https://adoptium.net/temurin/releases/" }
+  - { label: "OpenJDK builds and source — jdk.java.net", url: "https://jdk.java.net/" }
+  - { label: "Getting started with Java — dev.java", url: "https://dev.java/learn/getting-started/" }
+  - { label: "java — the launcher (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" }

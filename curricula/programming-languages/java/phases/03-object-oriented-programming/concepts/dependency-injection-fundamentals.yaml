@@ -1,0 +1,508 @@
+id: dependency-injection-fundamentals
+title: "Dependency injection fundamentals"
+summary: "A class that receives the objects it needs, instead of creating them, can be rewired without being edited. Follow one service as two different senders are plugged into it."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Explain what a dependency is and what it means to inject one."
+  - "Rewrite a class that constructs its own collaborator so that it receives the collaborator through its constructor."
+  - "Describe how injection, combined with an interface, lets an implementation be swapped or replaced by a test double."
+  - "Compare constructor, setter and field injection and say why constructor injection is the default choice."
+prerequisites: [interfaces, constructors, is-a-and-has-a, coupling-and-cohesion, final-keyword]
+covers:
+  - r03.dependency-injection-fundamentals
+
+why: |
+  An `OrderService` needs something that can send a confirmation message. The obvious code is a field initialized with `new EmailSender()`. With that one line the service is welded to e-mail: you cannot send a text message instead without editing the class, and you cannot test the service without really sending e-mail.
+
+  **Dependency injection** removes the weld by changing who does the creating. The service declares what it needs, as a constructor parameter, and whoever builds the service decides what to pass in. It needs no framework and no annotations: at this level it is an ordinary constructor argument, and that small change is what makes large Java systems testable and configurable.
+
+analogy: |
+  A desk lamp does not contain a power station. It has a plug, and it works with whatever supplies electricity through the socket: the grid at home, a generator on a building site, a battery pack when camping. The lamp does not know or care which.
+
+  The lamp is the service. Electricity is the dependency. The plug's shape is the interface. Whoever sets up the room decides what the socket is connected to: that is injection. A lamp with a small generator welded inside would be a class that calls `new` on its own dependency.
+
+explain:
+  beginner: |
+    A **dependency** is another object that a class needs in order to do its work. An `OrderService` that sends messages depends on a sender.
+
+    There are two ways for the service to get its sender:
+
+    - **Create it itself:** `private final EmailSender sender = new EmailSender();`. The service is now tied to e-mail for good.
+    - **Be given it:** the constructor takes a sender as a parameter and stores it. This is **dependency injection**: the dependency is handed in ("injected") from outside.
+
+    With injection, the code that creates the service chooses the sender: `new OrderService(new EmailSender())` or `new OrderService(new SmsSender())`. The service class is the same in both cases, and not a line of it changes.
+  intermediate: |
+    Injection pays off when the parameter's type is an **interface**. `OrderService` asks for a `MessageSender`; `EmailSender` and `SmsSender` both implement it. The service knows only the interface's methods, so any implementation, including one written years later, can be plugged in.
+
+    **Three ways to inject**
+
+    - **Constructor injection.** The dependency is a constructor parameter, stored in a `private final` field. The object cannot exist without it, cannot lose it later, and the constructor's signature lists everything the class needs. This is the form to use by default.
+    - **Setter injection.** A method such as `setSender(...)` assigns the field after construction. It suits dependencies that are optional or may be replaced, at the cost that the object can exist for a while without one.
+    - **Field injection.** A framework writes directly into a private field by reflection. It hides the dependency from the constructor and makes the class awkward to create by hand, so it is discouraged.
+
+    **Who does the wiring?** Somewhere, real objects must be created and connected. The usual place is the start of the program, `main` in a small application, often called the **composition root**. All the `new` calls for long-lived collaborators sit there; the rest of the code only receives.
+
+    **Why it helps testing.** A test can pass in a stand-in implementation (a *fake* or *stub*) that records what it was asked to do. The test then checks the service's behaviour without e-mail servers, databases or networks.
+
+    Not everything should be injected. Simple values and objects the class owns outright, such as an internal list or a `StringBuilder`, are created with `new` where they are used. Inject the collaborators that reach outside the class, vary between environments, or would make a test slow or unpredictable.
+  advanced: |
+    Dependency injection is one form of **inversion of control**: a class no longer controls the creation of its collaborators; its creator does. It is also the practical means of the dependency inversion principle: high-level code (`OrderService`) and low-level code (`EmailSender`) both depend on an abstraction (`MessageSender`) that belongs with the high-level code.
+
+    Wiring by hand in a composition root is sometimes called *pure DI*, and it scales further than people expect. A **DI container** such as Spring, Guice or a CDI implementation automates it: it discovers classes, reads their constructors, builds the object graph in dependency order and manages lifetimes (one shared instance, one per request and so on). Spring is covered late in this roadmap. Keep in mind that the container replaces only the wiring code. A class designed for constructor injection works identically with or without one.
+
+    The **service locator** is the alternative pattern: classes ask a global registry for what they need. It removes the direct `new`, but the dependency is again hidden inside the class and every class is coupled to the registry, so injection is generally preferred.
+
+    Details that matter in practice: validate injected references early (`this.sender = Objects.requireNonNull(sender);`) so that a missing dependency fails at construction and not at first use. Constructor injection makes circular dependencies impossible to build, which is a useful signal that two classes need restructuring. A constructor with seven or more injected parameters says the class has too many responsibilities. And a dependency that lives longer than its user (a shared sender injected into many services) must be safe for all of them to use at once, which matters once threads are involved.
+
+walkthrough:
+  title: "Plugging a dependency in from outside"
+  intro: "Solid arrows show who uses or creates whom. Dashed arrows show which classes implement the interface."
+  code: |
+    interface MessageSender {
+        void send(String text);
+    }
+
+    class EmailSender implements MessageSender {
+        public void send(String text) {
+            System.out.println("EMAIL: " + text);
+        }
+    }
+
+    class SmsSender implements MessageSender {
+        public void send(String text) {
+            System.out.println("SMS: " + text);
+        }
+    }
+
+    class OrderService {
+        private final MessageSender sender;
+
+        OrderService(MessageSender sender) {
+            this.sender = sender;
+        }
+
+        void placeOrder(String item) {
+            sender.send("Order placed: " + item);
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            OrderService byEmail = new OrderService(new EmailSender());
+            byEmail.placeOrder("keyboard");
+            OrderService bySms = new OrderService(new SmsSender());
+            bySms.placeOrder("mouse");
+        }
+    }
+  steps:
+    - title: "The service depends on an interface"
+      body: "`OrderService` has one field, of type `MessageSender`. That is an interface: the service knows there is a `send` method and nothing about how messages are delivered."
+      lines: [17, 18, 1, 2, 3]
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "Main", sub: "wires the objects", col: 0, row: 1, state: dim }
+          - { id: svc, label: "OrderService", sub: "needs a sender", col: 1.5, row: 1, tone: blue, state: active }
+          - { id: iface, label: "MessageSender", sub: "interface", col: 3, row: 1, tone: violet, state: active }
+          - { id: email, label: "EmailSender", col: 4.5, row: 0, state: dim }
+          - { id: sms, label: "SmsSender", col: 4.5, row: 2, state: dim }
+        edges:
+          - { from: svc, to: iface, label: "uses", state: active }
+          - { from: email, to: iface, label: "implements", dashed: true }
+          - { from: sms, to: iface, label: "implements", dashed: true }
+    - title: "The service never calls new on a sender"
+      body: "The constructor takes a `MessageSender` and stores it. Nowhere in `OrderService` does a concrete class name appear. It cannot tell which implementation it was given, and it does not need to."
+      lines: [20, 21, 22]
+      callout: { kind: insight, text: "Declaring a dependency as a constructor parameter is all that 'injection' means on the receiving side." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "Main", sub: "wires the objects", col: 0, row: 1, state: dim }
+          - { id: svc, label: "OrderService", sub: "receives a sender", col: 1.5, row: 1, tone: blue, state: active }
+          - { id: iface, label: "MessageSender", sub: "interface", col: 3, row: 1, tone: violet }
+          - { id: email, label: "EmailSender", col: 4.5, row: 0, state: dim }
+          - { id: sms, label: "SmsSender", col: 4.5, row: 2, state: dim }
+        edges:
+          - { from: svc, to: iface, label: "uses" }
+          - { from: email, to: iface, label: "implements", dashed: true }
+          - { from: sms, to: iface, label: "implements", dashed: true }
+    - title: "main chooses the implementation"
+      body: "The decision is made at the edge of the program. `main` creates an `EmailSender`. This is the only place that names the concrete class."
+      lines: [31]
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "Main", sub: "wires the objects", col: 0, row: 1, tone: amber, state: active }
+          - { id: svc, label: "OrderService", sub: "receives a sender", col: 1.5, row: 1, tone: blue }
+          - { id: iface, label: "MessageSender", sub: "interface", col: 3, row: 1, tone: violet }
+          - { id: email, label: "EmailSender", sub: "created by Main", col: 4.5, row: 0, tone: green, state: active }
+          - { id: sms, label: "SmsSender", col: 4.5, row: 2, state: dim }
+        edges:
+          - { from: main, to: email, label: "creates", state: active }
+          - { from: svc, to: iface, label: "uses" }
+          - { from: email, to: iface, label: "implements", dashed: true }
+          - { from: sms, to: iface, label: "implements", dashed: true }
+    - title: "main injects it into the service"
+      body: "The new sender is passed to the `OrderService` constructor, which stores it in its `final` field. From now on this service object holds a reference to that particular sender."
+      lines: [31, 20, 21]
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "Main", sub: "wires the objects", col: 0, row: 1, tone: amber, state: active }
+          - { id: svc, label: "OrderService", sub: "sender = EmailSender", col: 1.5, row: 1, tone: blue, state: active }
+          - { id: iface, label: "MessageSender", sub: "interface", col: 3, row: 1, tone: violet }
+          - { id: email, label: "EmailSender", sub: "created by Main", col: 4.5, row: 0, tone: green, state: done }
+          - { id: sms, label: "SmsSender", col: 4.5, row: 2, state: dim }
+        edges:
+          - { from: main, to: email, label: "creates", state: done }
+          - { from: main, to: svc, label: "injects", state: flow }
+          - { from: svc, to: iface, label: "uses" }
+          - { from: email, to: iface, label: "implements", dashed: true }
+          - { from: sms, to: iface, label: "implements", dashed: true }
+    - title: "The call travels through the interface"
+      body: "`placeOrder` calls `sender.send(...)`. The service's code mentions only the interface; at run time the call lands in the object that was injected, and the e-mail version of `send` runs."
+      lines: [32, 24, 25, 6, 7]
+      output: "EMAIL: Order placed: keyboard"
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "Main", sub: "wires the objects", col: 0, row: 1, tone: amber, state: done }
+          - { id: svc, label: "OrderService", sub: "sender = EmailSender", col: 1.5, row: 1, tone: blue, state: active }
+          - { id: iface, label: "MessageSender", sub: "interface", col: 3, row: 1, tone: violet, state: active }
+          - { id: email, label: "EmailSender", sub: "send() runs here", col: 4.5, row: 0, tone: green, state: active }
+          - { id: sms, label: "SmsSender", col: 4.5, row: 2, state: dim }
+        edges:
+          - { from: main, to: email, label: "creates", state: done }
+          - { from: main, to: svc, label: "injects", state: done }
+          - { from: svc, to: iface, label: "send()", state: flow }
+          - { from: iface, to: email, state: flow }
+          - { from: sms, to: iface, label: "implements", dashed: true }
+    - title: "Swap the implementation, keep the service"
+      body: "A second service is built with an `SmsSender`. The class `OrderService` was not edited or recompiled; only the wiring in `main` differs. The same `placeOrder` code now sends a text message."
+      lines: [33, 34, 12, 13]
+      output: "EMAIL: Order placed: keyboard\nSMS: Order placed: mouse"
+      callout: { kind: insight, text: "Behaviour changed without changing the class that has the behaviour. That is the payoff." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "Main", sub: "wires the objects", col: 0, row: 1, tone: amber, state: active }
+          - { id: svc, label: "OrderService", sub: "sender = SmsSender", col: 1.5, row: 1, tone: blue, state: active }
+          - { id: iface, label: "MessageSender", sub: "interface", col: 3, row: 1, tone: violet, state: active }
+          - { id: email, label: "EmailSender", col: 4.5, row: 0, state: dim }
+          - { id: sms, label: "SmsSender", sub: "send() runs here", col: 4.5, row: 2, tone: green, state: active }
+        edges:
+          - { from: main, to: sms, label: "creates", state: done }
+          - { from: main, to: svc, label: "injects", state: done }
+          - { from: svc, to: iface, label: "send()", state: flow }
+          - { from: iface, to: sms, state: flow }
+          - { from: email, to: iface, label: "implements", dashed: true }
+    - title: "A test can inject a fake"
+      body: "Because the service accepts any `MessageSender`, a test can pass one that only remembers the last text. The service is checked on its own, and no real message is sent. The second example below does exactly this."
+      output: "EMAIL: Order placed: keyboard\nSMS: Order placed: mouse"
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "A test", sub: "wires the objects", col: 0, row: 1, tone: amber, state: active }
+          - { id: svc, label: "OrderService", sub: "unchanged", col: 1.5, row: 1, tone: blue, state: active }
+          - { id: iface, label: "MessageSender", sub: "interface", col: 3, row: 1, tone: violet }
+          - { id: email, label: "EmailSender", col: 4.5, row: 0, state: dim }
+          - { id: sms, label: "SmsSender", col: 4.5, row: 2, state: dim }
+          - { id: fake, label: "RecordingSender", sub: "test double", col: 3, row: 3, tone: cyan, state: active }
+        edges:
+          - { from: main, to: svc, label: "injects fake", state: active }
+          - { from: svc, to: iface, label: "send()" }
+          - { from: fake, to: iface, label: "implements", dashed: true, state: active }
+          - { from: email, to: iface, label: "implements", dashed: true }
+          - { from: sms, to: iface, label: "implements", dashed: true }
+
+examples:
+  - title: "Before: the class builds its own dependency"
+    runnable: false
+    code: |
+      class EmailSender {
+          void send(String text) {
+              System.out.println("EMAIL: " + text);
+          }
+      }
+
+      class OrderService {
+          private final EmailSender sender = new EmailSender();
+
+          void placeOrder(String item) {
+              sender.send("Order placed: " + item);
+          }
+      }
+    notes:
+      - { lines: "8", text: "The service decides for itself which sender to use and creates it. Nothing outside can change that choice." }
+      - { lines: "10-12", text: "Every call sends a real e-mail. A test of `placeOrder` cannot avoid it, and cannot see what was sent." }
+  - title: "After: a test injects a recording fake"
+    runnable: true
+    code: |
+      interface MessageSender {
+          void send(String text);
+      }
+
+      class OrderService {
+          private final MessageSender sender;
+
+          OrderService(MessageSender sender) {
+              this.sender = sender;
+          }
+
+          void placeOrder(String item) {
+              sender.send("Order placed: " + item);
+          }
+      }
+
+      class RecordingSender implements MessageSender {
+          String lastText;
+          int calls;
+
+          public void send(String text) {
+              lastText = text;
+              calls++;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              RecordingSender fake = new RecordingSender();
+              OrderService service = new OrderService(fake);
+
+              service.placeOrder("lamp");
+
+              System.out.println(fake.calls);
+              System.out.println(fake.lastText);
+          }
+      }
+    notes:
+      - { lines: "6", text: "`private final`: the dependency is set once, in the constructor, and can never be missing or replaced." }
+      - { lines: "17-25", text: "A stand-in written for the test. It sends nothing; it remembers what it was asked to send." }
+      - { lines: "30", text: "The service cannot tell the fake from a real sender. It sees a `MessageSender`." }
+      - { lines: "34-35", text: "The test inspects the fake to confirm what the service did." }
+    output: |
+      1
+      Order placed: lamp
+  - title: "Setter injection for an optional dependency"
+    runnable: true
+    code: |
+      interface Logger {
+          void log(String line);
+      }
+
+      class ConsoleLogger implements Logger {
+          public void log(String line) {
+              System.out.println("LOG " + line);
+          }
+      }
+
+      class Importer {
+          private Logger logger;
+
+          void setLogger(Logger logger) {
+              this.logger = logger;
+          }
+
+          void run() {
+              if (logger != null) {
+                  logger.log("import started");
+              }
+              System.out.println("3 rows imported");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Importer importer = new Importer();
+              importer.run();
+              importer.setLogger(new ConsoleLogger());
+              importer.run();
+          }
+      }
+    notes:
+      - { lines: "12", text: "Not `final`: the field starts as `null` and may be assigned later." }
+      - { lines: "19", text: "The price of setter injection: every use has to allow for the dependency being absent." }
+      - { lines: "29-31", text: "The object works before and after the logger is supplied." }
+    output: |
+      3 rows imported
+      LOG import started
+      3 rows imported
+
+useCases:
+  - "Unit testing a class in isolation by injecting fakes for its database, clock or network collaborators."
+  - "Running the same code against different environments: an in-memory store in development, a real database in production."
+  - "Replacing one implementation with another (a new payment provider) by changing the wiring only."
+  - "Frameworks such as Spring, which build and connect an application's objects through their constructors."
+
+mistakes:
+  - title: "Creating the dependency inside the class anyway"
+    detail: "A constructor that accepts a `MessageSender` and then ignores it, or a field initialized with `new EmailSender()`, keeps the hard-wired coupling that injection was meant to remove."
+    fix: "Let the class receive every outside collaborator. Keep `new` for the composition root and for simple objects the class fully owns."
+  - title: "Injecting a concrete class where an interface is needed"
+    detail: "`OrderService(EmailSender sender)` is injection, but only an `EmailSender` (or a subclass) can ever be passed. The implementation still cannot be swapped."
+    fix: "Declare the parameter with the interface type when more than one implementation, or a test double, is plausible."
+  - title: "Leaving a required dependency to a setter"
+    detail: "If the object needs the dependency to work and a caller forgets the setter, the failure is a `NullPointerException` at first use, far from the cause."
+    fix: "Use constructor injection for everything required, with a `final` field."
+  - title: "Thinking dependency injection requires a framework"
+    detail: "Annotations and containers automate the wiring; the pattern itself is a constructor parameter. Code that cannot be assembled by hand in a test is over-dependent on its framework."
+    fix: "Design classes so that `new Service(dependencyA, dependencyB)` works in plain Java."
+
+bestPractices:
+  - "Prefer constructor injection and store dependencies in `private final` fields."
+  - "Depend on interfaces for collaborators that cross a boundary: storage, messaging, time, external services."
+  - "Do the wiring in one place near the program's entry point."
+  - "Reject `null` dependencies in the constructor so that mistakes surface immediately."
+  - "Read a long constructor parameter list as a design warning: the class is doing too much."
+  - "Do not inject what the class should simply own, such as its internal collections."
+
+comparison:
+  title: "Three ways to supply a dependency"
+  columns: ["Aspect", "Constructor injection", "Setter injection", "Created inside the class"]
+  rows:
+    - ["Dependency visible to callers", "Yes, in the constructor signature", "Yes, as a setter", "No, hidden in the body"]
+    - ["Object can exist without it", "No", "Yes, until the setter is called", "No"]
+    - ["Field can be final", "Yes", "No", "Yes"]
+    - ["Implementation can be swapped", "Yes", "Yes, even after construction", "Only by editing the class"]
+    - ["Easy to test with a fake", "Yes", "Yes", "No"]
+    - ["Best for", "Required collaborators", "Optional or replaceable collaborators", "Simple objects the class owns"]
+
+interview:
+  - q: "What is dependency injection?"
+    a: "A design technique in which an object receives the objects it depends on from outside, typically through its constructor, instead of creating them itself. The creator of the object decides which implementations to supply, which decouples the class from concrete collaborators and makes it testable."
+  - q: "Why is constructor injection preferred over setter or field injection?"
+    a: "The dependencies are explicit in the constructor signature, the object is fully usable as soon as it is constructed, the fields can be final so the object can be immutable, and it can be instantiated in a plain unit test without a framework. Setter injection allows half-initialized objects; field injection hides dependencies and needs reflection."
+  - q: "How does dependency injection relate to inversion of control?"
+    a: "Inversion of control is the general idea that a component does not control certain decisions itself but has them made for it from outside. Dependency injection applies it to object creation: the component no longer chooses or constructs its collaborators."
+  - q: "Do you need Spring to do dependency injection?"
+    a: "No. Passing collaborators as constructor arguments in ordinary Java code is dependency injection. A container such as Spring automates discovering classes, building the object graph and managing lifetimes, which helps in large applications."
+  - q: "How does dependency injection reduce coupling?"
+    a: "The class depends only on the type of its constructor parameter, usually an interface, and no longer on any particular implementation or on how that implementation is built. Implementations can then change, or be replaced by test doubles, without touching the class."
+
+exercise:
+  title: "Unweld the clock"
+  prompt: |
+    `Greeter` creates its own clock, fixed at 9 o'clock, so it can only ever say good morning.
+
+    Change `Greeter` so that it receives its `Clock` through the constructor and keeps it in a `private final` field. Then, in `main`, create two greeters, one with `new FixedClock(9)` and one with `new FixedClock(15)`, and print the greeting of each.
+  starter: |
+    interface Clock {
+        int hour();
+    }
+
+    class FixedClock implements Clock {
+        private final int hour;
+
+        FixedClock(int hour) {
+            this.hour = hour;
+        }
+
+        public int hour() {
+            return hour;
+        }
+    }
+
+    class Greeter {
+        private final Clock clock = new FixedClock(9);
+
+        String greet() {
+            return clock.hour() < 12 ? "Good morning" : "Good afternoon";
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Greeter greeter = new Greeter();
+            System.out.println(greeter.greet());
+        }
+    }
+  expectedOutput: |
+    Good morning
+    Good afternoon
+  hints:
+    - "Remove the initializer from the field and add a constructor `Greeter(Clock clock)`."
+    - "Inside the constructor: `this.clock = clock;`"
+    - "`Greeter` should mention `Clock` only, never `FixedClock`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which version of `ReportService` uses dependency injection?"
+    options:
+      - "It has the field `private final Printer printer = new LaserPrinter();`"
+      - "Its constructor is `ReportService(Printer printer) { this.printer = printer; }`"
+      - "It calls the static method `LaserPrinter.print(text)`"
+      - "It extends `LaserPrinter`"
+    answer: 1
+    explain: "Injection means the collaborator arrives from outside. In the other three versions the service itself fixes the concrete printer: by creating it, by calling a static method on it or by inheriting from it."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      interface Tax {
+          int on(int amount);
+      }
+
+      class NoTax implements Tax {
+          public int on(int amount) {
+              return 0;
+          }
+      }
+
+      class TenPercent implements Tax {
+          public int on(int amount) {
+              return amount / 10;
+          }
+      }
+
+      class Checkout {
+          private final Tax tax;
+
+          Checkout(Tax tax) {
+              this.tax = tax;
+          }
+
+          int total(int amount) {
+              return amount + tax.on(amount);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Checkout a = new Checkout(new TenPercent());
+              Checkout b = new Checkout(new NoTax());
+              System.out.println(a.total(200) + " " + b.total(200));
+          }
+      }
+    options:
+      - "200 200"
+      - "220 200"
+      - "220 220"
+      - "200 220"
+    answer: 1
+    explain: "Each `Checkout` uses the `Tax` object it was given. `a` holds a `TenPercent`, so 200 + 20 = 220. `b` holds a `NoTax`, so 200 + 0 = 200. The class `Checkout` is identical for both; only the injected object differs."
+  - type: mcq
+    prompt: "Why is constructor injection usually preferred to setter injection for a required dependency?"
+    options:
+      - "Setters are slower than constructors"
+      - "The object can never exist without the dependency, and the field can be final"
+      - "Constructors can accept interfaces but setters cannot"
+      - "Setter injection only works with frameworks"
+    answer: 1
+    explain: "With constructor injection there is no moment at which the object lacks its dependency, and a `final` field guarantees it is never replaced. Setters accept interfaces just as well and need no framework; their weakness is the window in which the dependency is still `null`."
+  - type: mcq
+    prompt: "What is the main benefit of injecting an interface type instead of a concrete class?"
+    options:
+      - "The program uses less memory"
+      - "Calls through an interface are faster"
+      - "Any implementation, including a test fake, can be supplied without changing the receiving class"
+      - "The receiving class no longer needs a constructor"
+    answer: 2
+    explain: "The receiving class is written against the interface's methods only, so the choice of implementation is left entirely to whoever wires the objects together."
+
+related: [coupling-and-cohesion, interfaces, is-a-and-has-a, association-aggregation-composition, singleton-pattern]
+references:
+  - { label: "Interfaces — dev.java", url: "https://dev.java/learn/interfaces/" }
+  - { label: "Objects.requireNonNull — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Objects.html" }
+  - { label: "Jakarta Dependency Injection specification", url: "https://jakarta.ee/specifications/dependency-injection/" }

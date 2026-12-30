@@ -1,0 +1,468 @@
+id: suppressed-exceptions
+title: "Suppressed exceptions"
+summary: "When the body of a try-with-resources fails and closing fails too, the first exception is thrown and the second is attached to it. Watch that happen, then compare it with a `finally` block that loses the first exception."
+classification: modern
+difficulty: intermediate
+minutes: 20
+status: interactive
+objectives:
+  - "Explain which exception is thrown when both the body and `close` fail."
+  - "Read suppressed exceptions with `getSuppressed` and recognise them in a stack trace."
+  - "Explain how a `finally` block can lose an exception that try-with-resources keeps."
+  - "Tell a suppressed exception from a cause."
+prerequisites: [try-with-resources]
+covers:
+  - r06.suppressed-exceptions
+
+why: |
+  Only one exception can travel up the call stack at a time. So what should happen when a block fails, and the cleanup that follows fails as well? There are two exceptions and room for one.
+
+  With a hand-written `finally`, Java's answer is blunt: the newer exception replaces the older one. The exception that reaches your log is "could not close the connection", and the reason the work failed in the first place — the one fact you need — is gone without a trace. Try-with-resources fixes this. It throws the first exception and hangs the later one on it, so nothing is lost.
+
+analogy: |
+  A lorry breaks down on the motorway, and while it is being towed away the tow truck gets a flat tyre. The incident report is filed under the breakdown, because that is what started everything. The flat tyre is written on the same report as a note: it also happened, during the recovery.
+
+  The breakdown is the primary exception. The flat tyre is a suppressed exception: recorded on the primary one, not thrown separately and not forgotten.
+
+explain:
+  beginner: |
+    In a try-with-resources two things can fail: the code in the block, and the `close()` call that Java makes afterwards.
+
+    If both fail, the exception from the **block** is the one that is thrown. It is the **primary** exception. The exception from `close()` is **suppressed**: Java attaches it to the primary exception instead of throwing it.
+
+    You can read the attached exceptions with `getSuppressed()`, which returns an array. When nothing was suppressed the array is empty. A printed stack trace shows them too, indented under the primary exception and labelled `Suppressed:`.
+  intermediate: |
+    The three outcomes of a try-with-resources with one resource:
+
+    - **Only the body throws.** That exception propagates. Nothing is suppressed.
+    - **Only `close()` throws.** The exception from `close()` propagates as an ordinary exception. It is not suppressed, because there is nothing to attach it to.
+    - **Both throw.** The body's exception propagates; the one from `close()` is added to its suppressed list.
+
+    With several resources, each failing `close()` adds one more entry, in the order the resources are closed — that is, the last resource opened comes first in the array.
+
+    Compare an ordinary `finally`. If the `try` block throws and then the `finally` block throws, the second exception **replaces** the first. The first is discarded completely: it is not a cause, not suppressed, not logged.
+
+    Do not confuse suppressed exceptions with a **cause**. A cause says "this exception happened *because of* that one"; there is at most one, and it is normally set when the exception is created. A suppressed exception says "that one *also* happened while this one was being dealt with"; there can be many, and they are added afterwards.
+  advanced: |
+    The mechanism is two methods on `Throwable`, both added in Java 7: `addSuppressed(Throwable)` and `getSuppressed()`. The code the compiler generates for try-with-resources catches whatever the body throws, calls `close()` inside its own `try`, and on a second failure calls `primary.addSuppressed(second)` before rethrowing `primary`.
+
+    `addSuppressed` is public, so hand-written cleanup can use it: in a `catch` block that must run a rollback, catch the rollback's failure and add it to the original exception rather than letting it escape. Passing the exception itself throws `IllegalArgumentException`; passing `null` throws `NullPointerException`. `getSuppressed()` never returns `null` and returns a fresh array on each call.
+
+    Suppression can be switched off for an exception object through the protected four-argument `Throwable` constructor (`enableSuppression = false`); `addSuppressed` then does nothing. The JVM does this for exception objects it has to reuse, such as a pre-allocated `OutOfMemoryError`.
+
+    The compiler's checked-exception analysis counts `close()`: if `close()` declares a checked exception, the statement must handle or declare it even when, at run time, that exception would only ever appear as suppressed. And anything that reports only `getMessage()` shows neither causes nor suppressed exceptions — pass the exception object itself to the logger.
+
+walkthrough:
+  title: "Two failures, one exception thrown"
+  intro: "`run()` fails in the block and `close()` fails afterwards. Follow the two exception objects."
+  code: |
+    public class Main {
+        static class Pump implements AutoCloseable {
+            void run() {
+                throw new IllegalStateException("pump jammed");
+            }
+
+            @Override
+            public void close() {
+                throw new UnsupportedOperationException("valve stuck");
+            }
+        }
+
+        public static void main(String[] args) {
+            try (Pump pump = new Pump()) {
+                pump.run();
+            } catch (IllegalStateException e) {
+                System.out.println("caught: " + e.getMessage());
+                for (Throwable s : e.getSuppressed()) {
+                    System.out.println("suppressed: " + s.getMessage());
+                }
+            }
+        }
+    }
+  steps:
+    - title: "The body starts"
+      body: "The pump is open and the block calls `pump.run()`. No exception exists yet."
+      lines: [14, 15]
+      scene:
+        kind: flow
+        nodes:
+          - { id: body, label: "try body", sub: "pump.run()", col: 0, row: 0, tone: amber, state: active }
+          - { id: closeN, label: "pump.close()", sub: "generated call", col: 2, row: 0 }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 4, row: 0 }
+          - { id: ex1, label: "Exception 1", sub: "not thrown yet", col: 1, row: 2, state: dim }
+          - { id: ex2, label: "Exception 2", sub: "not thrown yet", col: 3, row: 2, state: dim }
+        edges:
+          - { from: body, to: closeN }
+          - { from: closeN, to: catchN }
+    - title: "The body throws exception 1"
+      body: "`run()` throws `IllegalStateException: pump jammed`. This is the **primary** exception: the first thing that went wrong."
+      lines: [4]
+      scene:
+        kind: flow
+        nodes:
+          - { id: body, label: "try body", sub: "pump.run()", col: 0, row: 0, tone: rose, state: error }
+          - { id: closeN, label: "pump.close()", sub: "generated call", col: 2, row: 0 }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 4, row: 0 }
+          - { id: ex1, label: "Exception 1", sub: "pump jammed", col: 1, row: 2, tone: rose, state: active }
+          - { id: ex2, label: "Exception 2", sub: "not thrown yet", col: 3, row: 2, state: dim }
+        edges:
+          - { from: body, to: closeN }
+          - { from: closeN, to: catchN }
+          - { from: body, to: ex1, label: "throws", state: flow }
+    - title: "close() runs before any handler"
+      body: "Exception 1 is held while the resource is closed, as in every try-with-resources."
+      lines: [8]
+      scene:
+        kind: flow
+        nodes:
+          - { id: body, label: "try body", sub: "pump.run()", col: 0, row: 0, tone: rose, state: error }
+          - { id: closeN, label: "pump.close()", sub: "generated call", col: 2, row: 0, tone: amber, state: active }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 4, row: 0 }
+          - { id: ex1, label: "Exception 1", sub: "pump jammed (held)", col: 1, row: 2, tone: rose, state: idle }
+          - { id: ex2, label: "Exception 2", sub: "not thrown yet", col: 3, row: 2, state: dim }
+        edges:
+          - { from: body, to: closeN, state: flow }
+          - { from: closeN, to: catchN }
+          - { from: body, to: ex1, label: "throws", state: done }
+    - title: "close() throws exception 2"
+      body: "Closing fails too, with `UnsupportedOperationException: valve stuck`. Now there are two exceptions, and only one can propagate."
+      lines: [9]
+      callout: { kind: warn, text: "In a hand-written `finally`, this second exception would simply replace the first, and “pump jammed” would never be seen." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: body, label: "try body", sub: "pump.run()", col: 0, row: 0, tone: rose, state: error }
+          - { id: closeN, label: "pump.close()", sub: "generated call", col: 2, row: 0, tone: rose, state: error }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 4, row: 0 }
+          - { id: ex1, label: "Exception 1", sub: "pump jammed (held)", col: 1, row: 2, tone: rose, state: idle }
+          - { id: ex2, label: "Exception 2", sub: "valve stuck", col: 3, row: 2, tone: violet, state: active }
+        edges:
+          - { from: body, to: closeN, state: done }
+          - { from: closeN, to: catchN }
+          - { from: body, to: ex1, label: "throws", state: done }
+          - { from: closeN, to: ex2, label: "throws", state: flow }
+    - title: "Exception 2 is attached to exception 1"
+      body: "The generated code catches exception 2 and calls `addSuppressed` on exception 1. Exception 2 is not thrown; it now travels as a passenger."
+      metrics:
+        - { label: "suppressed by exception 1", value: "1", tone: violet }
+      callout: { kind: insight, text: "The first failure explains the problem. A failure during cleanup is usually a consequence of it, so it is kept as supporting evidence." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: body, label: "try body", sub: "pump.run()", col: 0, row: 0, tone: rose, state: dim }
+          - { id: closeN, label: "pump.close()", sub: "generated call", col: 2, row: 0, tone: rose, state: dim }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 4, row: 0 }
+          - { id: ex1, label: "Exception 1", sub: "pump jammed", col: 1, row: 2, tone: rose, state: active }
+          - { id: ex2, label: "Exception 2", sub: "valve stuck", col: 3, row: 2, tone: violet, state: done }
+        edges:
+          - { from: body, to: closeN, state: done }
+          - { from: closeN, to: catchN }
+          - { from: body, to: ex1, label: "throws", state: done }
+          - { from: closeN, to: ex2, label: "throws", state: done }
+          - { from: ex2, to: ex1, label: "addSuppressed", state: flow }
+    - title: "catch receives exception 1"
+      body: "Exception 1 is rethrown and matched against the handlers. The `catch` is for `IllegalStateException`, the type the body threw, so it matches. A handler written for the `close()` failure would not have run."
+      lines: [16, 17]
+      output: "caught: pump jammed"
+      metrics:
+        - { label: "suppressed by exception 1", value: "1", tone: violet }
+      scene:
+        kind: flow
+        nodes:
+          - { id: body, label: "try body", sub: "pump.run()", col: 0, row: 0, tone: rose, state: dim }
+          - { id: closeN, label: "pump.close()", sub: "generated call", col: 2, row: 0, tone: rose, state: dim }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 4, row: 0, tone: green, state: active }
+          - { id: ex1, label: "Exception 1", sub: "pump jammed", col: 1, row: 2, tone: rose, state: active }
+          - { id: ex2, label: "Exception 2", sub: "valve stuck", col: 3, row: 2, tone: violet, state: done }
+        edges:
+          - { from: body, to: closeN, state: done }
+          - { from: closeN, to: catchN, state: done }
+          - { from: body, to: ex1, label: "throws", state: done }
+          - { from: closeN, to: ex2, label: "throws", state: done }
+          - { from: ex2, to: ex1, label: "addSuppressed", state: done }
+          - { from: ex1, to: catchN, label: "delivered", state: flow }
+    - title: "getSuppressed returns the rest"
+      body: "`e.getSuppressed()` returns an array with exception 2 in it. Both failures are available to whoever handles or logs the problem."
+      lines: [18, 19]
+      output: |
+        caught: pump jammed
+        suppressed: valve stuck
+      metrics:
+        - { label: "getSuppressed().length", value: "1", tone: violet }
+      scene:
+        kind: flow
+        nodes:
+          - { id: body, label: "try body", sub: "pump.run()", col: 0, row: 0, tone: rose, state: dim }
+          - { id: closeN, label: "pump.close()", sub: "generated call", col: 2, row: 0, tone: rose, state: dim }
+          - { id: catchN, label: "catch", sub: "IllegalStateException", col: 4, row: 0, tone: green, state: done }
+          - { id: ex1, label: "Exception 1", sub: "pump jammed", col: 1, row: 2, tone: rose, state: done }
+          - { id: ex2, label: "Exception 2", sub: "valve stuck", col: 3, row: 2, tone: violet, state: active }
+        edges:
+          - { from: body, to: closeN, state: done }
+          - { from: closeN, to: catchN, state: done }
+          - { from: body, to: ex1, label: "throws", state: done }
+          - { from: closeN, to: ex2, label: "throws", state: done }
+          - { from: ex2, to: ex1, label: "addSuppressed", state: done }
+          - { from: ex1, to: catchN, label: "delivered", state: done }
+
+examples:
+  - title: "The same two failures with finally: the first one is lost"
+    runnable: true
+    code: |
+      public class Main {
+          static class Pump {
+              void run() {
+                  throw new IllegalStateException("pump jammed");
+              }
+
+              void close() {
+                  throw new UnsupportedOperationException("valve stuck");
+              }
+          }
+
+          public static void main(String[] args) {
+              try {
+                  Pump pump = new Pump();
+                  try {
+                      pump.run();
+                  } finally {
+                      pump.close();
+                  }
+              } catch (RuntimeException e) {
+                  System.out.println("caught: " + e.getMessage());
+                  System.out.println("suppressed: " + e.getSuppressed().length);
+              }
+          }
+      }
+    notes:
+      - { lines: "16", text: "The block throws `pump jammed`, exactly as in the walkthrough." }
+      - { lines: "18", text: "`finally` runs and throws as well. An exception leaving `finally` replaces the one that was on its way out." }
+      - { lines: "21-22", text: "The handler sees only the cleanup failure. `pump jammed` is not the cause, not suppressed, not anywhere — the real reason for the failure cannot be recovered." }
+    output: |
+      caught: valve stuck
+      suppressed: 0
+  - title: "The three ways a try-with-resources can fail"
+    runnable: true
+    code: |
+      public class Main {
+          static class Res implements AutoCloseable {
+              private final boolean failOnClose;
+
+              Res(boolean failOnClose) {
+                  this.failOnClose = failOnClose;
+              }
+
+              @Override
+              public void close() {
+                  if (failOnClose) {
+                      throw new IllegalStateException("close failed");
+                  }
+              }
+          }
+
+          static void run(boolean failInBody, boolean failOnClose) {
+              try (Res res = new Res(failOnClose)) {
+                  if (failInBody) {
+                      throw new IllegalArgumentException("body failed");
+                  }
+              } catch (RuntimeException e) {
+                  System.out.println(e.getMessage() + ", suppressed: " + e.getSuppressed().length);
+              }
+          }
+
+          public static void main(String[] args) {
+              run(true, false);
+              run(false, true);
+              run(true, true);
+          }
+      }
+    notes:
+      - { lines: "28", text: "Only the body fails: its exception propagates and nothing is suppressed." }
+      - { lines: "29", text: "Only `close()` fails: its exception propagates as the primary one. A close failure is suppressed only when there is an earlier exception to attach it to." }
+      - { lines: "30", text: "Both fail: the body's exception wins and carries the close failure." }
+    output: |
+      body failed, suppressed: 0
+      close failed, suppressed: 0
+      body failed, suppressed: 1
+  - title: "Adding a suppressed exception by hand"
+    runnable: true
+    code: |
+      public class Main {
+          static void work() {
+              throw new IllegalStateException("work failed");
+          }
+
+          static void rollBack() {
+              throw new IllegalStateException("rollback failed");
+          }
+
+          public static void main(String[] args) {
+              try {
+                  try {
+                      work();
+                  } catch (RuntimeException primary) {
+                      try {
+                          rollBack();
+                      } catch (RuntimeException secondary) {
+                          primary.addSuppressed(secondary);
+                      }
+                      throw primary;
+                  }
+              } catch (RuntimeException e) {
+                  System.out.println(e.getMessage());
+                  System.out.println(e.getSuppressed()[0].getMessage());
+              }
+          }
+      }
+    notes:
+      - { lines: "14", text: "Recovery code that is not a `close()` call — here a rollback — gets no help from try-with-resources." }
+      - { lines: "17-18", text: "If the rollback fails, its exception is attached to the original instead of replacing it." }
+      - { lines: "20", text: "The original exception continues on its way, now carrying the full story." }
+    output: |
+      work failed
+      rollback failed
+
+useCases:
+  - "Reading a production stack trace: the `Suppressed:` section tells you that cleanup failed as well, and why."
+  - "Writing a resource class: knowing that a failing `close()` will not hide the error that caused the block to end."
+  - "Hand-written recovery code (rollback, compensation, deleting a half-written file) that must not mask the original failure."
+
+mistakes:
+  - title: "Cleanup that can throw, placed in finally"
+    detail: "If the `try` block failed and the cleanup in `finally` fails too, the cleanup exception replaces the original. The log shows a symptom and the cause is gone."
+    fix: "Use try-with-resources for anything closeable. For other cleanup, catch its failure and call `addSuppressed` on the original exception."
+  - title: "Reporting only getMessage()"
+    detail: "`log(e.getMessage())` prints one line of text. Suppressed exceptions and causes are part of the exception object, not of its message, so they are dropped."
+    fix: "Hand the exception object to the logger, or print the full stack trace, which includes every `Suppressed:` and `Caused by:` section."
+  - title: "Assuming a close failure is always harmless"
+    detail: "When the body succeeds and `close()` fails, that exception is thrown normally. For a writer, a failing `close()` can mean the last buffered data never reached the disk."
+    fix: "Handle or propagate exceptions from a try-with-resources even when the block itself cannot fail."
+  - title: "Using addSuppressed to record a cause"
+    detail: "A suppressed exception means “this also happened”. Tools and readers look for the reason of a failure under `Caused by:`, not under `Suppressed:`."
+    fix: "Pass the reason as the `cause` argument of the new exception's constructor. Keep `addSuppressed` for secondary failures during cleanup."
+
+bestPractices:
+  - "Let try-with-resources do the closing; it is the only construct that keeps both exceptions for you."
+  - "Never let an exception escape from a `finally` block."
+  - "In manual recovery code, catch secondary failures and attach them to the primary exception with `addSuppressed`."
+  - "Log exceptions as objects so that suppressed exceptions and causes are printed."
+  - "When you write `close()`, throw a specific exception with a clear message: it may be read as a `Suppressed:` entry at three in the morning."
+
+comparison:
+  title: "Cause and suppressed exception"
+  columns: ["Question", "Cause", "Suppressed"]
+  rows:
+    - ["What it means", "This exception happened because of that one", "That one also happened while this one was being handled"]
+    - ["How many", "At most one", "Any number"]
+    - ["When it is set", "When the exception is created (or once, with `initCause`)", "Afterwards, with `addSuppressed`"]
+    - ["How to read it", "`getCause()`", "`getSuppressed()`"]
+    - ["In a stack trace", "`Caused by:`", "`Suppressed:`"]
+
+interview:
+  - q: "What is a suppressed exception?"
+    a: "An exception that was thrown while another exception was already propagating, and that was attached to that first exception instead of being thrown. The typical source is try-with-resources: the body throws, `close()` throws too, and the exception from `close()` is added to the body's exception with `addSuppressed`. It is read with `getSuppressed()` and appears under `Suppressed:` in a stack trace."
+  - q: "What happens when both the try block and the finally block throw?"
+    a: "The exception from `finally` propagates and the one from the `try` block is discarded entirely. Nothing links the two. This loss of the original exception is the problem that try-with-resources and suppressed exceptions were introduced in Java 7 to solve."
+  - q: "In a try-with-resources, the body completes normally but close() throws. Is that exception suppressed?"
+    a: "No. There is no primary exception to attach it to, so the exception from `close()` is thrown as an ordinary exception. If two resources both fail to close, the first failure becomes the primary exception and the second is suppressed by it."
+  - q: "How does a suppressed exception differ from a cause?"
+    a: "A cause is the single underlying reason for an exception and is part of a chain: A was caused by B. Suppressed exceptions are independent secondary failures collected on one exception; there may be several and none of them explains the primary one."
+
+exercise:
+  title: "Report everything that went wrong"
+  prompt: |
+    Both resources fail when they are closed, and the block fails as well. Complete the `catch` block so that it prints the primary exception's message and then one line for each suppressed exception, in the format shown in the expected output.
+
+    Before you run it, predict which of the two close failures is listed first.
+  starter: |
+    public class Main {
+        static class Res implements AutoCloseable {
+            private final String name;
+
+            Res(String name) {
+                this.name = name;
+            }
+
+            @Override
+            public void close() {
+                throw new IllegalStateException("closing " + name + " failed");
+            }
+        }
+
+        public static void main(String[] args) {
+            try (Res first = new Res("first"); Res second = new Res("second")) {
+                throw new IllegalStateException("body failed");
+            } catch (IllegalStateException e) {
+                // Print "primary: " and the message, then
+                // "suppressed: " and the message of each suppressed exception.
+            }
+        }
+    }
+  expectedOutput: |
+    primary: body failed
+    suppressed: closing second failed
+    suppressed: closing first failed
+  hints:
+    - "`e.getSuppressed()` returns a `Throwable[]`; loop over it with a for-each loop."
+    - "Resources are closed in reverse order, and suppressed exceptions are stored in the order they were added."
+
+checkpoint:
+  - type: mcq
+    prompt: "In a try-with-resources, the body throws exception A and then `close()` throws exception B. What does the caller receive?"
+    options:
+      - "B, with A as its cause"
+      - "B; A is lost"
+      - "A, with B in its suppressed list"
+      - "A new exception that wraps both"
+    answer: 2
+    explain: "The exception from the body is the primary one and is thrown. The exception from `close()` is added to it with `addSuppressed`. “B; A is lost” is what a hand-written `finally` would do."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static class Box implements AutoCloseable {
+              @Override
+              public void close() {
+                  throw new IllegalStateException("lid");
+              }
+          }
+
+          public static void main(String[] args) {
+              try (Box box = new Box()) {
+                  System.out.println("packed");
+              } catch (IllegalStateException e) {
+                  System.out.println(e.getMessage() + " " + e.getSuppressed().length);
+              }
+          }
+      }
+    options:
+      - "packed, then lid 0"
+      - "packed, then lid 1"
+      - "packed only"
+      - "lid 0 only"
+    answer: 0
+    explain: "The body finishes normally, so the exception from `close()` is the only one and is thrown as the primary exception. Nothing was suppressed, so the array is empty. It is not silently ignored: a failing `close()` after a successful body still propagates."
+  - type: mcq
+    prompt: "Which statement about a cause and a suppressed exception is correct?"
+    options:
+      - "They are two names for the same thing"
+      - "An exception can have many causes but only one suppressed exception"
+      - "A cause explains why the exception happened; a suppressed exception is a separate failure that happened during its handling"
+      - "Suppressed exceptions are discarded when the stack trace is printed"
+    answer: 2
+    explain: "A cause is the one underlying reason, shown under `Caused by:`. Suppressed exceptions are additional failures — there can be several — shown under `Suppressed:`. Both are printed with the stack trace."
+  - type: mcq
+    prompt: "A `try` block throws `IllegalStateException`, and its `finally` block then throws `IllegalArgumentException`. Which is true?"
+    options:
+      - "The caller sees `IllegalStateException` with one suppressed exception"
+      - "The caller sees `IllegalArgumentException`, and the `IllegalStateException` is gone"
+      - "The caller sees `IllegalArgumentException` whose cause is the `IllegalStateException`"
+      - "The code does not compile"
+    answer: 1
+    explain: "An exception thrown from `finally` replaces whatever was propagating. Java does not link the two automatically; only try-with-resources, or your own call to `addSuppressed`, preserves the first one."
+
+related: [try-with-resources, rethrowing-and-chaining, finally-block]
+references:
+  - { label: "Throwable (addSuppressed, getSuppressed) — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Throwable.html" }
+  - { label: "Basic try-with-resources — Java Language Specification §14.20.3.1", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.20.3.1" }
+  - { label: "Catching and handling exceptions — dev.java", url: "https://dev.java/learn/exceptions/catching-handling/" }

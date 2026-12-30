@@ -1,0 +1,632 @@
+id: operator-precedence
+title: "Operator precedence, associativity and evaluation order"
+summary: "See an expression the way the compiler does — as a tree — and learn the three separate rules that decide what `2 + 3 * 4 - 10 / 5` means and in which order its parts are computed."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Group any expression correctly using the precedence levels of Java's operators."
+  - "Apply associativity when neighbouring operators have the same precedence."
+  - "Explain why operand evaluation order is a separate rule from precedence, and state that rule."
+  - "Trace an expression that reads and changes the same variable."
+  - "Decide where parentheses make an expression clearer."
+prerequisites: [expressions-and-statements, arithmetic-operators, increment-and-decrement, assignment-operators, comparison-operators, logical-operators]
+covers:
+  - r02.operator-precedence
+  - n20.operator-precedence
+  - n20.operand-evaluation-order
+
+why: |
+  `2 + 3 * 4` could mean 20 or 14. A language has to pick one, and it has to pick for every pair of its operators — Java has more than forty. Without fixed rules, the same line could mean different things to you, to the compiler and to the colleague who reads it next year.
+
+  Java settles it with three rules that are easy to blur together: **precedence** decides which operator grabs its operands first, **associativity** breaks ties between operators of the same level, and **evaluation order** says in what sequence the operands are actually computed while the program runs. Most surprising results — text glued together instead of numbers added, a condition that tests something other than what was meant, a counter with an unexpected value — come from assuming one of these rules does the job of another.
+
+analogy: |
+  Think of a sentence diagram. In "old men and women", does "old" describe both, or only the men? Grammar rules decide how the words group, and you can add brackets to force the other reading. That is precedence and associativity: they decide the **shape** of the expression.
+
+  Reading the finished diagram aloud is a different matter — you still read it from left to right. That is evaluation order: once the shape is fixed, Java always works through the operands from left to right.
+
+explain:
+  beginner: |
+    When an expression has more than one operator, Java does not simply work from left to right. Some operators are "stronger" and take their operands first. This strength is called **precedence**.
+
+    You already know the most important case from school: multiplication and division come before addition and subtraction.
+
+    - `2 + 3 * 4` is `2 + 12`, which is 14.
+    - `(2 + 3) * 4` is `5 * 4`, which is 20. **Parentheses** always win: whatever is inside them is worked out as one unit.
+
+    When two operators are equally strong, such as `-` and `-` or `*` and `/`, they are applied from left to right:
+
+    - `20 - 8 - 2` is `12 - 2`, which is 10 (not `20 - 6`).
+    - `100 / 10 * 2` is `10 * 2`, which is 20 (not `100 / 20`).
+
+    A rough order to remember, strongest first: `++` and `--`, then `*` `/` `%`, then `+` `-`, then comparisons such as `<` and `==`, then `&&`, then `||`, and last of all assignment `=`. If you are ever unsure, add parentheses. They cost nothing and they tell the reader what you meant.
+  intermediate: |
+    **Rule 1 — precedence decides grouping.** Each operator belongs to a level; an operator on a higher level binds its operands before one on a lower level. The table below lists every level. The ones that cause trouble in practice:
+
+    - Arithmetic binds tighter than comparison, which binds tighter than logic. `age + 5 > 20 && member` needs no parentheses.
+    - `&&` binds tighter than `||`. `a || b && c` means `a || (b && c)`.
+    - Equality binds tighter than `&`, `^` and `|`. `flags & 4 != 0` means `flags & (4 != 0)` and does not compile for integers.
+    - Unary operators bind tighter than every binary one. `!count == 0` applies `!` to `count` first, which fails for an `int`; write `count != 0`.
+    - Assignment is last, so the whole right-hand side is computed before anything is stored: `n *= 2 + 3` multiplies by 5.
+
+    **Rule 2 — associativity breaks ties.** When neighbouring operators are on the same level, associativity says which side groups first.
+
+    - Almost all binary operators are **left-associative**: `a - b - c` is `(a - b) - c`.
+    - Assignment is **right-associative**: `x = y = z` is `x = (y = z)`.
+    - The conditional operator `? :` (covered with `if`/`else`) and the unary operators are right-associative too: `- -n` is `-(-n)`.
+
+    String concatenation is ordinary `+`, so it is left-associative as well. `1 + 2 + "3"` is `"33"`: the first `+` adds two numbers, the second joins a number to text. `"3" + 1 + 2` is `"312"`.
+
+    **Rule 3 — operands are evaluated left to right.** This rule is about *when*, not about grouping. For every binary operator Java first evaluates the left operand completely, then the right operand, and only then applies the operator. Precedence does not change that.
+
+    It only becomes visible when an operand has a side effect. With `i` equal to 5, `i + i++ * 2` is grouped as `i + ((i++) * 2)`, yet the left-hand `i` is read **first**, giving 5 + 5 * 2 = 15. If the `++` happened first because of its high precedence, the answer would be 16 — and it is not.
+
+    Parentheses change grouping only. They never make one operand "run earlier" than an operand to its left.
+  advanced: |
+    The Java Language Specification contains no precedence table. Precedence and associativity fall out of the grammar: an additive expression is defined as an additive expression, an operator and a multiplicative expression, and so on down the levels. Tables like the one in this lesson are a summary of that grammar. At the very top, above the postfix operators, sit the primary forms — member access with `.`, array indexing, method calls and parenthesised expressions.
+
+    Evaluation order, by contrast, is spelled out as explicit rules (JLS §15.7): the left-hand operand is fully evaluated before any part of the right-hand operand; all operands are evaluated before the operation itself (except for `&&`, `||` and `? :`, which may skip one); and method arguments are evaluated left to right. This is a deliberate difference from C and C++, where an expression like `i = i++ + ++i` has undefined behaviour. In Java every such expression has exactly one legal result on every JVM. That it is defined does not make it good code.
+
+    Because the order is fixed, the compiler may not rearrange your arithmetic even where mathematics says it could. Floating-point addition is not associative: `0.1 + 0.2 + 0.3` prints 0.6000000000000001 while `0.1 + (0.2 + 0.3)` prints 0.6. Integer arithmetic has the same sensitivity to grouping through truncation and overflow: `7 / 2 * 2` is 6, `7 * 2 / 2` is 7, and `big * 2 / 2` can overflow where `big / 2 * 2` cannot.
+
+    For a compound assignment the value of the left-hand variable is fetched before the right-hand side is evaluated, which is rule 3 again: `x += x++` adds the saved old value.
+
+    Tokenising happens before any of this. The compiler always takes the longest possible token, so `a+++b` is read as `a++ + b`, and `a+++++b` fails to compile even though `a++ + ++b` would be valid.
+
+    Two practical consequences for production code: expressions with more than one side effect on the same variable are a review red flag regardless of being well defined, and static-analysis tools flag exactly the mixes this lesson warns about — `&&` with `||`, bitwise operators next to comparisons, and concatenation mixed with addition.
+
+walkthrough:
+  title: "An expression is a tree"
+  intro: "The leaves are the operands, each node above them is an operator. Precedence and associativity decide the shape; evaluation then moves through it from left to right."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int result = 2 + 3 * 4 - 10 / 5;
+            System.out.println(result);
+
+            int i = 5;
+            int value = i + i++ * 2;
+            System.out.println(value + " " + i);
+        }
+    }
+  steps:
+    - title: "Precedence builds the tree"
+      body: "`*` and `/` have higher precedence than `+` and `-`, so each of them claims its two neighbours first: `3 * 4` becomes one unit and `10 / 5` becomes another. Those units are what the weaker operators work with."
+      lines: [3]
+      scene:
+        kind: flow
+        nodes:
+          - { id: n2, label: "2", col: 0, row: 3, tone: blue }
+          - { id: n3, label: "3", col: 1, row: 3, tone: blue }
+          - { id: n4, label: "4", col: 2, row: 3, tone: blue }
+          - { id: n10, label: "10", col: 3, row: 3, tone: blue }
+          - { id: n5, label: "5", col: 4, row: 3, tone: blue }
+          - { id: times, label: "*", sub: "3 * 4", col: 1.5, row: 2, tone: amber, state: active }
+          - { id: over, label: "/", sub: "10 / 5", col: 3.5, row: 2, tone: amber, state: active }
+          - { id: plus, label: "+", sub: "2 + (3 * 4)", col: 0.75, row: 1 }
+          - { id: minus, label: "-", sub: "the whole expression", col: 2.25, row: 0 }
+        edges:
+          - { from: n3, to: times }
+          - { from: n4, to: times }
+          - { from: n10, to: over }
+          - { from: n5, to: over }
+          - { from: n2, to: plus }
+          - { from: times, to: plus }
+          - { from: plus, to: minus }
+          - { from: over, to: minus }
+    - title: "Associativity breaks the tie"
+      body: "`+` and `-` are on the same level, so precedence cannot choose between them. Both are left-associative: the one further left groups first. The `+` therefore sits **below** the `-`, and the expression means `(2 + 12) - 2`, not `2 + (12 - 2)`."
+      lines: [3]
+      scene:
+        kind: flow
+        nodes:
+          - { id: n2, label: "2", col: 0, row: 3, tone: blue }
+          - { id: n3, label: "3", col: 1, row: 3, tone: blue }
+          - { id: n4, label: "4", col: 2, row: 3, tone: blue }
+          - { id: n10, label: "10", col: 3, row: 3, tone: blue }
+          - { id: n5, label: "5", col: 4, row: 3, tone: blue }
+          - { id: times, label: "*", sub: "3 * 4", col: 1.5, row: 2 }
+          - { id: over, label: "/", sub: "10 / 5", col: 3.5, row: 2 }
+          - { id: plus, label: "+", sub: "2 + (3 * 4)", col: 0.75, row: 1, tone: amber, state: active }
+          - { id: minus, label: "-", sub: "the whole expression", col: 2.25, row: 0, tone: amber, state: active }
+        edges:
+          - { from: n3, to: times }
+          - { from: n4, to: times }
+          - { from: n10, to: over }
+          - { from: n5, to: over }
+          - { from: n2, to: plus }
+          - { from: times, to: plus }
+          - { from: plus, to: minus, state: active }
+          - { from: over, to: minus }
+    - title: "Evaluation starts at the left: 3 * 4"
+      body: "With the shape fixed, Java computes it. It starts with the leftmost operand, 2, then needs the other operand of `+`, which is the unit `3 * 4`. That multiplication is the first operation carried out: 12."
+      lines: [3]
+      scene:
+        kind: flow
+        nodes:
+          - { id: n2, label: "2", col: 0, row: 3, tone: blue, state: done }
+          - { id: n3, label: "3", col: 1, row: 3, tone: blue, state: done }
+          - { id: n4, label: "4", col: 2, row: 3, tone: blue, state: done }
+          - { id: n10, label: "10", col: 3, row: 3, tone: blue }
+          - { id: n5, label: "5", col: 4, row: 3, tone: blue }
+          - { id: times, label: "12", sub: "3 * 4", col: 1.5, row: 2, tone: amber, state: active }
+          - { id: over, label: "/", sub: "10 / 5", col: 3.5, row: 2 }
+          - { id: plus, label: "+", sub: "2 + (3 * 4)", col: 0.75, row: 1 }
+          - { id: minus, label: "-", sub: "the whole expression", col: 2.25, row: 0 }
+        edges:
+          - { from: n3, to: times, state: flow }
+          - { from: n4, to: times, state: flow }
+          - { from: n10, to: over }
+          - { from: n5, to: over }
+          - { from: n2, to: plus }
+          - { from: times, to: plus }
+          - { from: plus, to: minus }
+          - { from: over, to: minus }
+    - title: "Then the addition: 2 + 12"
+      body: "Both operands of `+` are now known, so it can be applied: 14. This is the complete left operand of the `-` at the top."
+      lines: [3]
+      scene:
+        kind: flow
+        nodes:
+          - { id: n2, label: "2", col: 0, row: 3, tone: blue, state: done }
+          - { id: n3, label: "3", col: 1, row: 3, tone: blue, state: done }
+          - { id: n4, label: "4", col: 2, row: 3, tone: blue, state: done }
+          - { id: n10, label: "10", col: 3, row: 3, tone: blue }
+          - { id: n5, label: "5", col: 4, row: 3, tone: blue }
+          - { id: times, label: "12", sub: "3 * 4", col: 1.5, row: 2, tone: green, state: done }
+          - { id: over, label: "/", sub: "10 / 5", col: 3.5, row: 2 }
+          - { id: plus, label: "14", sub: "2 + 12", col: 0.75, row: 1, tone: amber, state: active }
+          - { id: minus, label: "-", sub: "the whole expression", col: 2.25, row: 0 }
+        edges:
+          - { from: n3, to: times, state: done }
+          - { from: n4, to: times, state: done }
+          - { from: n10, to: over }
+          - { from: n5, to: over }
+          - { from: n2, to: plus, state: flow }
+          - { from: times, to: plus, state: flow }
+          - { from: plus, to: minus }
+          - { from: over, to: minus }
+    - title: "10 / 5 is computed after the addition"
+      body: "Only now does Java turn to the right operand of `-`, the unit `10 / 5`, which is 2. Division has higher precedence than addition, and it still ran later."
+      lines: [3]
+      callout: { kind: insight, text: "Precedence decides what an operator applies to. It does not decide when it runs. Operands are always evaluated from left to right." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: n2, label: "2", col: 0, row: 3, tone: blue, state: done }
+          - { id: n3, label: "3", col: 1, row: 3, tone: blue, state: done }
+          - { id: n4, label: "4", col: 2, row: 3, tone: blue, state: done }
+          - { id: n10, label: "10", col: 3, row: 3, tone: blue, state: done }
+          - { id: n5, label: "5", col: 4, row: 3, tone: blue, state: done }
+          - { id: times, label: "12", sub: "3 * 4", col: 1.5, row: 2, tone: green, state: done }
+          - { id: over, label: "2", sub: "10 / 5", col: 3.5, row: 2, tone: amber, state: active }
+          - { id: plus, label: "14", sub: "2 + 12", col: 0.75, row: 1, tone: green, state: done }
+          - { id: minus, label: "-", sub: "the whole expression", col: 2.25, row: 0 }
+        edges:
+          - { from: n3, to: times, state: done }
+          - { from: n4, to: times, state: done }
+          - { from: n10, to: over, state: flow }
+          - { from: n5, to: over, state: flow }
+          - { from: n2, to: plus, state: done }
+          - { from: times, to: plus, state: done }
+          - { from: plus, to: minus }
+          - { from: over, to: minus }
+    - title: "The root finishes: 14 - 2"
+      body: "The operator at the top of the tree is always applied last. 14 - 2 is 12, which is stored in `result` and printed."
+      lines: [3, 4]
+      output: "12"
+      scene:
+        kind: flow
+        nodes:
+          - { id: n2, label: "2", col: 0, row: 3, tone: blue, state: done }
+          - { id: n3, label: "3", col: 1, row: 3, tone: blue, state: done }
+          - { id: n4, label: "4", col: 2, row: 3, tone: blue, state: done }
+          - { id: n10, label: "10", col: 3, row: 3, tone: blue, state: done }
+          - { id: n5, label: "5", col: 4, row: 3, tone: blue, state: done }
+          - { id: times, label: "12", sub: "3 * 4", col: 1.5, row: 2, tone: green, state: done }
+          - { id: over, label: "2", sub: "10 / 5", col: 3.5, row: 2, tone: green, state: done }
+          - { id: plus, label: "14", sub: "2 + 12", col: 0.75, row: 1, tone: green, state: done }
+          - { id: minus, label: "12", sub: "14 - 2", col: 2.25, row: 0, tone: amber, state: active }
+        edges:
+          - { from: n3, to: times, state: done }
+          - { from: n4, to: times, state: done }
+          - { from: n10, to: over, state: done }
+          - { from: n5, to: over, state: done }
+          - { from: n2, to: plus, state: done }
+          - { from: times, to: plus, state: done }
+          - { from: plus, to: minus, state: flow }
+          - { from: over, to: minus, state: flow }
+    - title: "A new expression that changes its variable"
+      body: "Line 7 reads `i` twice and changes it once. Precedence gives the grouping `i + ((i++) * 2)`: `++` binds tightest, then `*`, then `+`. The grouping does not tell you which `i` is read first — the left-to-right rule does."
+      lines: [6, 7]
+      output: "12"
+      metrics:
+        - { label: "i", value: "5" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: li, label: "i", sub: "left operand of +", col: 0.5, row: 2, tone: blue }
+          - { id: lpp, label: "i++", sub: "left operand of *", col: 2, row: 2, tone: blue }
+          - { id: l2, label: "2", col: 3.5, row: 2, tone: blue }
+          - { id: times2, label: "*", sub: "i++ * 2", col: 2.75, row: 1 }
+          - { id: plus2, label: "+", sub: "the whole expression", col: 1.5, row: 0 }
+        edges:
+          - { from: li, to: plus2 }
+          - { from: lpp, to: times2 }
+          - { from: l2, to: times2 }
+          - { from: times2, to: plus2 }
+    - title: "The left i is read first: 5"
+      body: "The left operand of `+` is evaluated before anything on its right. Java reads `i`, gets 5 and keeps that value. The increment has not happened yet, even though `++` has the highest precedence in the expression."
+      lines: [7]
+      output: "12"
+      metrics:
+        - { label: "i", value: "5" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: li, label: "5", sub: "value of i, read now", col: 0.5, row: 2, tone: amber, state: active }
+          - { id: lpp, label: "i++", sub: "left operand of *", col: 2, row: 2, tone: blue }
+          - { id: l2, label: "2", col: 3.5, row: 2, tone: blue }
+          - { id: times2, label: "*", sub: "i++ * 2", col: 2.75, row: 1 }
+          - { id: plus2, label: "+", sub: "the whole expression", col: 1.5, row: 0 }
+        edges:
+          - { from: li, to: plus2 }
+          - { from: lpp, to: times2 }
+          - { from: l2, to: times2 }
+          - { from: times2, to: plus2 }
+    - title: "i++ yields 5, then i becomes 6"
+      body: "Next comes the right operand of `+`, starting with its own left operand, `i++`. The postfix form hands over the current value, 5, and then raises `i` to 6. The 5 that was read a moment ago is not affected."
+      lines: [7]
+      output: "12"
+      metrics:
+        - { label: "i", value: "6", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: li, label: "5", sub: "value of i, read first", col: 0.5, row: 2, tone: green, state: done }
+          - { id: lpp, label: "5", sub: "i++ yields old value", col: 2, row: 2, tone: amber, state: active }
+          - { id: l2, label: "2", col: 3.5, row: 2, tone: blue }
+          - { id: times2, label: "*", sub: "i++ * 2", col: 2.75, row: 1 }
+          - { id: plus2, label: "+", sub: "the whole expression", col: 1.5, row: 0 }
+        edges:
+          - { from: li, to: plus2 }
+          - { from: lpp, to: times2 }
+          - { from: l2, to: times2 }
+          - { from: times2, to: plus2 }
+    - title: "Multiply: 5 * 2"
+      body: "Both operands of `*` are ready, so the multiplication runs: 10."
+      lines: [7]
+      output: "12"
+      metrics:
+        - { label: "i", value: "6" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: li, label: "5", sub: "value of i, read first", col: 0.5, row: 2, tone: green, state: done }
+          - { id: lpp, label: "5", sub: "i++ yields old value", col: 2, row: 2, tone: green, state: done }
+          - { id: l2, label: "2", col: 3.5, row: 2, tone: blue, state: done }
+          - { id: times2, label: "10", sub: "5 * 2", col: 2.75, row: 1, tone: amber, state: active }
+          - { id: plus2, label: "+", sub: "the whole expression", col: 1.5, row: 0 }
+        edges:
+          - { from: li, to: plus2 }
+          - { from: lpp, to: times2, state: flow }
+          - { from: l2, to: times2, state: flow }
+          - { from: times2, to: plus2 }
+    - title: "Add: 5 + 10"
+      body: "The root adds the 5 that was read first to the 10 from the multiplication. `value` is 15 and `i` ends at 6. Had the increment run before the left `i` was read, the result would have been 16."
+      lines: [7, 8]
+      output: "12\n15 6"
+      callout: { kind: warn, text: "Java defines this result exactly, but nobody should have to trace it. Change a variable in its own statement, not in the middle of an expression that also reads it." }
+      metrics:
+        - { label: "i", value: "6" }
+        - { label: "value", value: "15", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: li, label: "5", sub: "value of i, read first", col: 0.5, row: 2, tone: green, state: done }
+          - { id: lpp, label: "5", sub: "i++ yields old value", col: 2, row: 2, tone: green, state: done }
+          - { id: l2, label: "2", col: 3.5, row: 2, tone: blue, state: done }
+          - { id: times2, label: "10", sub: "5 * 2", col: 2.75, row: 1, tone: green, state: done }
+          - { id: plus2, label: "15", sub: "5 + 10", col: 1.5, row: 0, tone: amber, state: active }
+        edges:
+          - { from: li, to: plus2, state: flow }
+          - { from: lpp, to: times2, state: done }
+          - { from: l2, to: times2, state: done }
+          - { from: times2, to: plus2, state: flow }
+
+examples:
+  - title: "Precedence, parentheses and left-to-right ties"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(2 + 3 * 4);
+              System.out.println((2 + 3) * 4);
+              System.out.println(20 - 8 - 2);
+              System.out.println(20 - (8 - 2));
+              System.out.println(100 / 10 * 2);
+              System.out.println(7 + 3 > 2 * 4);
+              System.out.println(-2 * -3 + 10 % 4);
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "Multiplication first, unless parentheses say otherwise." }
+      - { lines: "5-6", text: "Subtraction is left-associative: 12 - 2. Grouping the other way gives 20 - 6." }
+      - { lines: "7", text: "`/` and `*` are on the same level, so left to right: 10 * 2." }
+      - { lines: "8", text: "Arithmetic binds tighter than comparison: 10 > 8." }
+      - { lines: "9", text: "The unary minus signs bind first, then `*` and `%` (6 and 2), then `+`." }
+    output: |
+      14
+      20
+      10
+      14
+      20
+      true
+      8
+  - title: "The + that adds and the + that joins"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int a = 2;
+              int b = 3;
+              System.out.println(a + b + " apples");
+              System.out.println("apples: " + a + b);
+              System.out.println("apples: " + (a + b));
+              System.out.println("product: " + a * b);
+              System.out.println(a + b + "" + a + b);
+          }
+      }
+    notes:
+      - { lines: "5", text: "Left to right: `a + b` is numeric addition (5), and only then is a string involved." }
+      - { lines: "6", text: "Left to right again: `\"apples: \" + a` is already a string, so `b` is appended to it, not added to `a`." }
+      - { lines: "7", text: "Parentheses force the addition to happen first." }
+      - { lines: "8", text: "`*` has higher precedence than `+`, so no parentheses are needed here." }
+      - { lines: "9", text: "5, then the empty string turns everything after it into concatenation: `5` + `2` + `3`." }
+    output: |
+      5 apples
+      apples: 23
+      apples: 5
+      product: 6
+      523
+  - title: "Operands are evaluated left to right"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int i = 5;
+              int first = i + i++ * 2;
+              System.out.println(first + " " + i);
+
+              int j = 5;
+              int second = j++ * 2 + j;
+              System.out.println(second + " " + j);
+
+              int k = 1;
+              int third = k + (k = 10) + k;
+              System.out.println(third + " " + k);
+
+              int m = 3;
+              m = m++ + ++m;
+              System.out.println(m);
+          }
+      }
+    notes:
+      - { lines: "4", text: "The left `i` is read (5) before `i++` runs: 5 + 5 * 2." }
+      - { lines: "8", text: "Here the increment is on the left, so the `j` on the right already sees 6: 5 * 2 + 6." }
+      - { lines: "12", text: "The parentheses do not make the assignment happen first. `k` is read as 1, then the assignment yields 10, then `k` is read as 10: 1 + 10 + 10." }
+      - { lines: "16", text: "`m++` yields 3 and makes `m` 4; `++m` makes it 5 and yields 5; the sum 8 is then stored in `m`." }
+    output: |
+      15 6
+      16 6
+      21 10
+      8
+  - title: "Comparison, logic and bit operators together"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int age = 25;
+              boolean member = false;
+              boolean vip = true;
+
+              System.out.println(vip || member && age > 60);
+              System.out.println((vip || member) && age > 60);
+              System.out.println(age + 5 > 20 == vip);
+              System.out.println(6 & 3 + 1);
+              System.out.println((6 & 3) + 1);
+          }
+      }
+    notes:
+      - { lines: "7", text: "`&&` binds tighter than `||`: `vip || (member && age > 60)`. `vip` is true, so the result is true." }
+      - { lines: "8", text: "With parentheses the `||` is done first, and the result must then also satisfy `age > 60`." }
+      - { lines: "9", text: "Three levels in one line: `+`, then `>`, then `==`. It reads `((age + 5) > 20) == vip`." }
+      - { lines: "10-11", text: "`+` binds tighter than `&`, so line 10 is `6 & 4`, which is 4. Line 11 is `2 + 1`." }
+    output: |
+      true
+      false
+      true
+      4
+      3
+  - title: "Groupings that do not compile"
+    runnable: false
+    code: |
+      int flags = 6;
+      boolean on = flags & 4 != 0;        // error: grouped as flags & (4 != 0) — int & boolean
+      boolean fixed = (flags & 4) != 0;   // fine
+
+      int count = 3;
+      boolean none = !count == 0;         // error: ! is applied to count, an int, before == runs
+      boolean ok = count != 0;            // fine
+
+      int x = 15;
+      boolean inside = 10 < x < 20;       // error: (10 < x) is a boolean and cannot be compared with 20
+    notes:
+      - { lines: "2", text: "Equality is on a higher level than `&`. Every test of a bit needs parentheses around the bit operation." }
+      - { lines: "6", text: "Unary operators bind tighter than all binary operators. Here the compiler catches it; with a boolean variable it would silently test something else than intended." }
+
+useCases:
+  - "Reading any non-trivial expression in existing code without guessing."
+  - "Building messages with `+` where numbers and text are mixed."
+  - "Writing conditions that combine comparisons with `&&` and `||`."
+  - "Reviewing code: spotting an expression whose grouping is not the one its author assumed."
+
+mistakes:
+  - title: "Adding numbers after a string has started"
+    detail: "`\"Total: \" + price + tax` appends `price` and then `tax` as text. `+` is left-associative, and once the left operand is a string every later `+` in the chain is a concatenation."
+    fix: "Parenthesise the arithmetic: `\"Total: \" + (price + tax)`."
+  - title: "Mixing && and || and trusting memory"
+    detail: "`admin || owner && active` is `admin || (owner && active)`. If the intent was \"an active admin or an active owner\", inactive admins now pass."
+    fix: "Put parentheses around every `&&` group that sits next to an `||`, whichever grouping you want."
+  - title: "Testing a bit without parentheses"
+    detail: "`value & MASK == 0` is grouped as `value & (MASK == 0)`, because `==` binds tighter than `&`. For integers it is a compile-time error; for booleans it compiles and computes the wrong thing."
+    fix: "Write `(value & MASK) == 0`."
+  - title: "Believing precedence sets the order of evaluation"
+    detail: "In `i + i++ * 2` the `++` has the highest precedence, so it is tempting to perform it first and read the other `i` afterwards. Java evaluates the left operand of `+` first; the increment happens later."
+    fix: "Keep the two rules apart: precedence and associativity shape the tree, then operands are evaluated left to right. Better, do not read and modify one variable in the same expression."
+  - title: "Assuming parentheses run first"
+    detail: "In `k + (k = 10)` the parenthesised assignment does not happen before the left `k` is read. Parentheses change which operands belong to which operator, nothing else."
+    fix: "If one calculation must happen before another, put it in an earlier statement."
+  - title: "Stacking operators of the same level that do not commute"
+    detail: "`total / count * 100` and `total * 100 / count` are both grouped left to right, and with integers they give different answers: the first one truncates before multiplying."
+    fix: "Decide which operation must happen first and write it first, or use parentheses to make the choice explicit."
+
+bestPractices:
+  - "Know the common levels by heart: unary, multiplicative, additive, relational, equality, `&&`, `||`, assignment."
+  - "Add parentheses whenever a reader might hesitate — especially around bitwise operators, mixed `&&`/`||`, and arithmetic inside string concatenation."
+  - "Do not add parentheses that state the obvious: `(a * b) + c` is noise for anyone who knows arithmetic."
+  - "Change a variable at most once per statement, and never in an expression that also reads it."
+  - "Break a long expression into named intermediate variables. A good name explains more than any amount of parentheses."
+  - "Multiply before dividing in integer arithmetic when the intermediate result cannot overflow."
+
+comparison:
+  title: "Precedence levels, highest first"
+  columns: ["Level", "Operators", "Ties are resolved"]
+  rows:
+    - ["1 — postfix", "`x++` `x--`", "Left to right"]
+    - ["2 — unary and cast", "`++x` `--x` `+x` `-x` `!` `~` `(type)`", "Right to left"]
+    - ["3 — multiplicative", "`*` `/` `%`", "Left to right"]
+    - ["4 — additive", "`+` `-` (also string concatenation)", "Left to right"]
+    - ["5 — shift", "`<<` `>>` `>>>`", "Left to right"]
+    - ["6 — relational", "`<` `<=` `>` `>=` `instanceof`", "Left to right"]
+    - ["7 — equality", "`==` `!=`", "Left to right"]
+    - ["8, 9, 10 — bitwise and logical", "`&`, then `^`, then `|` (three separate levels, in this order)", "Left to right"]
+    - ["11, 12 — conditional and, or", "`&&`, then `||` (two separate levels)", "Left to right"]
+    - ["13, 14 — conditional, assignment", "`? :`, then `=` `+=` `-=` `*=` `/=` `%=` and the other compound forms", "Right to left"]
+
+interview:
+  - q: "What is the difference between precedence, associativity and order of evaluation?"
+    a: "Precedence decides which of two different operators binds its operands first, for example `*` before `+`. Associativity decides the grouping when adjacent operators have the same precedence: left to right for most binary operators, right to left for assignment, the conditional operator and unary operators. Order of evaluation is a run-time rule: Java evaluates the operands of an operator left to right, fully evaluating the left operand before the right one, regardless of precedence."
+  - q: "What does `System.out.println(1 + 2 + \"3\" + 4 + 5);` print?"
+    a: "`3345`. `+` is left-associative. `1 + 2` is integer addition, 3. `3 + \"3\"` is concatenation, `\"33\"`, and from then on the left operand is a string, so 4 and 5 are appended as text."
+  - q: "With `int i = 5;`, what is the value of `i + i++ * 2`, and what is `i` afterwards?"
+    a: "15, and `i` is 6. The left operand `i` is evaluated first and yields 5. Then `i++` yields 5 and increments `i` to 6, the multiplication gives 10, and 5 + 10 is 15."
+  - q: "How is `a || b && c` grouped?"
+    a: "As `a || (b && c)`, because `&&` has higher precedence than `||`. Short-circuiting still applies: if `a` is true, neither `b` nor `c` is evaluated."
+  - q: "Is `i = i++ + ++i` undefined behaviour in Java, as it is in C?"
+    a: "No. Java specifies left-to-right operand evaluation, so the result is fully defined: for `i` starting at 3, `i++` yields 3 (i becomes 4), `++i` yields 5, and 8 is assigned. It is still poor style, because the reader has to trace it."
+  - q: "Why does `x = y = z` assign `z` to both variables?"
+    a: "Assignment is right-associative, so it is `x = (y = z)`. The inner assignment stores `z` in `y` and has that value as its result, which is then stored in `x`."
+
+exercise:
+  title: "Parentheses only"
+  prompt: |
+    The three print statements currently produce `10`, `1` and `sum: 84`. Add **parentheses and nothing else** — no new operators, no changed numbers or names — so that the program prints the expected output.
+
+    Work out on paper how each line is grouped now, and which grouping gives the wanted value, before you run it.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int a = 8;
+            int b = 4;
+            int c = 2;
+
+            System.out.println(a + b / c);
+            System.out.println(a - b - c - 1);
+            System.out.println("sum: " + a + b);
+        }
+    }
+  expectedOutput: |
+    6
+    7
+    sum: 12
+  hints:
+    - "Line 1: the addition has to happen before the division."
+    - "Line 2: subtraction groups from the left. Which part must become a single unit so that only 1 is subtracted from `a`?"
+    - "Line 3: the two numbers must be added before the string gets involved."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(10 - 4 - 3);
+              System.out.println(2 + 3 * 2 - 8 / 4);
+          }
+      }
+    options:
+      - "3 and 6"
+      - "9 and 6"
+      - "3 and 0"
+      - "9 and 8"
+    answer: 0
+    explain: "Subtraction is left-associative: (10 - 4) - 3 is 3, not 10 - (4 - 3). In the second line `*` and `/` bind first, giving 2 + 6 - 2, and the rest goes left to right: 6."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int i = 3;
+              int r = i++ + i * 2;
+              System.out.println(r + " " + i);
+          }
+      }
+    options:
+      - "9 4"
+      - "11 4"
+      - "10 4"
+      - "11 3"
+    answer: 1
+    explain: "Operands are evaluated left to right. `i++` yields 3 and makes `i` 4. The right operand `i * 2` is evaluated afterwards and sees 4, giving 8. 3 + 8 is 11. The answer 9 comes from wrongly using the old value of `i` on the right."
+  - type: mcq
+    prompt: "What does operator precedence determine?"
+    options:
+      - "The order in which the operands are evaluated while the program runs"
+      - "How operands are grouped with operators when different operators appear in one expression"
+      - "Whether the expression is evaluated at compile time or at run time"
+      - "The type of the expression's result"
+    answer: 1
+    explain: "Precedence is about grouping — the shape of the expression tree. The run-time order of operand evaluation is a separate rule and is always left to right in Java."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(1 + 2 + "3" + 4 + 5);
+          }
+      }
+    options:
+      - "12345"
+      - "3345"
+      - "339"
+      - "15"
+    answer: 1
+    explain: "`+` groups from the left. `1 + 2` is the number 3; adding the string `\"3\"` gives `\"33\"`; after that every `+` is concatenation, so 4 and 5 are appended, not added. `339` would need parentheses around `4 + 5`."
+  - type: mcq
+    prompt: "Which expression has the same meaning as `x > 5 || y > 5 && z > 5`?"
+    options:
+      - "`(x > 5 || y > 5) && z > 5`"
+      - "`x > 5 || (y > 5 && z > 5)`"
+      - "`x > (5 || y) > (5 && z) > 5`"
+      - "It depends on the values of x, y and z"
+    answer: 1
+    explain: "Comparisons bind tighter than both logical operators, and `&&` binds tighter than `||`. Grouping never depends on run-time values; only whether the right-hand operands are actually evaluated does."
+
+related: [arithmetic-operators, increment-and-decrement, logical-operators, bitwise-and-shift-operators, expressions-and-statements, if-else]
+references:
+  - { label: "Expressions, including evaluation order (§15.7) — The Java Language Specification, chapter 15", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html" }
+  - { label: "All the operators — dev.java", url: "https://dev.java/learn/language-basics/all-operators/" }
+  - { label: "Expressions, statements and blocks — dev.java", url: "https://dev.java/learn/language-basics/expressions-statements-blocks/" }

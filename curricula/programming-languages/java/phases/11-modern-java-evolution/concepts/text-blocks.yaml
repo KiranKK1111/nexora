@@ -1,0 +1,15 @@
+id: "text-blocks"
+title: "Text blocks"
+summary: "Write multi-line strings as they look, between triple quotes, without `\\n` and concatenation. Text blocks were previews in Java 13 and 14 and final in Java 15; the rules for indentation stripping are the part to learn."
+classification: "modern"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Write a text block for JSON, SQL or HTML and predict the exact resulting string."
+  - "Explain how incidental indentation is removed and how the closing delimiter controls it."
+  - "Use the `\\` line continuation and `\\s` escapes."
+  - "Fill in values with `formatted`, and state that string templates were a preview that was withdrawn, not a standard feature."
+prerequisites: []
+covers:
+  - "r11.java-15-16-records-and-pattern-matching-evolution"

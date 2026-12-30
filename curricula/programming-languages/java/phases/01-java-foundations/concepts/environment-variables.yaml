@@ -1,0 +1,448 @@
+id: environment-variables
+title: "Environment variables: PATH and JAVA_HOME"
+summary: "Follow the terminal as it hunts for the `java` command through the directories on PATH, see why the wrong version can answer, and set PATH and JAVA_HOME correctly on Windows, macOS and Linux."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Explain what an environment variable is and how a program receives it."
+  - "Trace how a terminal uses PATH to find the `java` and `javac` commands."
+  - "Set JAVA_HOME and PATH on Windows, macOS and Linux, for one session and permanently."
+  - "Diagnose a command that is not found and a wrong version that answers."
+  - "Read an environment variable from a Java program."
+prerequisites: [installing-java]
+covers:
+  - r01.environment-variables
+
+why: |
+  Installing a JDK copies files to a directory. It does not, by itself, tell your terminal that typing `java` should run the program in that directory. The link between the word you type and the file that runs is a setting called **PATH**, and when it is missing or in the wrong order you get the two classic beginner problems: "command not found", and a Java version you did not expect.
+
+  A second setting, **JAVA_HOME**, is how other tools — build tools, IDEs, servers — find your JDK. Both are **environment variables**. Ten minutes spent understanding them saves hours of reinstalling things that were never broken.
+
+analogy: |
+  You ask a colleague to "fetch the stapler". They do not search the whole building. They check a fixed list of places in order — their desk, the supply shelf, the print room — and bring back the first stapler they find. If an old, broken stapler sits on the desk, that is the one you get, however good the one in the print room is.
+
+  PATH is that list of places. The command name is the stapler. Order decides which one you get.
+
+explain:
+  beginner: |
+    An **environment variable** is a named setting kept by your operating system, such as `PATH` or `JAVA_HOME`. Every program you start receives a copy of them.
+
+    **PATH** is a list of folders. When you type a command such as `java`, the terminal looks in each folder on the list, in order, for a program with that name, and runs the first one it finds. If no folder contains it, you get an error: `'java' is not recognized…` on Windows, `command not found` on macOS and Linux.
+
+    So for `java` and `javac` to work from any folder, the JDK's **`bin`** folder — the one that contains those programs — must be on PATH.
+
+    **JAVA_HOME** is a single folder: the top folder of your JDK (the one that *contains* `bin`). The `java` command itself does not need it, but many tools you will use later look for it.
+
+    To check what you have, open a new terminal and ask:
+
+    - Windows: `echo %JAVA_HOME%` and `where java`
+    - macOS and Linux: `echo $JAVA_HOME` and `which java`
+  intermediate: |
+    **Setting them permanently.**
+
+    - **Windows.** Open *Edit the system environment variables* from the Start menu, then *Environment Variables*. Create `JAVA_HOME` with the JDK folder as its value (for example a folder under `C:\Program Files\`). Edit `Path` and add the entry `%JAVA_HOME%\bin`, moving it above any other Java entry. Entries are separated by semicolons.
+    - **macOS.** Add two lines to `~/.zshrc`: `export JAVA_HOME=$(/usr/libexec/java_home)` and `export PATH="$JAVA_HOME/bin:$PATH"`.
+    - **Linux.** Add to `~/.bashrc` (or your shell's start-up file): `export JAVA_HOME=/usr/lib/jvm/<your-jdk-folder>` and `export PATH="$JAVA_HOME/bin:$PATH"`. Entries are separated by colons.
+
+    A change applies only to terminals opened afterwards. Open a new window before testing.
+
+    **Setting them for one terminal session only** is useful for trying a different JDK: `set JAVA_HOME=...` in the Windows Command Prompt, `$env:JAVA_HOME = "..."` in PowerShell, `export JAVA_HOME=...` on macOS and Linux. The setting disappears when the window closes.
+
+    **Order matters.** Putting `$JAVA_HOME/bin` at the *front* of PATH makes your chosen JDK win over any older Java elsewhere on the list. Defining PATH in terms of JAVA_HOME means switching JDK is a one-line change.
+
+    **JAVA_HOME points at the JDK's top folder, not at `bin`.** Tools append `/bin/java` themselves; a JAVA_HOME ending in `bin` makes them look for `bin/bin/java`.
+
+    A Java program reads a variable with `System.getenv("NAME")`, which returns `null` if it is not set.
+  advanced: |
+    Environment variables are inherited, not shared. A process receives a **copy** of its parent's environment when it starts; later changes in the parent do not reach it, and a child cannot change its parent's. That is why an open terminal never notices a change made in a settings dialog, and why a variable exported in one terminal is invisible in another. A Java program cannot modify its own environment — `System.getenv()` returns an unmodifiable map — though it can set the environment of a process it launches with `ProcessBuilder`.
+
+    On Windows there are two stored sets, **user** and **system** variables, and a process sees `Path` as the system list followed by the user list. A stale Java entry in the system list therefore beats a correct one in the user list. Some installers also place a small `java` launcher in a shared directory near the front of the system path. `where java` lists every match in search order, which shows the problem immediately.
+
+    On Debian-family Linux, `/usr/bin/java` is a symbolic link managed by the alternatives system (`update-alternatives --config java`); on macOS, `/usr/bin/java` is a stub that locates a JDK through `/usr/libexec/java_home` and honours JAVA_HOME. Version managers such as SDKMAN! work by rewriting PATH and JAVA_HOME for you.
+
+    The JVM itself consults a few variables. `JAVA_TOOL_OPTIONS` is read by every JVM that starts, and `JDK_JAVA_OPTIONS` by the `java` launcher (since Java 9); both prepend command-line options and print a "Picked up…" notice. They are handy in containers and a source of confusion when set by accident. `CLASSPATH` is covered with the classpath; the short advice is to leave it unset.
+
+    Variables are the standard way to hand configuration to a deployed program — database addresses, feature switches — because they can differ per environment without rebuilding. They are visible to every process started by the same user, and to anyone who can inspect the process, so treat secrets passed this way with care.
+
+walkthrough:
+  title: "How the terminal finds java"
+  intro: "This machine has two JDKs installed: an older Java 17 and a newly installed Java 25. Watch which one answers, and why."
+  steps:
+    - title: "You type a command"
+      body: "`java -version` is a request to run a program called `java`. The terminal does not know where that program is. It has only the name."
+      scene:
+        kind: flow
+        nodes:
+          - { id: term, label: "Terminal", sub: "java -version", col: 0, row: 1.5, tone: blue, state: active }
+          - { id: d1, label: "/usr/local/bin", sub: "not searched yet", col: 1, row: 0 }
+          - { id: d2, label: "/usr/bin", sub: "not searched yet", col: 1, row: 1 }
+          - { id: d17, label: "/opt/jdk-17/bin", sub: "not searched yet", col: 1, row: 2 }
+          - { id: d25, label: "/opt/jdk-25/bin", sub: "not searched yet", col: 1, row: 3 }
+          - { id: exe17, label: "java", sub: "from JDK 17", col: 2, row: 2, tone: amber, state: dim }
+          - { id: exe25, label: "java", sub: "from JDK 25", col: 2, row: 3, tone: green, state: dim }
+          - { id: jvm, label: "JVM", sub: "not started", col: 3, row: 2.5, state: dim }
+        edges:
+          - { from: term, to: d1 }
+          - { from: term, to: d2 }
+          - { from: term, to: d17 }
+          - { from: term, to: d25 }
+          - { from: d17, to: exe17, label: "contains" }
+          - { from: d25, to: exe25, label: "contains" }
+    - title: "PATH is a list of directories"
+      body: "The terminal reads the environment variable `PATH`. Here it is `/usr/local/bin:/usr/bin:/opt/jdk-17/bin:/opt/jdk-25/bin` — four directories, separated by colons. They will be searched in exactly this order."
+      metrics:
+        - { label: "Separator", value: ": on macOS and Linux, ; on Windows" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: term, label: "Terminal", sub: "java -version", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: d1, label: "/usr/local/bin", sub: "1st", col: 1, row: 0, state: active }
+          - { id: d2, label: "/usr/bin", sub: "2nd", col: 1, row: 1, state: active }
+          - { id: d17, label: "/opt/jdk-17/bin", sub: "3rd", col: 1, row: 2, state: active }
+          - { id: d25, label: "/opt/jdk-25/bin", sub: "4th", col: 1, row: 3, state: active }
+          - { id: exe17, label: "java", sub: "from JDK 17", col: 2, row: 2, tone: amber, state: dim }
+          - { id: exe25, label: "java", sub: "from JDK 25", col: 2, row: 3, tone: green, state: dim }
+          - { id: jvm, label: "JVM", sub: "not started", col: 3, row: 2.5, state: dim }
+        edges:
+          - { from: term, to: d1 }
+          - { from: term, to: d2 }
+          - { from: term, to: d17 }
+          - { from: term, to: d25 }
+          - { from: d17, to: exe17, label: "contains" }
+          - { from: d25, to: exe25, label: "contains" }
+        groups:
+          - { label: "PATH, searched top to bottom", nodes: [d1, d2, d17, d25], tone: blue }
+    - title: "First directory: nothing called java"
+      body: "The terminal looks in `/usr/local/bin` for a file named `java`. There is none, so it moves on. A miss costs nothing and produces no message."
+      scene:
+        kind: flow
+        nodes:
+          - { id: term, label: "Terminal", sub: "java -version", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: d1, label: "/usr/local/bin", sub: "no java here", col: 1, row: 0, tone: rose, state: active }
+          - { id: d2, label: "/usr/bin", sub: "2nd", col: 1, row: 1 }
+          - { id: d17, label: "/opt/jdk-17/bin", sub: "3rd", col: 1, row: 2 }
+          - { id: d25, label: "/opt/jdk-25/bin", sub: "4th", col: 1, row: 3 }
+          - { id: exe17, label: "java", sub: "from JDK 17", col: 2, row: 2, tone: amber, state: dim }
+          - { id: exe25, label: "java", sub: "from JDK 25", col: 2, row: 3, tone: green, state: dim }
+          - { id: jvm, label: "JVM", sub: "not started", col: 3, row: 2.5, state: dim }
+        edges:
+          - { from: term, to: d1, state: flow }
+          - { from: term, to: d2 }
+          - { from: term, to: d17 }
+          - { from: term, to: d25 }
+          - { from: d17, to: exe17, label: "contains" }
+          - { from: d25, to: exe25, label: "contains" }
+        groups:
+          - { label: "PATH, searched top to bottom", nodes: [d1, d2, d17, d25], tone: blue }
+    - title: "Second directory: still nothing"
+      body: "`/usr/bin` has no `java` either on this machine. Two directories checked, two misses."
+      scene:
+        kind: flow
+        nodes:
+          - { id: term, label: "Terminal", sub: "java -version", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: d1, label: "/usr/local/bin", sub: "no java here", col: 1, row: 0, tone: rose, state: dim }
+          - { id: d2, label: "/usr/bin", sub: "no java here", col: 1, row: 1, tone: rose, state: active }
+          - { id: d17, label: "/opt/jdk-17/bin", sub: "3rd", col: 1, row: 2 }
+          - { id: d25, label: "/opt/jdk-25/bin", sub: "4th", col: 1, row: 3 }
+          - { id: exe17, label: "java", sub: "from JDK 17", col: 2, row: 2, tone: amber, state: dim }
+          - { id: exe25, label: "java", sub: "from JDK 25", col: 2, row: 3, tone: green, state: dim }
+          - { id: jvm, label: "JVM", sub: "not started", col: 3, row: 2.5, state: dim }
+        edges:
+          - { from: term, to: d1, state: done }
+          - { from: term, to: d2, state: flow }
+          - { from: term, to: d17 }
+          - { from: term, to: d25 }
+          - { from: d17, to: exe17, label: "contains" }
+          - { from: d25, to: exe25, label: "contains" }
+        groups:
+          - { label: "PATH, searched top to bottom", nodes: [d1, d2, d17, d25], tone: blue }
+    - title: "Third directory: found — stop"
+      body: "`/opt/jdk-17/bin` contains a program named `java`. The search ends here. The terminal never looks at the fourth directory, so it never learns that a newer `java` exists."
+      callout: { kind: insight, text: "The first match wins. PATH is not searched for the best java, only for the first one." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: term, label: "Terminal", sub: "java -version", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: d1, label: "/usr/local/bin", sub: "no java here", col: 1, row: 0, tone: rose, state: dim }
+          - { id: d2, label: "/usr/bin", sub: "no java here", col: 1, row: 1, tone: rose, state: dim }
+          - { id: d17, label: "/opt/jdk-17/bin", sub: "java found", col: 1, row: 2, tone: amber, state: active }
+          - { id: d25, label: "/opt/jdk-25/bin", sub: "never searched", col: 1, row: 3, state: dim }
+          - { id: exe17, label: "java", sub: "from JDK 17", col: 2, row: 2, tone: amber, state: active }
+          - { id: exe25, label: "java", sub: "from JDK 25", col: 2, row: 3, tone: green, state: dim }
+          - { id: jvm, label: "JVM", sub: "not started", col: 3, row: 2.5, state: dim }
+        edges:
+          - { from: term, to: d1, state: done }
+          - { from: term, to: d2, state: done }
+          - { from: term, to: d17, state: flow }
+          - { from: term, to: d25 }
+          - { from: d17, to: exe17, label: "contains", state: active }
+          - { from: d25, to: exe25, label: "contains" }
+        groups:
+          - { label: "PATH, searched top to bottom", nodes: [d1, d2, d17, d25], tone: blue }
+    - title: "The wrong Java answers"
+      body: "That program starts a Java 17 JVM, which reports its version. Nothing is broken: Java 25 is installed correctly. It is simply later on the list than an older Java."
+      output: "openjdk version \"17.0.12\""
+      callout: { kind: warn, text: "Reinstalling Java 25 would change nothing. The fix is the order of PATH." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: term, label: "Terminal", sub: "java -version", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: d1, label: "/usr/local/bin", sub: "no java here", col: 1, row: 0, tone: rose, state: dim }
+          - { id: d2, label: "/usr/bin", sub: "no java here", col: 1, row: 1, tone: rose, state: dim }
+          - { id: d17, label: "/opt/jdk-17/bin", sub: "java found", col: 1, row: 2, tone: amber, state: done }
+          - { id: d25, label: "/opt/jdk-25/bin", sub: "never searched", col: 1, row: 3, state: dim }
+          - { id: exe17, label: "java", sub: "from JDK 17", col: 2, row: 2, tone: amber, state: done }
+          - { id: exe25, label: "java", sub: "from JDK 25", col: 2, row: 3, tone: green, state: dim }
+          - { id: jvm, label: "JVM", sub: "Java 17 running", col: 3, row: 2.5, tone: amber, state: active }
+        edges:
+          - { from: term, to: d1, state: done }
+          - { from: term, to: d2, state: done }
+          - { from: term, to: d17, state: done }
+          - { from: term, to: d25 }
+          - { from: d17, to: exe17, label: "contains", state: done }
+          - { from: d25, to: exe25, label: "contains" }
+          - { from: exe17, to: jvm, label: "starts", state: flow }
+        groups:
+          - { label: "PATH, searched top to bottom", nodes: [d1, d2, d17, d25], tone: blue }
+    - title: "Fix: move the new JDK to the front"
+      body: "Change PATH so that `/opt/jdk-25/bin` comes first. In a new terminal the search now succeeds at the very first directory, and Java 25 answers. The old JDK is still installed and still on the list; it just no longer wins."
+      output: "openjdk version \"25\""
+      scene:
+        kind: flow
+        nodes:
+          - { id: term, label: "Terminal", sub: "java -version", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: d25, label: "/opt/jdk-25/bin", sub: "java found", col: 1, row: 0, tone: green, state: active }
+          - { id: d1, label: "/usr/local/bin", sub: "never searched", col: 1, row: 1, state: dim }
+          - { id: d2, label: "/usr/bin", sub: "never searched", col: 1, row: 2, state: dim }
+          - { id: d17, label: "/opt/jdk-17/bin", sub: "never searched", col: 1, row: 3, state: dim }
+          - { id: exe25, label: "java", sub: "from JDK 25", col: 2, row: 0, tone: green, state: active }
+          - { id: exe17, label: "java", sub: "from JDK 17", col: 2, row: 3, tone: amber, state: dim }
+          - { id: jvm, label: "JVM", sub: "Java 25 running", col: 3, row: 0, tone: green, state: active }
+        edges:
+          - { from: term, to: d25, state: flow }
+          - { from: term, to: d1 }
+          - { from: term, to: d2 }
+          - { from: term, to: d17 }
+          - { from: d25, to: exe25, label: "contains", state: active }
+          - { from: d17, to: exe17, label: "contains" }
+          - { from: exe25, to: jvm, label: "starts", state: flow }
+        groups:
+          - { label: "PATH, searched top to bottom", nodes: [d25, d1, d2, d17], tone: blue }
+    - title: "JAVA_HOME names the JDK itself"
+      body: "`JAVA_HOME` holds one directory: the top of the JDK, `/opt/jdk-25`. Build tools and IDEs read it to find the JDK. Writing the PATH entry as `$JAVA_HOME/bin` ties the two together, so switching JDK means changing a single variable."
+      output: "openjdk version \"25\""
+      callout: { kind: tip, text: "JAVA_HOME is the folder that contains bin — never the bin folder itself." }
+      metrics:
+        - { label: "JAVA_HOME", value: "/opt/jdk-25", tone: green }
+        - { label: "PATH starts with", value: "$JAVA_HOME/bin" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: home, label: "JAVA_HOME", sub: "/opt/jdk-25", col: 0, row: 0, tone: green, state: active }
+          - { id: term, label: "Terminal", sub: "java -version", col: 0, row: 1.5, tone: blue, state: done }
+          - { id: d25, label: "/opt/jdk-25/bin", sub: "$JAVA_HOME/bin", col: 1, row: 0, tone: green, state: active }
+          - { id: d1, label: "/usr/local/bin", sub: "never searched", col: 1, row: 1, state: dim }
+          - { id: d2, label: "/usr/bin", sub: "never searched", col: 1, row: 2, state: dim }
+          - { id: d17, label: "/opt/jdk-17/bin", sub: "never searched", col: 1, row: 3, state: dim }
+          - { id: exe25, label: "java", sub: "from JDK 25", col: 2, row: 0, tone: green, state: done }
+          - { id: exe17, label: "java", sub: "from JDK 17", col: 2, row: 3, tone: amber, state: dim }
+          - { id: jvm, label: "JVM", sub: "Java 25 running", col: 3, row: 0, tone: green, state: done }
+        edges:
+          - { from: home, to: d25, label: "+ /bin", state: active }
+          - { from: term, to: d25, state: done }
+          - { from: term, to: d1 }
+          - { from: term, to: d2 }
+          - { from: term, to: d17 }
+          - { from: d25, to: exe25, label: "contains", state: done }
+          - { from: d17, to: exe17, label: "contains" }
+          - { from: exe25, to: jvm, label: "starts", state: done }
+        groups:
+          - { label: "PATH, searched top to bottom", nodes: [d25, d1, d2, d17], tone: blue }
+
+examples:
+  - title: "Inspecting and setting the variables on macOS and Linux (terminal, not Java)"
+    runnable: false
+    code: |
+      $ echo $JAVA_HOME
+      /opt/jdk-25
+      $ which java
+      /opt/jdk-25/bin/java
+
+      # for this terminal session only
+      $ export JAVA_HOME=/opt/jdk-25
+      $ export PATH="$JAVA_HOME/bin:$PATH"
+    notes:
+      - { lines: "1-2", text: "Print one variable. An empty line means it is not set." }
+      - { lines: "3-4", text: "`which` shows the file that will actually run when you type `java`." }
+      - { lines: "7-8", text: "`export` sets a variable for this terminal and the programs started from it. The new directory goes in front of the existing PATH. Put the same two lines in `~/.zshrc` or `~/.bashrc` to make them permanent." }
+  - title: "The same on Windows (Command Prompt, not Java)"
+    runnable: false
+    code: |
+      C:\> echo %JAVA_HOME%
+      C:\Program Files\Eclipse Adoptium\jdk-25
+      C:\> where java
+      C:\Program Files\Eclipse Adoptium\jdk-25\bin\java.exe
+
+      rem for this window only
+      C:\> set JAVA_HOME=C:\Program Files\Eclipse Adoptium\jdk-25
+      C:\> set PATH=%JAVA_HOME%\bin;%PATH%
+    notes:
+      - { lines: "1-2", text: "Windows wraps variable names in percent signs. The folder shown is only an example; yours is named after your vendor and version." }
+      - { lines: "3-4", text: "`where` lists every `java` on the Path in search order. The first line is the one that runs." }
+      - { lines: "7-8", text: "`set` changes the variable for this window only. For a permanent change use the Environment Variables dialog." }
+  - title: "Reading environment variables from Java"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String javaHome = System.getenv("JAVA_HOME");
+              if (javaHome == null) {
+                  System.out.println("JAVA_HOME is not set");
+              } else {
+                  System.out.println("JAVA_HOME = " + javaHome);
+              }
+              System.out.println("PATH = " + System.getenv("PATH"));
+          }
+      }
+    notes:
+      - { lines: "3", text: "`System.getenv` returns the variable's value as text, or `null` when no such variable exists." }
+      - { lines: "4-8", text: "Always handle the `null` case; never assume a variable is set." }
+      - { lines: "9", text: "The output depends on the machine, so none is shown." }
+  - title: "A variable that does not exist"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String value = System.getenv("NEXORA_NO_SUCH_VARIABLE");
+              System.out.println(value);
+              System.out.println(value == null);
+          }
+      }
+    notes:
+      - { lines: "3-5", text: "No error is raised for a missing variable. You get `null`, and it is your job to check for it." }
+    output: |
+      null
+      true
+
+useCases:
+  - "Making `java`, `javac` and `jshell` available from any folder in a terminal."
+  - "Telling Maven, Gradle, application servers and IDEs which JDK to use through JAVA_HOME."
+  - "Switching between JDK versions for different projects."
+  - "Passing configuration such as addresses and modes to a deployed program without changing its code."
+
+mistakes:
+  - title: "Pointing JAVA_HOME at the bin folder"
+    detail: "Tools build the path to the launcher as JAVA_HOME plus `/bin/java`. If JAVA_HOME already ends in `bin` they look in `bin/bin` and report that JAVA_HOME is invalid."
+    fix: "Set JAVA_HOME to the JDK's top folder, and put `JAVA_HOME/bin` on PATH."
+  - title: "Adding the JDK to the end of PATH"
+    detail: "If an older Java appears earlier on the list, it keeps winning, and `java -version` shows the old version."
+    fix: "Put the JDK's `bin` directory at the front, and confirm with `where java` or `which java`."
+  - title: "Testing in the same terminal window"
+    detail: "A running terminal holds a copy of the environment taken when it started. A change made elsewhere does not reach it."
+    fix: "Open a new terminal after every change."
+  - title: "Using setx to append to Path on Windows"
+    detail: "`setx PATH \"%PATH%;...\"` writes the combined system and user path into the user variable and silently cuts the value off at 1024 characters, which can destroy entries."
+    fix: "Edit Path in the Environment Variables dialog. `setx` is fine for a simple value such as JAVA_HOME."
+  - title: "Assuming java needs JAVA_HOME"
+    detail: "The `java` command works from PATH alone. Setting JAVA_HOME without touching PATH changes nothing in the terminal, which makes people think the setting did not take."
+    fix: "PATH is for the terminal; JAVA_HOME is for tools. Set both, with PATH derived from JAVA_HOME."
+
+bestPractices:
+  - "Define JAVA_HOME once and build the PATH entry from it."
+  - "Keep exactly one Java entry near the front of PATH."
+  - "After any change, verify with `java -version`, `javac -version` and `where java` or `which java` in a new terminal."
+  - "Use a version manager when you regularly work with several JDKs."
+  - "In Java code, treat every environment variable as optional and provide a sensible default."
+
+security: |
+  PATH decides which program runs for a given name. A writable directory early on PATH lets anyone who can write to it replace `java` with something else, so keep PATH entries to directories only trusted users can modify, and never put the current directory at the front. Environment variables are also readable by other processes of the same user and often end up in logs and crash reports, so avoid placing long-lived secrets in them where a dedicated secrets mechanism is available.
+
+comparison:
+  title: "PATH and JAVA_HOME"
+  columns: ["Aspect", "PATH", "JAVA_HOME"]
+  rows:
+    - ["Holds", "A list of directories", "One directory"]
+    - ["Points at", "The JDK's `bin` folder, among others", "The JDK's top folder"]
+    - ["Used by", "The terminal, to find commands", "Build tools, IDEs and servers, to find the JDK"]
+    - ["Needed by `java` itself", "Yes, to be found by name", "No"]
+    - ["If wrong", "Command not found, or the wrong version runs", "Tools report an invalid or missing JDK"]
+
+interview:
+  - q: "What is the PATH environment variable used for?"
+    a: "It lists the directories the operating system's shell searches, in order, for an executable when you type a command name. For Java, the JDK's `bin` directory must be on it so that `java` and `javac` can be run from any location."
+  - q: "What is JAVA_HOME and who uses it?"
+    a: "An environment variable holding the root directory of a JDK installation. The `java` launcher does not require it, but build tools such as Maven and Gradle, application servers and many scripts use it to locate the JDK."
+  - q: "Two JDKs are installed. Which one runs when you type java?"
+    a: "The one whose `bin` directory appears first on PATH. The search stops at the first directory that contains an executable named `java`."
+  - q: "How does a Java program read an environment variable?"
+    a: "With `System.getenv(\"NAME\")`, which returns the value or `null` if the variable is not defined. `System.getenv()` with no argument returns an unmodifiable map of all of them. A program cannot change its own environment."
+
+exercise:
+  title: "Split a PATH the way a terminal does"
+  prompt: |
+    The program holds a PATH value in the macOS and Linux format and is meant to list the directories in search order, one per line. It splits on the wrong separator, so it treats the whole value as a single directory.
+
+    Fix the separator so that the output matches the expected output.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String path = "/opt/jdk-25/bin:/usr/local/bin:/usr/bin";
+            String[] directories = path.split(";");
+            System.out.println("Directories to search: " + directories.length);
+            for (String directory : directories) {
+                System.out.println(directory);
+            }
+        }
+    }
+  expectedOutput: |
+    Directories to search: 3
+    /opt/jdk-25/bin
+    /usr/local/bin
+    /usr/bin
+  hints:
+    - "On macOS and Linux the entries of PATH are separated by a colon. The semicolon is the Windows separator."
+    - "Only the text passed to `split` needs to change."
+
+checkpoint:
+  - type: mcq
+    prompt: "PATH is `/tools/old-java/bin:/tools/new-java/bin` and both directories contain a `java` program. Which one runs when you type `java`?"
+    options:
+      - "The newer version, because the shell compares versions"
+      - "The one in `/tools/old-java/bin`, because it comes first"
+      - "The one in `/tools/new-java/bin`, because later entries override earlier ones"
+      - "Neither: the shell reports an ambiguity"
+    answer: 1
+    explain: "The shell searches PATH from left to right and runs the first match. It knows nothing about versions, and later entries never override earlier ones."
+  - type: mcq
+    prompt: "Which value is correct for JAVA_HOME?"
+    options:
+      - "The full path of the `java` executable"
+      - "The JDK's `bin` directory"
+      - "The JDK's top-level directory, the one that contains `bin`"
+      - "The folder where your `.java` files are"
+    answer: 2
+    explain: "Tools append `bin/java` to JAVA_HOME themselves. Pointing it at `bin` or at the executable is the most common way to get an invalid JAVA_HOME error."
+  - type: predict
+    prompt: "No variable called `SHOP_MODE` is set. What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String mode = System.getenv("SHOP_MODE");
+              System.out.println("Mode: " + mode);
+          }
+      }
+    options:
+      - "`Mode: `"
+      - "`Mode: null`"
+      - "It throws an exception"
+      - "It does not compile"
+    answer: 1
+    explain: "`System.getenv` returns `null` for a missing variable, and joining `null` to text produces the four letters `null`. No exception is thrown here — which is exactly why you should check for `null` before using the value."
+
+related: [installing-java, classpath-basics, system-properties, ide-setup]
+references:
+  - { label: "System.getenv — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/System.html" }
+  - { label: "java — the launcher, including JDK_JAVA_OPTIONS (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" }
+  - { label: "Getting started with Java — dev.java", url: "https://dev.java/learn/getting-started/" }

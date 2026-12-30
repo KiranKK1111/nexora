@@ -1,0 +1,17 @@
+id: "code-quality"
+title: "Code quality"
+summary: "Quality is what makes the next change cheap. Agree a style and let a formatter enforce it, review changes with a purpose, measure coverage with JaCoCo without worshipping the number, and keep technical debt visible."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Automate formatting so that reviews discuss design instead of whitespace."
+  - "Give and act on code review comments that concern correctness, clarity and risk."
+  - "Generate a coverage report and interpret line and branch coverage."
+  - "Describe technical debt in terms of the future work it makes slower."
+prerequisites:
+  - "clean-code"
+  - "unit-testing"
+covers:
+  - "r12.code-quality"

@@ -1,0 +1,415 @@
+id: java-program-structure
+title: "Structure of a Java program"
+summary: "Take a small source file apart layer by layer — package, import, class, field, method, statement — and see which part sits inside which, and the order they must come in."
+classification: core
+difficulty: beginner
+minutes: 18
+status: interactive
+objectives:
+  - "Name every part of a small source file and say what it is for."
+  - "State the required order of the package declaration, imports and type declarations."
+  - "Explain what may appear directly inside a class and what must be inside a method."
+  - "Describe the roles of braces, semicolons, whitespace and letter case."
+prerequisites: [compile-and-run]
+covers:
+  - r01.java-programming-structure
+
+why: |
+  A first Java program looks like a wall of punctuation: `public class`, `static void`, braces inside braces. Beginners often copy it as a magic incantation and put their own code "somewhere in the middle". That works until the first error message says `class, interface, enum, or record expected` and there is no way to tell what it wants.
+
+  The structure is not arbitrary. A source file is a set of nested boxes, each with a clear job, and each kind of thing is only allowed in one kind of box. Once you can see the boxes, error messages about structure become obvious, and every Java file you ever open — however large — has the same shape as the one in this lesson.
+
+analogy: |
+  Think of a printed letter. At the top is the **sender's address** (the package: where this class belongs). Below it, a line of **references** to other documents (imports: names borrowed from elsewhere). Then the **body**, divided into titled **sections** (methods), each made of **sentences** (statements) that end with a full stop (the semicolon).
+
+  You would not put a sentence above the address, or a section inside a sentence. Java has the same sense of order, and its compiler enforces it.
+
+explain:
+  beginner: |
+    A Java program is made of parts nested inside one another, like boxes.
+
+    - The outermost box is the **file**, for example `Main.java`.
+    - Inside the file is a **class**. A class is a named container for code: `public class Main { ... }`.
+    - Inside the class are **methods**. A method is a named list of instructions: `main` is one.
+    - Inside a method are **statements**. A statement is one instruction, such as `System.out.println("Hi");`.
+
+    Two symbols hold it together. **Curly braces** `{ }` mark where a box starts and ends, and every opening brace needs a closing one. A **semicolon** `;` ends each statement, the way a full stop ends a sentence.
+
+    Two more rules save beginners a lot of trouble. Java is **case-sensitive**: `Main`, `main` and `MAIN` are three different names, and `system.out.println` does not work. And spaces and line breaks are for people, not for the compiler: indenting your code makes the boxes visible, so do it consistently.
+
+    Instructions cannot float freely. A statement such as a `println` must be inside a method, and a method must be inside a class.
+  intermediate: |
+    A source file has up to three sections, always in this order.
+
+    - **Package declaration** (optional, at most one): `package com.nexora.hello;`. It says which package — which named group — the file's classes belong to. Without it they are in the *unnamed package*, which is acceptable only for small experiments.
+    - **Import declarations** (any number): `import java.time.LocalDate;`. An import lets you write the short name `LocalDate` instead of the full `java.time.LocalDate`. It copies nothing and loads nothing; it is only an abbreviation. Everything in `java.lang` — `String`, `System`, `Math` — is available without an import.
+    - **Type declarations** (usually one): a class, or an interface, enum or record.
+
+    Directly inside a class you may write **members**:
+
+    - **Fields** — variables that belong to the class: `static final String LANGUAGE = "Java";`
+    - **Methods** — named blocks of statements with a return type and parameters.
+    - **Constructors**, **initialiser blocks** and **nested types**, which later lessons cover.
+
+    Inside a method you write **statements**: declarations of local variables, assignments, method calls, `if`, loops, `return`. Statements run from top to bottom.
+
+    The order of members inside a class does not affect what the program does. `main` can call a method that is written below it. Execution always begins at `main`, wherever it sits in the file.
+  advanced: |
+    The Java Language Specification calls a source file a **compilation unit** and defines its grammar exactly: an optional package declaration, then import declarations, then top-level class and interface declarations. A file named `module-info.java` holds a different kind of unit, a module declaration.
+
+    Before any of that, the compiler turns characters into **tokens**: identifiers, keywords, literals, separators (`( ) { } [ ] ; , .`) and operators. Whitespace and comments only separate tokens and are then discarded, which is why layout carries no meaning. The compiler takes the longest token it can at each point, the reason `a+++b` is read as `a++ + b`.
+
+    Imports come in four forms: a single type (`import java.util.List;`), a whole package on demand (`import java.util.*;`), and static versions of both for static members. On-demand imports do not include subpackages and cost nothing at run time; class files always contain fully qualified names. When two imports could supply the same simple name, a single-type import wins over an on-demand one, and a real ambiguity is a compile error only if the name is used. Java 25 adds **module import declarations** — `import module java.base;` — which import every package a module exports.
+
+    Java 25 also allows a **compact source file**: a file with methods and fields but no class declaration. The compiler supplies an unnamed top-level class around them and automatically imports the `java.base` module, so a complete program can be a single `void main()` method. The nested-box structure still exists; one layer is written for you. Compact source files are meant for small programs and for learning, cannot be referred to by name from other classes, and need Java 25, so this roadmap's runnable examples use the explicit form that also works on Java 21.
+
+    Within a class, textual order matters in one place: field initialisers and initialiser blocks run top to bottom, and a field may not be read by simple name in an initialiser that appears before its declaration.
+
+walkthrough:
+  title: "Opening the boxes of a source file"
+  intro: "Each step adds one layer. The frames show what is inside what."
+  code: |
+    package com.nexora.hello;
+
+    import java.time.LocalDate;
+
+    public class Main {
+        static final String LANGUAGE = "Java";
+
+        public static void main(String[] args) {
+            LocalDate launch = LocalDate.of(1995, 5, 23);
+            System.out.println(describe(launch));
+        }
+
+        static String describe(LocalDate date) {
+            return LANGUAGE + " was announced on " + date;
+        }
+    }
+  steps:
+    - title: "One file, one compilation unit"
+      body: "Everything here is the text of a single file, `Main.java`. The compiler treats a file as one unit: it reads it from top to bottom and expects its sections in a fixed order."
+      scene:
+        kind: flow
+        nodes:
+          - { id: pkg, label: "package", sub: "com.nexora.hello", col: 0, row: 0, state: dim }
+          - { id: imp, label: "import", sub: "java.time.LocalDate", col: 3, row: 0, state: dim }
+          - { id: field, label: "field", sub: "LANGUAGE", col: 0.5, row: 1, state: dim }
+          - { id: s1, label: "statement", sub: "create a date", col: 1, row: 2, state: dim }
+          - { id: s2, label: "statement", sub: "print the description", col: 2, row: 2, state: dim }
+          - { id: desc, label: "method", sub: "describe(date)", col: 2.5, row: 3, state: dim }
+        groups:
+          - { label: "Main.java", nodes: [pkg, imp, field, s1, s2, desc], tone: blue }
+    - title: "First line: the package"
+      body: "`package com.nexora.hello;` states which named group this file's classes belong to. If present, it must be the first thing in the file other than comments. A full name such as `com.nexora.hello.Main` keeps your `Main` apart from everyone else's."
+      lines: [1]
+      scene:
+        kind: flow
+        nodes:
+          - { id: pkg, label: "package", sub: "com.nexora.hello", col: 0, row: 0, tone: cyan, state: active }
+          - { id: imp, label: "import", sub: "java.time.LocalDate", col: 3, row: 0, state: dim }
+          - { id: field, label: "field", sub: "LANGUAGE", col: 0.5, row: 1, state: dim }
+          - { id: s1, label: "statement", sub: "create a date", col: 1, row: 2, state: dim }
+          - { id: s2, label: "statement", sub: "print the description", col: 2, row: 2, state: dim }
+          - { id: desc, label: "method", sub: "describe(date)", col: 2.5, row: 3, state: dim }
+        groups:
+          - { label: "Main.java", nodes: [pkg, imp, field, s1, s2, desc], tone: blue }
+    - title: "Next: imports"
+      body: "`import java.time.LocalDate;` lets the rest of the file say `LocalDate` instead of the full name. It is an abbreviation only — nothing is copied into your file. Imports go after the package line and before any class."
+      lines: [3]
+      callout: { kind: tip, text: "`String` and `System` need no import. Everything in the package `java.lang` is always available." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: pkg, label: "package", sub: "com.nexora.hello", col: 0, row: 0, tone: cyan, state: done }
+          - { id: imp, label: "import", sub: "java.time.LocalDate", col: 3, row: 0, tone: cyan, state: active }
+          - { id: field, label: "field", sub: "LANGUAGE", col: 0.5, row: 1, state: dim }
+          - { id: s1, label: "statement", sub: "create a date", col: 1, row: 2, state: dim }
+          - { id: s2, label: "statement", sub: "print the description", col: 2, row: 2, state: dim }
+          - { id: desc, label: "method", sub: "describe(date)", col: 2.5, row: 3, state: dim }
+        groups:
+          - { label: "Main.java", nodes: [pkg, imp, field, s1, s2, desc], tone: blue }
+    - title: "The class: a named container"
+      body: "`public class Main {` opens the class and the last `}` in the file closes it. Everything between those braces belongs to `Main`. All executable Java code lives inside some class."
+      lines: [5, 16]
+      scene:
+        kind: flow
+        nodes:
+          - { id: pkg, label: "package", sub: "com.nexora.hello", col: 0, row: 0, tone: cyan, state: done }
+          - { id: imp, label: "import", sub: "java.time.LocalDate", col: 3, row: 0, tone: cyan, state: done }
+          - { id: field, label: "field", sub: "LANGUAGE", col: 0.5, row: 1 }
+          - { id: s1, label: "statement", sub: "create a date", col: 1, row: 2 }
+          - { id: s2, label: "statement", sub: "print the description", col: 2, row: 2 }
+          - { id: desc, label: "method", sub: "describe(date)", col: 2.5, row: 3 }
+        groups:
+          - { label: "Main.java", nodes: [pkg, imp, field, s1, s2, desc], tone: blue }
+          - { label: "class Main", nodes: [field, s1, s2, desc], tone: violet }
+    - title: "A field: data that belongs to the class"
+      body: "`static final String LANGUAGE = \"Java\";` is declared directly inside the class, outside any method. That makes it a **field**: every method of the class can use it."
+      lines: [6]
+      scene:
+        kind: flow
+        nodes:
+          - { id: pkg, label: "package", sub: "com.nexora.hello", col: 0, row: 0, tone: cyan, state: done }
+          - { id: imp, label: "import", sub: "java.time.LocalDate", col: 3, row: 0, tone: cyan, state: done }
+          - { id: field, label: "field", sub: "LANGUAGE", col: 0.5, row: 1, tone: amber, state: active }
+          - { id: s1, label: "statement", sub: "create a date", col: 1, row: 2 }
+          - { id: s2, label: "statement", sub: "print the description", col: 2, row: 2 }
+          - { id: desc, label: "method", sub: "describe(date)", col: 2.5, row: 3 }
+        groups:
+          - { label: "Main.java", nodes: [pkg, imp, field, s1, s2, desc], tone: blue }
+          - { label: "class Main", nodes: [field, s1, s2, desc], tone: violet }
+    - title: "The main method: a box inside the box"
+      body: "`public static void main(String[] args) {` opens a method, and its own closing brace ends it. A method is a named list of instructions. This particular one, `main`, is where the JVM starts."
+      lines: [8, 11]
+      scene:
+        kind: flow
+        nodes:
+          - { id: pkg, label: "package", sub: "com.nexora.hello", col: 0, row: 0, tone: cyan, state: done }
+          - { id: imp, label: "import", sub: "java.time.LocalDate", col: 3, row: 0, tone: cyan, state: done }
+          - { id: field, label: "field", sub: "LANGUAGE", col: 0.5, row: 1, tone: amber, state: done }
+          - { id: s1, label: "statement", sub: "create a date", col: 1, row: 2 }
+          - { id: s2, label: "statement", sub: "print the description", col: 2, row: 2 }
+          - { id: desc, label: "method", sub: "describe(date)", col: 2.5, row: 3 }
+        groups:
+          - { label: "Main.java", nodes: [pkg, imp, field, s1, s2, desc], tone: blue }
+          - { label: "class Main", nodes: [field, s1, s2, desc], tone: violet }
+          - { label: "method main", nodes: [s1, s2], tone: green }
+    - title: "Statements: the actual instructions"
+      body: "Inside `main` are two **statements**, each ending in a semicolon. The first creates a date and stores it in a local variable; the second prints. Statements are only allowed inside a method — put one directly in the class and the compiler rejects the file."
+      lines: [9, 10]
+      callout: { kind: warn, text: "A `println` written between methods, directly inside the class, is the classic structural error." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: pkg, label: "package", sub: "com.nexora.hello", col: 0, row: 0, tone: cyan, state: done }
+          - { id: imp, label: "import", sub: "java.time.LocalDate", col: 3, row: 0, tone: cyan, state: done }
+          - { id: field, label: "field", sub: "LANGUAGE", col: 0.5, row: 1, tone: amber, state: done }
+          - { id: s1, label: "statement", sub: "create a date", col: 1, row: 2, tone: green, state: active }
+          - { id: s2, label: "statement", sub: "print the description", col: 2, row: 2, tone: green, state: active }
+          - { id: desc, label: "method", sub: "describe(date)", col: 2.5, row: 3 }
+        edges:
+          - { from: s1, to: s2, label: "then" }
+        groups:
+          - { label: "Main.java", nodes: [pkg, imp, field, s1, s2, desc], tone: blue }
+          - { label: "class Main", nodes: [field, s1, s2, desc], tone: violet }
+          - { label: "method main", nodes: [s1, s2], tone: green }
+    - title: "A second method, written below"
+      body: "`describe` is another member of the class, a sibling of `main`. It is written after `main` yet `main` can call it: the order of methods inside a class does not matter to the compiler."
+      lines: [13, 14, 15]
+      scene:
+        kind: flow
+        nodes:
+          - { id: pkg, label: "package", sub: "com.nexora.hello", col: 0, row: 0, tone: cyan, state: done }
+          - { id: imp, label: "import", sub: "java.time.LocalDate", col: 3, row: 0, tone: cyan, state: done }
+          - { id: field, label: "field", sub: "LANGUAGE", col: 0.5, row: 1, tone: amber, state: done }
+          - { id: s1, label: "statement", sub: "create a date", col: 1, row: 2, tone: green, state: done }
+          - { id: s2, label: "statement", sub: "print the description", col: 2, row: 2, tone: green, state: done }
+          - { id: desc, label: "method", sub: "describe(date)", col: 2.5, row: 3, tone: amber, state: active }
+        edges:
+          - { from: s1, to: s2, label: "then" }
+          - { from: s2, to: desc, label: "calls" }
+        groups:
+          - { label: "Main.java", nodes: [pkg, imp, field, s1, s2, desc], tone: blue }
+          - { label: "class Main", nodes: [field, s1, s2, desc], tone: violet }
+          - { label: "method main", nodes: [s1, s2], tone: green }
+    - title: "Running it follows the calls, not the page"
+      body: "The JVM starts at `main`. The first statement creates the date; the second calls `describe`, which builds the text using the field `LANGUAGE` and hands it back to be printed. Structure says where code lives; execution follows the calls."
+      lines: [9, 10, 14]
+      output: "Java was announced on 1995-05-23"
+      callout: { kind: insight, text: "File contains class, class contains members, methods contain statements. Every Java file has this shape." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: pkg, label: "package", sub: "com.nexora.hello", col: 0, row: 0, tone: cyan, state: done }
+          - { id: imp, label: "import", sub: "java.time.LocalDate", col: 3, row: 0, tone: cyan, state: done }
+          - { id: field, label: "field", sub: "LANGUAGE", col: 0.5, row: 1, tone: amber, state: done }
+          - { id: s1, label: "statement", sub: "create a date", col: 1, row: 2, tone: green, state: done }
+          - { id: s2, label: "statement", sub: "print the description", col: 2, row: 2, tone: green, state: active }
+          - { id: desc, label: "method", sub: "describe(date)", col: 2.5, row: 3, tone: amber, state: active }
+        edges:
+          - { from: s1, to: s2, label: "then", state: done }
+          - { from: s2, to: desc, label: "calls", state: flow }
+        groups:
+          - { label: "Main.java", nodes: [pkg, imp, field, s1, s2, desc], tone: blue }
+          - { label: "class Main", nodes: [field, s1, s2, desc], tone: violet }
+          - { label: "method main", nodes: [s1, s2], tone: green }
+
+examples:
+  - title: "The walkthrough program, ready to run"
+    runnable: true
+    code: |
+      import java.time.LocalDate;
+
+      public class Main {
+          static final String LANGUAGE = "Java";
+
+          public static void main(String[] args) {
+              LocalDate launch = LocalDate.of(1995, 5, 23);
+              System.out.println(describe(launch));
+          }
+
+          static String describe(LocalDate date) {
+              return LANGUAGE + " was announced on " + date;
+          }
+      }
+    notes:
+      - { lines: "1", text: "No package line here: the class is in the unnamed package, which is fine for a single-file experiment and is what the Coding Lab expects." }
+      - { lines: "3", text: "The class. Its closing brace is the last line of the file." }
+      - { lines: "4", text: "A field: declared inside the class but outside every method." }
+      - { lines: "6-9", text: "The `main` method and its two statements." }
+      - { lines: "11-13", text: "A second method. `return` hands a value back to whoever called it." }
+    output: |
+      Java was announced on 1995-05-23
+  - title: "Sections in the wrong order"
+    runnable: false
+    code: |
+      import java.time.LocalDate;
+
+      package com.nexora.hello;
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(LocalDate.of(1995, 5, 23));
+          }
+      }
+    notes:
+      - { lines: "3", text: "The package declaration must come before the imports. Here the compiler has already moved past that point, so it reports `class, interface, enum, or record expected`: after imports, only a type declaration may follow." }
+  - title: "A statement outside any method"
+    runnable: false
+    code: |
+      public class Main {
+          System.out.println("This line is in the wrong box");
+
+          public static void main(String[] args) {
+              System.out.println("Hello");
+          }
+      }
+    notes:
+      - { lines: "2", text: "Directly inside a class only members are allowed: fields, methods, constructors, nested types. A method call is a statement and must be inside a method, so this file does not compile." }
+  - title: "Layout is for people: the same program on one line"
+    runnable: true
+    code: |
+      public class Main { public static void main(String[] args) { System.out.println("Layout is for people"); } }
+    notes:
+      - { lines: "1", text: "The compiler ignores line breaks and indentation, so this is a valid program. It is also unreadable, which is why nobody writes it this way." }
+    output: |
+      Layout is for people
+  - title: "Java 25 only: a compact source file"
+    runnable: false
+    code: |
+      void main() {
+          IO.println("Hello from a compact source file");
+      }
+    notes:
+      - { lines: "1", text: "No class declaration. From Java 25 the compiler wraps the file's methods in an unnamed class for you, and `main` needs neither `public static` nor parameters." }
+      - { lines: "2", text: "`IO.println` is a Java 25 shortcut for printing a line. This file does not compile on Java 21, so the roadmap's runnable examples keep the explicit class." }
+
+useCases:
+  - "Reading any Java file: locating the package, the imports, the class and its members at a glance."
+  - "Decoding structural compiler errors such as a missing brace or a statement in the wrong place."
+  - "Organising your own code: deciding what is a field, what is a method and what stays local to a method."
+
+mistakes:
+  - title: "Unbalanced braces"
+    detail: "A missing `}` makes the compiler think a method or class never ended. The error — often `reached end of file while parsing` — is reported at the end of the file, far from the real mistake."
+    fix: "Indent consistently so that each closing brace lines up with the line that opened its block, and let your editor highlight matching braces."
+  - title: "Writing statements directly inside the class"
+    detail: "A call such as `System.out.println(...)` placed between methods is not a member declaration, and the compiler rejects it with a confusing message about an identifier being expected."
+    fix: "Move the statement into a method, usually `main`."
+  - title: "Getting letter case wrong"
+    detail: "`string`, `system.out.println` and `Public` are not the names Java knows. The compiler reports that it cannot find a symbol."
+    fix: "Copy names exactly: `String`, `System`, lower-case keywords. Class names start with a capital letter; keywords never do."
+  - title: "Thinking an import includes code"
+    detail: "Coming from other languages, people expect `import` to load or copy a library. It only shortens names; the class must still be available when the program is compiled and run."
+    fix: "Read `import a.b.C;` as: in this file, `C` means `a.b.C`."
+  - title: "Forgetting semicolons, or adding them where a block follows"
+    detail: "A statement without `;` does not compile. The opposite slip, `public static void main(String[] args);` with a semicolon before the brace, also fails: the method has no body."
+    fix: "Statements end with a semicolon. Lines that open a block end with `{`."
+
+bestPractices:
+  - "Indent one level (four spaces) for each level of nesting so that the structure is visible."
+  - "Keep the conventional order inside a class: fields first, then constructors, then methods."
+  - "Put every real project's classes in a named package; reserve the unnamed package for experiments."
+  - "Import the specific classes you use instead of whole packages with `*`."
+  - "Type the closing brace as soon as you type the opening one, then fill in the middle."
+
+interview:
+  - q: "What is the structure of a Java source file?"
+    a: "An optional package declaration first, then zero or more import declarations, then one or more top-level type declarations — classes, interfaces, enums, records or annotation types. Inside a class are its members: fields, methods, constructors, initialiser blocks and nested types. Statements appear only inside methods, constructors and initialiser blocks."
+  - q: "What does an import declaration do?"
+    a: "It allows a type, or a static member, to be referred to by its simple name in that file. It has no run-time effect and does not include any code: the compiled class file always uses fully qualified names. Types in `java.lang` and in the file's own package need no import."
+  - q: "Can a Java file have more than one package declaration, or imports after a class?"
+    a: "No. At most one package declaration is allowed and it must precede everything except comments; imports must precede all type declarations."
+  - q: "Does the order of methods in a class matter?"
+    a: "Not to the compiler or the JVM: a method can call another declared later in the class. Order is a readability convention. The order of field initialisers does matter, because they run from top to bottom."
+  - q: "What is a compact source file?"
+    a: "A Java 25 feature in which a source file contains methods and fields without an enclosing class declaration. The compiler supplies an unnamed class and imports the `java.base` module automatically, so a small program can be just a `void main()` method."
+
+exercise:
+  title: "Put the statement in the right box"
+  prompt: |
+    This file does not compile. One statement has been written directly inside the class instead of inside a method.
+
+    Move it to where it belongs so that the program prints the expected output. Do not change the text being printed.
+  starter: |
+    public class Main {
+        static final String COURSE = "Java Foundations";
+
+        System.out.println("Welcome to " + COURSE);
+
+        public static void main(String[] args) {
+        }
+    }
+  expectedOutput: |
+    Welcome to Java Foundations
+  hints:
+    - "Fields may sit directly inside a class. Statements such as a method call may not."
+    - "Cut the `System.out.println` line and paste it between the braces of `main`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which order is required in a source file?"
+    options:
+      - "imports, package, class"
+      - "package, imports, class"
+      - "class, package, imports"
+      - "Any order; the compiler sorts them"
+    answer: 1
+    explain: "The package declaration comes first, then the imports, then the type declarations. Any other order is a compile error — the compiler does not rearrange the file."
+  - type: mcq
+    prompt: "Where may the statement `System.out.println(\"Hi\");` be written?"
+    options:
+      - "Anywhere in the file"
+      - "Directly inside the class, between methods"
+      - "Inside a method"
+      - "Before the class, after the imports"
+    answer: 2
+    explain: "Statements belong inside a method body (or a constructor or initialiser block). Directly inside a class only member declarations are allowed, and outside a class nothing but package, import and type declarations."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          static void second() {
+              System.out.println("B");
+          }
+
+          public static void main(String[] args) {
+              System.out.println("A");
+              second();
+              System.out.println("C");
+          }
+      }
+    options:
+      - "B, A, C on separate lines"
+      - "A, B, C on separate lines"
+      - "A, C on separate lines"
+      - "B, A, B, C on separate lines"
+    answer: 1
+    explain: "Execution starts at `main`, not at the top of the file. `main` prints A, calls `second`, which prints B, and then prints C. A method's position in the file has no effect on when it runs; it runs when it is called."
+
+related: [source-files, main-method, comments, naming-conventions]
+references:
+  - { label: "JLS Chapter 7: Packages and Modules (compilation units)", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-7.html" }
+  - { label: "JLS Chapter 3: Lexical Structure", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-3.html" }
+  - { label: "JEP 512: Compact Source Files and Instance Main Methods", url: "https://openjdk.org/jeps/512" }
+  - { label: "JEP 511: Module Import Declarations", url: "https://openjdk.org/jeps/511" }

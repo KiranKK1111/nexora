@@ -1,0 +1,477 @@
+id: string-concatenation
+title: "String concatenation and what + compiles to"
+summary: "Joining strings with `+` is fine on one line and quadratic in a loop. Watch a loop leave a trail of dead strings behind it, then see one `StringBuilder` do the same work in a single buffer."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Predict the result of mixed `+` expressions involving numbers, characters, `null` and strings."
+  - "Explain what the compiler turns `+` into, before and since Java 9."
+  - "Trace the objects created by `s += x` in a loop and state the cost."
+  - "Decide when `+` is fine and when a `StringBuilder` is needed."
+prerequisites: [string-immutability, string-pool]
+covers:
+  - r04.string-internals
+  - n11.string-object-creation
+
+why: |
+  `+` is the first string operation everyone learns and the one used most. It is also the operation behind a famous performance bug: a loop that builds a report, a CSV file or an HTML page by appending to a `String`, which works for ten rows and takes minutes for a hundred thousand.
+
+  The cause is not that `+` is slow. It is that strings cannot change, so "appending" must build a whole new string each time. Once you can see the objects, you know precisely when `+` is the right tool and when it is not.
+
+analogy: |
+  You are writing a long list on paper, but the rule is that a finished sheet may never be written on again. To add one item you must take a fresh sheet, copy the entire list so far, and write the new item at the bottom. The tenth item means copying nine; the thousandth means copying 999. Almost all your time goes into recopying.
+
+  A `StringBuilder` is a notepad without that rule: you just write the next item on the next free line.
+
+explain:
+  beginner: |
+    `+` joins two strings into a new one: `"Hello, " + name`. If one side is a string and the other is not, Java converts the other side to text first, so `"Age: " + 30` gives `"Age: 30"`.
+
+    Java reads a chain of `+` from **left to right**, and decides at each `+` whether it is adding numbers or joining text:
+
+    - `1 + 2 + "a"` adds first: `"3a"`.
+    - `"a" + 1 + 2` joins first: `"a12"`.
+
+    Use parentheses to force arithmetic: `"a" + (1 + 2)` is `"a3"`.
+
+    `s += x` means `s = s + x`. It does not add to the existing string; it creates a new, longer string and makes `s` refer to it.
+  intermediate: |
+    The conversion rules: a primitive is converted as `String.valueOf` would convert it; an object reference is converted by calling its `toString()`; a `null` reference becomes the four characters `null`. A `char` joined to a string contributes its character, but two `char` values added together **before** any string appears are added as numbers: `'a' + 'b' + "c"` is `"195c"`.
+
+    A concatenation made only of compile-time constants is done by the compiler and costs nothing at run time. Everything else creates a new `String` object each time the expression runs.
+
+    That is harmless for a single expression: `first + " " + last` creates one result. It is expensive inside a loop that keeps extending the same variable. Every pass allocates a string one piece longer than the last and copies all existing characters into it; the previous string becomes garbage. Building a string of *n* pieces this way copies about n²/2 characters in total.
+
+    The fix is to keep one mutable buffer for the whole loop: create a `StringBuilder` before it, `append` inside it, call `toString()` once after it. For the common "join with a separator" case, `String.join` and `StringJoiner` do it for you.
+  advanced: |
+    The language specification does not say how `+` must be implemented, only what its result is. Up to Java 8, `javac` translated `a + b + c` into `new StringBuilder().append(a).append(b).append(c).toString()`. Since Java 9 (JEP 280) it emits a single `invokedynamic` instruction whose bootstrap method is `StringConcatFactory.makeConcatWithConstants`. The constant parts are passed as a recipe string and the variable parts as arguments. At first execution the JDK links the call site to a strategy that knows the argument types, computes the exact length and coder of the result, allocates one array of exactly that size and writes each piece straight into it — no intermediate builder, no resizing, no double copy in `toString()`.
+
+    Two consequences. First, a single concatenation expression is already optimal, and hand-writing `new StringBuilder().append(...)` for it gains nothing and reads worse. Second, the strategy can be improved in a new JDK without recompiling your code, which was the purpose of using `invokedynamic`.
+
+    Neither translation rescues the loop. Each execution of `s += x` is a separate concatenation that produces a complete new string, so the quadratic copying is inherent in the source code, and the JIT compiler does not rewrite it into a single builder.
+
+    The operands are evaluated left to right and each is converted exactly once. Because conversion calls `toString()`, concatenating an array gives its type and identity hash, not its contents, and concatenating an object with an expensive `toString()` runs that code even if the resulting message — a log line at a disabled level, say — is never used.
+
+walkthrough:
+  title: "+= in a loop versus one StringBuilder"
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            String s = "";
+            for (int i = 1; i <= 4; i++) {
+                s += i;
+            }
+            System.out.println(s);
+
+            StringBuilder sb = new StringBuilder();
+            for (int i = 1; i <= 4; i++) {
+                sb.append(i);
+            }
+            System.out.println(sb);
+        }
+    }
+  steps:
+    - title: "Start with the empty string"
+      body: "`s` refers to the pooled empty literal. Nothing has been built yet."
+      lines: [3]
+      metrics:
+        - { label: "Strings created", value: "0" }
+        - { label: "characters copied", value: "0" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: s, type: String, ref: e0, state: new }
+        heap:
+          - { id: e0, type: String, value: "\"\"", region: pool }
+    - title: "First pass: a new String"
+      body: "`s += 1` cannot extend the empty string, so it builds a new one, `\"1\"`, and re-aims `s` at it. One character is written."
+      lines: [5]
+      metrics:
+        - { label: "Strings created", value: "1" }
+        - { label: "characters copied", value: "1" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: i, type: int, value: "1" }
+              - { name: s, type: String, ref: s1, state: changed }
+        heap:
+          - { id: e0, type: String, value: "\"\"", region: pool, state: dim }
+          - { id: s1, type: String, value: "\"1\"", state: new }
+    - title: "Second pass: copy, then add"
+      body: "To make `\"12\"` a new String is allocated, the existing `1` is copied into it and `2` is added. The string `\"1\"` is no longer referenced: garbage."
+      lines: [5]
+      metrics:
+        - { label: "Strings created", value: "2" }
+        - { label: "characters copied", value: "3", tone: amber }
+        - { label: "garbage", value: "1", tone: rose }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: i, type: int, value: "2", state: changed }
+              - { name: s, type: String, ref: s2, state: changed }
+        heap:
+          - { id: e0, type: String, value: "\"\"", region: pool, state: dim }
+          - { id: s1, type: String, value: "\"1\"", state: garbage }
+          - { id: s2, type: String, value: "\"12\"", state: new }
+    - title: "Third pass: copy more, add one"
+      body: "`\"123\"` is yet another object. Two old characters were copied to add a single new one, and `\"12\"` joins the garbage."
+      lines: [5]
+      metrics:
+        - { label: "Strings created", value: "3" }
+        - { label: "characters copied", value: "6", tone: amber }
+        - { label: "garbage", value: "2", tone: rose }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: i, type: int, value: "3", state: changed }
+              - { name: s, type: String, ref: s3, state: changed }
+        heap:
+          - { id: e0, type: String, value: "\"\"", region: pool, state: dim }
+          - { id: s1, type: String, value: "\"1\"", state: garbage }
+          - { id: s2, type: String, value: "\"12\"", state: garbage }
+          - { id: s3, type: String, value: "\"123\"", state: new }
+    - title: "Fourth pass: the pattern is clear"
+      body: "Four passes created four strings, three of them already dead, and copied 1 + 2 + 3 + 4 = 10 characters to produce a result of 4. For *n* passes the copying is n(n + 1)/2."
+      lines: [5]
+      callout: { kind: warn, text: "At 100,000 passes that is about five billion character copies. The loop is quadratic, and no compiler optimisation removes it." }
+      metrics:
+        - { label: "Strings created", value: "4" }
+        - { label: "characters copied", value: "10", tone: rose }
+        - { label: "garbage", value: "3", tone: rose }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: i, type: int, value: "4", state: changed }
+              - { name: s, type: String, ref: s4, state: changed }
+        heap:
+          - { id: e0, type: String, value: "\"\"", region: pool, state: dim }
+          - { id: s1, type: String, value: "\"1\"", state: garbage }
+          - { id: s2, type: String, value: "\"12\"", state: garbage }
+          - { id: s3, type: String, value: "\"123\"", state: garbage }
+          - { id: s4, type: String, value: "\"1234\"", state: new }
+    - title: "The result is right; the cost was hidden"
+      body: "The program prints the expected text. Nothing in the output hints at the discarded objects — which is why this bug survives until the data grows."
+      lines: [7]
+      output: "1234"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: s, type: String, ref: s4, state: active }
+        heap:
+          - { id: e0, type: String, value: "\"\"", region: pool, state: dim }
+          - { id: s4, type: String, value: "\"1234\"", state: active }
+    - title: "One builder, one buffer"
+      body: "A `StringBuilder` owns a character buffer with spare room — 16 slots by default — and a count of how many are in use. It is created once, before the loop."
+      lines: [9]
+      output: "1234"
+      metrics:
+        - { label: "buffers", value: "1", tone: green }
+        - { label: "characters copied", value: "0" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: s, type: String, ref: s4, state: dim }
+              - { name: sb, type: StringBuilder, ref: b1, state: new }
+        heap:
+          - { id: s4, type: String, value: "\"1234\"", state: dim }
+          - id: b1
+            type: StringBuilder
+            state: new
+            fields:
+              - { name: count, value: "0" }
+              - { name: capacity, value: "16" }
+              - { name: buffer, value: "(empty)" }
+    - title: "append writes into the same buffer"
+      body: "Each `append` writes its characters into the next free slots and raises the count. After four passes the buffer holds `1234`. No object was created inside the loop and nothing was recopied."
+      lines: [10, 11, 12]
+      output: "1234"
+      callout: { kind: insight, text: "The builder is mutable on purpose. It is the workbench; the String it produces at the end is the finished, unchangeable product." }
+      metrics:
+        - { label: "buffers", value: "1", tone: green }
+        - { label: "characters copied", value: "4", tone: green }
+        - { label: "garbage", value: "0", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: s, type: String, ref: s4, state: dim }
+              - { name: sb, type: StringBuilder, ref: b1 }
+        heap:
+          - { id: s4, type: String, value: "\"1234\"", state: dim }
+          - id: b1
+            type: StringBuilder
+            state: changed
+            fields:
+              - { name: count, value: "4", state: changed }
+              - { name: capacity, value: "16" }
+              - { name: buffer, value: "1234 + 12 free", state: changed }
+    - title: "toString makes the final String"
+      body: "Printing the builder calls `toString()`, which copies the four used characters into one new immutable String. Same output, a fraction of the work."
+      lines: [13]
+      output: "1234\n1234"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: s, type: String, ref: s4, state: dim }
+              - { name: sb, type: StringBuilder, ref: b1, state: active }
+        heap:
+          - { id: s4, type: String, value: "\"1234\"", state: dim }
+          - id: b1
+            type: StringBuilder
+            fields:
+              - { name: count, value: "4" }
+              - { name: capacity, value: "16" }
+              - { name: buffer, value: "1234 + 12 free" }
+          - { id: r1, type: String, value: "\"1234\"", state: new, note: "from toString()" }
+
+examples:
+  - title: "Left to right: adding or joining?"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(1 + 2 + "a");
+              System.out.println("a" + 1 + 2);
+              System.out.println("a" + (1 + 2));
+              System.out.println('a' + 'b' + "c");
+              System.out.println("" + 'a' + 'b');
+
+              String missing = null;
+              System.out.println("value: " + missing);
+              System.out.println("total: " + 3.0 + true);
+          }
+      }
+    notes:
+      - { lines: "3", text: "`1 + 2` has two numbers, so it is addition: 3. Then `3 + \"a\"` joins." }
+      - { lines: "4", text: "`\"a\" + 1` has a string, so it joins: `\"a1\"`. Then `\"a1\" + 2` joins again." }
+      - { lines: "6", text: "Two `char` values are added as numbers first: 97 + 98 = 195." }
+      - { lines: "7", text: "Starting with a string makes every later `+` a join." }
+      - { lines: "10", text: "A null reference is converted to the text `null`; no exception is thrown." }
+    output: |
+      3a
+      a12
+      a3
+      195c
+      ab
+      value: null
+      total: 3.0true
+  - title: "What the compiler writes for you"
+    runnable: false
+    code: |
+      // What you write
+      String label = name + " (" + age + ")";
+
+      // What javac produced up to Java 8
+      String label8 = new StringBuilder()
+              .append(name)
+              .append(" (")
+              .append(age)
+              .append(")")
+              .toString();
+
+      // What javac produces since Java 9: one invokedynamic call site.
+      // Bootstrap method: StringConcatFactory.makeConcatWithConstants
+      // Recipe:           <arg> (<arg>)
+      // Arguments:        name, age
+    notes:
+      - { lines: "5-10", text: "A temporary builder per expression. Correct, but the builder may have to grow, and `toString()` copies the characters once more." }
+      - { lines: "12-15", text: "The constant pieces travel in the recipe; only the variables are passed. The JDK computes the final length first and fills one array of exactly that size." }
+  - title: "Joining with a separator"
+    runnable: true
+    code: |
+      import java.util.StringJoiner;
+
+      public class Main {
+          public static void main(String[] args) {
+              String[] tags = {"java", "strings", "performance"};
+
+              StringBuilder sb = new StringBuilder();
+              for (int i = 0; i < tags.length; i++) {
+                  if (i > 0) {
+                      sb.append(", ");
+                  }
+                  sb.append(tags[i]);
+              }
+              System.out.println(sb);
+
+              System.out.println(String.join(", ", tags));
+
+              StringJoiner joiner = new StringJoiner(", ", "[", "]");
+              for (String tag : tags) {
+                  joiner.add(tag);
+              }
+              System.out.println(joiner);
+          }
+      }
+    notes:
+      - { lines: "7-13", text: "The manual version: one builder for the whole loop, separator before every element except the first." }
+      - { lines: "16", text: "`String.join` does the same in one call." }
+      - { lines: "18", text: "`StringJoiner` adds an optional prefix and suffix around the joined elements." }
+    output: |
+      java, strings, performance
+      java, strings, performance
+      [java, strings, performance]
+
+useCases:
+  - "Short messages and labels built in one expression: `+` is the clearest choice."
+  - "Reports, CSV, HTML or SQL built row by row in a loop: one `StringBuilder`."
+  - "Joining a list with separators: `String.join`, `StringJoiner` or `Collectors.joining`."
+  - "Log statements: parameterised logging (`log.debug(\"id={}\", id)`) avoids building the message when the level is off."
+
+mistakes:
+  - title: "Appending to a String inside a loop"
+    detail: "`result += line;` executed n times allocates n strings and copies about n²/2 characters. It is unnoticeable in tests and dominant in production."
+    fix: "Declare a `StringBuilder` before the loop, `append` in the loop, `toString()` after it."
+  - title: "Expecting arithmetic after a string has appeared"
+    detail: "`\"Total: \" + price + tax` joins the two numbers as text — `Total: 10020` — instead of adding them."
+    fix: "Parenthesise the arithmetic: `\"Total: \" + (price + tax)`."
+  - title: "Adding chars and getting a number"
+    detail: "`char a = 'x', b = 'y'; String s = a + b + \"\";` gives `\"241\"`, because `a + b` is integer addition."
+    fix: "Start the expression with a string (`\"\" + a + b`) or use `String.valueOf(a) + b`."
+  - title: "Using + inside append"
+    detail: "`sb.append(\"id=\" + id + \", \")` builds a temporary string for every call and then copies it into the builder."
+    fix: "Chain the appends: `sb.append(\"id=\").append(id).append(\", \")`."
+  - title: "Replacing every + with a StringBuilder"
+    detail: "Rewriting `a + b + c` as an explicit builder makes the code longer and, since Java 9, no faster than what the compiler generates."
+    fix: "Use a builder only when the string is assembled over several statements or iterations."
+
+bestPractices:
+  - "Use `+` for a single expression; use `StringBuilder` when the same string grows across loop iterations."
+  - "Parenthesise arithmetic inside a concatenation."
+  - "Prefer `String.join`, `StringJoiner` or `Collectors.joining` to hand-written separator logic."
+  - "Give the builder an initial capacity when you can estimate the final length."
+  - "Do not concatenate expensive values into log messages that may be discarded; pass them as parameters."
+
+performance: |
+  One concatenation expression with k operands costs one allocation and one pass over the characters, whether the compiler used a builder (Java 8) or `invokedynamic` (Java 9+).
+
+  Repeated `s += x` over n iterations costs n allocations and O(n²) character copies; with a `StringBuilder` it is O(n) amortised, because the buffer doubles when it fills. The crossover is small: by a few hundred iterations the builder is already many times faster, and by a hundred thousand the difference is between milliseconds and seconds.
+
+security: |
+  Concatenating untrusted input into a command language is the root of injection attacks. `"SELECT * FROM users WHERE name = '" + name + "'"` lets the input rewrite the query. Use `PreparedStatement` parameters for SQL, and the corresponding escaping or parameter mechanism for HTML, shell commands, LDAP filters and log lines.
+
+comparison:
+  title: "Ways to build a string"
+  columns: ["Approach", "Best for", "Cost for n pieces"]
+  rows:
+    - ["`a + b + c` in one expression", "Short, fixed number of parts", "One allocation, O(total length)"]
+    - ["`s += x` in a loop", "Nothing — avoid", "n allocations, O(n²) copying"]
+    - ["`StringBuilder.append` in a loop", "Unknown or large number of parts", "O(total length) amortised"]
+    - ["`String.join` / `StringJoiner`", "Parts separated by a delimiter", "O(total length)"]
+    - ["`String.format` / `formatted`", "Layout: widths, padding, number formats", "O(total length) plus parsing the format"]
+
+interview:
+  - q: "Why is string concatenation in a loop slow?"
+    a: "Strings are immutable, so each `s += x` allocates a new string and copies every existing character into it. Over n iterations that is n allocations and roughly n²/2 character copies. A `StringBuilder` appends into one growing buffer, which is O(n) overall."
+  - q: "What does the + operator on strings compile to?"
+    a: "Through Java 8, to a `StringBuilder` chain ending in `toString()`. Since Java 9 (JEP 280), to an `invokedynamic` call bootstrapped by `StringConcatFactory`, which sizes the result exactly and fills it directly. Concatenations of compile-time constants are folded by the compiler into a single literal in every version."
+  - q: "What does `System.out.println(1 + 2 + \"3\" + 4 + 5)` print?"
+    a: "`3345`. Evaluation is left to right: `1 + 2` is numeric addition (3); once a string is involved every further `+` is concatenation, giving `\"33\"`, `\"334\"`, `\"3345\"`."
+  - q: "Should you replace every + with StringBuilder for performance?"
+    a: "No. A single expression is compiled to something at least as efficient as a hand-written builder. A builder is needed only when the string is built up over several statements or loop iterations."
+  - q: "What happens when you concatenate null to a string?"
+    a: "The null reference is converted to the string `\"null\"`. No `NullPointerException` is thrown, which often hides a missing value in output."
+
+exercise:
+  title: "Fix the quadratic loop"
+  prompt: |
+    The program builds a comma-separated list of the first five square numbers by appending to a `String`.
+
+    Rewrite it so that the loop appends to a single `StringBuilder`, and so that there is no comma after the last number. The output must match exactly.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String squares = "";
+            for (int i = 0; i < 5; i++) {
+                squares += i * i + ",";
+            }
+            System.out.println(squares);
+        }
+    }
+  expectedOutput: |
+    0,1,4,9,16
+  hints:
+    - "Create `StringBuilder sb = new StringBuilder();` before the loop."
+    - "Append the comma **before** each number except the first: `if (i > 0) sb.append(',');`"
+    - "`sb.append(i * i)` accepts an `int` directly."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int a = 10;
+              int b = 20;
+              System.out.println("Sum: " + a + b);
+              System.out.println(a + b + " is the sum");
+          }
+      }
+    options:
+      - "Sum: 30 and then 30 is the sum"
+      - "Sum: 1020 and then 30 is the sum"
+      - "Sum: 1020 and then 1020 is the sum"
+      - "Sum: 30 and then 1020 is the sum"
+    answer: 1
+    explain: "In the first line the string comes first, so both numbers are joined as text: `Sum: 1020`. In the second, `a + b` is evaluated first as numeric addition, and only then joined to the string."
+  - type: mcq
+    prompt: "A loop executes `text += word;` 1,000 times. Roughly how many String objects does the loop create?"
+    options:
+      - "1 — the JVM reuses the same String"
+      - "About 10, because the buffer doubles"
+      - "1,000 — one new String per iteration"
+      - "None — strings are appended in place"
+    answer: 2
+    explain: "Each `+=` produces a complete new string. Doubling buffers belong to `StringBuilder`, not to `String`, and a String can never be appended in place."
+  - type: mcq
+    prompt: "Which statement about `String s = a + b + c;` on Java 21 is true?"
+    options:
+      - "It creates two intermediate strings, `a + b` and then the result"
+      - "It is compiled to an `invokedynamic` call that builds the result in one step"
+      - "It is always slower than an explicit `StringBuilder`"
+      - "It interns the result in the string pool"
+    answer: 1
+    explain: "Since Java 9 the whole expression becomes one call site that computes the final size and fills it once. There is no intermediate `a + b` string, and run-time concatenation results are ordinary heap strings, not pooled."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              char c = 'A';
+              System.out.println(c + 1);
+              System.out.println("" + c + 1);
+          }
+      }
+    options:
+      - "B and then A1"
+      - "66 and then A1"
+      - "A1 and then A1"
+      - "66 and then 66"
+    answer: 1
+    explain: "`c + 1` adds a `char` and an `int`; the result is the `int` 66. With an empty string in front, every `+` is concatenation, so the character `A` and the digit `1` are joined."
+
+related: [stringbuilder, string-immutability, string-formatting]
+references:
+  - { label: "JEP 280: Indify String Concatenation", url: "https://openjdk.org/jeps/280" }
+  - { label: "The Java Language Specification, §15.18.1: String Concatenation Operator +", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.18.1" }
+  - { label: "StringConcatFactory — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/invoke/StringConcatFactory.html" }
+  - { label: "StringJoiner — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/StringJoiner.html" }

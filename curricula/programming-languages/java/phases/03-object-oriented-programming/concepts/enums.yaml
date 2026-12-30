@@ -1,0 +1,602 @@
+id: enums
+title: "Enums"
+summary: "An enum is a class with a fixed list of instances. See those instances in memory, learn why `==` is safe on them, and use them in `switch` without leaving a case out."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Declare an enum and explain why it is safer than `int` or `String` constants."
+  - "Describe what an enum constant is in memory: a `public static final` reference to a single object."
+  - "Use `values()`, `valueOf()`, `name()`, `ordinal()` and `compareTo()` and know what each returns."
+  - "Write a `switch` over an enum and let the compiler check that every constant is handled."
+  - "State what an enum may and may not do with inheritance."
+prerequisites: [static-variables, final-keyword, singleton-pattern, inheritance]
+covers:
+  - r03.enums
+  - n18.enum-introduction
+  - n18.enum-internal-implementation
+  - n18.enum-declaration-usage
+  - n18.enum-with-switch
+  - n18.enum-allowed-modifiers
+  - n18.enum-and-inheritance
+  - n18.java-lang-enum-class
+  - n18.enum-constant-comparison
+  - n18.enum-vs-enum-class-vs-enumeration
+  - n18.enum-static-import
+
+why: |
+  Many values come from a small, closed set: the days of the week, the states of an order, the suits in a deck of cards. Before enums the usual trick was a group of constants — `static final int STATUS_NEW = 0; STATUS_PAID = 1;` — and a plain `int` field to hold one of them.
+
+  That compiles, and it protects nothing. The field accepts `42`, which is no status at all. It accepts a constant from a different group, because one `int` is as good as another. Printing it shows `1`, not `PAID`. And nothing tells you when a new status is added and a `switch` somewhere has not been updated.
+
+  An enum makes the set of values a **type**. A variable of type `Status` can hold only one of the declared statuses or `null`, the compiler rejects everything else, and each value knows its own name.
+
+analogy: |
+  A lift has a panel of buttons, one per floor. You cannot ask for floor 7½ or for "the roof" — there is no button for it. Each button is a single physical thing: everyone who presses "3" presses the same button, and comparing two requests means checking whether they are that same button.
+
+  The panel is the enum type, each button is a constant, and "there is exactly one of each" is why `==` works.
+
+explain:
+  beginner: |
+    An **enum** lists the only values a type can have.
+
+    `enum Level { LOW, MEDIUM, HIGH }`
+
+    `Level` is now a type like any class, and it has exactly three values. You refer to them through the enum's name:
+
+    `Level current = Level.MEDIUM;`
+
+    - Assigning anything that is not a `Level` — a number, a string, a constant of another enum — does not compile.
+    - Printing a constant prints its name: `MEDIUM`.
+    - You compare constants with `==`: `if (current == Level.HIGH)`.
+    - A `switch` can branch on an enum, with the bare constant names as case labels.
+
+    By convention constants are written in capitals. A semicolon after the last constant is optional when the enum contains nothing else.
+  intermediate: |
+    **What an enum really is.** The compiler turns an enum into a class. Each constant becomes a `public static final` field of that class, referring to an object of the enum type that is created once, when the class is initialised. Nobody can create more: writing `new Level()` is a compile error. So for every constant there is exactly one object in the JVM — a ready-made singleton — and that is why comparing with `==` is both correct and the recommended way.
+
+    **Methods every enum has.**
+
+    - `values()` — a static method returning a new array with all constants in declaration order.
+    - `valueOf(String)` — a static method returning the constant with exactly that name. It is case-sensitive and throws `IllegalArgumentException` when no constant matches.
+    - `name()` — the name as written in the source. `toString()` returns the same text unless the enum overrides it.
+    - `ordinal()` — the zero-based position in the declaration.
+    - `compareTo(other)` — compares by ordinal. The operators `<` and `>` do not compile on enum constants.
+    - `equals` behaves exactly like `==`, and `hashCode` is consistent with it.
+
+    **Enums in switch.** Case labels use the simple name — `case HIGH`, not `case Level.HIGH`. A `switch` **expression** (since Java 14) must cover every possibility; when it lists every constant, no `default` is needed, and adding a constant later turns each such switch into a compile error until it is updated. A `switch` statement over an enum is not checked for completeness.
+
+    **Enums and inheritance.** Every enum implicitly extends `java.lang.Enum`. As Java allows only one superclass, an enum cannot extend anything else, and no class can extend an enum. An enum **can** implement interfaces.
+
+    **Where an enum can be declared.** At the top level of a file (`public` or package-private), as a member of a class or interface (where it may also be `private` or `protected` and is implicitly `static`), and since Java 16 inside a method as a local enum.
+
+    **Three similar names.** `enum` is the keyword. `java.lang.Enum` is the class all enums extend; it supplies `name`, `ordinal` and `compareTo`. `java.util.Enumeration` is unrelated: a legacy interface for stepping through old collections, replaced by `Iterator`.
+
+    To use constants without the type name, a static import of them works as for any static member: after `import static shop.Level.HIGH;` you can write just `HIGH`.
+  advanced: |
+    `values()` and `valueOf(String)` are not inherited from `Enum`; the compiler generates them in each enum class. `values()` clones an internal array on every call, because arrays are mutable and the caller might modify the result — in a hot loop, call it once and keep the array.
+
+    `Enum` makes `equals`, `hashCode`, `compareTo`, `name`, `ordinal` and `clone` final (`clone` always throws), and the JVM gives enums special treatment so that the one-instance-per-constant guarantee cannot be broken: reflection refuses to instantiate an enum, and serialization writes only the constant's name and resolves it back to the existing object.
+
+    **Do not build on `ordinal()`.** It changes when someone reorders the constants or inserts one in the middle. Persisting ordinals in a database or file, or using them as array indexes in your own code, turns a harmless edit into silent data corruption. Store `name()` or an explicit field instead, and use `EnumMap` or `EnumSet` when you want array-like speed.
+
+    `EnumSet` and `EnumMap` are collections specialised for enums: a set stored as a bit mask and a map stored as an array indexed by ordinal. They are much faster and more compact than the general-purpose hash collections, and a later phase covers them.
+
+    An enum is implicitly `final` unless a constant has its own class body, in which case that constant is an instance of an anonymous subclass. Since Java 21, a case label may also use the qualified name (`case Level.HIGH`), which is needed when switching on a selector whose type is an interface that several enums implement. A switch expression that covers all constants gets a compiler-generated default that throws if a constant unknown at compile time arrives — which can only happen when the enum was recompiled with a new constant and the switch was not.
+
+walkthrough:
+  title: "Three constants, three objects, for ever"
+  code: |
+    enum Level {
+        LOW, MEDIUM, HIGH
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Level current = Level.MEDIUM;
+            Level other = Level.valueOf("MEDIUM");
+            System.out.println(current == other);
+            System.out.println(current.ordinal());
+
+            Level[] all = Level.values();
+            System.out.println(all.length + " " + all[2]);
+        }
+    }
+  steps:
+    - title: "The enum class is initialised"
+      body: "The first time the program uses `Level`, the JVM initialises the class. It creates one object per constant, each knowing its name and position, and stores a reference to each in a `public static final` field named after the constant."
+      lines: [1, 2, 3]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+        heap:
+          - id: cls
+            type: "Level (class)"
+            region: static
+            state: new
+            fields:
+              - { name: LOW, ref: low }
+              - { name: MEDIUM, ref: med }
+              - { name: HIGH, ref: high }
+          - id: low
+            type: Level
+            fields:
+              - { name: name, value: "\"LOW\"" }
+              - { name: ordinal, value: "0" }
+          - id: med
+            type: Level
+            fields:
+              - { name: name, value: "\"MEDIUM\"" }
+              - { name: ordinal, value: "1" }
+          - id: high
+            type: Level
+            fields:
+              - { name: name, value: "\"HIGH\"" }
+              - { name: ordinal, value: "2" }
+    - title: "A variable points at a constant"
+      body: "`Level.MEDIUM` reads the static field. Assigning it to `current` copies the reference. No object is created: `current` points at the one existing `MEDIUM` object."
+      lines: [7]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: current, type: Level, ref: med, state: new }
+        heap:
+          - id: cls
+            type: "Level (class)"
+            region: static
+            fields:
+              - { name: LOW, ref: low }
+              - { name: MEDIUM, ref: med, state: active }
+              - { name: HIGH, ref: high }
+          - id: low
+            type: Level
+            fields:
+              - { name: name, value: "\"LOW\"" }
+              - { name: ordinal, value: "0" }
+          - id: med
+            type: Level
+            state: active
+            fields:
+              - { name: name, value: "\"MEDIUM\"" }
+              - { name: ordinal, value: "1" }
+          - id: high
+            type: Level
+            fields:
+              - { name: name, value: "\"HIGH\"" }
+              - { name: ordinal, value: "2" }
+    - title: "valueOf finds the same object"
+      body: "`Level.valueOf(\"MEDIUM\")` looks the constant up by its name and returns a reference to it. It does not build a new `Level` from the text — there is no way to build one."
+      lines: [8]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: current, type: Level, ref: med }
+              - { name: other, type: Level, ref: med, state: new }
+        heap:
+          - id: cls
+            type: "Level (class)"
+            region: static
+            fields:
+              - { name: LOW, ref: low }
+              - { name: MEDIUM, ref: med }
+              - { name: HIGH, ref: high }
+          - id: low
+            type: Level
+            fields:
+              - { name: name, value: "\"LOW\"" }
+              - { name: ordinal, value: "0" }
+          - id: med
+            type: Level
+            state: active
+            fields:
+              - { name: name, value: "\"MEDIUM\"" }
+              - { name: ordinal, value: "1" }
+          - id: high
+            type: Level
+            fields:
+              - { name: name, value: "\"HIGH\"" }
+              - { name: ordinal, value: "2" }
+    - title: "== is the right comparison"
+      body: "Both variables hold the same reference, so `==` is true. Because a second `MEDIUM` object can never exist, comparing references is a complete equality test for enums."
+      lines: [9]
+      output: "true"
+      callout: { kind: insight, text: "Use `==` for enum constants. It is fast, it cannot throw on `null`, and the compiler rejects comparing constants of two different enums." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: current, type: Level, ref: med, state: active }
+              - { name: other, type: Level, ref: med, state: active }
+        heap:
+          - id: cls
+            type: "Level (class)"
+            region: static
+            fields:
+              - { name: LOW, ref: low }
+              - { name: MEDIUM, ref: med }
+              - { name: HIGH, ref: high }
+          - id: low
+            type: Level
+            fields:
+              - { name: name, value: "\"LOW\"" }
+              - { name: ordinal, value: "0" }
+          - id: med
+            type: Level
+            state: active
+            fields:
+              - { name: name, value: "\"MEDIUM\"" }
+              - { name: ordinal, value: "1" }
+          - id: high
+            type: Level
+            fields:
+              - { name: name, value: "\"HIGH\"" }
+              - { name: ordinal, value: "2" }
+    - title: "Each constant knows its position"
+      body: "`ordinal()` reads a field stored in the object: 0 for the first constant declared, 1 for the second. `MEDIUM` is second, so it prints 1."
+      lines: [10]
+      output: "true\n1"
+      callout: { kind: warn, text: "The ordinal changes if the constants are reordered. Never store it or build logic on it." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: current, type: Level, ref: med, state: active }
+              - { name: other, type: Level, ref: med }
+        heap:
+          - id: cls
+            type: "Level (class)"
+            region: static
+            fields:
+              - { name: LOW, ref: low }
+              - { name: MEDIUM, ref: med }
+              - { name: HIGH, ref: high }
+          - id: low
+            type: Level
+            fields:
+              - { name: name, value: "\"LOW\"" }
+              - { name: ordinal, value: "0" }
+          - id: med
+            type: Level
+            fields:
+              - { name: name, value: "\"MEDIUM\"" }
+              - { name: ordinal, value: "1", state: active }
+          - id: high
+            type: Level
+            fields:
+              - { name: name, value: "\"HIGH\"" }
+              - { name: ordinal, value: "2" }
+    - title: "values() returns a new array"
+      body: "`Level.values()` allocates an array of three elements on every call. The array is new; the elements are references to the same three objects as before."
+      lines: [12]
+      output: "true\n1"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: current, type: Level, ref: med }
+              - { name: other, type: Level, ref: med }
+              - { name: all, type: "Level[]", ref: arr, state: new }
+        heap:
+          - id: cls
+            type: "Level (class)"
+            region: static
+            fields:
+              - { name: LOW, ref: low }
+              - { name: MEDIUM, ref: med }
+              - { name: HIGH, ref: high }
+          - id: low
+            type: Level
+            fields:
+              - { name: name, value: "\"LOW\"" }
+              - { name: ordinal, value: "0" }
+          - id: med
+            type: Level
+            fields:
+              - { name: name, value: "\"MEDIUM\"" }
+              - { name: ordinal, value: "1" }
+          - id: high
+            type: Level
+            fields:
+              - { name: name, value: "\"HIGH\"" }
+              - { name: ordinal, value: "2" }
+          - id: arr
+            type: "Level[]"
+            state: new
+            cells:
+              - { v: "LOW", ref: low }
+              - { v: "MEDIUM", ref: med }
+              - { v: "HIGH", ref: high }
+    - title: "Printing a constant prints its name"
+      body: "The array has three elements, and `all[2]` is the `HIGH` object. Concatenation calls its `toString()`, which for an enum returns the constant's name."
+      lines: [13]
+      output: "true\n1\n3 HIGH"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: current, type: Level, ref: med }
+              - { name: other, type: Level, ref: med }
+              - { name: all, type: "Level[]", ref: arr, state: active }
+        heap:
+          - id: cls
+            type: "Level (class)"
+            region: static
+            fields:
+              - { name: LOW, ref: low }
+              - { name: MEDIUM, ref: med }
+              - { name: HIGH, ref: high }
+          - id: low
+            type: Level
+            fields:
+              - { name: name, value: "\"LOW\"" }
+              - { name: ordinal, value: "0" }
+          - id: med
+            type: Level
+            fields:
+              - { name: name, value: "\"MEDIUM\"" }
+              - { name: ordinal, value: "1" }
+          - id: high
+            type: Level
+            state: active
+            fields:
+              - { name: name, value: "\"HIGH\"", state: active }
+              - { name: ordinal, value: "2" }
+          - id: arr
+            type: "Level[]"
+            cells:
+              - { v: "LOW", ref: low }
+              - { v: "MEDIUM", ref: med }
+              - { v: "HIGH", ref: high, state: active }
+
+examples:
+  - title: "What int constants fail to prevent"
+    runnable: false
+    code: |
+      class Order {
+          static final int STATUS_NEW = 0;
+          static final int STATUS_PAID = 1;
+          static final int PRIORITY_HIGH = 1;
+
+          int status;
+      }
+
+      // order.status = Order.PRIORITY_HIGH;   compiles: an int is an int
+      // order.status = 42;                    compiles: no such status exists
+      // System.out.println(order.status);     prints 1, not PAID
+      //
+      // With  enum Status { NEW, PAID }  and a field  Status status;
+      // the first two lines are compile errors and the third prints PAID.
+    notes:
+      - { lines: "2-4", text: "Two unrelated groups of constants share one type, so the compiler cannot tell a status from a priority." }
+      - { lines: "13-14", text: "An enum gives each group its own type. Mixing them up becomes impossible instead of merely discouraged." }
+  - title: "switch over an enum"
+    runnable: true
+    code: |
+      enum Signal {
+          RED, AMBER, GREEN
+      }
+
+      public class Main {
+          static String action(Signal signal) {
+              return switch (signal) {
+                  case RED -> "stop";
+                  case AMBER -> "slow down";
+                  case GREEN -> "go";
+              };
+          }
+
+          public static void main(String[] args) {
+              for (Signal signal : Signal.values()) {
+                  System.out.println(signal + " -> " + action(signal));
+              }
+          }
+      }
+    notes:
+      - { lines: "7", text: "A switch expression produces a value, so it must handle every possible input." }
+      - { lines: "8-10", text: "Case labels are the bare constant names. All three constants are covered, so no `default` is required." }
+      - { lines: "11", text: "If someone later adds `FLASHING` to `Signal`, this method stops compiling until a case is added. A `default` branch would hide that omission." }
+      - { lines: "15", text: "`values()` gives the constants in declaration order, which makes looping over every one easy." }
+    output: |
+      RED -> stop
+      AMBER -> slow down
+      GREEN -> go
+  - title: "name, ordinal, compareTo and valueOf"
+    runnable: true
+    code: |
+      enum Size {
+          SMALL, MEDIUM, LARGE
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Size a = Size.SMALL;
+              Size b = Size.LARGE;
+              System.out.println(a.name() + " " + a.ordinal());
+              System.out.println(b + " " + b.ordinal());
+              System.out.println(a.compareTo(b) < 0);
+              System.out.println(a.equals(Size.SMALL));
+              System.out.println(Size.valueOf("MEDIUM") == Size.MEDIUM);
+              System.out.println(Size.values().length);
+          }
+      }
+    notes:
+      - { lines: "9-10", text: "`name()` and the implicit `toString()` both give the constant's name; ordinals count from zero." }
+      - { lines: "11", text: "`compareTo` orders constants by position. `a < b` would not compile: relational operators work on numbers only." }
+      - { lines: "12", text: "`equals` works, but it does nothing `==` would not do." }
+      - { lines: "13", text: "The lookup is exact. `Size.valueOf(\"medium\")` would throw `IllegalArgumentException`." }
+    output: |
+      SMALL 0
+      LARGE 2
+      true
+      true
+      true
+      3
+
+useCases:
+  - "States of a workflow: `NEW`, `PAID`, `SHIPPED`, `CANCELLED`."
+  - "Fixed categories: days, months, card suits, log levels, user roles, compass directions."
+  - "Options and modes passed to methods in place of `boolean` flags or magic numbers: `sort(list, Order.DESCENDING)`."
+  - "Keys of an `EnumMap` or members of an `EnumSet` for compact, fast lookups."
+  - "Singletons, as an enum with one constant."
+
+mistakes:
+  - title: "Passing the wrong text to valueOf"
+    detail: "`Level.valueOf(\"medium\")` or `valueOf(\" MEDIUM\")` throws `IllegalArgumentException`: the match is exact and case-sensitive. Passing `null` throws `NullPointerException`."
+    fix: "Normalise the input first, for example with `trim()` and `toUpperCase()`, and handle the unknown-name case."
+  - title: "Storing or computing with ordinal()"
+    detail: "Saving `level.ordinal()` to a file and reading it back after someone has inserted a constant gives every later value the wrong meaning, with no error."
+    fix: "Store `name()`, or give the enum an explicit code field."
+  - title: "Qualifying case labels out of habit"
+    detail: "In releases before Java 21, `case Level.HIGH:` does not compile; the label had to be the bare name `HIGH`. The bare name is still the normal style."
+    fix: "Write `case HIGH`."
+  - title: "Adding default to an exhaustive switch expression"
+    detail: "A `default` branch makes the switch compile even after a new constant is added, so the new constant silently takes the default path."
+    fix: "List every constant and omit `default`, so the compiler reports each switch that needs attention."
+  - title: "Calling equals on a variable that may be null"
+    detail: "`status.equals(Status.PAID)` throws `NullPointerException` when `status` is null."
+    fix: "Use `status == Status.PAID`, which is simply false for null."
+  - title: "Trying to extend an enum"
+    detail: "`enum Extra extends Level` and `class More extends Level` do not compile: an enum already extends `java.lang.Enum` and cannot be subclassed."
+    fix: "Share behaviour through an interface that several enums implement."
+
+bestPractices:
+  - "Use an enum whenever a variable should hold one of a fixed set of values known at compile time."
+  - "Compare enum constants with `==`."
+  - "Prefer switch expressions without `default` so that adding a constant produces compile errors where code must change."
+  - "Name constants in `UPPER_SNAKE_CASE` and the enum type as a singular noun: `Level`, not `Levels`."
+  - "Never persist or depend on `ordinal()`."
+  - "Replace `boolean` parameters whose meaning is unclear at the call site with a two-constant enum."
+  - "Use `EnumSet` and `EnumMap` for collections keyed by an enum."
+
+performance: |
+  Enum constants are created once, and comparing them with `==` is a single reference comparison. A `switch` over an enum compiles to a jump through a small lookup table. The one hidden cost is `values()`, which allocates a new array on each call; store the result if you call it in a loop that runs often.
+
+comparison:
+  title: "int constants and enums"
+  columns: ["Aspect", "static final int constants", "enum"]
+  rows:
+    - ["Type safety", "None: any int is accepted", "Only declared constants or null"]
+    - ["Printed value", "A number", "The constant's name"]
+    - ["Listing all values", "Must be maintained by hand", "values()"]
+    - ["Completeness check in switch", "No", "Yes, in switch expressions"]
+    - ["Own fields and methods", "No", "Yes"]
+    - ["Namespace", "Prefixes such as STATUS_", "The enum type itself"]
+
+interview:
+  - q: "What is an enum in Java, internally?"
+    a: "A class that implicitly extends `java.lang.Enum`. Each constant is a `public static final` field holding the single instance for that constant, created when the enum class is initialised. The constructor is private, so no other instances can exist."
+  - q: "Why is it safe to compare enums with ==?"
+    a: "There is exactly one object per constant, guaranteed by the language and enforced by the JVM even against reflection and serialization. Reference equality and logical equality are therefore the same thing. `==` also avoids a `NullPointerException` and is checked for type compatibility at compile time."
+  - q: "Can an enum extend a class or implement an interface?"
+    a: "It cannot extend a class, because it already extends `java.lang.Enum` and Java has single inheritance of classes. It can implement any number of interfaces. Nothing can extend an enum."
+  - q: "What is the difference between ordinal() and name()?"
+    a: "`name()` returns the identifier of the constant exactly as declared and is stable as long as the constant is not renamed. `ordinal()` returns its zero-based position in the declaration, which changes when constants are reordered or inserted, so it should not be stored or used in program logic."
+  - q: "What do values() and valueOf() do?"
+    a: "Both are static methods generated by the compiler for each enum. `values()` returns a new array of all constants in declaration order. `valueOf(String)` returns the constant whose name matches exactly and throws `IllegalArgumentException` if there is none."
+  - q: "What is the difference between enum, Enum and Enumeration?"
+    a: "`enum` is the keyword for declaring an enumerated type. `java.lang.Enum` is the abstract base class of every enum. `java.util.Enumeration` is an unrelated legacy interface for iterating over old collections such as `Vector`, superseded by `Iterator`."
+
+exercise:
+  title: "Weekend detector"
+  prompt: |
+    Complete `isWeekend` so that it returns `true` for `SAT` and `SUN` and `false` for every other day.
+
+    Use a `switch` over the enum. Do not compare names as strings and do not use `ordinal()`.
+  starter: |
+    enum Day {
+        MON, TUE, WED, THU, FRI, SAT, SUN
+    }
+
+    public class Main {
+        static boolean isWeekend(Day day) {
+            // Replace this with a switch over the enum.
+            return false;
+        }
+
+        public static void main(String[] args) {
+            int weekendDays = 0;
+            for (Day day : Day.values()) {
+                if (isWeekend(day)) {
+                    weekendDays++;
+                }
+            }
+            System.out.println(weekendDays + " of " + Day.values().length);
+            System.out.println(Day.valueOf("SAT") + " " + isWeekend(Day.valueOf("SAT")));
+            System.out.println(Day.MON + " " + isWeekend(Day.MON));
+        }
+    }
+  expectedOutput: |
+    2 of 7
+    SAT true
+    MON false
+  hints:
+    - "A switch expression can return the result directly: `return switch (day) { ... };`."
+    - "One case can list several constants: `case SAT, SUN -> true;`."
+    - "List the weekdays in a second case and leave out `default`, so the compiler checks that all seven days are covered."
+
+checkpoint:
+  - type: mcq
+    prompt: "A program declares `enum Level { LOW, MEDIUM, HIGH }` and calls `Level.values()` three times. How many `Level` objects exist?"
+    options:
+      - "3"
+      - "9"
+      - "12"
+      - "None until a constant is assigned to a variable"
+    answer: 0
+    explain: "The three constant objects are created once, when the enum class is initialised. Each call to `values()` creates a new **array**, but its elements are references to the same three objects."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      enum Coin {
+          PENNY, NICKEL, DIME
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Coin c = Coin.valueOf("DIME");
+              System.out.println(c.ordinal() + " " + (c == Coin.DIME) + " " + c);
+          }
+      }
+    options:
+      - "3 true DIME"
+      - "2 true DIME"
+      - "2 false DIME"
+      - "2 true Coin.DIME"
+    answer: 1
+    explain: "Ordinals start at zero, so the third constant has ordinal 2. `valueOf` returns the existing `DIME` object, so the reference comparison is true. `toString()` gives the plain name without the type."
+  - type: mcq
+    prompt: "With the same `Coin` enum, what happens at `Coin.valueOf(\"dime\")`?"
+    options:
+      - "It returns `Coin.DIME`"
+      - "It returns `null`"
+      - "It throws `IllegalArgumentException`"
+      - "It does not compile"
+    answer: 2
+    explain: "`valueOf` requires the exact identifier, including case. No constant is called `dime`, and the method signals that with an exception; it never returns null."
+  - type: mcq
+    prompt: "Which line does **not** compile, given `Level a = Level.LOW; Level b = Level.HIGH;`?"
+    options:
+      - "`boolean r = a == b;`"
+      - "`boolean r = a.equals(b);`"
+      - "`boolean r = a.compareTo(b) < 0;`"
+      - "`boolean r = a < b;`"
+    answer: 3
+    explain: "`<` and `>` are defined for numeric types only, and an enum constant is an object reference. Order is compared with `compareTo`, which uses the ordinals; equality with `==` or `equals`."
+
+related: [enum-fields-and-methods, singleton-pattern, static-variables, static-imports, records, final-keyword]
+references:
+  - { label: "JLS §8.9 — Enum classes", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.9" }
+  - { label: "Enum — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Enum.html" }
+  - { label: "Enums — dev.java", url: "https://dev.java/learn/classes-objects/enums/" }
+  - { label: "JEP 361 — Switch Expressions", url: "https://openjdk.org/jeps/361" }

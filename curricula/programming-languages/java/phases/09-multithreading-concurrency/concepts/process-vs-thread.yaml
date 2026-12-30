@@ -1,0 +1,373 @@
+id: process-vs-thread
+title: "Processes and threads"
+summary: "A process is a running program with memory of its own; a thread is one path of execution inside it, sharing that memory with its sibling threads. See what is shared and what is private, and tell concurrency (dealing with many things) from parallelism (doing many things at the same instant)."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Compare a process with a thread: memory, cost of creation, cost of switching and isolation."
+  - "State what the threads of one JVM share (the heap, static fields) and what each owns (its stack and local variables)."
+  - "Distinguish concurrency from parallelism using a single-core and a multi-core machine."
+  - "Name the reasons to use threads — responsiveness, throughput, waiting on slow I/O — and the new kinds of bug they bring."
+  - "Identify the threads a JVM already runs before your code starts one."
+prerequisites: []
+covers:
+  - r09.process-vs-thread
+  - n08.multitasking
+
+why: |
+  Every program so far has done one thing at a time: statement after statement, top to bottom. Real software cannot work like that. A server must answer the second customer while the first one's database query is still running. A desktop application must keep its window responsive while it saves a large file. A report that needs four slow web calls should not take four times as long as one.
+
+  Doing several things at once is called multitasking, and an operating system offers two units for it: the **process** and the **thread**. Which one you use decides how much memory is needed, how the parts talk to each other and what one part can do to another by mistake. Everything else in this phase is about threads, so it pays to be exact about what a thread is before creating one.
+
+analogy: |
+  A process is a house: its own walls, its own kitchen, its own front door. What happens in one house does not disturb the neighbours, and passing something to them means walking it over.
+
+  Threads are the people living in one house. Each has their own to-do list and their own pockets (a **stack** with local variables), but they share the kitchen and the fridge (the **heap**). Sharing makes cooperation cheap — just leave the milk in the fridge — and it is also the reason two people can reach for the last egg at the same moment.
+
+explain:
+  beginner: |
+    A **process** is a program that is running. When you start the Java launcher, the operating system creates a process for it and gives that process its own block of memory. Two processes cannot see into each other's memory: your editor cannot read the variables of your browser.
+
+    A **thread** is one sequence of steps being executed inside a process. Every process has at least one. In a Java program that first thread is called `main`, and it is the one that runs your `main` method.
+
+    A process can have many threads. They all live in the same memory, so they can all reach the same objects, but each follows its own path through the code: one can be in the middle of a loop while another is waiting for a file.
+
+    Two words describe what you gain:
+
+    - **Concurrency** — the program is *dealing with* several tasks during the same period, switching between them. One processor is enough.
+    - **Parallelism** — several tasks are *literally executing* at the same instant. That needs more than one processor core.
+
+    Running several programs at once (music player, browser, editor) is process-based multitasking. Running several parts of one program at once is thread-based multitasking, also called multithreading.
+  intermediate: |
+    What the threads of one JVM share, and what each thread owns:
+
+    - **Shared**: the heap (every object and array), static fields, loaded classes, open files and sockets.
+    - **Private to a thread**: its call stack, so every local variable and method parameter, plus its program counter (where it is in the code).
+
+    A local variable of a primitive type is therefore always safe from other threads. A local variable that holds a *reference* is private too, but the object it points to lives on the heap and may be reachable by another thread through some other reference.
+
+    How processes and threads compare:
+
+    - **Creation**: a process needs a new address space and, for Java, a whole new JVM. A thread needs a stack and a few kernel structures.
+    - **Switching**: moving a processor between two threads of one process is cheaper than between two processes, because the memory mapping stays the same.
+    - **Communication**: threads talk by reading and writing the same objects. Processes need pipes, sockets or files.
+    - **Isolation**: a crashing process does not damage another. A thread that corrupts shared data, or exhausts the heap, affects every thread in the process.
+
+    Reasons to use threads: keeping a program **responsive** while slow work runs in the background, getting more **throughput** out of several cores, and **waiting on many slow things at once** — network calls, disk, user input. Games, animation and servers are the classic cases.
+
+    The price is a new family of bugs that single-threaded code cannot have: race conditions, deadlocks and results that change from run to run. Most of this phase is about avoiding them.
+  advanced: |
+    A classic Java thread — now called a **platform thread** — is a thin wrapper around an operating-system thread. The kernel schedules it, and its stack is reserved outside the Java heap (the default size is platform dependent, commonly 1 MB of reserved address space on 64-bit Linux, tunable with `-Xss`). That reservation and the cost of kernel scheduling are why a JVM can run thousands of platform threads but not millions. Virtual threads (Java 21) are scheduled by the JVM on top of a few platform threads to remove that limit; they come later in this phase.
+
+    A JVM is multithreaded before your code starts a single thread. Besides `main` there are service threads such as `Reference Handler`, `Finalizer`, `Signal Dispatcher` and `Common-Cleaner`, and inside the JVM there are garbage-collector and JIT-compiler threads that do not appear as Java `Thread` objects. So a class with static state can be touched by more than one thread even in a program that never calls `start()` — for example by a library's background thread.
+
+    Concurrency is a property of the program's structure; parallelism is a property of its execution. A program written with ten threads is concurrent on any machine and parallel only when the hardware provides more than one core. The sandbox that runs these lessons has one core: every multithreaded example here is correct, and none is faster than its single-threaded version. That is also why a speed-up must be measured on the target machine and never assumed — Amdahl's law limits it by the part of the work that cannot be split.
+
+    The JVM exits when the last non-daemon thread ends, not when `main` returns. A process, by contrast, can also be created from Java with `ProcessBuilder`; that is the right tool when you need isolation (running a compiler, an untrusted tool) rather than cooperation.
+
+walkthrough:
+  title: "One process, two threads"
+  intro: "Boxes are pieces of memory or threads; arrows show who uses what. The dashed outline is the boundary of one process."
+  steps:
+    - title: "Each process has its own memory"
+      body: "The operating system is running two programs. Each is a **process** with a private block of memory. Nothing the browser does can read or damage an object on the Java heap, and the other way round."
+      scene:
+        kind: flow
+        nodes:
+          - { id: browser, label: "Browser process", sub: "its own memory", col: 0, row: 0 }
+          - { id: heap, label: "Heap", sub: "objects, static fields", col: 3, row: 0, tone: violet }
+          - { id: main, label: "main thread", sub: "own stack and locals", col: 2, row: 1.5, tone: blue }
+        edges:
+          - { from: main, to: heap, label: "reads and writes" }
+        groups:
+          - { label: "JVM process", nodes: [heap, main], tone: violet }
+    - title: "A thread is a path of execution"
+      body: "Inside the JVM process, the `main` thread executes your `main` method. It has a **stack**: one frame per method call, holding that call's parameters and local variables. Objects it creates with `new` go to the heap."
+      scene:
+        kind: flow
+        nodes:
+          - { id: browser, label: "Browser process", sub: "its own memory", col: 0, row: 0, state: dim }
+          - { id: heap, label: "Heap", sub: "objects, static fields", col: 3, row: 0, tone: violet }
+          - { id: main, label: "main thread", sub: "own stack and locals", col: 2, row: 1.5, tone: blue, state: active }
+        edges:
+          - { from: main, to: heap, label: "reads and writes", state: active }
+        groups:
+          - { label: "JVM process", nodes: [heap, main], tone: violet }
+    - title: "A second thread: new stack, same heap"
+      body: "The program starts a worker thread. The JVM gives it a stack of its own, so its local variables are invisible to `main`. It does **not** get a heap of its own: both threads work in the same one."
+      callout: { kind: insight, text: "Stacks are per thread. The heap is per process." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: browser, label: "Browser process", sub: "its own memory", col: 0, row: 0, state: dim }
+          - { id: heap, label: "Heap", sub: "objects, static fields", col: 3, row: 0, tone: violet }
+          - { id: main, label: "main thread", sub: "own stack and locals", col: 2, row: 1.5, tone: blue }
+          - { id: worker, label: "worker thread", sub: "own stack and locals", col: 4, row: 1.5, tone: cyan, state: active }
+        edges:
+          - { from: main, to: heap, label: "reads and writes" }
+          - { from: worker, to: heap, label: "reads and writes", state: active }
+        groups:
+          - { label: "JVM process", nodes: [heap, main, worker], tone: violet }
+    - title: "Sharing is the point, and the danger"
+      body: "Because both threads reach the same objects, handing a result from one to the other costs nothing: write a field here, read it there. For the same reason, two threads can change one object at the same moment. Guarding against that is the subject of the lessons on races and locks."
+      callout: { kind: warn, text: "Anything on the heap that two threads can reach, and at least one of them changes, needs a rule about who may touch it when." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: browser, label: "Browser process", sub: "its own memory", col: 0, row: 0, state: dim }
+          - { id: heap, label: "Heap", sub: "objects, static fields", col: 3, row: 0, tone: violet, state: active }
+          - { id: main, label: "main thread", sub: "own stack and locals", col: 2, row: 1.5, tone: blue }
+          - { id: worker, label: "worker thread", sub: "own stack and locals", col: 4, row: 1.5, tone: cyan }
+        edges:
+          - { from: main, to: heap, label: "reads and writes", state: flow }
+          - { from: worker, to: heap, label: "reads and writes", state: flow }
+        groups:
+          - { label: "JVM process", nodes: [heap, main, worker], tone: violet }
+    - title: "One core: concurrency by taking turns"
+      body: "With a single processor core, only one thread can execute at any instant. The scheduler runs `main` for a few milliseconds, pauses it, runs the worker, and so on. Both tasks make progress during the same second, so the program is **concurrent**, but nothing happens at the same instant."
+      metrics:
+        - { label: "cores", value: "1" }
+        - { label: "running right now", value: "1 thread", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: browser, label: "Browser process", sub: "its own memory", col: 0, row: 0, state: dim }
+          - { id: heap, label: "Heap", sub: "objects, static fields", col: 3, row: 0, tone: violet }
+          - { id: main, label: "main thread", sub: "own stack and locals", col: 2, row: 1.5, tone: blue, state: active }
+          - { id: worker, label: "worker thread", sub: "paused, ready", col: 4, row: 1.5, tone: cyan, state: dim }
+          - { id: core1, label: "Core 1", col: 2, row: 3, tone: amber, state: active }
+        edges:
+          - { from: main, to: heap, label: "reads and writes" }
+          - { from: worker, to: heap, label: "reads and writes" }
+          - { from: core1, to: main, label: "runs now", state: flow }
+        groups:
+          - { label: "JVM process", nodes: [heap, main, worker], tone: violet }
+    - title: "Two cores: parallelism"
+      body: "With a second core, the scheduler can run both threads at once. Now the two paths of execution advance at the same instant: the program is **parallel** as well as concurrent. The code did not change; the hardware did. A race between the two threads no longer even needs a thread switch."
+      metrics:
+        - { label: "cores", value: "2" }
+        - { label: "running right now", value: "2 threads", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: browser, label: "Browser process", sub: "its own memory", col: 0, row: 0, state: dim }
+          - { id: heap, label: "Heap", sub: "objects, static fields", col: 3, row: 0, tone: violet }
+          - { id: main, label: "main thread", sub: "own stack and locals", col: 2, row: 1.5, tone: blue, state: active }
+          - { id: worker, label: "worker thread", sub: "own stack and locals", col: 4, row: 1.5, tone: cyan, state: active }
+          - { id: core1, label: "Core 1", col: 2, row: 3, tone: amber, state: active }
+          - { id: core2, label: "Core 2", col: 4, row: 3, tone: amber, state: active }
+        edges:
+          - { from: main, to: heap, label: "reads and writes" }
+          - { from: worker, to: heap, label: "reads and writes" }
+          - { from: core1, to: main, label: "runs now", state: flow }
+          - { from: core2, to: worker, label: "runs now", state: flow }
+        groups:
+          - { label: "JVM process", nodes: [heap, main, worker], tone: violet }
+
+examples:
+  - title: "Your program already runs on a thread"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Thread current = Thread.currentThread();
+              System.out.println("this code is executed by: " + current.getName());
+              System.out.println("alive: " + current.isAlive());
+          }
+      }
+    notes:
+      - { lines: "3", text: "`Thread.currentThread()` returns the `Thread` object for whichever thread is executing this line." }
+      - { lines: "4", text: "The JVM creates a thread named `main` and uses it to call your `main` method. You have been writing single-threaded programs all along, not thread-less ones." }
+    output: |
+      this code is executed by: main
+      alive: true
+  - title: "Private stacks, one shared heap"
+    runnable: true
+    code: |
+      public class Main {
+          static final int[] results = new int[2];
+
+          public static void main(String[] args) throws InterruptedException {
+              Thread first = new Thread(() -> results[0] = sumTo(100));
+              Thread second = new Thread(() -> results[1] = sumTo(1_000));
+              first.start();
+              second.start();
+              first.join();
+              second.join();
+              System.out.println("first computed " + results[0]);
+              System.out.println("second computed " + results[1]);
+          }
+
+          static int sumTo(int limit) {
+              int sum = 0;
+              for (int i = 1; i <= limit; i++) {
+                  sum += i;
+              }
+              return sum;
+          }
+      }
+    notes:
+      - { lines: "2", text: "The array is one object on the heap. Every thread in the program can reach it through the static field." }
+      - { lines: "5-6", text: "Two more threads are described here. Creating and starting threads is the subject of the next lesson; for now, read each line as “run this piece of code on a thread of its own”." }
+      - { lines: "15-20", text: "Both threads execute `sumTo` at the same time, yet they do not disturb each other: `sum`, `i` and `limit` live in the stack frame of the calling thread, and each thread has its own stack." }
+      - { lines: "9-12", text: "`join()` waits until a thread has finished. Each thread wrote a different array element, and `main` reads them only afterwards, so the output is the same on every run." }
+    output: |
+      first computed 5050
+      second computed 500500
+  - title: "Asking about the process and the machine"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              long pid = ProcessHandle.current().pid();
+              int cores = Runtime.getRuntime().availableProcessors();
+              System.out.println("process id: " + pid);
+              System.out.println("cores available to this JVM: " + cores);
+              System.out.println("live Java threads: " + Thread.activeCount());
+          }
+      }
+    notes:
+      - { lines: "3", text: "The whole JVM is one operating-system process with one process id." }
+      - { lines: "4", text: "The number of cores decides how much parallelism is possible. With 1, threads only take turns." }
+      - { lines: "5-7", text: "No fixed output: the process id, the core count and the number of threads differ between machines and runs." }
+
+useCases:
+  - "Servers: one thread (or virtual thread) per request, so a slow request does not hold up the others."
+  - "User interfaces: long work runs on a background thread while the interface thread keeps reacting to input."
+  - "Games and animation: rendering, physics, sound and networking advance side by side."
+  - "Batch jobs that split a large computation across the cores of the machine."
+  - "Programs that wait on several slow sources at once: web services, databases, files."
+  - "Separate processes instead of threads when isolation matters more than sharing: running a compiler, a plug-in or untrusted code."
+
+mistakes:
+  - title: "Treating concurrency and parallelism as the same thing"
+    detail: "A program with many threads is concurrent. Whether any two of them execute at the same instant depends on the number of cores and on the scheduler. On one core there is no parallelism at all, only turn-taking."
+    fix: "Use concurrency to describe how the program is structured and parallelism to describe how it runs on a given machine."
+  - title: "Expecting more threads to mean more speed"
+    detail: "Threads that compete for the same core or the same lock do not finish sooner. Past the number of cores, extra threads doing computation only add switching cost; and work that waits on I/O is limited by the I/O, not by the processor."
+    fix: "Size the number of computing threads to the number of cores, and measure before claiming a speed-up."
+  - title: "Assuming local variables are shared between threads"
+    detail: "Each thread has its own stack, so a local variable in a method exists once per call, per thread. Two threads running the same method do not see each other's locals."
+    fix: "Look at where data lives: locals and parameters are private; fields of shared objects and static fields are shared."
+  - title: "Assuming a reference held in a local variable makes the object private"
+    detail: "The variable is private, the object is not. If another thread holds a reference to the same object, both threads are working on the same heap data."
+    fix: "An object is confined to a thread only if no reference to it ever leaves that thread."
+  - title: "Believing a program without `new Thread` is single-threaded"
+    detail: "The JVM runs service threads of its own, and frameworks, timers and HTTP clients start threads on your behalf. Static state can be reached from them."
+    fix: "Know which threads call your code. In server code, assume every request handler is called from many threads."
+
+bestPractices:
+  - "Reach for threads when there is something to gain: responsiveness, throughput on several cores, or waiting on several slow operations at once."
+  - "Keep data in local variables wherever possible; share an object between threads only when you have decided how it is protected."
+  - "Choose a separate process when a failure in one part must not be able to take down the other."
+  - "Do not assume a core count. Ask `Runtime.getRuntime().availableProcessors()` at run time."
+  - "Measure concurrent code on hardware like the production machine; a one-core laptop container hides both the speed-up and many races."
+
+comparison:
+  title: "Process and thread"
+  columns: ["Aspect", "Process", "Thread"]
+  rows:
+    - ["What it is", "A running program", "One path of execution inside a process"]
+    - ["Memory", "Its own address space", "Shares the heap of its process; owns only its stack"]
+    - ["Cost to create", "High: new address space, for Java a new JVM", "Low: a stack and a scheduler entry"]
+    - ["Cost to switch", "Higher: the memory mapping changes", "Lower within one process"]
+    - ["Talking to another", "Pipes, sockets, files", "Reading and writing shared objects"]
+    - ["Effect of a failure", "Contained in that process", "Can corrupt data used by every thread of the process"]
+
+interview:
+  - q: "What is the difference between a process and a thread?"
+    a: "A process is a running program with its own address space; a thread is a path of execution inside a process. Threads of one process share its heap and static data, and each has a private stack. Threads are cheaper to create and to switch between and can communicate through shared objects, but they are not isolated from one another: one thread's bug can corrupt data that the others use."
+  - q: "What do the threads of a Java program share, and what is private to each?"
+    a: "Shared: all objects and arrays on the heap, static fields and loaded classes. Private: the thread's call stack, and therefore its local variables and parameters, and its program counter. A local reference is private, but the object it refers to is on the heap and may be shared."
+  - q: "What is the difference between concurrency and parallelism?"
+    a: "Concurrency means several tasks are in progress during the same period and the program switches between them; it works on a single core. Parallelism means several tasks execute at the same instant, which requires several cores. Concurrency is about structure, parallelism about execution."
+  - q: "Why use multithreading at all?"
+    a: "To keep a program responsive while slow work runs, to use several cores for more throughput, and to wait on several slow I/O operations at the same time instead of one after another. The cost is complexity: shared mutable data must be protected, and timing-dependent bugs such as races and deadlocks become possible."
+  - q: "How many threads does a Java program have when main starts?"
+    a: "More than one. The `main` thread runs your code, and the JVM has already started service threads such as the reference handler, the finalizer, the signal dispatcher and the garbage-collector and JIT-compiler threads. Most of them are daemon threads, so they do not keep the JVM alive."
+
+exercise:
+  title: "Private local, shared static"
+  prompt: |
+    `visit()` counts in two places: a local variable and a static field. Call it once from the `main` thread, then once from a second thread named `worker`, waiting for that thread to finish.
+
+    Before running it, predict the two lines. The local variable starts again for every call; the static field is the same variable for both threads.
+  starter: |
+    public class Main {
+        static int sharedVisits = 0;
+
+        public static void main(String[] args) throws InterruptedException {
+            visit();
+
+            // Create a thread named "worker" that runs Main::visit:
+            //     Thread worker = new Thread(Main::visit, "worker");
+            // then start it and wait for it with join().
+        }
+
+        static void visit() {
+            int localVisits = 0;
+            localVisits++;
+            sharedVisits++;
+            String who = Thread.currentThread().getName();
+            System.out.println(who + ": local=" + localVisits + " shared=" + sharedVisits);
+        }
+    }
+  expectedOutput: |
+    main: local=1 shared=1
+    worker: local=1 shared=2
+  hints:
+    - "`worker.start()` begins the new thread; `worker.join()` makes `main` wait until it has finished."
+    - "`localVisits` lives in the stack frame of the call, so each thread's call starts from 0."
+    - "`sharedVisits` is a static field: one variable, visible to every thread."
+
+checkpoint:
+  - type: mcq
+    prompt: "Two threads of the same Java program execute the same method at the same time. Which data do they share?"
+    options:
+      - "The method's local variables"
+      - "The method's parameters"
+      - "The objects on the heap that both can reach, and static fields"
+      - "Nothing: every thread has a copy of all data"
+    answer: 2
+    explain: "Locals and parameters live in the stack frame of each call, and every thread has its own stack. Heap objects and static fields exist once per process, so both threads see the same ones. Threads do not get copies of the heap; that is what distinguishes them from processes."
+  - type: mcq
+    prompt: "A program with four threads runs on a machine with a single core. Which statement is true?"
+    options:
+      - "It is concurrent but not parallel"
+      - "It is parallel but not concurrent"
+      - "It is both concurrent and parallel"
+      - "It cannot run: four threads need four cores"
+    answer: 0
+    explain: "The scheduler gives the one core to each thread in turn, so all four make progress over time: that is concurrency. Parallelism needs two threads executing at the same instant, which one core cannot do. Any number of threads can share a core."
+  - type: mcq
+    prompt: "Why is starting a thread cheaper than starting another process?"
+    options:
+      - "A thread does not need a stack"
+      - "A thread reuses the memory of its process instead of getting an address space of its own"
+      - "Threads are not scheduled by the operating system"
+      - "A thread cannot run at the same time as other threads"
+    answer: 1
+    explain: "A new thread needs a stack and some bookkeeping, but it runs inside the existing address space. A new process needs its own address space — and a new Java process needs a whole JVM. Platform threads are scheduled by the operating system, and every thread does have a stack."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(Thread.currentThread().getName());
+          }
+      }
+    options:
+      - "main"
+      - "Thread-0"
+      - "Main"
+      - "Nothing: no thread has been created"
+    answer: 0
+    explain: "The JVM calls `main` on a thread it creates and names `main`. `Thread-0` is the default name of the first thread your own code creates without a name. `Main` is the class name, which has nothing to do with the thread."
+
+related: [thread-creation, runnable, thread-lifecycle, race-conditions, virtual-threads]
+references:
+  - { label: "Processes and Threads — The Java Tutorials", url: "https://docs.oracle.com/javase/tutorial/essential/concurrency/procthread.html" }
+  - { label: "Thread — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.html" }
+  - { label: "ProcessHandle — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/ProcessHandle.html" }

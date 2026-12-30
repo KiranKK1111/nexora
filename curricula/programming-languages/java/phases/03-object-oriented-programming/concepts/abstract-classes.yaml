@@ -1,0 +1,362 @@
+id: abstract-classes
+title: "Abstract classes"
+summary: "Write a parent class that supplies the shared fields and code but leaves chosen methods for its subclasses to complete, and learn which modifier combinations the compiler rejects and why."
+classification: core
+difficulty: intermediate
+minutes: 20
+status: guide
+objectives:
+  - "Declare abstract methods and abstract classes and state the rules that link them."
+  - "Explain why an abstract class has constructors although it cannot be instantiated."
+  - "Use the template-method structure: a fixed algorithm in the parent with steps supplied by subclasses."
+  - "Explain why `abstract` cannot be combined with `final`, `private` or `static` on a method."
+prerequisites: [abstraction, method-overriding, super-keyword]
+covers:
+  - r03.abstract-classes
+  - n05.abstract-methods
+  - n05.abstract-classes
+  - n05.abstract-vs-final
+  - n05.abstract-class-constructor
+
+why: |
+  Inheritance lets subclasses reuse a parent's fields and methods. Sometimes, though, the parent knows that every subclass must have a certain method but cannot write a sensible body for it. A general `Report` knows that every report has a body to print; only `SalesReport` knows what the body says.
+
+  Without help from the language you would write a dummy body in the parent ("return an empty string") and hope every subclass remembers to override it. A forgotten override then fails silently at run time. An **abstract method** turns that hope into a rule the compiler enforces, and an **abstract class** is the incomplete parent that holds such methods alongside everything the subclasses do share.
+
+analogy: |
+  A printed tax form has its layout, its headings and its instructions fixed by the tax office, and blank boxes that only you can fill in. Nobody can file the blank form; it becomes a real return only once every box is completed.
+
+  The printed part is the concrete code of the abstract class. Each blank box is an abstract method. A completed form is an object of a concrete subclass.
+
+explain:
+  beginner: |
+    Put the word `abstract` in front of a method and end it with a semicolon instead of a body:
+
+    `abstract String body();`
+
+    This says "every real object of this kind has a `body()` method, but this class does not provide it". A class that contains such a method is incomplete, so it must be marked `abstract` too, and Java will not let you create an object of it with `new`.
+
+    A subclass completes the picture by overriding the abstract method with a normal one. Once a class has bodies for all of them it is **concrete** and can be instantiated. Everything else you know about inheritance still applies: the subclass gets the parent's fields and ordinary methods, and a variable of the parent type can refer to any subclass object.
+  intermediate: |
+    The rules, each of which the compiler checks:
+
+    - A class with at least one abstract method (declared or inherited and not yet implemented) **must** be declared `abstract`.
+    - An abstract class **may** have zero abstract methods. Marking it abstract then simply means "this class is a base for others; do not instantiate it directly".
+    - `new Report(...)` is a compile-time error when `Report` is abstract.
+    - The first concrete subclass must implement every abstract method it inherits. A subclass that implements only some of them must itself be abstract.
+    - An abstract class can have fields, constructors, initializer blocks, static members and fully written methods, exactly like any other class.
+
+    **Why a constructor, if no object can be created?** Because objects of the subclasses contain the parent's fields, and those fields must be initialised. Every subclass constructor starts by calling a parent constructor through `super(...)`. The abstract class's constructor runs then, as part of building the subclass object.
+
+    Some modifiers contradict `abstract` on a method, and the combination does not compile:
+
+    - `final` — abstract means "must be overridden", final means "cannot be overridden".
+    - `private` — a private method is invisible to subclasses, so none could ever implement it.
+    - `static` — static methods are not overridden, and `Report.body()` would call something with no body.
+    - `native`, `synchronized`, `strictfp` — each describes how a method's body is supplied or executed (by machine-level code, under a lock, with strict floating-point rules). An abstract method has no body for them to describe.
+
+    At class level, `abstract final class` is illegal for the same reason as the first bullet: one modifier demands subclasses, the other forbids them. The reverse mix is fine and common: an abstract class may contain `final` methods, and a final class simply cannot contain abstract ones.
+
+    The most useful structure built from these pieces is the **template method**: the parent has a `final` method that lays down the fixed order of work and calls abstract methods for the parts that vary.
+  advanced: |
+    The only way to obtain an instance whose class is abstract is through a subclass, including an anonymous one written on the spot (`new Report("x") { ... }`, covered with nested classes). If an abstract class is somehow reached by a `new` instruction at run time — which can only happen when a class was changed to abstract after the code using it was compiled — the JVM throws `InstantiationError`.
+
+    A constructor of an abstract class should not call an abstract (or any overridable) method. The call is dispatched to the subclass's override while the subclass's own field initializers have not yet run, so the override sees default values: `null`, `0`, `false`. The third example below shows it. The safe pattern is to pass what the parent needs as constructor arguments.
+
+    In bytecode an abstract method is a method entry with the `ACC_ABSTRACT` flag and no `Code` attribute; the class carries `ACC_ABSTRACT` as well. Calling an abstract method that the runtime class fails to implement (again possible only through separate recompilation) raises `AbstractMethodError`.
+
+    Abstract classes compete with interfaces, which since Java 8 can also carry method bodies. What only an abstract class offers is instance state, constructors, non-public members and `final` methods. A later lesson in this module compares the two in detail. Since Java 17 a `sealed` abstract class can also list exactly which subclasses are permitted; that feature belongs to a later phase.
+
+examples:
+  - title: "A template method with one abstract step"
+    runnable: true
+    code: |
+      abstract class Report {
+          private final String title;
+
+          Report(String title) {
+              this.title = title;
+          }
+
+          final void print() {
+              System.out.println("== " + title + " ==");
+              System.out.println(body());
+              System.out.println("-- end --");
+          }
+
+          abstract String body();
+      }
+
+      class SalesReport extends Report {
+          private final int units;
+
+          SalesReport(int units) {
+              super("Sales");
+              this.units = units;
+          }
+
+          @Override
+          String body() {
+              return "Units sold: " + units;
+          }
+      }
+
+      class StockReport extends Report {
+          StockReport() {
+              super("Stock");
+          }
+
+          @Override
+          String body() {
+              return "All shelves full";
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Report[] reports = { new SalesReport(42), new StockReport() };
+              for (Report report : reports) {
+                  report.print();
+              }
+          }
+      }
+    notes:
+      - { lines: "1", text: "`abstract` on the class: `new Report(\"x\")` would not compile." }
+      - { lines: "4-6", text: "The constructor exists for subclasses. It initialises the `title` field that every report object contains." }
+      - { lines: "8-12", text: "The template method. It is `final`, so no subclass can change the order header, body, footer." }
+      - { lines: "14", text: "The step that varies. No body, just a semicolon." }
+      - { lines: "21", text: "`super(\"Sales\")` runs the abstract class's constructor as part of creating the `SalesReport`." }
+      - { lines: "44", text: "An array of the abstract type holding concrete objects. A variable may have an abstract type; only `new` is forbidden." }
+    output: |
+      == Sales ==
+      Units sold: 42
+      -- end --
+      == Stock ==
+      All shelves full
+      -- end --
+  - title: "What the compiler rejects"
+    runnable: false
+    code: |
+      abstract class Vehicle {
+          abstract void start();
+          abstract void stop();
+
+          abstract final void honk();
+          private abstract void service();
+          abstract static void count();
+      }
+
+      class Car extends Vehicle {
+          @Override
+          void start() { }
+      }
+
+      abstract final class Engine { }
+
+      class Garage {
+          Vehicle vehicle = new Vehicle();
+      }
+    notes:
+      - { lines: "5", text: "Illegal: `abstract` requires an override, `final` forbids one." }
+      - { lines: "6", text: "Illegal: no subclass can see a private method, so none could implement it." }
+      - { lines: "7", text: "Illegal: static methods belong to the class and are never overridden." }
+      - { lines: "10-13", text: "Illegal: `Car` implements `start` but not `stop`. It must implement both or be declared `abstract`." }
+      - { lines: "15", text: "Illegal: a class cannot both require and forbid subclasses." }
+      - { lines: "18", text: "Illegal: an abstract class cannot be instantiated." }
+  - title: "Why a constructor must not call an abstract method"
+    runnable: true
+    code: |
+      abstract class Shape {
+          Shape() {
+              System.out.println("Creating " + name());
+          }
+
+          abstract String name();
+      }
+
+      class Circle extends Shape {
+          private String label = "circle";
+
+          @Override
+          String name() {
+              return label;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Shape shape = new Circle();
+              System.out.println("Created " + shape.name());
+          }
+      }
+    notes:
+      - { lines: "3", text: "The parent constructor calls `name()`. Dynamic dispatch selects `Circle.name()`." }
+      - { lines: "10", text: "This initializer runs only after the `Shape` constructor has finished, so during line 3 `label` still holds its default value, `null`." }
+    output: |
+      Creating null
+      Created circle
+
+useCases:
+  - "A family of closely related classes that share fields and code but differ in one or two operations."
+  - "Fixing the order of an algorithm in one place while letting subclasses supply the steps."
+  - "Skeleton implementations in libraries, such as the `AbstractList` class behind many list types, which implement most of a contract and leave a few methods open."
+  - "Marking a base class as not meant to be instantiated on its own, even when it has no abstract methods."
+
+mistakes:
+  - title: "Forgetting to implement one of the abstract methods"
+    detail: "A subclass that leaves an inherited abstract method unimplemented does not compile: the error says the class is not abstract and does not override the method."
+    fix: "Implement every abstract method, or declare the subclass `abstract` if it is itself only a partial implementation."
+  - title: "Giving an abstract method a body, or leaving the braces in"
+    detail: "`abstract void run() { }` is an error: empty braces are a body. An abstract method ends with a semicolon directly after the parameter list."
+    fix: "Write `abstract void run();`."
+  - title: "Calling an overridable method from the parent constructor"
+    detail: "The subclass's override runs before the subclass's fields have been initialised and sees `null` or `0`."
+    fix: "Pass the needed values to the parent constructor as arguments, or call the method after construction is complete."
+  - title: "Using a dummy body instead of abstract"
+    detail: "A parent method that returns `null` or does nothing 'to be overridden later' lets a subclass forget the override, and the mistake surfaces only at run time."
+    fix: "Declare the method `abstract` so the compiler refuses any concrete subclass that lacks it."
+  - title: "Assuming an abstract class cannot be used as a type"
+    detail: "Only `new` on the abstract class is forbidden. Variables, parameters, arrays and return types of the abstract type are legal and are the normal way to use it."
+
+bestPractices:
+  - "Make template methods `final` so the fixed sequence cannot be altered by accident."
+  - "Keep the number of abstract methods small; each one is work for every subclass author."
+  - "Give the constructors of an abstract class `protected` or package access; `public` suggests something callers could invoke."
+  - "Use an abstract class when subclasses share state; when there is only behaviour to promise, prefer an interface."
+  - "Always annotate implementations with `@Override` so a mismatch in the signature is caught at compile time."
+
+interview:
+  - q: "Can an abstract class have a constructor? Why, if it cannot be instantiated?"
+    a: "Yes. Subclass objects contain the abstract class's fields, and those need initialising. Every subclass constructor calls a parent constructor via `super(...)`, explicitly or implicitly, and that is when the abstract class's constructor runs."
+  - q: "Can an abstract class have no abstract methods?"
+    a: "Yes. The modifier then only prevents direct instantiation. It is used for base classes that are complete in code but make no sense as objects on their own."
+  - q: "Why are `abstract final`, `abstract private` and `abstract static` illegal for methods?"
+    a: "An abstract method exists to be overridden. `final` forbids overriding, `private` hides the method from the subclasses that would have to override it, and static methods are bound to a class at compile time and are not overridden at all."
+  - q: "Can an abstract class contain final methods? Can a final class contain abstract methods?"
+    a: "An abstract class can have final methods; that is how a template method is protected. A final class cannot have abstract methods, because nothing could ever extend it to implement them."
+  - q: "What happens if a subclass does not implement all abstract methods?"
+    a: "It does not compile unless the subclass is itself declared abstract. The obligation then passes to the next subclass down."
+  - q: "What is the template method pattern?"
+    a: "A method in a parent class, usually final, that defines the skeleton of an algorithm and calls abstract or overridable methods for the steps that vary. Subclasses supply the steps without being able to change the overall sequence."
+
+exercise:
+  title: "Pay for every kind of employee"
+  prompt: |
+    `Employee` is abstract: it stores a name and declares `monthlyPay()`, and its final method `payslip()` builds the text to print.
+
+    Write two concrete subclasses.
+
+    - `Salaried` takes a name and a yearly salary; its monthly pay is the yearly salary divided by 12.
+    - `Hourly` takes a name, an hourly rate and the hours worked; its monthly pay is rate times hours.
+
+    Then remove the comment markers in `main` so the program prints the expected output.
+  starter: |
+    abstract class Employee {
+        private final String name;
+
+        Employee(String name) {
+            this.name = name;
+        }
+
+        final String payslip() {
+            return name + " earns " + monthlyPay();
+        }
+
+        abstract int monthlyPay();
+    }
+
+    // Write Salaried and Hourly here.
+
+    public class Main {
+        public static void main(String[] args) {
+            Employee[] staff = {
+                // new Salaried("Asha", 600000),
+                // new Hourly("Ben", 400, 90)
+            };
+            for (Employee employee : staff) {
+                System.out.println(employee.payslip());
+            }
+        }
+    }
+  expectedOutput: |
+    Asha earns 50000
+    Ben earns 36000
+  hints:
+    - "Each subclass constructor must start with `super(name);` because `Employee` has no no-argument constructor."
+    - "Store the extra values in private final fields and use them in `monthlyPay()`."
+    - "`name` is private in `Employee`; you do not need it in the subclasses because `payslip()` already uses it."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which declaration compiles?"
+    options:
+      - "`abstract class A { abstract void run() { } }`"
+      - "`class A { abstract void run(); }`"
+      - "`abstract class A { void run() { } }`"
+      - "`abstract class A { private abstract void run(); }`"
+    answer: 2
+    explain: "An abstract class may have no abstract methods at all. The first option gives an abstract method a body, the second has an abstract method in a class not marked abstract, and the fourth combines `private` with `abstract`."
+  - type: mcq
+    prompt: "`abstract class Base { Base() { System.out.println(\"Base\"); } }` and `class Child extends Base { }`. What does `new Child()` do?"
+    options:
+      - "Fails to compile: an abstract class cannot have a constructor"
+      - "Prints `Base`"
+      - "Prints nothing: constructors of abstract classes never run"
+      - "Throws `InstantiationError`"
+    answer: 1
+    explain: "`Child` gets a default constructor that calls `super()`, so the `Base` constructor runs while the `Child` object is being created. Only `new Base()` is forbidden."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      abstract class Drink {
+          final String serve() {
+              return prepare() + " in a " + cup();
+          }
+
+          abstract String prepare();
+
+          String cup() {
+              return "cup";
+          }
+      }
+
+      class Tea extends Drink {
+          @Override
+          String prepare() {
+              return "tea";
+          }
+      }
+
+      class Juice extends Drink {
+          @Override
+          String prepare() {
+              return "juice";
+          }
+
+          @Override
+          String cup() {
+              return "glass";
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Drink first = new Tea();
+              Drink second = new Juice();
+              System.out.println(first.serve());
+              System.out.println(second.serve());
+          }
+      }
+    options:
+      - "tea in a cup, then juice in a cup"
+      - "tea in a cup, then juice in a glass"
+      - "It does not compile: `Tea` does not override `cup()`"
+      - "It does not compile: `serve()` is final"
+    answer: 1
+    explain: "`cup()` is an ordinary method with a body, so overriding it is optional: `Tea` inherits it and `Juice` replaces it. `serve()` being final only stops subclasses from overriding `serve` itself; calling it is fine."
+
+related: [abstraction, interfaces, interface-vs-abstract-class, method-overriding, final-keyword, local-and-anonymous-classes]
+references:
+  - { label: "JLS §8.1.1.1 — abstract classes", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.1.1.1" }
+  - { label: "JLS §8.4.3.1 — abstract methods", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.3.1" }
+  - { label: "Abstract methods and classes — dev.java", url: "https://dev.java/learn/inheritance/abstract-classes/" }

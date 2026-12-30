@@ -1,0 +1,16 @@
+id: "resilience-patterns"
+title: "Resilience patterns"
+summary: "Assume every remote call can be slow or fail. Combine timeouts, retries with exponential back-off and jitter, circuit breakers, bulkheads, rate limiters and fallbacks so that one failing dependency degrades a feature instead of taking the system down."
+classification: "core"
+difficulty: "advanced"
+minutes: 45
+status: "outline"
+objectives:
+  - "Set a timeout on every outbound call and budget it against the caller's own deadline."
+  - "Retry only idempotent operations, with back-off and jitter, and explain a retry storm."
+  - "Isolate dependencies with bulkheads so that one cannot exhaust shared threads or connections."
+  - "Shed load and degrade gracefully when capacity is exceeded."
+prerequisites:
+  - "idempotency"
+covers:
+  - "r15.resilience-patterns"

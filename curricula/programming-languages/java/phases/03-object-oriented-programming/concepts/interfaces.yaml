@@ -1,0 +1,507 @@
+id: interfaces
+title: "Interfaces"
+summary: "Define a contract as a named set of methods, let unrelated classes sign it, and watch client code keep working as new implementations are plugged in behind it."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Declare an interface and implement it in a class, with the correct modifiers."
+  - "State what is implicit about interface methods and interface fields."
+  - "Explain why a class may implement many interfaces but extend only one class."
+  - "Resolve method and constant name clashes between two interfaces."
+  - "Declare variables and parameters with an interface type so implementations stay swappable."
+prerequisites: [abstract-classes, runtime-polymorphism]
+covers:
+  - r03.interfaces
+  - n05.interfaces-introduction
+  - n05.interface-declaration-implementation
+  - n05.extends-vs-implements
+  - n05.interface-methods
+  - n05.interface-variables
+  - n05.interface-naming-conflicts
+  - n06.program-to-interface
+
+why: |
+  An abstract class lets several subclasses share a type, but a class can extend only one parent. That is too tight for many real designs. A `Phone` and a `Radio` can both play sound, a `Phone` and a `Camera` can both record, yet none of them is a sensible subclass of another. You need a way to say "this class can do X" that is independent of the family tree.
+
+  The second problem is between people. When one team writes the checkout and another writes the payment methods, they need an agreement on which methods exist before either side has finished. An **interface** is that agreement written in code: the caller is compiled against it, each provider is checked against it, and neither needs to see the other's source.
+
+analogy: |
+  A wall socket is a contract. It fixes the shape of the plug and the voltage, and nothing else. Any appliance built to that shape works in any socket, and the power station behind the wall can be replaced without a single appliance noticing.
+
+  The socket standard is the interface. Appliance makers are the callers who rely on it, power suppliers are the classes that implement it, and neither side has to know who is on the other.
+
+explain:
+  beginner: |
+    An interface is a list of methods without bodies, under a name:
+
+    `interface Payment { void pay(int amount); }`
+
+    It says what a payment can do, and nothing about how. A class joins in with the keyword `implements` and must then supply a body for every method on the list:
+
+    `class CardPayment implements Payment { public void pay(int amount) { ... } }`
+
+    From then on a `CardPayment` object can be used wherever a `Payment` is expected. A method that takes a `Payment` parameter works with card payments, cash payments and any kind of payment written in the future, because it uses only what the interface promises.
+
+    You cannot write `new Payment()`. An interface has no code to run and no fields to hold data; it is a description, and objects always come from the classes that implement it.
+  intermediate: |
+    **What the compiler adds for you.** A method declared in an interface without a body is implicitly `public abstract`. A field declared in an interface is implicitly `public static final` — a constant — and therefore must be given its value on the same line. Writing those modifiers out is allowed but redundant.
+
+    **What follows for the implementing class.** Because the interface method is public, the implementing method must be declared `public` as well; leaving the modifier off is an error ("attempting to assign weaker access privileges"). A class that does not implement every method of the interface must be declared `abstract`.
+
+    **`extends` and `implements`.**
+
+    - A class extends **one** class and implements **any number** of interfaces: `class Phone extends Device implements Playable, Recordable`. `extends` comes first.
+    - An interface extends **any number** of interfaces: `interface SmartSpeaker extends Playable, Recordable`. An interface never implements anything.
+
+    Multiple inheritance is refused for classes because two parents could each bring a field or a method body with the same name, and there would be no good answer to which one the child gets. Interfaces carry no instance state and, in their classic form, no bodies, so inheriting the same method from two of them causes no conflict: there is only ever the one implementation the class writes.
+
+    **Name clashes between two interfaces** implemented by one class:
+
+    - Same method name, same parameters, same return type: one method in the class satisfies both.
+    - Same name, different parameters: they are overloads; the class implements each.
+    - Same name and parameters, but return types that are incompatible (`int status()` and `String status()`): no single method can satisfy both, so a class cannot implement the two interfaces together.
+    - Same constant name: both are inherited, and using the bare name is ambiguous. Qualify it: `Playable.LIMIT`.
+
+    **Program to the interface.** Declare variables, parameters and return types with the interface type, and name the concrete class only after `new`. The standard library's best-known case is `List<String> names = new ArrayList<>();` (lists arrive in a later phase): the code that follows works with any kind of list, so the implementation can be changed by editing one word.
+  advanced: |
+    An interface is a reference type in its own right. A value of type `Payment` may refer to an object of any class, from any hierarchy, that implements it; `instanceof Payment` and casts to `Payment` work as they do for classes. Because the compiler cannot rule out that some subclass of a non-final class implements the interface, a cast from a non-final class type to an interface type always compiles and is checked at run time.
+
+    Calls through an interface reference compile to the `invokeinterface` bytecode instead of `invokevirtual`. A class has a single vtable in which an inherited method keeps the same slot in every subclass, but an interface method can sit at a different position in each unrelated implementing class, so HotSpot keeps a per-class interface table (itable) and searches it for the interface. In practice the JIT's inline caches make a call site that sees one or two receiver classes as cheap as a direct call; only sites that see many different classes pay for the full lookup.
+
+    Interface fields are constants initialised when the interface is initialised, and an interface is initialised lazily: merely implementing it does not trigger that. Compile-time constants such as `int MAX = 10` are copied into the classes that use them, which is why changing such a constant requires recompiling its users. An interface whose only purpose is to hold constants is considered poor practice, because implementing it pulls those names into a class's public API.
+
+    Large systems are organised around interfaces as service contracts. JDBC is the classic case: application code is written against `Connection` and `Statement`, and each database vendor ships a driver containing the implementing classes. Since Java 8 interfaces can also contain `default`, `static` and (since 9) `private` methods; the next lesson covers them.
+
+walkthrough:
+  title: "One contract, many implementations"
+  intro: "Solid arrows show who calls whom. Dashed arrows point from a class to the interface it implements."
+  code: |
+    interface Payment {
+        void pay(int amount);
+    }
+
+    class CardPayment implements Payment {
+        public void pay(int amount) {
+            System.out.println("Card charged " + amount);
+        }
+    }
+
+    class CashPayment implements Payment {
+        public void pay(int amount) {
+            System.out.println("Cash received " + amount);
+        }
+    }
+
+    class Checkout {
+        void complete(Payment payment, int amount) {
+            payment.pay(amount);
+            System.out.println("Order complete");
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Checkout checkout = new Checkout();
+            checkout.complete(new CardPayment(), 500);
+            checkout.complete(new CashPayment(), 120);
+        }
+    }
+  steps:
+    - title: "A contract with no code"
+      body: "`Payment` declares one method, `pay`, and gives it no body. Nothing can run yet: the interface only fixes a name, a parameter list and a return type that others will agree on."
+      lines: [1, 2, 3]
+      scene:
+        kind: flow
+        nodes:
+          - { id: payment, label: "Payment", sub: "interface: pay(int)", col: 2, row: 1, tone: violet, state: active }
+    - title: "CardPayment signs the contract"
+      body: "`implements Payment` is a promise the compiler checks: `CardPayment` must have a public `pay(int)` with a body. In return, every `CardPayment` object is also a `Payment`."
+      lines: [5, 6, 7, 8, 9]
+      scene:
+        kind: flow
+        nodes:
+          - { id: payment, label: "Payment", sub: "interface: pay(int)", col: 2, row: 1, tone: violet }
+          - { id: card, label: "CardPayment", sub: "class", col: 4, row: 0, tone: blue, state: active }
+        edges:
+          - { from: card, to: payment, label: "implements", dashed: true, state: active }
+    - title: "An unrelated class signs too"
+      body: "`CashPayment` has nothing in common with `CardPayment` except the contract. They share no parent class and no code, yet both can stand in wherever a `Payment` is wanted."
+      lines: [11, 12, 13, 14, 15]
+      scene:
+        kind: flow
+        nodes:
+          - { id: payment, label: "Payment", sub: "interface: pay(int)", col: 2, row: 1, tone: violet }
+          - { id: card, label: "CardPayment", sub: "class", col: 4, row: 0, tone: blue }
+          - { id: cash, label: "CashPayment", sub: "class", col: 4, row: 1, tone: blue, state: active }
+        edges:
+          - { from: card, to: payment, label: "implements", dashed: true }
+          - { from: cash, to: payment, label: "implements", dashed: true, state: active }
+    - title: "The client knows only the contract"
+      body: "`Checkout.complete` takes a `Payment`. Read the class: the words card and cash do not appear in it. It depends on the interface and on nothing behind it."
+      lines: [17, 18, 19, 20, 21, 22]
+      callout: { kind: insight, text: "The arrow from the client stops at the interface. That is what keeps the two sides independent." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: checkout, label: "Checkout", sub: "client", col: 0, row: 1, tone: green, state: active }
+          - { id: payment, label: "Payment", sub: "interface: pay(int)", col: 2, row: 1, tone: violet }
+          - { id: card, label: "CardPayment", sub: "class", col: 4, row: 0, tone: blue }
+          - { id: cash, label: "CashPayment", sub: "class", col: 4, row: 1, tone: blue }
+        edges:
+          - { from: checkout, to: payment, label: "uses", state: active }
+          - { from: card, to: payment, label: "implements", dashed: true }
+          - { from: cash, to: payment, label: "implements", dashed: true }
+    - title: "A call arrives at a card payment"
+      body: "`main` hands a `CardPayment` object to `complete`. The call `payment.pay(amount)` is written against the interface; at run time the JVM looks at the actual object and runs `CardPayment.pay`."
+      lines: [27, 19, 7, 20]
+      output: "Card charged 500\nOrder complete"
+      scene:
+        kind: flow
+        nodes:
+          - { id: checkout, label: "Checkout", sub: "client", col: 0, row: 1, tone: green, state: active }
+          - { id: payment, label: "Payment", sub: "interface: pay(int)", col: 2, row: 1, tone: violet, state: active }
+          - { id: card, label: "CardPayment", sub: "runs pay(500)", col: 4, row: 0, tone: blue, state: active }
+          - { id: cash, label: "CashPayment", sub: "class", col: 4, row: 1, tone: blue, state: dim }
+        edges:
+          - { from: checkout, to: payment, label: "pay(500)", state: flow }
+          - { from: card, to: payment, label: "implements", dashed: true, state: active }
+          - { from: cash, to: payment, label: "implements", dashed: true }
+    - title: "Same line of code, different object"
+      body: "The second call passes a `CashPayment`. Line 19 has not changed, but this time it runs `CashPayment.pay`. The method chosen depends on the object, not on the type of the parameter."
+      lines: [28, 19, 13, 20]
+      output: "Card charged 500\nOrder complete\nCash received 120\nOrder complete"
+      scene:
+        kind: flow
+        nodes:
+          - { id: checkout, label: "Checkout", sub: "client", col: 0, row: 1, tone: green, state: active }
+          - { id: payment, label: "Payment", sub: "interface: pay(int)", col: 2, row: 1, tone: violet, state: active }
+          - { id: card, label: "CardPayment", sub: "class", col: 4, row: 0, tone: blue, state: dim }
+          - { id: cash, label: "CashPayment", sub: "runs pay(120)", col: 4, row: 1, tone: blue, state: active }
+        edges:
+          - { from: checkout, to: payment, label: "pay(120)", state: flow }
+          - { from: card, to: payment, label: "implements", dashed: true }
+          - { from: cash, to: payment, label: "implements", dashed: true, state: active }
+    - title: "A third implementation, client untouched"
+      body: "Suppose a `WalletPayment` class is added next month. It implements `Payment`, and `Checkout` accepts it at once. `Checkout` is not edited and does not even need recompiling."
+      output: "Card charged 500\nOrder complete\nCash received 120\nOrder complete"
+      callout: { kind: tip, text: "New behaviour arrives as a new class, not as a change to working code." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: checkout, label: "Checkout", sub: "client (unchanged)", col: 0, row: 1, tone: green, state: done }
+          - { id: payment, label: "Payment", sub: "interface: pay(int)", col: 2, row: 1, tone: violet }
+          - { id: card, label: "CardPayment", sub: "class", col: 4, row: 0, tone: blue }
+          - { id: cash, label: "CashPayment", sub: "class", col: 4, row: 1, tone: blue }
+          - { id: wallet, label: "WalletPayment", sub: "new class", col: 4, row: 2, tone: amber, state: active }
+        edges:
+          - { from: checkout, to: payment, label: "uses", state: done }
+          - { from: card, to: payment, label: "implements", dashed: true }
+          - { from: cash, to: payment, label: "implements", dashed: true }
+          - { from: wallet, to: payment, label: "implements", dashed: true, state: active }
+    - title: "One class, two contracts"
+      body: "A class may implement several interfaces. A `GiftCard` that implements both `Payment` and `Refundable` can be passed to `Checkout` as a payment and to a refund desk as something refundable. With classes this would need two parents, which Java does not allow."
+      output: "Card charged 500\nOrder complete\nCash received 120\nOrder complete"
+      scene:
+        kind: flow
+        nodes:
+          - { id: checkout, label: "Checkout", sub: "client (unchanged)", col: 0, row: 1, tone: green, state: done }
+          - { id: payment, label: "Payment", sub: "interface: pay(int)", col: 2, row: 1, tone: violet }
+          - { id: card, label: "CardPayment", sub: "class", col: 4, row: 0, tone: blue }
+          - { id: cash, label: "CashPayment", sub: "class", col: 4, row: 1, tone: blue }
+          - { id: wallet, label: "WalletPayment", sub: "class", col: 4, row: 2, tone: blue }
+          - { id: refundable, label: "Refundable", sub: "interface: refund()", col: 2, row: 3, tone: violet, state: active }
+          - { id: gift, label: "GiftCard", sub: "implements both", col: 4, row: 3, tone: amber, state: active }
+        edges:
+          - { from: checkout, to: payment, label: "uses", state: done }
+          - { from: card, to: payment, label: "implements", dashed: true }
+          - { from: cash, to: payment, label: "implements", dashed: true }
+          - { from: wallet, to: payment, label: "implements", dashed: true }
+          - { from: gift, to: payment, dashed: true, state: active }
+          - { from: gift, to: refundable, dashed: true, state: active }
+
+examples:
+  - title: "Two interfaces, one class, one constant"
+    runnable: true
+    code: |
+      interface Playable {
+          int MAX_VOLUME = 10;
+
+          void play();
+      }
+
+      interface Recordable {
+          void record();
+      }
+
+      class Phone implements Playable, Recordable {
+          @Override
+          public void play() {
+              System.out.println("Playing at volume " + MAX_VOLUME);
+          }
+
+          @Override
+          public void record() {
+              System.out.println("Recording");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Phone phone = new Phone();
+              Playable player = phone;
+              Recordable recorder = phone;
+
+              player.play();
+              recorder.record();
+              System.out.println(Playable.MAX_VOLUME);
+              System.out.println(phone instanceof Recordable);
+          }
+      }
+    notes:
+      - { lines: "2", text: "Implicitly `public static final`. Assigning to `MAX_VOLUME` anywhere is a compile-time error." }
+      - { lines: "4", text: "Implicitly `public abstract`." }
+      - { lines: "11", text: "One class, two interfaces, separated by a comma." }
+      - { lines: "13", text: "`public` is required. Without it the method would have weaker access than the interface method it implements." }
+      - { lines: "26-27", text: "One object viewed through two interface types. `player` can call only `play`, `recorder` only `record`." }
+      - { lines: "31", text: "A constant is reached through the interface name, like any static member." }
+    output: |
+      Playing at volume 10
+      Recording
+      10
+      true
+  - title: "Name clashes between interfaces"
+    runnable: false
+    code: |
+      interface Printer {
+          int LIMIT = 50;
+
+          void start();
+          int status();
+      }
+
+      interface Scanner {
+          int LIMIT = 20;
+
+          void start();
+          void start(int pages);
+      }
+
+      interface Fax {
+          String status();
+      }
+
+      class Copier implements Printer, Scanner {
+          public void start() { }
+          public void start(int pages) { }
+          public int status() { return Printer.LIMIT - Scanner.LIMIT; }
+      }
+
+      class Broken implements Printer, Fax {
+          public int status() { return 0; }
+      }
+    notes:
+      - { lines: "20", text: "`start()` is declared identically in both interfaces. This one method implements both." }
+      - { lines: "21", text: "`start(int)` has different parameters, so it is an overload and needs its own body." }
+      - { lines: "22", text: "Both interfaces define `LIMIT`. The bare name would be ambiguous, so each use says which one it means." }
+      - { lines: "25-27", text: "Does not compile. `Printer` requires `int status()` and `Fax` requires `String status()`; a class cannot have two methods that differ only in return type, so no class can implement both." }
+  - title: "An interface that extends two others"
+    runnable: true
+    code: |
+      interface Readable {
+          String read();
+      }
+
+      interface Writable {
+          void write(String text);
+      }
+
+      interface Document extends Readable, Writable {
+          int length();
+      }
+
+      class Note implements Document {
+          private String text = "";
+
+          @Override
+          public String read() {
+              return text;
+          }
+
+          @Override
+          public void write(String text) {
+              this.text = text;
+          }
+
+          @Override
+          public int length() {
+              return text.length();
+          }
+      }
+
+      public class Main {
+          static void show(Readable source) {
+              System.out.println(source.read());
+          }
+
+          public static void main(String[] args) {
+              Document note = new Note();
+              note.write("buy rice");
+              show(note);
+              System.out.println(note.length());
+          }
+      }
+    notes:
+      - { lines: "9", text: "An interface uses `extends`, and may list several parents. `Document` now requires three methods." }
+      - { lines: "13", text: "Implementing `Document` makes `Note` a `Readable` and a `Writable` too." }
+      - { lines: "33", text: "`show` asks for the least it needs. Any `Readable` will do, whether or not it is also a `Document`." }
+    output: |
+      buy rice
+      8
+
+useCases:
+  - "Agreeing on a contract between two teams or two layers before either side is finished."
+  - "Giving a capability to classes from unrelated hierarchies: comparable, closeable, runnable, printable."
+  - "Swapping an implementation: a real database behind `OrderStore` in production, an in-memory one in tests."
+  - "Plug-in designs such as JDBC, where the application is compiled against interfaces and vendors supply the classes."
+
+mistakes:
+  - title: "Leaving `public` off the implementing method"
+    detail: "Interface methods are public even when the modifier is not written. A class method with no modifier is package-private, which is weaker, so the compiler rejects it."
+    fix: "Always write `public` on methods that implement an interface, together with `@Override`."
+  - title: "Trying to create an interface with new"
+    detail: "`new Payment()` does not compile. There is no constructor and no code to run."
+    fix: "Create an object of an implementing class and store it in a variable of the interface type."
+  - title: "Declaring variables with the concrete class out of habit"
+    detail: "`CardPayment payment = new CardPayment();` ties every later line to one implementation, and methods that take a `CardPayment` cannot accept anything else."
+    fix: "Use the interface type for variables, parameters and return types unless you need a method only the class has."
+  - title: "Expecting to assign to an interface field"
+    detail: "A field in an interface is a constant. `Playable.MAX_VOLUME = 11;` is an error, and so is declaring the field without a value."
+    fix: "Keep changeable state in the implementing classes. Use interface fields only for true constants."
+  - title: "Implementing only some of the methods"
+    detail: "A class that leaves any interface method without a body does not compile unless the class is declared `abstract`."
+    fix: "Implement them all, or split a large interface into smaller ones so classes take on only what they need."
+
+bestPractices:
+  - "Keep interfaces small and focused; several narrow interfaces serve callers better than one wide one."
+  - "Name an interface for the role or capability (`Payment`, `Comparable`), not for an implementation."
+  - "Accept the narrowest interface a method needs as its parameter type."
+  - "Mark every implementing method with `@Override`."
+  - "Do not create interfaces that only hold constants; put constants in a final class or an enum."
+
+performance: |
+  A call through an interface is dispatched at run time. When a call site only ever sees one or two implementing classes, the JIT compiler inlines the target and the cost disappears. Sites that see many classes fall back to a table search that is slightly slower than a class-based virtual call. This is almost never a reason to avoid an interface; measure before treating it as one.
+
+interview:
+  - q: "What is an interface, and why use one?"
+    a: "A reference type that declares a set of methods a class promises to implement. It lets callers depend on a contract instead of a class, so implementations can be replaced or added freely, and it lets classes from unrelated hierarchies share a type."
+  - q: "What modifiers do interface methods and fields have by default?"
+    a: "A method without a body is implicitly `public abstract`. A field is implicitly `public static final` and must be initialised where it is declared."
+  - q: "Why can a class implement several interfaces but extend only one class?"
+    a: "Two parent classes could both supply state and a body for the same method, leaving no clear rule for which the child inherits. Interfaces have no instance state, and an abstract method inherited twice still has just the one implementation the class provides, so nothing is ambiguous."
+  - q: "Two interfaces declare a method with the same name. Can one class implement both?"
+    a: "Yes if the signatures and return types match (one method serves both) or if the parameter lists differ (they are overloads). No if the parameters match but the return types are incompatible, because a class cannot declare two methods that differ only in return type."
+  - q: "What does it mean to program to an interface?"
+    a: "To declare variables, parameters and return types with the interface type and mention the concrete class only at the point of creation. Code written this way works with any implementation, which makes it easier to change and to test."
+  - q: "What is the difference between extends and implements?"
+    a: "`extends` inherits from a type of the same kind: class from class (one only) or interface from interfaces (any number). `implements` is used by a class to take on the obligations of one or more interfaces. When both appear, `extends` is written first."
+
+exercise:
+  title: "Pluggable discounts"
+  prompt: |
+    The `Discount` interface has one method, `apply`, which takes a price and returns the reduced price.
+
+    Write two implementing classes.
+
+    - `PercentOff` takes a percentage in its constructor and reduces the price by that percentage (use integer arithmetic: `price - price * percent / 100`).
+    - `FlatOff` takes an amount in its constructor and subtracts it, but never lets the price go below 0.
+
+    `main` already calls `finalPrice` with each kind; remove the comment markers once your classes exist.
+  starter: |
+    interface Discount {
+        int apply(int price);
+    }
+
+    // Write PercentOff and FlatOff here.
+
+    public class Main {
+        static int finalPrice(int price, Discount discount) {
+            return discount.apply(price);
+        }
+
+        public static void main(String[] args) {
+            // System.out.println(finalPrice(800, new PercentOff(25)));
+            // System.out.println(finalPrice(800, new FlatOff(150)));
+            // System.out.println(finalPrice(100, new FlatOff(150)));
+        }
+    }
+  expectedOutput: |
+    600
+    650
+    0
+  hints:
+    - "The implementing method must be `public int apply(int price)`."
+    - "Store the constructor argument in a private final field."
+    - "`Math.max(0, price - amount)` keeps the result from going negative."
+
+checkpoint:
+  - type: mcq
+    prompt: "In `interface Config { int RETRIES = 3; }`, what is `RETRIES`?"
+    options:
+      - "An instance field that each implementing object gets its own copy of"
+      - "A `public static final` constant"
+      - "A package-private static variable that implementing classes may change"
+      - "A compile-time error, because interfaces cannot have fields"
+    answer: 1
+    explain: "Every field in an interface is implicitly public, static and final. There is one value, it belongs to the interface, and nothing can reassign it."
+  - type: mcq
+    prompt: "Which declaration is legal?"
+    options:
+      - "`class A implements X extends B { }`"
+      - "`interface A implements X { }`"
+      - "`class A extends B, C { }`"
+      - "`interface A extends X, Y { }`"
+    answer: 3
+    explain: "An interface may extend several interfaces. A class must write `extends` before `implements`, an interface never implements anything, and a class has exactly one superclass."
+  - type: predict
+    prompt: "What happens when this program is compiled and run?"
+    code: |
+      interface Speaker {
+          String speak();
+      }
+
+      class Dog implements Speaker {
+          String speak() {
+              return "Woof";
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Speaker speaker = new Dog();
+              System.out.println(speaker.speak());
+          }
+      }
+    options:
+      - "It prints Woof"
+      - "It does not compile: `speak()` in `Dog` must be public"
+      - "It does not compile: a `Dog` cannot be stored in a `Speaker` variable"
+      - "It compiles but throws an exception at run time"
+    answer: 1
+    explain: "`speak()` in the interface is implicitly public. `Dog.speak()` has no modifier, so it is package-private, and an implementing method may not reduce visibility. Adding `public` fixes it."
+  - type: mcq
+    prompt: "Why is `void process(Payment payment)` usually a better signature than `void process(CardPayment payment)`?"
+    options:
+      - "Interface parameters are passed faster than class parameters"
+      - "It accepts every current and future implementation of `Payment` without being changed"
+      - "It lets `process` call methods that only `CardPayment` has"
+      - "It stops `process` from being overridden"
+    answer: 1
+    explain: "Depending on the interface keeps the method open to any implementation. The price is that only the interface's methods can be called, which is exactly the discipline that keeps the two sides independent."
+
+related: [interface-default-methods, interface-vs-abstract-class, abstract-classes, runtime-polymorphism, marker-interfaces-and-adapter-classes, dependency-injection-fundamentals]
+references:
+  - { label: "JLS Chapter 9 — Interfaces", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-9.html" }
+  - { label: "JLS §8.1.5 — Superinterfaces", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.1.5" }
+  - { label: "Interfaces — dev.java", url: "https://dev.java/learn/interfaces/" }

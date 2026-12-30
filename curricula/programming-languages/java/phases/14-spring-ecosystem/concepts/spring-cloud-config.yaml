@@ -1,0 +1,17 @@
+id: "spring-cloud-config"
+title: "Distributed configuration with Spring Cloud Config"
+summary: "Keep the configuration of every service and environment in one versioned place. A config server serves properties from a Git repository; clients fetch them at startup and can refresh selected beans without a restart."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Run a config server backed by Git and import its properties in a client."
+  - "Explain how application name, profile and label select the configuration."
+  - "Refresh configuration at run time and state which beans pick up the change."
+  - "Compare a config server with platform-native configuration such as Kubernetes ConfigMaps."
+prerequisites:
+  - "spring-cloud-overview"
+  - "spring-boot-externalized-configuration"
+covers:
+  - "r14.distributed-configuration"

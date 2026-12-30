@@ -1,0 +1,16 @@
+id: "distributed-transactions"
+title: "Distributed transactions"
+summary: "An order touches the order database, the payment service and the stock service; there is no single `commit`. See how two-phase commit tries to solve this, how it blocks when the coordinator fails, and why most service architectures give it up for eventual consistency."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Walk through the prepare and commit phases of two-phase commit and its failure cases."
+  - "Explain the availability and coupling costs of XA transactions across services."
+  - "State the trade-off between consistency and availability during a network partition."
+  - "Recognise the dual-write problem: updating a database and sending a message without atomicity."
+prerequisites:
+  - "idempotency"
+covers:
+  - "r15.distributed-transactions"

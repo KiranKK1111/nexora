@@ -1,0 +1,419 @@
+id: bytecode
+title: "Bytecode"
+summary: "Open a class file and read what the compiler wrote. Step through a dozen bytecode instructions and watch the JVM's operand stack and local variables change after each one."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Explain what bytecode is and where it is stored."
+  - "Trace simple bytecode by hand using an operand stack and local variable slots."
+  - "Use `javap -c` to display the bytecode of a class."
+  - "Explain why bytecode is designed for a stack machine and what the JIT compiler does with it."
+prerequisites: [compile-and-run]
+covers:
+  - r01.bytecode
+
+why: |
+  The compiler does not produce instructions for your processor. It produces **bytecode**: instructions for a machine that does not physically exist, the Java Virtual Machine. Everything the JVM does — loading, verifying, interpreting, compiling to machine code — is done to bytecode, never to your source.
+
+  You will rarely write bytecode, but being able to read a little of it settles arguments that are hard to settle any other way: what a line of Java really does, whether two ways of writing something are the same underneath, why a stack trace mentions a method you never wrote. It also removes the mystery from the phrase "compiled Java".
+
+analogy: |
+  Picture a clerk working at a desk with a **spike** for paper slips and a row of **numbered pigeonholes**. The clerk follows a list of tiny orders: "write 2 on a slip and put it on the spike", "take the top slip and file it in pigeonhole 1", "take the top two slips, add them, put the answer on the spike".
+
+  The spike is the **operand stack**, the pigeonholes are the **local variable slots**, and each order is one **bytecode instruction**. No order ever names a pigeonhole and a calculation at the same time; every calculation happens on the spike.
+
+explain:
+  beginner: |
+    When you compile `Main.java`, the file `Main.class` that appears contains **bytecode**. It is your program rewritten as a long list of very small steps, each simple enough for the JVM to carry out directly.
+
+    One line of Java usually becomes several bytecode steps. The line `int sum = a + b;` turns into four:
+
+    - fetch the value of `a`
+    - fetch the value of `b`
+    - add the two values
+    - store the result in `sum`
+
+    Each step is identified by a number that fits in a single byte, which is where the name comes from. People read bytecode using short names for those numbers, such as `iload`, `iadd` and `istore`.
+
+    You do not write bytecode and you do not need to memorise it. The JDK includes a tool, `javap`, that prints the bytecode of any class so you can look.
+  intermediate: |
+    The JVM is a **stack machine**. Each time a method is called it gets a **frame** with two working areas.
+
+    - **Local variable slots**, numbered from 0. Parameters come first, then the method's own variables in order of declaration. In a static method such as `main`, slot 0 is the first parameter (`args`); in an instance method slot 0 is `this`.
+    - An **operand stack**. Instructions push values onto it and pop them off. Arithmetic never names its inputs — `iadd` simply pops two ints and pushes their sum.
+
+    Instruction names follow a pattern. The first letter is the type: `i` int, `l` long, `f` float, `d` double, `a` reference. Then the action: `load` copies a slot onto the stack, `store` pops the stack into a slot, `const` pushes a constant, `add`/`sub`/`mul` compute. So `iload_1` means "push the int in slot 1".
+
+    The main families are loads and stores, constants (`iconst_0`, `bipush`, `ldc`), arithmetic, comparisons and jumps (`if_icmplt`, `goto`) which implement `if` and loops, object operations (`new`, `getfield`, `putfield`), method calls (`invokestatic`, `invokevirtual`, `invokespecial`, `invokeinterface`, `invokedynamic`) and returns.
+
+    Names and literals are not stored inside the instructions. They live in the class's **constant pool**, and instructions refer to entries by number: `getstatic #7` means "the field described by constant pool entry 7". `javap -c Main` prints the instructions; `javap -v Main` adds the constant pool.
+  advanced: |
+    A stack machine was chosen because it assumes nothing about the real processor's registers, and it makes the code compact: most instructions are a single byte with no operands. There are about 200 opcodes. Frequently used forms get their own opcode — `iload_0` to `iload_3`, `iconst_m1` to `iconst_5` — while less common ones take an operand (`iload 7`, `bipush 100`, `sipush 1000`, `ldc` for anything larger).
+
+    `javac` is deliberately a simple translator. It folds constant expressions (`24 * 60 * 60` is stored as `86400`) and does little else: no inlining, no loop optimisation. All serious optimisation happens in the JIT, which sees the whole running program. This is why reading bytecode tells you what the code *means* but not how fast it will be.
+
+    The compiler records the maximum stack depth and number of slots for each method, along with a **StackMapTable** describing the types on the stack and in the slots at every jump target. The verifier uses it to type-check the method in a single pass when the class is loaded. `long` and `double` values occupy two slots. A single method's bytecode is limited to 65,535 bytes.
+
+    Some source constructs compile to less obvious bytecode. String concatenation with `+` has used `invokedynamic` since Java 9, lambdas are `invokedynamic` call sites that produce an object at run time, and a `switch` on strings becomes a switch on `hashCode()` followed by `equals` checks. Generics are erased, so `List<String>` and `List<Integer>` are the same class in bytecode, with casts inserted where values are read.
+
+    Because the class-file format is a published standard, Java is not the only language that targets it — Kotlin, Scala, Groovy and Clojure do too — and tools can generate or transform bytecode directly, with libraries such as ASM or, since Java 24, the JDK's own Class-File API.
+
+walkthrough:
+  title: "Twelve instructions, one at a time"
+  intro: "This is the bytecode of a `main` method containing `int a = 2; int b = 3; int sum = a + b; System.out.println(sum);`. The numbers on the left are byte offsets within the method."
+  code: |
+    0: iconst_2
+    1: istore_1
+    2: iconst_3
+    3: istore_2
+    4: iload_1
+    5: iload_2
+    6: iadd
+    7: istore_3
+    8: getstatic      System.out
+    11: iload_3
+    12: invokevirtual  println(int)
+    15: return
+  steps:
+    - title: "A fresh frame for main"
+      body: "Calling `main` creates a **frame**: four local variable slots and an operand stack two values deep. The compiler worked out both sizes in advance. Slot 0 already holds the method's parameter, `args`; the other slots are waiting for `a`, `b` and `sum`."
+      metrics:
+        - { label: "stack depth", value: "0" }
+      scene:
+        kind: cells
+        rows:
+          - label: "operand stack"
+            indices: false
+            cells: [{ v: "", state: empty }, { v: "", state: empty }]
+            caption: "bottom of the stack on the left"
+          - label: "local variables"
+            cells: [{ v: "ref", sub: "args" }, { v: "", state: empty, sub: "a" }, { v: "", state: empty, sub: "b" }, { v: "", state: empty, sub: "sum" }]
+    - title: "iconst_2 pushes the number 2"
+      body: "`iconst_2` means *int constant 2*. It puts the value 2 on top of the operand stack. Nothing is stored in a variable yet."
+      lines: [1]
+      metrics:
+        - { label: "stack depth", value: "1", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "operand stack"
+            indices: false
+            cells: [{ v: "2", state: new }, { v: "", state: empty }]
+            caption: "bottom of the stack on the left"
+          - label: "local variables"
+            cells: [{ v: "ref", sub: "args" }, { v: "", state: empty, sub: "a" }, { v: "", state: empty, sub: "b" }, { v: "", state: empty, sub: "sum" }]
+    - title: "istore_1 moves it into slot 1"
+      body: "`istore_1` pops the top of the stack and stores it in local variable slot 1, which is `a`. Together these two instructions are the whole of `int a = 2;`."
+      lines: [2]
+      callout: { kind: insight, text: "Bytecode has no variable names. `a` is simply slot 1; the name survives only as optional debugging information." }
+      metrics:
+        - { label: "stack depth", value: "0" }
+      scene:
+        kind: cells
+        rows:
+          - label: "operand stack"
+            indices: false
+            cells: [{ v: "", state: empty }, { v: "", state: empty }]
+            caption: "bottom of the stack on the left"
+          - label: "local variables"
+            cells: [{ v: "ref", sub: "args" }, { v: "2", state: new, sub: "a" }, { v: "", state: empty, sub: "b" }, { v: "", state: empty, sub: "sum" }]
+    - title: "The same pair again for b"
+      body: "`iconst_3` pushes 3 and `istore_2` pops it into slot 2. That is `int b = 3;`. The stack is empty again — it is only ever a scratch area between instructions."
+      lines: [3, 4]
+      metrics:
+        - { label: "stack depth", value: "0" }
+      scene:
+        kind: cells
+        rows:
+          - label: "operand stack"
+            indices: false
+            cells: [{ v: "", state: empty }, { v: "", state: empty }]
+            caption: "bottom of the stack on the left"
+          - label: "local variables"
+            cells: [{ v: "ref", sub: "args" }, { v: "2", sub: "a" }, { v: "3", state: new, sub: "b" }, { v: "", state: empty, sub: "sum" }]
+    - title: "iload_1 copies a onto the stack"
+      body: "Now `a + b`. An addition can only work on values that are on the stack, so `iload_1` pushes a **copy** of slot 1. Slot 1 itself still holds 2."
+      lines: [5]
+      metrics:
+        - { label: "stack depth", value: "1", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "operand stack"
+            indices: false
+            cells: [{ v: "2", state: new }, { v: "", state: empty }]
+            caption: "bottom of the stack on the left"
+          - label: "local variables"
+            cells: [{ v: "ref", sub: "args" }, { v: "2", state: active, sub: "a" }, { v: "3", sub: "b" }, { v: "", state: empty, sub: "sum" }]
+    - title: "iload_2 copies b on top of it"
+      body: "`iload_2` pushes the value of slot 2. Both inputs of the addition are now on the stack, with 3 on top of 2. This is the deepest the stack gets in this method."
+      lines: [6]
+      metrics:
+        - { label: "stack depth", value: "2", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "operand stack"
+            indices: false
+            cells: ["2", { v: "3", state: new }]
+            caption: "bottom of the stack on the left"
+          - label: "local variables"
+            cells: [{ v: "ref", sub: "args" }, { v: "2", sub: "a" }, { v: "3", state: active, sub: "b" }, { v: "", state: empty, sub: "sum" }]
+    - title: "iadd replaces two values with their sum"
+      body: "`iadd` has no operands at all. It pops the top two ints, adds them and pushes the result. Two values went in, one comes out: 5."
+      lines: [7]
+      callout: { kind: insight, text: "This is what stack machine means: instructions never say where their inputs are. They are always on top of the stack." }
+      metrics:
+        - { label: "stack depth", value: "1", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "operand stack"
+            indices: false
+            cells: [{ v: "5", state: new }, { v: "", state: empty }]
+            caption: "bottom of the stack on the left"
+          - label: "local variables"
+            cells: [{ v: "ref", sub: "args" }, { v: "2", sub: "a" }, { v: "3", sub: "b" }, { v: "", state: empty, sub: "sum" }]
+    - title: "istore_3 saves the result as sum"
+      body: "`istore_3` pops the 5 into slot 3. The single source line `int sum = a + b;` took four instructions: load, load, add, store."
+      lines: [8]
+      metrics:
+        - { label: "stack depth", value: "0" }
+      scene:
+        kind: cells
+        rows:
+          - label: "operand stack"
+            indices: false
+            cells: [{ v: "", state: empty }, { v: "", state: empty }]
+            caption: "bottom of the stack on the left"
+          - label: "local variables"
+            cells: [{ v: "ref", sub: "args" }, { v: "2", sub: "a" }, { v: "3", sub: "b" }, { v: "5", state: new, sub: "sum" }]
+    - title: "getstatic fetches System.out"
+      body: "Printing starts by finding the object to print with. `getstatic` reads the static field `out` of the class `System` and pushes a reference to it. In a real class file the field is named through the constant pool, for example `getstatic #7`."
+      lines: [9]
+      metrics:
+        - { label: "stack depth", value: "1", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "operand stack"
+            indices: false
+            cells: [{ v: "ref", state: new, sub: "System.out" }, { v: "", state: empty }]
+            caption: "bottom of the stack on the left"
+          - label: "local variables"
+            cells: [{ v: "ref", sub: "args" }, { v: "2", sub: "a" }, { v: "3", sub: "b" }, { v: "5", sub: "sum" }]
+    - title: "iload_3 pushes the argument"
+      body: "A method call needs its target object and then its arguments on the stack, in that order. `iload_3` pushes the value of `sum` on top of the reference."
+      lines: [10]
+      metrics:
+        - { label: "stack depth", value: "2", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "operand stack"
+            indices: false
+            cells: [{ v: "ref", sub: "System.out" }, { v: "5", state: new }]
+            caption: "bottom of the stack on the left"
+          - label: "local variables"
+            cells: [{ v: "ref", sub: "args" }, { v: "2", sub: "a" }, { v: "3", sub: "b" }, { v: "5", state: active, sub: "sum" }]
+    - title: "invokevirtual calls println"
+      body: "`invokevirtual` pops the argument and the target object and calls `println(int)` on that object. `println` gets a frame of its own, does its work and returns. Because it returns nothing, the stack is left empty."
+      lines: [11]
+      output: "5"
+      metrics:
+        - { label: "stack depth", value: "0" }
+      scene:
+        kind: cells
+        rows:
+          - label: "operand stack"
+            indices: false
+            cells: [{ v: "", state: empty }, { v: "", state: empty }]
+            caption: "bottom of the stack on the left"
+          - label: "local variables"
+            cells: [{ v: "ref", sub: "args" }, { v: "2", sub: "a" }, { v: "3", sub: "b" }, { v: "5", sub: "sum" }]
+    - title: "return discards the frame"
+      body: "`return` ends the method. Its frame — the slots and the stack — is thrown away, and with it `a`, `b` and `sum`. Local variables live exactly as long as the call that owns them."
+      lines: [12]
+      output: "5"
+      metrics:
+        - { label: "stack depth", value: "0" }
+      scene:
+        kind: cells
+        rows:
+          - label: "operand stack"
+            indices: false
+            dim: true
+            cells: [{ v: "", state: empty }, { v: "", state: empty }]
+            caption: "bottom of the stack on the left"
+          - label: "local variables"
+            dim: true
+            cells: [{ v: "ref", state: dim, sub: "args" }, { v: "2", state: dim, sub: "a" }, { v: "3", state: dim, sub: "b" }, { v: "5", state: dim, sub: "sum" }]
+
+examples:
+  - title: "The source behind the walkthrough"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int a = 2;
+              int b = 3;
+              int sum = a + b;
+              System.out.println(sum);
+          }
+      }
+    notes:
+      - { lines: "3", text: "`iconst_2`, `istore_1`." }
+      - { lines: "4", text: "`iconst_3`, `istore_2`." }
+      - { lines: "5", text: "`iload_1`, `iload_2`, `iadd`, `istore_3`." }
+      - { lines: "6", text: "`getstatic`, `iload_3`, `invokevirtual`. The closing brace of `main` becomes `return`." }
+    output: |
+      5
+  - title: "What javap -c Main prints for that class"
+    runnable: false
+    code: |
+      Compiled from "Main.java"
+      public class Main {
+        public Main();
+          Code:
+             0: aload_0
+             1: invokespecial #1    // Method java/lang/Object."<init>":()V
+             4: return
+
+        public static void main(java.lang.String[]);
+          Code:
+             0: iconst_2
+             1: istore_1
+             2: iconst_3
+             3: istore_2
+             4: iload_1
+             5: iload_2
+             6: iadd
+             7: istore_3
+             8: getstatic     #7    // Field java/lang/System.out:Ljava/io/PrintStream;
+            11: iload_3
+            12: invokevirtual #13   // Method java/io/PrintStream.println:(I)V
+            15: return
+      }
+    notes:
+      - { lines: "3-7", text: "A constructor you did not write. The compiler adds one to every class that declares none; all it does is call the constructor of `Object`." }
+      - { lines: "19", text: "`#7` is an index into the constant pool, and the comment shows what that entry describes. The exact numbers can differ between compiler versions." }
+      - { lines: "21", text: "`(I)V` is the method's descriptor: it takes one `int` (`I`) and returns nothing (`V`, for void)." }
+  - title: "The compiler folds constant arithmetic"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int secondsPerDay = 24 * 60 * 60;
+              System.out.println(secondsPerDay);
+          }
+      }
+    notes:
+      - { lines: "3", text: "No multiplication instruction appears in the bytecode. `javac` computes the product while compiling and stores the single constant 86400, loaded with one `ldc` instruction." }
+      - { lines: "3", text: "Write the readable form. It costs nothing at run time." }
+    output: |
+      86400
+
+useCases:
+  - "Settling what a language feature really does: compile a small example and read it with `javap -c`."
+  - "Understanding stack traces and profiler output that mention synthetic methods, lambdas or bridge methods."
+  - "Frameworks and tools that generate or rewrite classes at run time: mocking libraries, persistence proxies, code-coverage agents."
+  - "Diagnosing version problems: `javap -v` shows the class-file version a class was compiled for."
+
+mistakes:
+  - title: "Thinking bytecode is machine code"
+    detail: "No processor executes bytecode. It is input for the JVM, which interprets it and compiles the busy parts to real machine code while the program runs."
+    fix: "Keep the two compilers apart in your head: `javac` produces bytecode ahead of time; the JIT produces machine code at run time."
+  - title: "Judging performance from bytecode"
+    detail: "Bytecode is almost unoptimised on purpose. Two versions with different instruction counts may run at the same speed after the JIT has compiled them, and a shorter listing is not necessarily faster."
+    fix: "Read bytecode to understand meaning. Measure with a proper benchmark to understand speed."
+  - title: "Expecting variable names in the class file"
+    detail: "Instructions refer to slots by number. Local variable names are kept only if the class was compiled with debugging information (`javac -g`); parameter names only with `-parameters`."
+    fix: "Use `javap -l` to see the local variable table when it is present."
+  - title: "Running javap on a file name"
+    detail: "`javap -c Main.java` fails: `javap` reads compiled classes, not source."
+    fix: "Compile first, then pass the class name: `javap -c Main`."
+
+bestPractices:
+  - "When two ways of writing something look equivalent, compile both and compare with `javap -c` instead of guessing."
+  - "Write clear source and leave optimisation to the JIT; do not hand-tune for fewer bytecodes."
+  - "Use `javap -v` when you need the constant pool, the class-file version or the flags of a class."
+  - "Never edit class files by hand. Change the source and recompile, or use a bytecode library."
+
+performance: |
+  Bytecode is compact: the twelve instructions above occupy sixteen bytes. Interpreting it is far slower than running machine code, which is why the JVM counts how often each method and loop runs and compiles the hot ones. After that, the bytecode of a hot method is no longer what executes — optimised machine code is.
+
+security: |
+  A class file can come from anywhere and need not have been produced by `javac`. Before running any method the JVM's verifier checks that its bytecode is well formed: every jump lands on an instruction, the stack never underflows or exceeds its declared depth, and each instruction finds values of the type it expects. That check is what allows the JVM to run bytecode without the possibility of it reading or writing arbitrary memory.
+
+interview:
+  - q: "What is bytecode?"
+    a: "The instruction set of the Java Virtual Machine, stored in class files. `javac` translates source code into it. It is independent of any real processor or operating system; each platform's JVM interprets it and JIT-compiles the frequently executed parts to native machine code."
+  - q: "Why is the JVM called a stack machine?"
+    a: "Because its instructions take their operands from an operand stack and push their results back onto it, instead of naming registers. Each method call has a frame containing its own operand stack and an array of local variable slots."
+  - q: "How can you see the bytecode of a class?"
+    a: "With the `javap` tool from the JDK. `javap -c ClassName` disassembles the methods; `-v` adds the constant pool, class-file version and other details; `-p` includes private members."
+  - q: "What is the constant pool?"
+    a: "A table in every class file holding the constants the class needs: numeric and string literals, and symbolic names of classes, fields and methods it refers to. Instructions reference entries by index, and the JVM resolves the symbolic names to real classes and methods when they are first used."
+  - q: "Does javac optimise the code?"
+    a: "Very little. It folds compile-time constant expressions and drops branches guarded by a constant `false`. Inlining, escape analysis, loop optimisation and the rest are done by the JIT compiler at run time, when it knows how the program actually behaves."
+
+exercise:
+  title: "One more line, four more instructions"
+  prompt: |
+    Add a variable `doubled` that holds `sum` multiplied by 2, and print it on a second line so that the output matches the expected output.
+
+    Before you run it, work out on paper which bytecode instructions your new assignment adds. The multiply instruction for ints is `imul`, and `doubled` will live in slot 4. If you have a JDK installed, compile the program and check your answer with `javap -c Main`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int a = 7;
+            int b = 5;
+            int sum = a + b;
+            System.out.println(sum);
+        }
+    }
+  expectedOutput: |
+    12
+    24
+  hints:
+    - "The new statement is `int doubled = sum * 2;` followed by another `System.out.println`."
+    - "The pattern is the same as for the addition: load, push the constant, compute, store."
+    - "The assignment compiles to `iload_3`, `iconst_2`, `imul`, `istore 4`. Only slots 0 to 3 have one-byte store instructions, so slot 4 is written with an operand."
+
+checkpoint:
+  - type: mcq
+    prompt: "The operand stack holds 4 with 6 on top of it. What does it hold after `iadd`?"
+    options:
+      - "4, 6 and 10"
+      - "Only 10"
+      - "6 and 10"
+      - "Nothing"
+    answer: 1
+    explain: "`iadd` pops both operands and pushes one result, so two values are replaced by their sum. The inputs do not stay on the stack."
+  - type: mcq
+    prompt: "In `public static void main(String[] args)`, which local variable slot holds `args`?"
+    options:
+      - "Slot 0"
+      - "Slot 1"
+      - "It is on the operand stack, not in a slot"
+      - "It depends on the JVM"
+    answer: 0
+    explain: "Parameters occupy the first slots. `main` is static, so there is no `this` and `args` is slot 0. In an instance method `this` would take slot 0 and the first parameter slot 1."
+  - type: mcq
+    prompt: "Which bytecode does `javac` generate for `int x = 2 + 3;`?"
+    options:
+      - "`iconst_2`, `iconst_3`, `iadd`, `istore_1`"
+      - "`iconst_5`, `istore_1`"
+      - "`iload_2`, `iload_3`, `iadd`, `istore_1`"
+      - "Nothing — the line is removed"
+    answer: 1
+    explain: "`2 + 3` is a constant expression, so the compiler evaluates it and emits the constant 5. The first option is what you would get if the operands were variables loaded from slots and is the tempting answer; the third confuses constants with slot numbers."
+
+related: [compile-and-run, platform-independence, jdk-jre-jvm]
+references:
+  - { label: "JVMS Chapter 6: The Java Virtual Machine Instruction Set", url: "https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-6.html" }
+  - { label: "JVMS Chapter 4: The class File Format", url: "https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-4.html" }
+  - { label: "javap — the class file disassembler (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/javap.html" }
+  - { label: "JEP 484: Class-File API", url: "https://openjdk.org/jeps/484" }

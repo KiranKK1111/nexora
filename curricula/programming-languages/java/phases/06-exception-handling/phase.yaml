@@ -1,0 +1,33 @@
+id: 06-exception-handling
+number: 6
+title: "Exception Handling"
+summary: "Programs fail: a file is missing, a number is malformed, a reference is null. This phase shows what the JVM does at the moment something goes wrong, how to read the report it leaves behind, and how to write code that catches what it can deal with, cleans up after itself and passes everything else on with the evidence intact."
+outcomes:
+  - "Read a stack trace and name the line that failed, the path that led there and the root cause."
+  - "Place any throwable in the hierarchy and say whether the compiler forces you to handle it."
+  - "Trace the control flow through try, catch and finally for the normal, caught and uncaught cases."
+  - "Throw, declare, translate and chain exceptions without losing the original cause."
+  - "Close resources reliably with try-with-resources and explain what happens to an exception thrown while closing."
+  - "Design the exception handling of an application: where to throw, where to catch and what to log."
+  - "Use assertions for internal checks and know why they never replace validation."
+modules:
+  - id: what-exceptions-are
+    title: "What exceptions are"
+    summary: "What happens on the call stack when a statement fails, how to read the report the JVM prints and how every kind of failure fits into one class hierarchy."
+    concepts: [what-is-an-exception, reading-stack-traces, throwable-hierarchy]
+  - id: catching-exceptions
+    title: "Catching exceptions"
+    summary: "The try statement in all its forms: which blocks run, in which order, and which handler is chosen."
+    concepts: [try-catch, multiple-catch-blocks, multi-catch, finally-block, nested-try-catch-finally]
+  - id: throwing-and-declaring
+    title: "Throwing and declaring"
+    summary: "Raising exceptions yourself, the checked and unchecked families, the throws clause and how an exception travels up through the callers."
+    concepts: [throw-statement, checked-vs-unchecked, throws-clause, exception-propagation, custom-exceptions, rethrowing-and-chaining, overriding-and-exceptions]
+  - id: resources-and-cleanup
+    title: "Resources and cleanup"
+    summary: "Closing files, connections and locks correctly on every path, and what the language does when cleanup itself fails."
+    concepts: [try-with-resources, suppressed-exceptions, final-finally-finalize]
+  - id: exceptions-in-practice
+    title: "Exceptions in practice"
+    summary: "The exceptions you will meet most often, how to design the error handling of a real application, the habits that hide bugs, and assertions."
+    concepts: [common-exceptions, exception-handling-design, exception-anti-patterns, assertions]

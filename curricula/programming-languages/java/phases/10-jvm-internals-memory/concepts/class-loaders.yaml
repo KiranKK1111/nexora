@@ -1,0 +1,18 @@
+id: "class-loaders"
+title: "Class loaders and the delegation model"
+summary: "Meet the three built-in loaders — bootstrap, platform and application since Java 9, where the platform loader replaced the old extension loader and `rt.jar` gave way to a modular run-time image — and trace a request as it is delegated to the parent first."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 25
+status: "outline"
+objectives:
+  - "Name the built-in class loaders, what each one loads, and how the hierarchy changed in Java 9."
+  - "Trace a `loadClass` request through parent-first delegation and say which loader ends up defining the class."
+  - "Explain why delegation stops application code from replacing core classes such as `java.lang.String`."
+  - "Explain why the same class file loaded by two loaders yields two incompatible types."
+prerequisites:
+  - "class-loading"
+covers:
+  - "r10.class-loaders"
+  - "n22.classloader-types"
+  - "n22.delegation-hierarchy"

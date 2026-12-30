@@ -1,0 +1,455 @@
+id: instants-and-time-zones
+title: "Instants and time zones"
+summary: "One moment, many clocks. See a single `Instant` shown as three different local times — on two different dates — and learn how `ZoneId`, `ZonedDateTime` and daylight-saving rules fit together."
+classification: modern
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Distinguish a moment (`Instant`) from a wall-clock reading (`LocalDateTime`)."
+  - "Convert an instant to local time in a zone and back."
+  - "Explain the difference between a zone id such as `Europe/London` and an offset such as `+01:00`."
+  - "Predict what happens to a local time in a daylight-saving gap, and to `plus(Period)` versus `plus(Duration)` across a change."
+  - "Decide what to store: an instant, or a local date-time with a zone."
+prerequisites: [date-time-api]
+covers:
+  - r04.date-and-time-apis
+
+why: |
+  "The meeting is at 12:00" is not enough information for a team in Delhi, New York and Auckland. A wall-clock time means a moment only when you know **where** the clock hangs. And the rule that connects the two is not a fixed number: most regions change their offset twice a year, on dates that differ by country and are changed by governments from time to time.
+
+  Software that ignores this stores "09:00" in a database on one server and reads it back as a different moment on another. `java.time` separates the two ideas cleanly — the moment and how a region displays it — so that a program can store one and show the other.
+
+analogy: |
+  A live football final kicks off once. Viewers around the world watch the same kick at the same moment, yet the clocks on their walls say different things, and for some it is already tomorrow. Each country's clock follows local rules, including a twice-yearly jump that not every country makes.
+
+  The kick-off is an `Instant`. A country's set of rules is a `ZoneId`. What a viewer's wall clock shows is a `ZonedDateTime`.
+
+explain:
+  beginner: |
+    Three types work together.
+
+    - `Instant` — a single moment, the same for everyone on Earth. It is written in UTC with a `Z` at the end: `2025-01-31T12:00:00Z`.
+    - `ZoneId` — a named region with its time rules: `Asia/Kolkata`, `Europe/London`, `America/New_York`.
+    - `ZonedDateTime` — a date and time **in a zone**: what the clock on the wall shows there at some moment.
+
+    To show a moment to a user: `instant.atZone(zone)`.
+
+    To get the moment back: `zonedDateTime.toInstant()`.
+
+    The rule of thumb: **store and compare moments as `Instant`; convert to the user's zone only for display.**
+  intermediate: |
+    An `Instant` counts seconds and nanoseconds from the epoch, 1 January 1970 at 00:00 UTC. It has no year, month or hour of its own — those appear only when you apply a zone.
+
+    A **`ZoneOffset`** is a fixed difference from UTC, such as `+05:30`. A **`ZoneId`** like `America/New_York` is a set of rules that says which offset applies at each moment: `-05:00` in winter, `-04:00` in summer. Offsets are for describing a moment that has already been pinned down; zone ids are for anything a person will read on a local clock, especially in the future.
+
+    A `ZonedDateTime` holds a local date-time, a zone and the offset in force. Two conversions change the zone:
+
+    - `withZoneSameInstant(zone)` keeps the **moment** and recalculates the wall-clock time — "what time is it there, right now?"
+    - `withZoneSameLocal(zone)` keeps the **wall-clock reading** and so changes the moment — "09:00 there instead of 09:00 here".
+
+    `OffsetDateTime` is the middle ground: a date-time with a fixed offset and no rules, the natural match for ISO-8601 timestamps in JSON and for SQL `TIMESTAMP WITH TIME ZONE`.
+
+    **Daylight saving.** When clocks spring forward, an hour of local time does not exist (a *gap*); creating a `ZonedDateTime` inside it shifts the time forward by the length of the gap. When clocks fall back, an hour occurs twice (an *overlap*); the earlier offset is used unless you ask otherwise. Across a change, adding `Period.ofDays(1)` keeps the wall-clock time, while adding `Duration.ofHours(24)` adds exactly 24 hours and lands an hour off.
+  advanced: |
+    Zone rules come from the IANA Time Zone Database, shipped inside the JDK and updated with JDK releases (or separately with the TZUpdater tool). Governments change rules with little notice, so the offset of a **future** local time is a prediction. This drives a design rule: store past events as `Instant`, but store a future appointment as the local date-time plus the `ZoneId` the user meant. If the rules change before the day arrives, the 09:00 meeting must still be at 09:00.
+
+    `ZoneId.systemDefault()` is whatever the machine or container is configured with; servers often run in UTC while users do not. Every zone-less method — `LocalDateTime.now()`, `atStartOfDay()` without an argument — silently uses it. Pass zones explicitly, and keep the server default out of business logic.
+
+    During an overlap, `withEarlierOffsetAtOverlap()` and `withLaterOffsetAtOverlap()` select between the two possible instants; `ZonedDateTime.ofStrict` refuses invalid combinations. `ZoneRules` exposes the transitions if you need to inspect them.
+
+    The Java time-scale has exactly 86,400 seconds per day and does not represent leap seconds; one is smeared or repeated by the system clock. `Instant.now()` typically has microsecond resolution, depending on the operating system clock; for measuring elapsed time use `System.nanoTime()` or `Duration` between two instants from a monotonic source, not wall-clock differences.
+
+    `ZoneOffset.UTC` is an offset; `ZoneId.of("UTC")` is a region id with fixed rules. They denote the same times, but their `ZonedDateTime` values are not `equals` and print differently (`Z` versus `Z[UTC]`). Compare moments with `toInstant()` or `isEqual`.
+
+walkthrough:
+  title: "One instant on three wall clocks"
+  code: |
+    import java.time.Instant;
+    import java.time.ZoneId;
+    import java.time.ZonedDateTime;
+
+    public class Main {
+        public static void main(String[] args) {
+            Instant meeting = Instant.parse("2025-01-31T12:00:00Z");
+            ZonedDateTime delhi = meeting.atZone(ZoneId.of("Asia/Kolkata"));
+            ZonedDateTime newYork = meeting.atZone(ZoneId.of("America/New_York"));
+            ZonedDateTime auckland = meeting.atZone(ZoneId.of("Pacific/Auckland"));
+            System.out.println(delhi);
+            System.out.println(newYork);
+            System.out.println(auckland);
+            System.out.println(delhi.toInstant().equals(auckland.toInstant()));
+        }
+    }
+  steps:
+    - title: "A moment has no wall-clock time"
+      body: "The `Instant` is one point on the global timeline, stored as a count of seconds since 1970 in UTC. It is the same for every person on Earth. The `Z` in its text form means UTC."
+      lines: [7]
+      metrics:
+        - { label: "epoch second", value: "1738324800" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: instant, label: "Instant", sub: "2025-01-31T12:00Z", col: 0, row: 1, tone: blue, state: active }
+          - { id: zDelhi, label: "Asia/Kolkata", sub: "rules", col: 1.5, row: 0 }
+          - { id: zNy, label: "America/New_York", sub: "rules", col: 1.5, row: 1 }
+          - { id: zAuck, label: "Pacific/Auckland", sub: "rules", col: 1.5, row: 2 }
+          - { id: lDelhi, label: "?", sub: "wall clock", col: 3, row: 0 }
+          - { id: lNy, label: "?", sub: "wall clock", col: 3, row: 1 }
+          - { id: lAuck, label: "?", sub: "wall clock", col: 3, row: 2 }
+        edges:
+          - { from: instant, to: zDelhi }
+          - { from: instant, to: zNy }
+          - { from: instant, to: zAuck }
+          - { from: zDelhi, to: lDelhi }
+          - { from: zNy, to: lNy }
+          - { from: zAuck, to: lAuck }
+    - title: "Delhi: five and a half hours ahead"
+      body: "`atZone` asks the zone's rules which offset applies at this instant. India uses +05:30 all year, so the wall clock there reads 17:30 on the same day."
+      lines: [8]
+      scene:
+        kind: flow
+        nodes:
+          - { id: instant, label: "Instant", sub: "2025-01-31T12:00Z", col: 0, row: 1, tone: blue, state: done }
+          - { id: zDelhi, label: "Asia/Kolkata", sub: "+05:30", col: 1.5, row: 0, tone: amber, state: active }
+          - { id: zNy, label: "America/New_York", sub: "rules", col: 1.5, row: 1 }
+          - { id: zAuck, label: "Pacific/Auckland", sub: "rules", col: 1.5, row: 2 }
+          - { id: lDelhi, label: "17:30", sub: "Fri 31 Jan", col: 3, row: 0, tone: green, state: active }
+          - { id: lNy, label: "?", sub: "wall clock", col: 3, row: 1 }
+          - { id: lAuck, label: "?", sub: "wall clock", col: 3, row: 2 }
+        edges:
+          - { from: instant, to: zDelhi, state: flow }
+          - { from: instant, to: zNy }
+          - { from: instant, to: zAuck }
+          - { from: zDelhi, to: lDelhi, state: flow }
+          - { from: zNy, to: lNy }
+          - { from: zAuck, to: lAuck }
+    - title: "New York: five hours behind"
+      body: "In January New York is on winter time, −05:00. The same instant is 07:00 in the morning there. In July the same zone id would answer −04:00: a `ZoneId` is a rule book, not a number."
+      lines: [9]
+      callout: { kind: insight, text: "Store `America/New_York`, not `-05:00`. Only the zone id knows about daylight saving." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: instant, label: "Instant", sub: "2025-01-31T12:00Z", col: 0, row: 1, tone: blue, state: done }
+          - { id: zDelhi, label: "Asia/Kolkata", sub: "+05:30", col: 1.5, row: 0, tone: amber, state: done }
+          - { id: zNy, label: "America/New_York", sub: "-05:00 in winter", col: 1.5, row: 1, tone: amber, state: active }
+          - { id: zAuck, label: "Pacific/Auckland", sub: "rules", col: 1.5, row: 2 }
+          - { id: lDelhi, label: "17:30", sub: "Fri 31 Jan", col: 3, row: 0, tone: green, state: done }
+          - { id: lNy, label: "07:00", sub: "Fri 31 Jan", col: 3, row: 1, tone: green, state: active }
+          - { id: lAuck, label: "?", sub: "wall clock", col: 3, row: 2 }
+        edges:
+          - { from: instant, to: zDelhi, state: done }
+          - { from: instant, to: zNy, state: flow }
+          - { from: instant, to: zAuck }
+          - { from: zDelhi, to: lDelhi, state: done }
+          - { from: zNy, to: lNy, state: flow }
+          - { from: zAuck, to: lAuck }
+    - title: "Auckland: already tomorrow"
+      body: "January is summer in New Zealand, so the offset is +13:00. Noon UTC plus thirteen hours is 01:00 — on 1 February. The same moment falls on a different calendar date."
+      lines: [10]
+      callout: { kind: warn, text: "\"What is today's date?\" has no answer without a zone." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: instant, label: "Instant", sub: "2025-01-31T12:00Z", col: 0, row: 1, tone: blue, state: done }
+          - { id: zDelhi, label: "Asia/Kolkata", sub: "+05:30", col: 1.5, row: 0, tone: amber, state: done }
+          - { id: zNy, label: "America/New_York", sub: "-05:00 in winter", col: 1.5, row: 1, tone: amber, state: done }
+          - { id: zAuck, label: "Pacific/Auckland", sub: "+13:00 in summer", col: 1.5, row: 2, tone: amber, state: active }
+          - { id: lDelhi, label: "17:30", sub: "Fri 31 Jan", col: 3, row: 0, tone: green, state: done }
+          - { id: lNy, label: "07:00", sub: "Fri 31 Jan", col: 3, row: 1, tone: green, state: done }
+          - { id: lAuck, label: "01:00", sub: "Sat 1 Feb", col: 3, row: 2, tone: rose, state: active }
+        edges:
+          - { from: instant, to: zDelhi, state: done }
+          - { from: instant, to: zNy, state: done }
+          - { from: instant, to: zAuck, state: flow }
+          - { from: zDelhi, to: lDelhi, state: done }
+          - { from: zNy, to: lNy, state: done }
+          - { from: zAuck, to: lAuck, state: flow }
+    - title: "Three printouts of one moment"
+      body: "A `ZonedDateTime` prints its local date and time, the offset in force and the zone id in brackets. Three different texts, one instant."
+      lines: [11, 12, 13]
+      output: "2025-01-31T17:30+05:30[Asia/Kolkata]\n2025-01-31T07:00-05:00[America/New_York]\n2025-02-01T01:00+13:00[Pacific/Auckland]"
+      scene:
+        kind: flow
+        nodes:
+          - { id: instant, label: "Instant", sub: "2025-01-31T12:00Z", col: 0, row: 1, tone: blue, state: done }
+          - { id: zDelhi, label: "Asia/Kolkata", sub: "+05:30", col: 1.5, row: 0, tone: amber, state: done }
+          - { id: zNy, label: "America/New_York", sub: "-05:00 in winter", col: 1.5, row: 1, tone: amber, state: done }
+          - { id: zAuck, label: "Pacific/Auckland", sub: "+13:00 in summer", col: 1.5, row: 2, tone: amber, state: done }
+          - { id: lDelhi, label: "17:30", sub: "Fri 31 Jan", col: 3, row: 0, tone: green, state: active }
+          - { id: lNy, label: "07:00", sub: "Fri 31 Jan", col: 3, row: 1, tone: green, state: active }
+          - { id: lAuck, label: "01:00", sub: "Sat 1 Feb", col: 3, row: 2, tone: green, state: active }
+        edges:
+          - { from: instant, to: zDelhi, state: done }
+          - { from: instant, to: zNy, state: done }
+          - { from: instant, to: zAuck, state: done }
+          - { from: zDelhi, to: lDelhi, state: done }
+          - { from: zNy, to: lNy, state: done }
+          - { from: zAuck, to: lAuck, state: done }
+    - title: "Back to the same instant"
+      body: "`toInstant()` removes the zone again. The Delhi and Auckland values, which show different dates, convert back to the identical instant, so `equals` prints `true`. To ask whether two zoned values are the same moment, compare their instants."
+      lines: [14]
+      output: "2025-01-31T17:30+05:30[Asia/Kolkata]\n2025-01-31T07:00-05:00[America/New_York]\n2025-02-01T01:00+13:00[Pacific/Auckland]\ntrue"
+      scene:
+        kind: flow
+        nodes:
+          - { id: instant, label: "Instant", sub: "2025-01-31T12:00Z", col: 0, row: 1, tone: blue, state: active }
+          - { id: zDelhi, label: "Asia/Kolkata", sub: "+05:30", col: 1.5, row: 0, tone: amber, state: done }
+          - { id: zNy, label: "America/New_York", sub: "-05:00 in winter", col: 1.5, row: 1, tone: amber, state: dim }
+          - { id: zAuck, label: "Pacific/Auckland", sub: "+13:00 in summer", col: 1.5, row: 2, tone: amber, state: done }
+          - { id: lDelhi, label: "17:30", sub: "Fri 31 Jan", col: 3, row: 0, tone: green, state: done }
+          - { id: lNy, label: "07:00", sub: "Fri 31 Jan", col: 3, row: 1, tone: green, state: dim }
+          - { id: lAuck, label: "01:00", sub: "Sat 1 Feb", col: 3, row: 2, tone: green, state: done }
+        edges:
+          - { from: instant, to: zDelhi, state: active }
+          - { from: instant, to: zNy }
+          - { from: instant, to: zAuck, state: active }
+          - { from: zDelhi, to: lDelhi, state: active }
+          - { from: zNy, to: lNy }
+          - { from: zAuck, to: lAuck, state: active }
+
+examples:
+  - title: "Instant: a count from the epoch"
+    runnable: true
+    code: |
+      import java.time.Duration;
+      import java.time.Instant;
+
+      public class Main {
+          public static void main(String[] args) {
+              Instant epoch = Instant.ofEpochSecond(0);
+              Instant meeting = Instant.parse("2025-01-31T12:00:00Z");
+
+              System.out.println(epoch);
+              System.out.println(meeting.getEpochSecond());
+              System.out.println(meeting.plusSeconds(3600));
+              System.out.println(Duration.between(epoch, meeting).toDays());
+              System.out.println(meeting.isAfter(epoch));
+          }
+      }
+    notes:
+      - { lines: "6", text: "Second zero: the start of 1 January 1970 in UTC." }
+      - { lines: "10", text: "Internally the instant is this number of seconds, plus a nanosecond part." }
+      - { lines: "11", text: "Arithmetic on an instant is exact; there are no months or zones to complicate it." }
+      - { lines: "12", text: "The difference between two instants is a `Duration`." }
+    output: |
+      1970-01-01T00:00:00Z
+      1738324800
+      2025-01-31T13:00:00Z
+      20119
+      true
+  - title: "Same wall-clock time, different moments"
+    runnable: true
+    code: |
+      import java.time.LocalDateTime;
+      import java.time.ZoneId;
+      import java.time.ZonedDateTime;
+
+      public class Main {
+          public static void main(String[] args) {
+              LocalDateTime nineOClock = LocalDateTime.of(2025, 1, 31, 9, 0);
+              ZoneId delhi = ZoneId.of("Asia/Kolkata");
+              ZoneId london = ZoneId.of("Europe/London");
+
+              ZonedDateTime inDelhi = nineOClock.atZone(delhi);
+              ZonedDateTime inLondon = nineOClock.atZone(london);
+              System.out.println(inDelhi.toInstant());
+              System.out.println(inLondon.toInstant());
+
+              System.out.println(inDelhi.withZoneSameInstant(london));
+              System.out.println(inDelhi.withZoneSameLocal(london));
+              System.out.println(inDelhi.getOffset() + " " + inDelhi.getZone());
+          }
+      }
+    notes:
+      - { lines: "7", text: "A `LocalDateTime` is only a reading on some clock. It becomes a moment when a zone is attached." }
+      - { lines: "13-14", text: "09:00 in Delhi and 09:00 in London are five and a half hours apart." }
+      - { lines: "16", text: "Same instant, viewed from London: 03:30. London is on UTC in January, so the offset prints as `Z`." }
+      - { lines: "17", text: "Same wall-clock reading, moved to London: a different instant." }
+    output: |
+      2025-01-31T03:30:00Z
+      2025-01-31T09:00:00Z
+      2025-01-31T03:30Z[Europe/London]
+      2025-01-31T09:00Z[Europe/London]
+      +05:30 Asia/Kolkata
+  - title: "Daylight saving: a day that lasts 23 hours"
+    runnable: true
+    code: |
+      import java.time.Duration;
+      import java.time.LocalDateTime;
+      import java.time.Period;
+      import java.time.ZoneId;
+      import java.time.ZonedDateTime;
+
+      public class Main {
+          public static void main(String[] args) {
+              ZoneId newYork = ZoneId.of("America/New_York");
+              ZonedDateTime saturdayNoon = ZonedDateTime.of(LocalDateTime.of(2025, 3, 8, 12, 0), newYork);
+
+              System.out.println(saturdayNoon);
+              System.out.println(saturdayNoon.plus(Period.ofDays(1)));
+              System.out.println(saturdayNoon.plus(Duration.ofHours(24)));
+
+              ZonedDateTime inTheGap = ZonedDateTime.of(LocalDateTime.of(2025, 3, 9, 2, 30), newYork);
+              System.out.println(inTheGap);
+          }
+      }
+    notes:
+      - { lines: "10", text: "The day before clocks in New York go forward. The offset is still −05:00." }
+      - { lines: "13", text: "One calendar day later: the wall clock again says 12:00, now with offset −04:00. Only 23 hours have passed." }
+      - { lines: "14", text: "Exactly 24 hours later the wall clock says 13:00." }
+      - { lines: "16-17", text: "On 9 March the clocks jump from 02:00 to 03:00, so 02:30 never happens. The value is moved forward by the length of the gap, to 03:30." }
+    output: |
+      2025-03-08T12:00-05:00[America/New_York]
+      2025-03-09T12:00-04:00[America/New_York]
+      2025-03-09T13:00-04:00[America/New_York]
+      2025-03-09T03:30-04:00[America/New_York]
+
+useCases:
+  - "Timestamps for events that happened: created-at, logged-at, paid-at — stored as `Instant`."
+  - "Showing a stored moment in each user's own zone."
+  - "Scheduling future events for people: local date-time plus zone id."
+  - "Flight, shipping and meeting calculations that cross zones."
+  - "Exchanging timestamps in APIs as ISO-8601 text with an offset."
+
+mistakes:
+  - title: "Storing LocalDateTime for something that happened"
+    detail: "Without a zone the value is ambiguous. A server in UTC and a server in Europe write different instants for the same reading, and after a migration nobody knows which was meant."
+    fix: "Store an `Instant` (or an `OffsetDateTime`); use a database column type that records the offset or is defined as UTC."
+  - title: "Storing an offset where a zone was meant"
+    detail: "`+01:00` is right for London in July and wrong in January. A recurring 09:00 meeting saved with an offset moves by an hour when daylight saving changes."
+    fix: "Store the zone id (`Europe/London`) for anything tied to a place's local time."
+  - title: "Relying on the system default zone"
+    detail: "`LocalDate.now()` on a server in UTC returns yesterday's or tomorrow's date for many users. Tests pass on a laptop and fail in the pipeline."
+    fix: "Pass the zone: `LocalDate.now(userZone)`, `instant.atZone(userZone)`."
+  - title: "Adding 24 hours to mean tomorrow"
+    detail: "Across a daylight-saving change a day has 23 or 25 hours, so `plusHours(24)` moves the wall-clock time by an hour."
+    fix: "Use `plusDays(1)` for \"same time tomorrow\" and `Duration` only for elapsed time."
+  - title: "Comparing ZonedDateTime with equals to test for the same moment"
+    detail: "`equals` also compares the zone, so 17:30 in Delhi and 12:00 UTC are not `equals` although they are the same instant."
+    fix: "`a.isEqual(b)` or `a.toInstant().equals(b.toInstant())`."
+  - title: "Using three-letter zone abbreviations"
+    detail: "`IST` means India, Israel or Ireland; `CST` is ambiguous too. `ZoneId.of(\"IST\")` throws."
+    fix: "Use region ids from the IANA database: `Asia/Kolkata`, `Europe/Dublin`."
+
+bestPractices:
+  - "Record what happened as an `Instant`; convert at the edge, for display."
+  - "Record what a person plans as local date-time plus `ZoneId`."
+  - "Always pass a `ZoneId`; treat the system default as configuration for the user interface only."
+  - "Run servers in UTC, and never let that leak into what users see."
+  - "Use region ids, not offsets or abbreviations, for places."
+  - "Keep the JDK up to date so that its time-zone data is current."
+  - "Exchange timestamps as ISO-8601 with an offset, such as `2025-01-31T12:00:00Z`."
+
+performance: |
+  Converting between an instant and a zoned value looks up the zone's transition table — a binary search over a small array, cached per zone. `ZoneId.of` is a map lookup after the first use. All of it is cheap next to formatting or I/O; cache `ZoneId` and formatter instances in constants and convert freely.
+
+security: |
+  Time is an input to security decisions: token expiry, certificate validity, rate limits, audit trails. Compare instants, not local times, so that a daylight-saving change or a misconfigured zone cannot extend or shorten a validity window. Take the current time from a trusted server clock, never from the client. Log in UTC so that events from different systems can be put in one order.
+
+comparison:
+  title: "Which type for which job"
+  columns: ["Type", "Contains", "Use it for"]
+  rows:
+    - ["`Instant`", "A point on the UTC timeline", "Timestamps of things that happened; comparing and storing moments"]
+    - ["`LocalDateTime`", "Date and time, no zone", "A wall-clock reading that is not yet tied to a place"]
+    - ["`OffsetDateTime`", "Date, time and a fixed offset", "Timestamps in APIs and databases"]
+    - ["`ZonedDateTime`", "Date, time, zone id and current offset", "Showing times to people; scheduling with daylight-saving rules"]
+    - ["`ZoneId` / `ZoneOffset`", "A region's rules / a fixed difference from UTC", "Converting between the above"]
+
+interview:
+  - q: "What is the difference between Instant and LocalDateTime?"
+    a: "An `Instant` is a specific moment on the UTC timeline, independent of any zone. A `LocalDateTime` is a date and time as read from a clock, with no zone or offset, so it does not identify a moment until a zone is applied. Timestamps should be `Instant`s."
+  - q: "What is the difference between ZoneId and ZoneOffset?"
+    a: "A `ZoneOffset` is a fixed amount ahead of or behind UTC, like `+05:30`. A `ZoneId` such as `America/New_York` names a region whose rules determine which offset applies at any given instant, including daylight-saving changes. `ZoneOffset` is a subclass of `ZoneId` with constant rules."
+  - q: "What is the difference between withZoneSameInstant and withZoneSameLocal?"
+    a: "`withZoneSameInstant` keeps the same moment and changes the local date-time to what clocks in the new zone show. `withZoneSameLocal` keeps the local date-time and changes the zone, which generally yields a different moment."
+  - q: "What happens if you create a ZonedDateTime for a local time that does not exist because of daylight saving?"
+    a: "For a time in the gap, `ZonedDateTime.of` adjusts it forward by the length of the gap — 02:30 becomes 03:30 — using the later offset. For a time in an overlap it picks the earlier offset. `ofStrict` throws instead of adjusting."
+  - q: "How should a date and time be stored in a database?"
+    a: "Something that happened: as an instant in UTC (a timestamp-with-time-zone column or an epoch value), mapped to `Instant` or `OffsetDateTime`. A future event planned in local terms: the local date-time and the zone id, because the zone's rules may change before it occurs. A pure date such as a birthday: a date column mapped to `LocalDate`."
+
+exercise:
+  title: "When does the flight land?"
+  prompt: |
+    A flight leaves Delhi at 22:00 local time on 31 January 2025 and takes 9 hours 30 minutes. Print the arrival as a `ZonedDateTime` in London.
+
+    The starter adds the flight time to the local departure time and ignores zones altogether. Fix it.
+  starter: |
+    import java.time.Duration;
+    import java.time.LocalDateTime;
+    import java.time.ZoneId;
+
+    public class Main {
+        public static void main(String[] args) {
+            LocalDateTime departure = LocalDateTime.of(2025, 1, 31, 22, 0);
+            Duration flight = Duration.ofHours(9).plusMinutes(30);
+            ZoneId delhi = ZoneId.of("Asia/Kolkata");
+            ZoneId london = ZoneId.of("Europe/London");
+
+            System.out.println(departure.plus(flight));
+        }
+    }
+  expectedOutput: |
+    2025-02-01T02:00Z[Europe/London]
+  hints:
+    - "First say where the departure clock hangs: `departure.atZone(delhi)`."
+    - "Add the duration to that zoned value."
+    - "Then view the same instant in London: `.withZoneSameInstant(london)`."
+
+checkpoint:
+  - type: mcq
+    prompt: "A system records the time each order was placed. Which type should the field be?"
+    options:
+      - "`LocalDateTime`"
+      - "`Instant`"
+      - "`LocalDate`"
+      - "`Period`"
+    answer: 1
+    explain: "An order is placed at one moment, the same for everyone. `Instant` records exactly that. A `LocalDateTime` would depend on which server's clock and zone produced it."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.time.LocalDateTime;
+      import java.time.ZoneId;
+      import java.time.ZonedDateTime;
+
+      public class Main {
+          public static void main(String[] args) {
+              ZonedDateTime tokyo = ZonedDateTime.of(LocalDateTime.of(2025, 1, 31, 9, 0), ZoneId.of("Asia/Tokyo"));
+              System.out.println(tokyo.withZoneSameInstant(ZoneId.of("UTC")).toLocalDateTime());
+          }
+      }
+    options:
+      - "2025-01-31T09:00"
+      - "2025-01-31T18:00"
+      - "2025-01-31T00:00"
+      - "2025-01-30T00:00"
+    answer: 2
+    explain: "Tokyo is UTC+09:00 all year. 09:00 there is 00:00 UTC on the same date. `withZoneSameInstant` keeps the moment and recalculates the wall-clock time; `withZoneSameLocal` would have kept 09:00."
+  - type: mcq
+    prompt: "In a zone where clocks go forward one hour tonight, a `ZonedDateTime` shows 12:00 today. What do `plusDays(1)` and `plusHours(24)` show?"
+    options:
+      - "12:00 and 12:00"
+      - "12:00 and 13:00"
+      - "13:00 and 12:00"
+      - "11:00 and 12:00"
+    answer: 1
+    explain: "`plusDays(1)` works on the calendar and keeps the wall-clock time: 12:00 tomorrow, only 23 hours later. `plusHours(24)` adds exactly 24 hours of elapsed time, which is 13:00 on tomorrow's clock."
+  - type: mcq
+    prompt: "A user in London books a recurring 09:00 meeting. What should be stored so that it stays at 09:00 all year?"
+    options:
+      - "The instant of the first meeting"
+      - "09:00 with the offset `+00:00`"
+      - "The local time 09:00 with the zone id `Europe/London`"
+      - "09:00 with the server's default zone"
+    answer: 2
+    explain: "London's offset changes between winter and summer. Only the local time together with the zone id lets each occurrence be converted with the rules in force on that day."
+
+related: [date-time-api, date-time-formatting, legacy-date-and-calendar]
+references:
+  - { label: "Instant — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/Instant.html" }
+  - { label: "ZonedDateTime — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/ZonedDateTime.html" }
+  - { label: "ZoneId — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/time/ZoneId.html" }
+  - { label: "Time Zone Database — IANA", url: "https://www.iana.org/time-zones" }

@@ -1,0 +1,498 @@
+id: access-across-packages
+title: "Access control across packages"
+summary: "Put a package boundary between classes and see what each of the four access levels really allows: who can reach a private, package-private, protected or public member from the same package, from a subclass elsewhere and from unrelated code."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "State who can access a member at each of the four access levels."
+  - "Decide whether an access compiles, given the packages of the two classes and whether one extends the other."
+  - "Explain the extra rule for `protected` access from a subclass in another package."
+  - "Explain why a public member of a non-public class is still unreachable from outside the package."
+  - "Choose the narrowest access level that lets a design work."
+prerequisites: [packages, imports]
+covers:
+  - r05.access-control
+  - n05.public-and-default-classes
+  - n05.public-members
+  - n05.default-members
+  - n05.private-members
+  - n05.protected-members
+  - n05.access-levels-comparison
+
+why: |
+  In a single-file program the access modifiers hardly seem to matter: apart from `private`, everything can reach everything, because every class is in the same package. Three of the four levels only show their meaning once there is a second package.
+
+  That meaning is what makes large programs changeable. Whatever other packages can reach, they will use, and whatever they use you can no longer change freely. Access control is how the author of a package says: these few types and methods are the service I offer; everything else is machinery I may rebuild tomorrow. Getting it right costs a keyword. Getting it wrong means a field that forty classes write to, and an invariant nobody can guarantee.
+
+analogy: |
+  Think of a company in an office building. Some things are in a locked desk drawer: only the owner opens it. Some are on the team's shared shelf: anyone in the same room can use them. Some are passed on to the people the company trains and sends out to open branch offices, who may use them in their own branch. And some are in the lobby brochure for any visitor.
+
+  The drawer is `private`, the room is the package and its shelf is package-private access, the branch offices are subclasses in other packages with `protected` access, and the brochure is `public`. One detail matters later: a branch office may use the inherited material for itself, but it may not walk into another branch and use theirs.
+
+explain:
+  beginner: |
+    Every field, method and constructor has one of four access levels. From narrowest to widest:
+
+    - `private` — only code inside the **same class**.
+    - no modifier (**package-private**, also called default access) — any code in the **same package**.
+    - `protected` — the same package, **plus subclasses** in other packages.
+    - `public` — any code anywhere.
+
+    Each level includes everything the one before it allows. The usual choice is the narrowest level that works: fields `private`, the methods other classes are meant to call `public`, and helpers either `private` or package-private.
+
+    A top-level class itself has only two choices: `public`, or no modifier. A class with no modifier is visible only inside its own package — other packages cannot even mention its name.
+  intermediate: |
+    To decide whether an access compiles, ask two questions in order.
+
+    **1. Is the class visible?** A non-public class cannot be named from another package, so nothing in it can be reached from there by that route, not even its `public` methods. The class's access is a gate in front of all its members.
+
+    **2. Does the member's level allow this caller?**
+
+    - `private`: the caller's code must be inside the same top-level class (nested classes count as inside).
+    - package-private: the caller's class must be in the same package. A subclass in another package does **not** qualify — it inherits nothing it can see.
+    - `protected`: the same package, or the body of a subclass in another package.
+    - `public`: always.
+
+    `protected` has a condition that the table in every textbook leaves out. In a subclass outside the package, a protected instance member may be reached only **through a reference whose type is that subclass** (or one of its own subclasses). Inside `SavingsAccount extends Account`, `this.owner` and `otherSavings.owner` compile, but `someAccount.owner` — a reference of the parent type — does not. The subclass is given access to the part it inherited, not to every `Account` in the program.
+
+    Other rules that follow from the levels: an overriding method may widen access but never narrow it; a constructor follows the same four levels, and the default constructor the compiler adds has the same access as its class; members of an interface are `public` unless declared `private`.
+  advanced: |
+    The protected rule is JLS §6.6.2. It exists so that a class cannot defeat another class's encapsulation simply by extending a common parent: without it, any class could declare `class Spy extends Account` and read the protected state of every account. Two refinements: the restriction applies to instance members, so a protected **static** member is reachable from the subclass without it; and a protected **constructor** can be called from another package only as `super(…)` or when creating an anonymous subclass, never with a plain `new Account(…)`.
+
+    Access is checked twice. The compiler enforces it against the source, and the JVM enforces it again when it links a field or method reference, throwing `IllegalAccessError` if a class file breaks the rules — which happens when a class is recompiled with narrower access and its callers are not. Nested classes compile to separate class files; since Java 11 the JVM lets members of one **nest** reach each other's private members directly (JEP 181), where older compilers generated hidden bridge methods.
+
+    Reflection can bypass these checks with `setAccessible(true)`, but only as far as the module system allows. And since Java 9 `public` has stopped meaning "accessible to everyone": a public type in a package that its module does not export is unreachable from other modules. In a modular application there are effectively more levels — public to all, public to named modules, public within the module — a point the lesson on modules returns to.
+
+    Run-time package identity includes the class loader. Two classes with the same package name loaded by different loaders are in different run-time packages, and package-private access between them fails with `IllegalAccessError` even though the source compiled.
+
+walkthrough:
+  title: "Who can reach which member"
+  intro: "`Account` declares one member at each level. Four classes try to use them: `Account` itself and `Teller` in the same package, `SavingsAccount` (a subclass) and `Report` in another package."
+  code: |
+    // File: com/acme/bank/Account.java
+    package com.acme.bank;
+
+    public class Account {
+        private long balance;
+        String branchCode;
+        protected String owner;
+        public String id;
+    }
+  steps:
+    - title: "One member at each level"
+      body: "`balance` is private, `branchCode` has no modifier, `owner` is protected and `id` is public. The class is public, so other packages can at least refer to `Account`."
+      lines: [4, 5, 6, 7, 8]
+      scene:
+        kind: flow
+        nodes:
+          - { id: own, label: "Account", sub: "its own methods", col: 0, row: 0.5 }
+          - { id: teller, label: "Teller", sub: "same package", col: 0, row: 2.5 }
+          - { id: priv, label: "balance", sub: "private", col: 2, row: 0, tone: blue, state: active }
+          - { id: pkg, label: "branchCode", sub: "no modifier", col: 2, row: 1, tone: blue, state: active }
+          - { id: prot, label: "owner", sub: "protected", col: 2, row: 2, tone: blue, state: active }
+          - { id: pub, label: "id", sub: "public", col: 2, row: 3, tone: blue, state: active }
+          - { id: savings, label: "SavingsAccount", sub: "extends Account", col: 4, row: 0.5 }
+          - { id: report, label: "Report", sub: "unrelated class", col: 4, row: 2.5 }
+        groups:
+          - { label: "com.acme.bank", nodes: [own, teller, priv, pkg, prot, pub], tone: blue }
+          - { label: "com.acme.app", nodes: [savings, report], tone: violet }
+    - title: "Inside Account: all four"
+      body: "Code in `Account`'s own methods can use every member, including the private one. `private` means private to the class, so one `Account` object can even read another `Account` object's `balance`."
+      lines: [5, 6, 7, 8]
+      metrics:
+        - { label: "Reachable", value: "4 of 4", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: own, label: "Account", sub: "its own methods", col: 0, row: 0.5, tone: amber, state: active }
+          - { id: teller, label: "Teller", sub: "same package", col: 0, row: 2.5 }
+          - { id: priv, label: "balance", sub: "private", col: 2, row: 0, tone: green, state: done }
+          - { id: pkg, label: "branchCode", sub: "no modifier", col: 2, row: 1, tone: green, state: done }
+          - { id: prot, label: "owner", sub: "protected", col: 2, row: 2, tone: green, state: done }
+          - { id: pub, label: "id", sub: "public", col: 2, row: 3, tone: green, state: done }
+          - { id: savings, label: "SavingsAccount", sub: "extends Account", col: 4, row: 0.5 }
+          - { id: report, label: "Report", sub: "unrelated class", col: 4, row: 2.5 }
+        edges:
+          - { from: own, to: priv, state: done }
+          - { from: own, to: pkg, state: done }
+          - { from: own, to: prot, state: done }
+          - { from: own, to: pub, state: done }
+        groups:
+          - { label: "com.acme.bank", nodes: [own, teller, priv, pkg, prot, pub], tone: blue }
+          - { label: "com.acme.app", nodes: [savings, report], tone: violet }
+    - title: "Teller, same package: all but private"
+      body: "`Teller` is a different class in `com.acme.bank`. It is stopped by `private`, and by nothing else: package-private, protected and public members are all open to the whole package."
+      lines: [5]
+      callout: { kind: insight, text: "`protected` includes package access. Inside the package it behaves exactly like no modifier at all." }
+      metrics:
+        - { label: "Reachable", value: "3 of 4", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: own, label: "Account", sub: "its own methods", col: 0, row: 0.5 }
+          - { id: teller, label: "Teller", sub: "same package", col: 0, row: 2.5, tone: amber, state: active }
+          - { id: priv, label: "balance", sub: "private", col: 2, row: 0, tone: rose, state: error }
+          - { id: pkg, label: "branchCode", sub: "no modifier", col: 2, row: 1, tone: green, state: done }
+          - { id: prot, label: "owner", sub: "protected", col: 2, row: 2, tone: green, state: done }
+          - { id: pub, label: "id", sub: "public", col: 2, row: 3, tone: green, state: done }
+          - { id: savings, label: "SavingsAccount", sub: "extends Account", col: 4, row: 0.5 }
+          - { id: report, label: "Report", sub: "unrelated class", col: 4, row: 2.5 }
+        edges:
+          - { from: teller, to: priv, state: error }
+          - { from: teller, to: pkg, state: done }
+          - { from: teller, to: prot, state: done }
+          - { from: teller, to: pub, state: done }
+        groups:
+          - { label: "com.acme.bank", nodes: [own, teller, priv, pkg, prot, pub], tone: blue }
+          - { label: "com.acme.app", nodes: [savings, report], tone: violet }
+    - title: "Report, another package: public only"
+      body: "`Report` is in `com.acme.app` and has no relationship with `Account`. The package boundary stops everything except `public`. `account.branchCode` fails with “branchCode is not public in com.acme.bank.Account; cannot be accessed from outside package”."
+      lines: [8]
+      metrics:
+        - { label: "Reachable", value: "1 of 4", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: own, label: "Account", sub: "its own methods", col: 0, row: 0.5 }
+          - { id: teller, label: "Teller", sub: "same package", col: 0, row: 2.5 }
+          - { id: priv, label: "balance", sub: "private", col: 2, row: 0, tone: rose, state: error }
+          - { id: pkg, label: "branchCode", sub: "no modifier", col: 2, row: 1, tone: rose, state: error }
+          - { id: prot, label: "owner", sub: "protected", col: 2, row: 2, tone: rose, state: error }
+          - { id: pub, label: "id", sub: "public", col: 2, row: 3, tone: green, state: done }
+          - { id: savings, label: "SavingsAccount", sub: "extends Account", col: 4, row: 0.5 }
+          - { id: report, label: "Report", sub: "unrelated class", col: 4, row: 2.5, tone: amber, state: active }
+        edges:
+          - { from: report, to: priv, state: error }
+          - { from: report, to: pkg, state: error }
+          - { from: report, to: prot, state: error }
+          - { from: report, to: pub, state: done }
+        groups:
+          - { label: "com.acme.bank", nodes: [own, teller, priv, pkg, prot, pub], tone: blue }
+          - { label: "com.acme.app", nodes: [savings, report], tone: violet }
+    - title: "SavingsAccount: protected crosses over"
+      body: "`SavingsAccount` is also in `com.acme.app`, but it extends `Account`. Being a subclass opens exactly one more level: it can use the inherited `owner`. The package-private `branchCode` stays out of reach — it belongs to the package, not to the family."
+      lines: [6, 7]
+      metrics:
+        - { label: "Reachable", value: "2 of 4", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: own, label: "Account", sub: "its own methods", col: 0, row: 0.5 }
+          - { id: teller, label: "Teller", sub: "same package", col: 0, row: 2.5 }
+          - { id: priv, label: "balance", sub: "private", col: 2, row: 0, tone: rose, state: error }
+          - { id: pkg, label: "branchCode", sub: "no modifier", col: 2, row: 1, tone: rose, state: error }
+          - { id: prot, label: "owner", sub: "protected", col: 2, row: 2, tone: green, state: done }
+          - { id: pub, label: "id", sub: "public", col: 2, row: 3, tone: green, state: done }
+          - { id: savings, label: "SavingsAccount", sub: "extends Account", col: 4, row: 0.5, tone: amber, state: active }
+          - { id: report, label: "Report", sub: "unrelated class", col: 4, row: 2.5 }
+        edges:
+          - { from: savings, to: priv, state: error }
+          - { from: savings, to: pkg, state: error }
+          - { from: savings, to: prot, state: done }
+          - { from: savings, to: pub, state: done }
+        groups:
+          - { label: "com.acme.bank", nodes: [own, teller, priv, pkg, prot, pub], tone: blue }
+          - { label: "com.acme.app", nodes: [savings, report], tone: violet }
+    - title: "…but only through its own type"
+      body: "Inside `SavingsAccount`, `this.owner` and `otherSavings.owner` compile. `someAccount.owner`, where the variable's type is plain `Account`, does not: “owner has protected access in com.acme.bank.Account”. A subclass may use what it inherited, not reach into arbitrary objects of the parent type."
+      lines: [7]
+      callout: { kind: warn, text: "From another package, protected access depends on the type of the reference, not just on where the code is written." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: own, label: "Account", sub: "its own methods", col: 0, row: 0.5 }
+          - { id: teller, label: "Teller", sub: "same package", col: 0, row: 2.5 }
+          - { id: priv, label: "balance", sub: "private", col: 2, row: 0, state: dim }
+          - { id: pkg, label: "branchCode", sub: "no modifier", col: 2, row: 1, state: dim }
+          - { id: prot, label: "owner", sub: "protected", col: 2, row: 2, tone: amber, state: active }
+          - { id: pub, label: "id", sub: "public", col: 2, row: 3, state: dim }
+          - { id: savings, label: "SavingsAccount", sub: "this.owner", col: 4, row: 0.5, tone: green, state: done }
+          - { id: viaParent, label: "someAccount.owner", sub: "Account reference", col: 4, row: 1.5, tone: rose, state: error }
+          - { id: report, label: "Report", sub: "unrelated class", col: 4, row: 2.5 }
+        edges:
+          - { from: savings, to: prot, label: "inherited", state: done }
+          - { from: viaParent, to: prot, label: "blocked", state: error }
+        groups:
+          - { label: "com.acme.bank", nodes: [own, teller, priv, pkg, prot, pub], tone: blue }
+          - { label: "com.acme.app", nodes: [savings, viaParent, report], tone: violet }
+    - title: "The class is a gate in front of its members"
+      body: "Add a class `AuditLog` to `com.acme.bank` with no modifier. `Teller` can use it freely. `Report` cannot even write the name `AuditLog`, so the public methods inside it are unreachable from `com.acme.app`."
+      callout: { kind: insight, text: "Leaving `public` off a class is the strongest and simplest way to hide an implementation detail from other packages." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: own, label: "Account", sub: "its own methods", col: 0, row: 0.5 }
+          - { id: teller, label: "Teller", sub: "same package", col: 0, row: 2.5, tone: green, state: done }
+          - { id: priv, label: "balance", sub: "private", col: 2, row: 0, state: dim }
+          - { id: pkg, label: "branchCode", sub: "no modifier", col: 2, row: 1, state: dim }
+          - { id: prot, label: "owner", sub: "protected", col: 2, row: 2, state: dim }
+          - { id: pub, label: "id", sub: "public", col: 2, row: 3, state: dim }
+          - { id: audit, label: "AuditLog", sub: "class, no modifier", col: 2, row: 4, tone: amber, state: active }
+          - { id: savings, label: "SavingsAccount", sub: "extends Account", col: 4, row: 0.5 }
+          - { id: report, label: "Report", sub: "unrelated class", col: 4, row: 2.5, tone: rose, state: error }
+        edges:
+          - { from: teller, to: audit, label: "visible", state: done }
+          - { from: report, to: audit, label: "not visible", state: error }
+        groups:
+          - { label: "com.acme.bank", nodes: [own, teller, priv, pkg, prot, pub, audit], tone: blue }
+          - { label: "com.acme.app", nodes: [savings, report], tone: violet }
+
+examples:
+  - title: "Four callers, one class"
+    runnable: false
+    code: |
+      // File: com/acme/bank/Account.java
+      package com.acme.bank;
+
+      public class Account {
+          private long balance;
+          String branchCode;
+          protected String owner;
+          public String id;
+      }
+
+      // File: com/acme/bank/Teller.java
+      package com.acme.bank;
+
+      class Teller {
+          void inspect(Account account) {
+              // account.balance = 0;        does not compile: private
+              account.branchCode = "PUN-01";
+              account.owner = "Asha";
+              account.id = "AC-1";
+          }
+      }
+
+      // File: com/acme/app/Report.java
+      package com.acme.app;
+
+      import com.acme.bank.Account;
+
+      class Report {
+          void print(Account account) {
+              // account.branchCode ...      does not compile: not public, other package
+              // account.owner ...           does not compile: protected, not a subclass
+              System.out.println(account.id);
+          }
+      }
+    notes:
+      - { lines: "4-9", text: "The fields are exposed at different levels only to demonstrate the rules. Real fields are almost always `private`." }
+      - { lines: "14", text: "`Teller` has no modifier: it is a helper that only `com.acme.bank` can see." }
+      - { lines: "16-19", text: "Same package: everything except the private field." }
+      - { lines: "30-32", text: "Another package with no inheritance: only the public member." }
+  - title: "The protected rule in a subclass"
+    runnable: false
+    code: |
+      // File: com/acme/app/SavingsAccount.java
+      package com.acme.app;
+
+      import com.acme.bank.Account;
+
+      public class SavingsAccount extends Account {
+          void rename(SavingsAccount other, Account plain) {
+              this.owner = "Asha";
+              other.owner = "Ben";
+              plain.owner = "Chen";
+              branchCode = "PUN-02";
+          }
+      }
+    notes:
+      - { lines: "8", text: "Compiles: the inherited protected member, reached through `this`." }
+      - { lines: "9", text: "Compiles: the reference type is `SavingsAccount`, the class doing the access." }
+      - { lines: "10", text: "Does not compile: `owner has protected access in com.acme.bank.Account`. The reference type is `Account`, so this object might not be a `SavingsAccount` at all." }
+      - { lines: "11", text: "Does not compile: `branchCode` is package-private and this class is in another package. Being a subclass does not help." }
+  - title: "What a single file can show"
+    runnable: true
+    code: |
+      class Counter {
+          private int count;
+          int step = 1;
+          protected String label = "clicks";
+
+          public void increment() {
+              count += step;
+          }
+
+          public int count() {
+              return count;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Counter counter = new Counter();
+              counter.step = 5;
+              counter.increment();
+              counter.increment();
+              System.out.println(counter.label + ": " + counter.count());
+              // counter.count = 100;   does not compile: count has private access in Counter
+          }
+      }
+    notes:
+      - { lines: "1", text: "`Counter` has no modifier, so it is visible only in its package. `Main` is in the same (unnamed) package." }
+      - { lines: "18", text: "Package-private field: allowed because both classes share a package." }
+      - { lines: "21", text: "Protected field: also allowed, for the same reason. Move `Main` to another package and lines 18 and 21 stop compiling." }
+      - { lines: "22", text: "Private is the only level that a second class in the same package cannot pass." }
+    output: |
+      clicks: 10
+
+useCases:
+  - "Designing a package's public surface: a few public types and methods, with package-private classes doing the work behind them."
+  - "Letting a test in the same package (but a different source root) call package-private methods without making them public."
+  - "Offering hooks to subclasses with `protected` methods, as framework base classes do."
+  - "Reviewing a library upgrade: only changes to public and protected members can break callers in other packages."
+
+mistakes:
+  - title: "Making things public by habit"
+    detail: "Every public class and method is a promise to all other code. Once another package depends on it, renaming or removing it is a breaking change."
+    fix: "Start with the narrowest level — `private` for members, no modifier for classes — and widen only when another package needs it."
+  - title: "Thinking protected means “subclasses only”"
+    detail: "A protected member is also open to every class in the same package, related or not. Protected fields are therefore much less protected than they look."
+    fix: "Keep fields private. Offer subclasses protected methods if they need controlled access."
+  - title: "Expecting a subclass in another package to see package-private members"
+    detail: "Inheritance does not extend package access. A subclass outside the package cannot call or override a package-private method of its parent; a method with the same signature is a new, unrelated method."
+    fix: "Use `protected` for members that subclasses in other packages are meant to use or override."
+  - title: "Accessing a protected member through a parent-type reference"
+    detail: "In a subclass in another package, `parentRef.member` fails with `has protected access` even though `this.member` works."
+    fix: "Use a reference of the subclass's own type, or have the parent expose a public or protected method for the purpose."
+  - title: "Public methods in a package-private class"
+    detail: "Marking the methods of a non-public class `public` does not make them reachable from other packages; the class cannot be named there."
+    fix: "Decide the class's visibility first. If other packages need the class, it must be public."
+  - title: "Narrowing access when overriding"
+    detail: "Overriding a `public` method with a `protected` or package-private one does not compile: “attempting to assign weaker access privileges”."
+    fix: "An override keeps the same access level or a wider one."
+
+bestPractices:
+  - "Fields are `private`. Expose behaviour through methods, not data."
+  - "Give each class the lowest visibility that works: package-private unless another package must use it."
+  - "Treat every `public` and `protected` member as published API that must stay compatible."
+  - "Use package-private access deliberately as “internal to this component”, and put collaborating classes in one package."
+  - "Prefer `protected` methods to `protected` fields, and document what subclasses may rely on."
+  - "Put tests in the same package as the code under test so they can exercise package-private members."
+
+security: |
+  Access modifiers protect a design, not secrets. Code with reflective access (`setAccessible(true)`), a debugger or a heap dump can read private fields, so a password is not safe merely because its field is private. Within the JDK and in modular applications, strong encapsulation limits reflection to packages that have been opened; on the plain classpath it does not.
+
+  The practical security value of narrow access is a smaller attack surface: every public mutable field or setter is one more way for other code to put an object into an invalid state.
+
+comparison:
+  title: "The four access levels"
+  columns: ["Modifier", "Same class", "Same package", "Subclass in another package", "Any other class"]
+  rows:
+    - ["`private`", "Yes", "No", "No", "No"]
+    - ["none (package-private)", "Yes", "Yes", "No", "No"]
+    - ["`protected`", "Yes", "Yes", "Yes, through its own type", "No"]
+    - ["`public`", "Yes", "Yes", "Yes", "Yes"]
+
+interview:
+  - q: "Explain the four access levels in Java."
+    a: "`private`: accessible only within the declaring top-level class. No modifier (package-private): accessible to all classes in the same package. `protected`: the same package plus subclasses in other packages. `public`: accessible everywhere, provided the class itself is accessible. Each level contains the previous one; top-level classes can be only public or package-private."
+  - q: "What is the difference between protected and package-private?"
+    a: "Both allow access from the same package. `protected` additionally allows access from subclasses declared in other packages, with the condition that an instance member is accessed through a reference of the subclass's own type. Package-private gives a subclass in another package nothing."
+  - q: "A subclass in a different package holds a reference of the parent type. Can it access a protected field through that reference?"
+    a: "No. Outside the package, a protected instance member is accessible in a subclass only via an expression whose type is that subclass or a subclass of it. Access through `this` works; access through a parent-typed variable is a compile-time error."
+  - q: "Can a public method of a package-private class be called from another package?"
+    a: "Not by naming that class. It can be called indirectly if the object is reached through a public supertype or interface that declares the method — which is exactly how a package hides its implementation classes behind public interfaces."
+  - q: "Can an overriding method have a different access level?"
+    a: "It can be the same or wider, never narrower. A `protected` method may be overridden as `public`, but a `public` method cannot be overridden as `protected`, because code using the parent type must still be able to call it."
+  - q: "Is `private` enforced per object or per class?"
+    a: "Per class. A method of `Account` can read the private fields of any `Account` instance, not only `this` — which is what makes `equals` and copy constructors possible."
+
+exercise:
+  title: "Close the wallet"
+  prompt: |
+    `Wallet` exposes its `cents` field to the whole package, so `main` can overwrite the balance and bypass the rule that deposits must be positive.
+
+    Fix the design:
+
+    - make `cents` private;
+    - add a public method `balance()` that returns it;
+    - delete the line in `main` that no longer compiles;
+    - print the balance through the new method.
+  starter: |
+    class Wallet {
+        int cents;
+
+        void deposit(int amount) {
+            if (amount > 0) {
+                cents += amount;
+            }
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Wallet wallet = new Wallet();
+            wallet.deposit(500);
+            wallet.cents = -1_000_000;
+            wallet.deposit(250);
+            System.out.println("Balance: " + wallet.cents);
+        }
+    }
+  expectedOutput: |
+    Balance: 750
+  hints:
+    - "After `private int cents;` the compiler points at every line outside `Wallet` that touches the field."
+    - "`public int balance() { return cents; }` gives read access without write access."
+
+checkpoint:
+  - type: mcq
+    prompt: "`Engine` in package `car.parts` declares `void start()` with no modifier. Which class can call `start()` on an `Engine`?"
+    options:
+      - "Any subclass of `Engine`, in any package"
+      - "Any class in `car.parts`"
+      - "Any class in `car` or `car.parts`"
+      - "Only `Engine` itself"
+    answer: 1
+    explain: "No modifier is package-private: the same package and nothing else. A subclass in another package gains no access to it, and `car` is a different package from `car.parts`."
+  - type: mcq
+    prompt: "`Shape` in package `geo` has `protected double area;`. `Circle` in package `app` extends `Shape`. Inside a method of `Circle`, which expression compiles?"
+    options:
+      - "`this.area` only"
+      - "`this.area` and `otherCircle.area`, where `otherCircle` is a `Circle`"
+      - "`this.area`, `otherCircle.area` and `anyShape.area`, where `anyShape` is a `Shape`"
+      - "None: protected members are visible only inside `geo`"
+    answer: 1
+    explain: "From another package, a subclass reaches a protected instance member through references of its own type. `anyShape` has the parent type and might refer to some unrelated subclass, so that access is rejected."
+  - type: predict
+    prompt: "Both classes are in one file. What happens when it is compiled and run?"
+    code: |
+      class Safe {
+          private int code = 1234;
+
+          boolean sameCode(Safe other) {
+              return this.code == other.code;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Safe a = new Safe();
+              Safe b = new Safe();
+              System.out.println(a.sameCode(b));
+          }
+      }
+    options:
+      - "It does not compile: `other.code` is private to the other object"
+      - "It prints true"
+      - "It prints false"
+      - "It does not compile: `sameCode` is not public"
+    answer: 1
+    explain: "`private` restricts access to the class, not to one object, so code inside `Safe` may read `code` of any `Safe`. `sameCode` is package-private and `Main` is in the same package, so the call compiles. Both codes are 1234."
+  - type: mcq
+    prompt: "A class is declared as `class Parser` (no modifier) in package `text` and has a `public String parse()` method. What can a class in package `app` do?"
+    options:
+      - "Call `parse()` because it is public"
+      - "Create a `Parser` but not call `parse()`"
+      - "Nothing with `Parser` directly: the class is not visible outside `text`"
+      - "Import `Parser` with a static import"
+    answer: 2
+    explain: "The class's own access is checked first. A package-private class cannot be named from another package, so the access level of its members does not come into play."
+
+related: [packages, imports, java-modules]
+references:
+  - { label: "Access Control — The Java Language Specification, §6.6", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html#jls-6.6" }
+  - { label: "Details on protected Access — The Java Language Specification, §6.6.2", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-6.html#jls-6.6.2" }
+  - { label: "JEP 181: Nest-Based Access Control", url: "https://openjdk.org/jeps/181" }

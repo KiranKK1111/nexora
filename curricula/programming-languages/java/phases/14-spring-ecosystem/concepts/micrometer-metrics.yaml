@@ -1,0 +1,16 @@
+id: "micrometer-metrics"
+title: "Metrics with Micrometer"
+summary: "Micrometer is a vendor-neutral metrics facade: record a counter, timer or gauge once and export it to Prometheus or another backend. Add a business metric, tag it sensibly and read request latency as percentiles rather than an average."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Choose between a counter, gauge, timer and distribution summary."
+  - "Register custom meters with tags through a `MeterRegistry`."
+  - "Explain why high-cardinality tags such as user ids break a metrics system."
+  - "Expose metrics in Prometheus format and query a latency percentile."
+prerequisites:
+  - "spring-boot-actuator"
+covers:
+  - "r14.micrometer"

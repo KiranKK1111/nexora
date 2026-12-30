@@ -1,0 +1,532 @@
+id: runtime-polymorphism
+title: "Runtime polymorphism and dynamic dispatch"
+summary: "One call, many behaviours. Follow the JVM as it finds the method to run by starting at the object's own class and walking up the hierarchy, whatever the type of the variable."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Distinguish compile-time polymorphism (overloading) from run-time polymorphism (overriding)."
+  - "State the two halves of a method call: what the compiler checks and what the JVM selects."
+  - "Trace dynamic dispatch through a three-level hierarchy."
+  - "Write code that handles a mixed collection of objects through a common parent type."
+  - "List the members that are not dispatched dynamically."
+prerequisites: [method-overriding, object-references]
+covers:
+  - r03.runtime-polymorphism
+  - n06.polymorphism-overview
+
+why: |
+  A drawing program holds circles, squares and triangles and must draw them all. Without polymorphism the drawing loop asks each object what it is and branches: if circle do this, if square do that. Every new shape means finding and editing every such branch in the program.
+
+  With polymorphism the loop says `shape.draw()` and stops caring. Each object runs its own class's version. A new shape is a new class; the loop, and every other piece of code written against `Shape`, stays untouched. This is the mechanism that lets large programs grow by adding code instead of changing it.
+
+analogy: |
+  A conductor gives one instruction to the whole orchestra: "play". The violinist bows, the drummer strikes, the flautist blows. The conductor does not explain how; each musician already knows how their own instrument is played.
+
+  The instruction is the method call, "musician" is the declared type, and the person actually holding the instrument is the object. The response comes from who they really are, not from the general word the conductor used to address them.
+
+explain:
+  beginner: |
+    **Polymorphism** means "many forms": one method name that does different things. Java has two kinds.
+
+    - **Compile-time polymorphism** is overloading. Several methods share a name, and the compiler picks one from the arguments.
+    - **Run-time polymorphism** is overriding. Several classes each have their own version of the same method, and the choice is made while the program runs.
+
+    The run-time rule is short: **the object decides**. With `Animal pet = new Puppy();`, the call `pet.speak()` runs `Puppy`'s `speak`, because the object is a `Puppy`. The variable's type, `Animal`, only says what you are allowed to ask for.
+
+    If the object's class does not have its own version, Java looks in the parent class, then the grandparent, and runs the first one it finds.
+
+    Inheritance, polymorphism and encapsulation are often called the pillars of object-oriented programming, with abstraction as the fourth.
+  intermediate: |
+    Every method call on a reference is handled in two halves.
+
+    **Compile time — the declared type.** The compiler looks at the variable's declared type and checks that it has a method with that name accepting those arguments. This is also where an overload is chosen. If the declared type has no such method, the program does not compile, whatever the object will turn out to be.
+
+    **Run time — the object's class.** The JVM takes the signature the compiler chose and finds the implementation for the actual object: start at the object's class; if it declares the method, run it; otherwise move to its superclass and repeat. The search always succeeds, because the compiler has already confirmed the method exists somewhere at or above the declared type. This is **dynamic dispatch**, also called late binding or dynamic method dispatch.
+
+    The rule applies everywhere, including calls a method makes on its own object: inside a parent's method, `describe()` means `this.describe()`, and `this` is the actual object, so a subclass's override runs.
+
+    Not everything is dispatched this way. Resolved from the **declared** type, at compile time:
+
+    - fields
+    - `static` methods
+    - `private` methods
+    - overload selection
+    - calls written as `super.method()`
+  advanced: |
+    The JVM does not search the hierarchy on every call. When a class is linked it gets a **virtual method table (vtable)**: an array of method pointers. A subclass's table begins as a copy of its parent's, with the slots of overridden methods replaced and new methods appended. An `invokevirtual` call is then: read the object's class, index the table at a slot number fixed for that method, jump. Calls through an interface type use `invokeinterface` and a slower search, because one class can implement many interfaces and no single slot number works for all of them.
+
+    The JIT compiler usually avoids even that. It records which classes actually reach each call site. A **monomorphic** site, where only one class has ever been seen, is compiled as a cheap class check followed by the inlined method body. A **bimorphic** site gets two checks. A **megamorphic** site, with three or more receiver classes in HotSpot, falls back to a real table call that cannot be inlined. Class hierarchy analysis goes further: when only one implementation of a method is loaded, calls are inlined with no check, and the compiled code is discarded if a class that overrides the method is loaded later.
+
+    So polymorphism costs little where one type dominates, and something measurable in tight loops over many different types. `final` and `private` methods, static methods and constructors are never virtual.
+
+    Java dispatches on the receiver only (single dispatch). The run-time classes of the arguments do not take part, which is why overload choice looks only at declared types.
+
+walkthrough:
+  title: "Where the JVM looks for the method"
+  intro: "The reference is typed Animal. The objects are not."
+  code: |
+    class Animal {
+        void speak() {
+            System.out.println("...");
+        }
+
+        void sleep() {
+            System.out.println("Zzz");
+        }
+    }
+
+    class Dog extends Animal {
+        @Override
+        void speak() {
+            System.out.println("Woof");
+        }
+    }
+
+    class Puppy extends Dog {
+        @Override
+        void speak() {
+            System.out.println("Yip");
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Animal pet = new Puppy();
+            pet.speak();
+            pet.sleep();
+
+            Animal[] pets = { new Animal(), new Dog(), new Puppy() };
+            for (Animal each : pets) {
+                each.speak();
+            }
+        }
+    }
+  steps:
+    - title: "A reference and an object of different types"
+      body: "The variable `pet` is declared `Animal`. The object it refers to was created as a `Puppy` and will be a `Puppy` for its whole life. Three classes form the chain above it."
+      lines: [27]
+      scene:
+        kind: flow
+        nodes:
+          - { id: ref, label: "pet", sub: "declared type: Animal", col: 0, row: 1, tone: blue, state: active }
+          - { id: obj, label: "Puppy object", sub: "actual class: Puppy", col: 1, row: 2, tone: green, state: active }
+          - { id: animal, label: "Animal", sub: "speak() sleep()", col: 2.5, row: 0 }
+          - { id: dog, label: "Dog", sub: "speak()", col: 2.5, row: 1 }
+          - { id: puppy, label: "Puppy", sub: "speak()", col: 2.5, row: 2 }
+        edges:
+          - { from: ref, to: obj, label: "refers to" }
+          - { from: ref, to: animal, label: "compiler checks", dashed: true }
+          - { from: obj, to: puppy, label: "class of object" }
+          - { from: puppy, to: dog, label: "extends" }
+          - { from: dog, to: animal, label: "extends" }
+        groups:
+          - { label: "Class chain", nodes: [animal, dog, puppy], tone: violet }
+    - title: "Compile time: does Animal have speak()?"
+      body: "The compiler knows only the declared type. It checks that `Animal` declares `speak()` with no arguments, accepts the call and records that signature. It does not know or care which object `pet` will hold."
+      lines: [28]
+      callout: { kind: tip, text: "A call to a method that exists only in Puppy would be rejected here, even though the object is a Puppy." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: ref, label: "pet", sub: "declared type: Animal", col: 0, row: 1, tone: blue, state: active }
+          - { id: obj, label: "Puppy object", sub: "actual class: Puppy", col: 1, row: 2, tone: green, state: dim }
+          - { id: animal, label: "Animal", sub: "speak() sleep()", col: 2.5, row: 0, tone: blue, state: active }
+          - { id: dog, label: "Dog", sub: "speak()", col: 2.5, row: 1, state: dim }
+          - { id: puppy, label: "Puppy", sub: "speak()", col: 2.5, row: 2, state: dim }
+        edges:
+          - { from: ref, to: obj, label: "refers to" }
+          - { from: ref, to: animal, label: "compiler checks", dashed: true, state: active }
+          - { from: obj, to: puppy, label: "class of object" }
+          - { from: puppy, to: dog, label: "extends" }
+          - { from: dog, to: animal, label: "extends" }
+        groups:
+          - { label: "Class chain", nodes: [animal, dog, puppy], tone: violet }
+    - title: "Run time: start at the object's class"
+      body: "Now the program is running and the JVM has a real object. It goes to that object's class, `Puppy`, and looks for `speak()`. `Puppy` declares one, so the search ends at once and that body runs."
+      lines: [28, 20, 21]
+      output: "Yip"
+      scene:
+        kind: flow
+        nodes:
+          - { id: ref, label: "pet", sub: "declared type: Animal", col: 0, row: 1, tone: blue, state: done }
+          - { id: obj, label: "Puppy object", sub: "actual class: Puppy", col: 1, row: 2, tone: green, state: active }
+          - { id: animal, label: "Animal", sub: "speak() sleep()", col: 2.5, row: 0, state: dim }
+          - { id: dog, label: "Dog", sub: "speak()", col: 2.5, row: 1, state: dim }
+          - { id: puppy, label: "Puppy", sub: "speak() found", col: 2.5, row: 2, tone: green, state: active }
+        edges:
+          - { from: ref, to: obj, label: "refers to", state: done }
+          - { from: ref, to: animal, label: "compiler checks", dashed: true }
+          - { from: obj, to: puppy, label: "class of object", state: flow }
+          - { from: puppy, to: dog, label: "extends" }
+          - { from: dog, to: animal, label: "extends" }
+        groups:
+          - { label: "Class chain", nodes: [animal, dog, puppy], tone: violet }
+    - title: "sleep(): Puppy has none, go up"
+      body: "The next call is `pet.sleep()`. The search again starts at `Puppy`, which declares no `sleep()`. The JVM moves to the superclass, `Dog`. It has none either."
+      lines: [29]
+      output: "Yip"
+      scene:
+        kind: flow
+        nodes:
+          - { id: ref, label: "pet", sub: "declared type: Animal", col: 0, row: 1, tone: blue, state: done }
+          - { id: obj, label: "Puppy object", sub: "actual class: Puppy", col: 1, row: 2, tone: green, state: done }
+          - { id: animal, label: "Animal", sub: "speak() sleep()", col: 2.5, row: 0 }
+          - { id: dog, label: "Dog", sub: "no sleep()", col: 2.5, row: 1, tone: amber, state: active }
+          - { id: puppy, label: "Puppy", sub: "no sleep()", col: 2.5, row: 2, tone: amber, state: done }
+        edges:
+          - { from: ref, to: obj, label: "refers to", state: done }
+          - { from: ref, to: animal, label: "compiler checks", dashed: true }
+          - { from: obj, to: puppy, label: "class of object", state: done }
+          - { from: puppy, to: dog, label: "extends", state: flow }
+          - { from: dog, to: animal, label: "extends" }
+        groups:
+          - { label: "Class chain", nodes: [animal, dog, puppy], tone: violet }
+    - title: "Found in Animal, two levels up"
+      body: "`Animal` declares `sleep()`, so that inherited body runs for the puppy. The search could not fail: the compiler already confirmed that `Animal` has the method."
+      lines: [29, 6, 7]
+      output: "Yip\nZzz"
+      callout: { kind: insight, text: "Start at the object's class and walk up; the first match wins. An override simply means the walk ends sooner." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: ref, label: "pet", sub: "declared type: Animal", col: 0, row: 1, tone: blue, state: done }
+          - { id: obj, label: "Puppy object", sub: "actual class: Puppy", col: 1, row: 2, tone: green, state: done }
+          - { id: animal, label: "Animal", sub: "sleep() found", col: 2.5, row: 0, tone: green, state: active }
+          - { id: dog, label: "Dog", sub: "no sleep()", col: 2.5, row: 1, tone: amber, state: done }
+          - { id: puppy, label: "Puppy", sub: "no sleep()", col: 2.5, row: 2, tone: amber, state: done }
+        edges:
+          - { from: ref, to: obj, label: "refers to", state: done }
+          - { from: ref, to: animal, label: "compiler checks", dashed: true }
+          - { from: obj, to: puppy, label: "class of object", state: done }
+          - { from: puppy, to: dog, label: "extends", state: done }
+          - { from: dog, to: animal, label: "extends", state: flow }
+        groups:
+          - { label: "Class chain", nodes: [animal, dog, puppy], tone: violet }
+    - title: "The loop: first element is an Animal"
+      body: "The array holds three objects of three classes, all reached through the type `Animal`. On the first pass `each` refers to a plain `Animal`, so the search starts and ends in `Animal`."
+      lines: [31, 32, 33]
+      output: "Yip\nZzz\n..."
+      scene:
+        kind: flow
+        nodes:
+          - { id: ref, label: "each", sub: "declared type: Animal", col: 0, row: 1, tone: blue, state: active }
+          - { id: obj, label: "Animal object", sub: "actual class: Animal", col: 1, row: 2, tone: green, state: active }
+          - { id: animal, label: "Animal", sub: "speak() found", col: 2.5, row: 0, tone: green, state: active }
+          - { id: dog, label: "Dog", sub: "speak()", col: 2.5, row: 1, state: dim }
+          - { id: puppy, label: "Puppy", sub: "speak()", col: 2.5, row: 2, state: dim }
+        edges:
+          - { from: ref, to: obj, label: "refers to" }
+          - { from: ref, to: animal, label: "compiler checks", dashed: true }
+          - { from: obj, to: animal, label: "class of object", state: flow }
+          - { from: puppy, to: dog, label: "extends" }
+          - { from: dog, to: animal, label: "extends" }
+        groups:
+          - { label: "Class chain", nodes: [animal, dog, puppy], tone: violet }
+    - title: "Same line of code, a Dog this time"
+      body: "Line 33 has not changed, and neither has the type of `each`. The object has: it is a `Dog`, so the search starts at `Dog` and finds its override."
+      lines: [33, 13, 14]
+      output: "Yip\nZzz\n...\nWoof"
+      scene:
+        kind: flow
+        nodes:
+          - { id: ref, label: "each", sub: "declared type: Animal", col: 0, row: 1, tone: blue, state: active }
+          - { id: obj, label: "Dog object", sub: "actual class: Dog", col: 1, row: 2, tone: green, state: active }
+          - { id: animal, label: "Animal", sub: "speak() sleep()", col: 2.5, row: 0, state: dim }
+          - { id: dog, label: "Dog", sub: "speak() found", col: 2.5, row: 1, tone: green, state: active }
+          - { id: puppy, label: "Puppy", sub: "speak()", col: 2.5, row: 2, state: dim }
+        edges:
+          - { from: ref, to: obj, label: "refers to" }
+          - { from: ref, to: animal, label: "compiler checks", dashed: true }
+          - { from: obj, to: dog, label: "class of object", state: flow }
+          - { from: puppy, to: dog, label: "extends" }
+          - { from: dog, to: animal, label: "extends" }
+        groups:
+          - { label: "Class chain", nodes: [animal, dog, puppy], tone: violet }
+    - title: "And a Puppy: one call site, three results"
+      body: "The third object is a `Puppy`. One line of source produced three different behaviours, and the loop contains no `if` and no mention of `Dog` or `Puppy`. A fourth kind of animal would need no change here."
+      lines: [33, 20, 21]
+      output: "Yip\nZzz\n...\nWoof\nYip"
+      metrics:
+        - { label: "call sites", value: "1" }
+        - { label: "methods run", value: "3", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: ref, label: "each", sub: "declared type: Animal", col: 0, row: 1, tone: blue, state: active }
+          - { id: obj, label: "Puppy object", sub: "actual class: Puppy", col: 1, row: 2, tone: green, state: active }
+          - { id: animal, label: "Animal", sub: "speak() sleep()", col: 2.5, row: 0, state: dim }
+          - { id: dog, label: "Dog", sub: "speak()", col: 2.5, row: 1, state: dim }
+          - { id: puppy, label: "Puppy", sub: "speak() found", col: 2.5, row: 2, tone: green, state: active }
+        edges:
+          - { from: ref, to: obj, label: "refers to" }
+          - { from: ref, to: animal, label: "compiler checks", dashed: true }
+          - { from: obj, to: puppy, label: "class of object", state: flow }
+          - { from: puppy, to: dog, label: "extends" }
+          - { from: dog, to: animal, label: "extends" }
+        groups:
+          - { label: "Class chain", nodes: [animal, dog, puppy], tone: violet }
+
+examples:
+  - title: "One loop for every shape"
+    runnable: true
+    code: |
+      class Shape {
+          String name() {
+              return "shape";
+          }
+
+          int area() {
+              return 0;
+          }
+
+          void describe() {
+              System.out.println(name() + " with area " + area());
+          }
+      }
+
+      class Square extends Shape {
+          int side;
+
+          Square(int side) {
+              this.side = side;
+          }
+
+          @Override
+          String name() {
+              return "square";
+          }
+
+          @Override
+          int area() {
+              return side * side;
+          }
+      }
+
+      class Rectangle extends Shape {
+          int width;
+          int height;
+
+          Rectangle(int width, int height) {
+              this.width = width;
+              this.height = height;
+          }
+
+          @Override
+          String name() {
+              return "rectangle";
+          }
+
+          @Override
+          int area() {
+              return width * height;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Shape[] shapes = { new Square(4), new Rectangle(2, 5), new Shape() };
+              int total = 0;
+              for (Shape shape : shapes) {
+                  shape.describe();
+                  total += shape.area();
+              }
+              System.out.println("total " + total);
+          }
+      }
+    notes:
+      - { lines: "10-12", text: "`describe()` is written once, in `Shape`, and never overridden. Its calls to `name()` and `area()` are calls on `this`, so they dispatch to the actual object's class." }
+      - { lines: "55", text: "An array of `Shape` can hold any subclass object." }
+      - { lines: "57-60", text: "The loop knows only `Shape`. Adding a `Triangle` class later requires no change to these lines." }
+    output: |
+      square with area 16
+      rectangle with area 10
+      shape with area 0
+      total 26
+  - title: "The compiler's half of the rule"
+    runnable: false
+    code: |
+      class Animal {
+          void speak() { }
+      }
+
+      class Puppy extends Animal {
+          @Override
+          void speak() { }
+
+          void fetch() { }
+      }
+
+      class Demo {
+          void run() {
+              Animal pet = new Puppy();
+              pet.speak();
+              pet.fetch();
+          }
+      }
+    notes:
+      - { lines: "15", text: "Compiles, because `Animal` declares `speak()`. At run time `Puppy`'s version is the one executed." }
+      - { lines: "16", text: "Does not compile: `Animal` has no `fetch()`. The object does have it, but the compiler works from the declared type. Declare the variable as `Puppy`, or test and cast, to reach it." }
+
+useCases:
+  - "Processing a mixed list through a common type: shapes to draw, notifications to send, tasks to run."
+  - "Plug-in points: a framework calls `handle(request)` on whatever handler object you registered."
+  - "Replacing `if`/`switch` chains on a type code with one overridden method per class."
+  - "Testing: handing a method a stand-in object of a subclass that records calls instead of doing real work."
+
+mistakes:
+  - title: "Thinking the variable's type selects the method"
+    detail: "`Animal pet = new Puppy(); pet.speak();` is expected to run `Animal`'s `speak` because the variable says `Animal`. The declared type only decides whether the call compiles."
+    fix: "Ask what the object is. The override closest to the object's own class runs."
+  - title: "Expecting fields to behave like methods"
+    detail: "A subclass redeclares a field with the same name as a parent field. `ref.field` picks the field from the declared type of `ref`, so the same object appears to hold different values through different variables."
+    fix: "Keep fields private and read them through methods. Methods are dispatched dynamically; fields are not."
+  - title: "Checking the type by hand before every call"
+    detail: "Code that tests what kind of object it has and then branches is doing the JVM's job badly: every new subclass needs every branch updated, and a forgotten one fails silently."
+    fix: "Move the differing behaviour into an overridden method and call it without checking."
+  - title: "Calling a subclass-only method through the parent type"
+    detail: "The method exists on the object, so it feels as though the call should work. It does not compile, because the compiler only trusts the declared type."
+    fix: "If all subclasses should offer the method, declare it in the parent. Otherwise hold the object in a variable of the subclass type."
+
+bestPractices:
+  - "Declare variables, parameters and return types as the most general type that offers what the code needs."
+  - "Let the object choose the behaviour: prefer an overridden method to a chain of type checks."
+  - "Put a method in the parent type when every subclass can answer it sensibly."
+  - "Keep overrides faithful to the parent's meaning so that callers never need to know the concrete class."
+  - "Do not call overridable methods from constructors; dispatch reaches subclass code before the subclass is initialised."
+
+performance: |
+  A virtual call is one indexed load and an indirect jump, and the JIT removes even that when a call site sees one or two classes, by inlining the target behind a quick class check. Sites that see three or more classes stay as real indirect calls. This rarely matters; it shows up in tight loops over collections of many mixed types, where grouping objects by class can help.
+
+comparison:
+  title: "Compile-time and run-time polymorphism"
+  columns: ["Aspect", "Compile-time", "Run-time"]
+  rows:
+    - ["Mechanism", "Method overloading", "Method overriding"]
+    - ["Decided by", "The compiler", "The JVM"]
+    - ["Based on", "Declared types of the arguments", "Actual class of the object"]
+    - ["Other names", "Static polymorphism, early binding", "Dynamic polymorphism, late binding, dynamic dispatch"]
+    - ["Requires inheritance", "No", "Yes: a subclass, or a class implementing an interface"]
+
+interview:
+  - q: "What is runtime polymorphism?"
+    a: "A call to an overridden method through a supertype reference is bound at run time to the implementation in the object's actual class. The same call site can therefore run different code for different objects. It needs inheritance, an overriding method and a reference of the parent type."
+  - q: "How does the JVM decide which method to run?"
+    a: "The compiler fixes the method's signature from the declared type of the reference. At run time the JVM selects, starting at the object's class and going up the superclass chain, the first class that provides an implementation of that signature. In practice this is a lookup in the class's virtual method table."
+  - q: "What is the difference between static and dynamic binding?"
+    a: "Static binding is resolved by the compiler: overloads, static methods, private methods, fields and `super` calls. Dynamic binding is resolved at run time from the object's class and applies to overridable instance methods."
+  - q: "Are fields polymorphic?"
+    a: "No. A field access is resolved from the declared type of the reference at compile time. If a subclass declares a field with the same name, it hides the parent's field instead of overriding it."
+  - q: "A parent-class method calls another method of the same class that a subclass overrides. Which version runs?"
+    a: "The subclass's, when the object is an instance of the subclass. An unqualified call is a call on `this`, and `this` refers to the actual object, so normal dynamic dispatch applies."
+  - q: "Does dynamic dispatch make Java slow?"
+    a: "Not in a way that normally matters. The call is a table lookup, and the JIT compiler inlines call sites that see only one or two receiver classes. Only megamorphic sites pay for a true indirect call."
+
+exercise:
+  title: "Three ways to notify"
+  prompt: |
+    The loop in `main` must not change. Make the program print the expected output by:
+
+    - adding `EmailNotification`, a subclass whose `send()` prints `EMAIL: <text>`
+    - adding `SmsNotification`, a subclass whose `send()` prints `SMS: <text>`
+    - putting one of each into the array after the existing element, with the texts shown in the expected output
+  starter: |
+    class Notification {
+        String text;
+
+        Notification(String text) {
+            this.text = text;
+        }
+
+        void send() {
+            System.out.println("LOG: " + text);
+        }
+    }
+
+    // Add EmailNotification and SmsNotification here.
+
+    public class Main {
+        public static void main(String[] args) {
+            Notification[] queue = { new Notification("Server started") };
+            for (Notification n : queue) {
+                n.send();
+            }
+        }
+    }
+  expectedOutput: |
+    LOG: Server started
+    EMAIL: Welcome
+    SMS: Code 4821
+  hints:
+    - "Each subclass needs a constructor that passes the text up: `super(text);`."
+    - "Override `send()` with `@Override` in each subclass."
+    - "The array becomes `{ new Notification(...), new EmailNotification(\"Welcome\"), new SmsNotification(\"Code 4821\") }`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class A {
+          void who() {
+              System.out.println("A");
+          }
+
+          void call() {
+              who();
+          }
+      }
+
+      class B extends A {
+          @Override
+          void who() {
+              System.out.println("B");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              A a = new B();
+              a.call();
+          }
+      }
+    options:
+      - "A"
+      - "B"
+      - "A then B"
+      - "It does not compile: B has no call()"
+    answer: 1
+    explain: "`call()` is inherited from `A`, but the `who()` inside it is a call on `this`, and `this` is a `B` object. Dispatch starts at `B` and finds the override. The tempting answer `A` assumes code written in `A` only calls `A`'s methods."
+  - type: mcq
+    prompt: "For `Animal pet = new Puppy(); pet.speak();`, which statement is correct?"
+    options:
+      - "The compiler checks `Puppy` for speak(); the JVM runs `Animal`'s version"
+      - "The compiler checks `Animal` for speak(); the JVM runs the version found starting from `Puppy`"
+      - "Both the check and the choice use `Animal`"
+      - "Both the check and the choice use `Puppy`"
+    answer: 1
+    explain: "The declared type governs what compiles; the object's class governs what runs. The compiler cannot use `Puppy`, because in general it cannot know what object a variable will hold."
+  - type: mcq
+    prompt: "`Puppy extends Dog extends Animal`. Only `Animal` and `Dog` declare `eat()`. Which `eat()` runs for `Animal a = new Puppy(); a.eat();`?"
+    options:
+      - "Animal's, because the variable is an Animal"
+      - "Dog's, the first one found walking up from Puppy"
+      - "None: Puppy must declare eat() itself"
+      - "Both, Animal's first"
+    answer: 1
+    explain: "The search starts at the object's class, `Puppy`, finds nothing, and moves up to `Dog`, which has an implementation. It stops there; `Animal`'s version is never reached."
+  - type: mcq
+    prompt: "Which of these is selected from the object's actual class at run time?"
+    options:
+      - "Which overload of a method is called"
+      - "Which field `ref.name` reads"
+      - "Which static method `ref.create()` calls"
+      - "Which override of an instance method is run"
+    answer: 3
+    explain: "Only overridable instance methods are dispatched dynamically. Overloads, field accesses and static methods are all resolved by the compiler from declared types."
+
+related: [method-overriding, method-overloading, method-and-variable-hiding, object-type-casting, interfaces, abstraction]
+references:
+  - { label: "JLS §15.12.4 — Run-time evaluation of method invocation", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.12.4" }
+  - { label: "JVMS §6.5 — invokevirtual", url: "https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-6.html#jvms-6.5.invokevirtual" }
+  - { label: "Polymorphism — dev.java", url: "https://dev.java/learn/inheritance/polymorphism/" }

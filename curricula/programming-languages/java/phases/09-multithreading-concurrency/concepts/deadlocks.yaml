@@ -1,0 +1,18 @@
+id: "deadlocks"
+title: "Deadlocks"
+summary: "Thread A holds lock 1 and wants lock 2; thread B holds lock 2 and wants lock 1. Neither will ever move. See a deadlock form step by step, learn the four conditions that must all hold, find one in a thread dump and prevent it by always taking locks in the same order."
+classification: "core"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Trace two threads acquiring two locks in opposite order until both are blocked."
+  - "List the four necessary conditions: mutual exclusion, hold and wait, no pre-emption, circular wait."
+  - "Prevent deadlock with a global lock order, or with `tryLock` and a timeout."
+  - "Find the deadlock report in the output of `jcmd <pid> Thread.print`."
+  - "Explain why calling unknown code while holding a lock invites deadlock."
+prerequisites:
+  - "synchronized-blocks"
+covers:
+  - "r09.deadlocks"
+  - "n08.deadlock"

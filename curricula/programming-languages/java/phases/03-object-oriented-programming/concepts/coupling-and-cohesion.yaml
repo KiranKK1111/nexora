@@ -1,0 +1,348 @@
+id: coupling-and-cohesion
+title: "Coupling and cohesion"
+summary: "Two measures of a design: how much classes depend on one another, and how well the contents of one class belong together. Learn to spot tight coupling and low cohesion in code, and how to repair both."
+classification: core
+difficulty: intermediate
+minutes: 20
+status: guide
+objectives:
+  - "Define coupling and cohesion and say which direction is desirable for each."
+  - "Recognize tight coupling in code: one class reaching into another's fields or depending on its concrete type."
+  - "Recognize low cohesion: a class that does several unrelated jobs."
+  - "Refactor a small example toward loose coupling and high cohesion."
+prerequisites: [encapsulation, interfaces, is-a-and-has-a]
+covers:
+  - n06.coupling
+  - n06.cohesion
+
+why: |
+  A program that works today has to be changed tomorrow, and most of the cost of software is the cost of those changes. Two properties of a design decide how expensive a change will be. If classes know too much about one another, changing one forces changes in many others. If one class does five unrelated things, every one of five kinds of change lands in the same file, and a fix for one breaks another.
+
+  **Coupling** and **cohesion** give these two problems names, so that you can see them in a design and discuss them. Almost every design guideline you will meet later, including encapsulation, programming to interfaces, dependency injection and the SOLID principles, is a technique for lowering coupling or raising cohesion.
+
+analogy: |
+  Consider the appliances in a kitchen. A toaster plugs into the wall through a standard socket. You can replace the toaster, or rewire the house, without touching the other. That is loose coupling: the two sides agree on a small, stable connection and nothing else. Now imagine a toaster soldered directly into the wiring inside the wall. It works just as well, until either one needs to change.
+
+  Cohesion is about what one appliance does. A toaster that only toasts is easy to understand, use and replace. A combined toaster, radio and alarm clock fails as a whole when one part breaks, and nobody is sure where its manual should be filed.
+
+explain:
+  beginner: |
+    **Coupling** is how much one class depends on another. If class `A` cannot be understood, tested or changed without also looking at class `B`, they are tightly coupled.
+
+    - **Tight coupling** is the problem case: a change in one class breaks others.
+    - **Loose coupling** is the goal: classes talk through a few methods and know nothing else about one another.
+
+    **Cohesion** is how well the things inside one class belong together.
+
+    - **High cohesion** is the goal: the class has one clear job and all its fields and methods serve that job.
+    - **Low cohesion** is the problem case: the class is a collection of unrelated tasks.
+
+    The aim, in four words: **loose coupling, high cohesion**.
+  intermediate: |
+    **Signs of tight coupling**
+
+    - A class reads or writes another class's fields directly. It now depends on how the other class stores its data.
+    - A class creates its collaborators itself with `new ConcreteThing()`, so it can never work with anything else.
+    - A method takes or returns a concrete class where an interface would do.
+    - Long chains such as `order.getCustomer().getAddress().getCity()`: the caller depends on the structure of three classes.
+    - Two classes that each call the other.
+
+    **Ways to loosen it**
+
+    - Make fields private and offer methods that answer the caller's real question (`cart.total()`), so the storage can change freely. This is encapsulation doing its job.
+    - Depend on an interface, not on an implementation.
+    - Receive collaborators from outside instead of constructing them. The next lesson, on dependency injection, shows this.
+
+    **Signs of low cohesion**
+
+    - The class name is vague (`Manager`, `Helper`, `Utils`) or needs the word "and" to describe it.
+    - Groups of methods use disjoint groups of fields: the class is really two classes sharing a file.
+    - The class changes for unrelated reasons: once for a tax rule, once for a printing format, once for a database change.
+
+    **Ways to raise it**
+
+    - Split the class along its responsibilities, one job each.
+    - Move a method to the class whose data it uses most.
+
+    The two properties support each other. A cohesive class has a small, focused set of methods, so others can depend on little of it. Some coupling is always necessary, because objects that never interact do nothing. The aim is to depend on as little as possible, and on things that rarely change.
+  advanced: |
+    Coupling has degrees. From worst to mildest, a commonly used scale runs: **content coupling** (one class modifies another's internals), **common coupling** (shared mutable global state, such as public static fields), **control coupling** (passing a flag that tells the callee which branch to take), **stamp coupling** (passing a whole object when one value is needed) and **data coupling** (passing only the values required). Inheritance is itself strong coupling: a subclass depends on its parent's implementation, not only on its public methods, which is the argument behind "prefer composition to inheritance".
+
+    The **Law of Demeter** restates loose coupling as a rule of thumb: a method should call methods only on itself, its fields, its parameters and objects it creates, not on objects it obtained by navigating through others.
+
+    Cohesion can be estimated mechanically. The LCOM family of metrics (lack of cohesion of methods) counts how many pairs of methods share no fields; static-analysis tools report it. Treat the number as a hint to look, not as a verdict.
+
+    At a larger scale the same two ideas govern packages, modules and services. The Java module system (`module-info.java`, since Java 9) makes coupling explicit by forcing a module to declare what it requires and what it exports. A microservice architecture pays network and operational costs for loose coupling between teams, and fails when the services turn out to be tightly coupled anyway through shared databases or chatty call chains.
+
+    Lowering coupling has a cost of its own. Every interface and extra layer is an indirection a reader must follow. Introduce an abstraction when there is a real second implementation, a test double or a boundary between teams, and not as a reflex.
+
+examples:
+  - title: "Tight coupling: one class depends on another's storage"
+    runnable: false
+    code: |
+      class Cart {
+          int[] prices = new int[10];
+          int count;
+      }
+
+      class Receipt {
+          String print(Cart cart) {
+              int sum = 0;
+              for (int i = 0; i < cart.count; i++) {
+                  sum += cart.prices[i];
+              }
+              return "Total: " + sum;
+          }
+      }
+    notes:
+      - { lines: "2-3", text: "The fields are open, so other classes will use them." }
+      - { lines: "9-10", text: "`Receipt` knows that a cart is an array plus a counter. If `Cart` switches to a list, or starts applying discounts, this loop is wrong and has to be found and rewritten, along with every other loop like it." }
+  - title: "Loose coupling: ask the object, do not inspect it"
+    runnable: true
+    code: |
+      class Cart {
+          private final int[] prices = new int[10];
+          private int count;
+
+          void add(int price) {
+              prices[count] = price;
+              count++;
+          }
+
+          int total() {
+              int sum = 0;
+              for (int i = 0; i < count; i++) {
+                  sum += prices[i];
+              }
+              return sum;
+          }
+      }
+
+      class Receipt {
+          String print(Cart cart) {
+              return "Total: " + cart.total();
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Cart cart = new Cart();
+              cart.add(20);
+              cart.add(25);
+              System.out.println(new Receipt().print(cart));
+          }
+      }
+    notes:
+      - { lines: "2-3", text: "The storage is private. Nothing outside `Cart` can depend on it." }
+      - { lines: "10-16", text: "The calculation lives with the data it needs. That also raises the cohesion of `Cart`." }
+      - { lines: "21", text: "`Receipt` depends on one method. `Cart` can change everything else without `Receipt` noticing." }
+    output: |
+      Total: 45
+  - title: "Low cohesion: one class, three jobs"
+    runnable: false
+    code: |
+      class EmployeeManager {
+          String name;
+          int hoursWorked;
+          int hourlyRate;
+          String printerName;
+          String databaseUrl;
+
+          int calculatePay() {
+              return hoursWorked * hourlyRate;
+          }
+
+          void printPayslip() {
+              // formats text and talks to printerName
+          }
+
+          void saveToDatabase() {
+              // opens databaseUrl and writes a row
+          }
+      }
+    notes:
+      - { lines: "8-10", text: "Pay calculation uses `hoursWorked` and `hourlyRate` only." }
+      - { lines: "12-14", text: "Printing uses `printerName`. It has nothing in common with the calculation." }
+      - { lines: "16-18", text: "Storage uses `databaseUrl`. Three groups of methods, three separate groups of fields: three classes hiding in one." }
+  - title: "High cohesion: each class has one reason to change"
+    runnable: true
+    code: |
+      class Employee {
+          private final String name;
+          private final int hoursWorked;
+          private final int hourlyRate;
+
+          Employee(String name, int hoursWorked, int hourlyRate) {
+              this.name = name;
+              this.hoursWorked = hoursWorked;
+              this.hourlyRate = hourlyRate;
+          }
+
+          String name() {
+              return name;
+          }
+
+          int pay() {
+              return hoursWorked * hourlyRate;
+          }
+      }
+
+      class PayslipFormatter {
+          String format(Employee employee) {
+              return "Payslip for " + employee.name() + ": " + employee.pay();
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Employee employee = new Employee("Asha", 40, 30);
+              PayslipFormatter formatter = new PayslipFormatter();
+              System.out.println(formatter.format(employee));
+          }
+      }
+    notes:
+      - { lines: "1-19", text: "`Employee` knows what an employee is and how pay is worked out. A change to the pay rules touches only this class." }
+      - { lines: "21-25", text: "`PayslipFormatter` knows how a payslip looks. A change of layout touches only this class. Saving to a database would be a third class." }
+    output: |
+      Payslip for Asha: 1200
+
+useCases:
+  - "Code review: giving a precise reason why a design will be hard to change."
+  - "Deciding where a new method belongs: in the class whose fields it uses."
+  - "Making a class testable: a loosely coupled class can be tested alone, with simple stand-ins for its collaborators."
+  - "Splitting a large class or service along boundaries that minimise the connections cut."
+
+mistakes:
+  - title: "Getters and setters for everything"
+    detail: "A class with a public getter and setter for every field is as tightly coupled to its callers as one with public fields: they all depend on exactly which fields exist."
+    fix: "Offer methods that do what callers need (`deposit`, `total`, `isOverdue`), and expose a field only when callers have a real use for the value."
+  - title: "A 'Utils' or 'Manager' class that keeps growing"
+    detail: "A class named for no particular job attracts every method without an obvious home. It ends up coupled to the whole system and cohesive around nothing."
+    fix: "Move each method to the class whose data it works on, or group related helpers under a specific name."
+  - title: "Removing coupling by adding an interface for every class"
+    detail: "An interface with exactly one implementation and no test double adds an indirection without removing any dependency that mattered."
+    fix: "Introduce an abstraction where implementations really vary or where a boundary must be protected."
+  - title: "Confusing the two terms"
+    detail: "Coupling is measured *between* classes; cohesion *inside* one class. 'High' is good for cohesion and bad for coupling, which invites mix-ups under interview pressure."
+    fix: "Remember the pair as loose coupling, high cohesion."
+
+bestPractices:
+  - "Keep fields private and let each class do the work on its own data."
+  - "Give every class a name that states one job; if you need 'and', split it."
+  - "Depend on interfaces at boundaries where the implementation may change."
+  - "Pass a method the values it needs, not a large object it must dig through."
+  - "Avoid call chains that navigate through several objects; ask the nearest object for the result."
+  - "Keep mutable static state out of your design: it couples every class that touches it."
+
+comparison:
+  title: "Coupling and cohesion"
+  columns: ["Aspect", "Coupling", "Cohesion"]
+  rows:
+    - ["Measures", "Dependency between classes", "Relatedness of the members inside one class"]
+    - ["Desired level", "Low (loose)", "High"]
+    - ["Symptom when wrong", "A change in one class breaks others", "One class changes for many unrelated reasons"]
+    - ["Typical cause", "Exposed fields, concrete dependencies, call chains", "Several responsibilities in one class"]
+    - ["Typical remedy", "Encapsulation, interfaces, dependency injection", "Split the class; move methods to their data"]
+    - ["Benefit", "Classes can be changed, tested and reused independently", "Classes are easy to name, understand and maintain"]
+
+interview:
+  - q: "What are coupling and cohesion?"
+    a: "Coupling is the degree to which one component depends on others; cohesion is the degree to which the elements within one component belong together. Good designs aim for loose coupling and high cohesion, because that limits how far a change spreads and keeps each class understandable on its own."
+  - q: "How do you reduce coupling between two classes?"
+    a: "Hide state behind methods so callers cannot depend on representation, depend on an interface instead of a concrete class, pass collaborators in from outside instead of constructing them, and avoid navigating through one object to reach another's internals."
+  - q: "How can you tell that a class has low cohesion?"
+    a: "It is hard to name without 'and' or a vague word such as Manager; its methods fall into groups that use different fields; and it is modified for unrelated reasons. The remedy is to split it into classes with one responsibility each."
+  - q: "Is zero coupling the goal?"
+    a: "No. Objects must collaborate, so some coupling is necessary. The goal is to keep dependencies few, narrow and directed at stable abstractions, and to avoid dependencies on internal details."
+  - q: "How does encapsulation relate to coupling?"
+    a: "Encapsulation is the main tool for loose coupling. When fields are private and access goes through a small set of methods, other classes can depend only on those methods, and the implementation behind them can change freely."
+
+exercise:
+  title: "Cut the dependency on someone else's fields"
+  prompt: |
+    `Report` reaches into `Inventory` and loops over its array, so it would break if `Inventory` changed how it stores stock.
+
+    Refactor without changing the output:
+
+    - make both fields of `Inventory` private;
+    - add a method `totalStock()` to `Inventory` that returns the sum;
+    - make `Report.summary` use that method only.
+  starter: |
+    class Inventory {
+        int[] quantities = new int[5];
+        int used;
+
+        void add(int quantity) {
+            quantities[used] = quantity;
+            used++;
+        }
+    }
+
+    class Report {
+        String summary(Inventory inventory) {
+            int sum = 0;
+            for (int i = 0; i < inventory.used; i++) {
+                sum += inventory.quantities[i];
+            }
+            return "Items in stock: " + sum;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Inventory inventory = new Inventory();
+            inventory.add(12);
+            inventory.add(30);
+            inventory.add(8);
+            System.out.println(new Report().summary(inventory));
+        }
+    }
+  expectedOutput: |
+    Items in stock: 50
+  hints:
+    - "Move the loop into `Inventory`; inside that class the fields need no prefix."
+    - "Once the fields are private, the compiler shows you every place that still depends on them."
+    - "`Report.summary` shrinks to one line."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which combination describes a well-designed system?"
+    options:
+      - "Tight coupling and high cohesion"
+      - "Loose coupling and low cohesion"
+      - "Loose coupling and high cohesion"
+      - "Tight coupling and low cohesion"
+    answer: 2
+    explain: "Classes should depend on one another as little as possible (loose coupling) while each class stays focused on one job (high cohesion). 'High' is good for cohesion only."
+  - type: mcq
+    prompt: "`Invoice` computes its total with `customer.account.discountTable[level]`. Which problem does this line show most clearly?"
+    options:
+      - "Low cohesion in `Invoice`"
+      - "Tight coupling: `Invoice` depends on the internal structure of two other classes"
+      - "A missing constructor"
+      - "Too many methods in `Customer`"
+    answer: 1
+    explain: "The expression walks through `Customer` into `Account` and into the layout of its data. Any change to those internals breaks `Invoice`. Asking `customer.discount()` would reduce the dependency to one method."
+  - type: mcq
+    prompt: "A class `OrderHelper` validates orders, sends e-mails, formats dates and writes log files. Its four groups of methods share no fields. What should you do?"
+    options:
+      - "Make all its methods static"
+      - "Add an interface in front of it"
+      - "Split it into classes that each have one of those responsibilities"
+      - "Merge it into the class that calls it most"
+    answer: 2
+    explain: "The class has low cohesion: four unrelated jobs. An interface or `static` would leave the jumble in place. Splitting it gives four small classes that can each be named, tested and changed alone."
+  - type: mcq
+    prompt: "Why does making fields private reduce coupling?"
+    options:
+      - "Private fields are stored in a different memory area"
+      - "Other classes can then depend only on the class's methods, not on how it stores its data"
+      - "Private fields cannot be changed after construction"
+      - "It prevents other classes from creating objects of the class"
+    answer: 1
+    explain: "With the representation hidden, the only thing other classes can rely on is the set of methods. The fields behind them can be renamed, retyped or replaced without affecting any caller. `private` says nothing about whether a field can change; that is `final`."
+
+related: [encapsulation, dependency-injection-fundamentals, is-a-and-has-a, interfaces, association-aggregation-composition]
+references:
+  - { label: "Object-oriented programming concepts — dev.java", url: "https://dev.java/learn/oop/" }
+  - { label: "Controlling access to members of a class — dev.java", url: "https://dev.java/learn/classes-objects/more-on-classes/" }

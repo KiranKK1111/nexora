@@ -1,0 +1,307 @@
+id: system-properties
+title: "System properties"
+summary: "Read what the JVM knows about itself and the machine it runs on, and pass your own named settings with `-D` to change how a program behaves without touching its code."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "Read a system property with `System.getProperty`, with and without a default value."
+  - "Name the standard properties that describe the Java version, the operating system and the user."
+  - "Set a property on the command line with `-D` and explain where on the line it must go."
+  - "Convert a property to a number or a boolean safely."
+  - "Choose between a system property, an environment variable and a command-line argument."
+prerequisites: [javac-and-java-commands, command-line-arguments]
+covers:
+  - n02.system-properties
+  - n02.setting-system-properties
+
+why: |
+  A program often needs facts about where it is running: which operating system, which Java version, the user's home folder, the right character for separating lines. Hard-coding any of these makes the program work on your machine and fail on the next.
+
+  It also needs settings that differ between situations — test or production mode, how many times to retry, whether to print extra detail. Editing and recompiling the source each time is slow, and impossible once the program is deployed.
+
+  **System properties** answer both needs. They are a table of named text values that every JVM carries. The JVM fills in a standard set describing the environment, and you can add your own on the command line with `-D`. The same class file then behaves differently depending on how it was started.
+
+analogy: |
+  Think of the sticker inside a car's door frame. It lists facts fixed at the factory — model, tyre pressure, paint code — that a mechanic reads instead of measuring. Now imagine you could add your own stickers when you pick the car up: "child locks on", "speed warning at 100". The car is the same car; it reads its stickers and behaves accordingly.
+
+  The factory stickers are the JVM's standard properties. The ones you add are `-D` options.
+
+explain:
+  beginner: |
+    Every running Java program has a list of **system properties**. Each is a **name** and a **value**, both text. You read one by its name:
+
+    `System.getProperty("os.name")` gives the name of the operating system, such as `Linux` or `Windows 11`.
+
+    Some useful ones the JVM provides:
+
+    - `java.version` — the version of Java that is running
+    - `os.name` — the operating system
+    - `user.name` — the name of the logged-in user
+    - `user.home` — that user's home folder
+    - `user.dir` — the folder the program was started from
+
+    You can add your own when you start the program. Write `-D`, then the name, an equals sign and the value, **before** the class name:
+
+    `java -Dshop.mode=test Main`
+
+    Inside the program, `System.getProperty("shop.mode")` now returns `test`.
+
+    If a property has not been set, `getProperty` returns `null`. To avoid that, give a fallback as a second argument:
+
+    `System.getProperty("shop.mode", "development")` returns `development` when nobody set `shop.mode`.
+  intermediate: |
+    **Reading.**
+
+    - `System.getProperty(name)` — the value, or `null`.
+    - `System.getProperty(name, fallback)` — the value, or the fallback.
+    - `System.getProperties()` — the whole table, a `java.util.Properties` object. `System.getProperties().list(System.out)` prints all of it.
+    - `java -XshowSettings:properties --version` prints the properties of a JVM without writing any code.
+
+    **Values are always text.** Convert them yourself, or use the shortcuts: `Integer.getInteger("shop.retries", 3)` reads a property as a whole number with a fallback, and `Boolean.getBoolean("shop.verbose")` is `true` only if the property exists and equals `true` (ignoring case).
+
+    **Setting on the command line.** `-Dname=value` goes between `java` and the class name, with no space after `-D`. Repeat it for several properties. Quote a value containing spaces: `-Dshop.title="Monday market"`. Written after the class name, `-D…` is not a property at all — it is an ordinary argument delivered to `main`.
+
+    **Setting from code.** `System.setProperty(name, value)` changes the table for the rest of this JVM's life, and `System.clearProperty(name)` removes an entry. Use them sparingly: a setting that changes halfway through a run is hard to reason about.
+
+    **Standard properties** worth knowing beyond the basics: `java.home`, `java.vendor`, `os.arch`, `java.class.path`, `java.io.tmpdir`, and three separators — `file.separator` (`/` or `\`), `path.separator` (`:` or `;`) and `line.separator`.
+
+    **Naming your own.** Use a dotted, lower-case prefix that belongs to you — `shop.mode`, `com.nexora.cache.size` — and stay out of the `java.`, `jdk.`, `sun.`, `os.` and `user.` namespaces.
+
+    **Properties are not environment variables.** An environment variable belongs to the operating system, is inherited by every program started from that shell, and is read with `System.getenv`. A system property belongs to one JVM, is set on that JVM's command line, and is read with `System.getProperty`.
+  advanced: |
+    The table is a single `Properties` object shared by the whole JVM, so a property is effectively a global variable. Libraries read properties to configure themselves, which is convenient and also a source of action at a distance: one `-D` flag can change the behaviour of code you have never seen. Document the properties your application supports and read each one in one place, at start-up.
+
+    Many standard properties are **read once**, when the JVM or a subsystem initialises. Changing `java.class.path`, `java.home`, `user.dir` or `file.encoding` with `setProperty` afterwards alters the text in the table but not the behaviour: the class loader, the working directory and the default character set were fixed at launch. Treat the JVM-supplied properties as read-only.
+
+    Character-encoding properties have moved in recent releases. Since Java 18 the default charset is UTF-8 on every platform and `file.encoding` defaults to `UTF-8`; `native.encoding` (Java 17) reports the operating system's own encoding, and `stdout.encoding` and `stderr.encoding` (Java 19) describe the console.
+
+    Properties can be supplied without touching the command: the `JAVA_TOOL_OPTIONS` and `JDK_JAVA_OPTIONS` environment variables are prepended to the launcher's options, so `-D` settings placed there reach every JVM started in that environment. That is how containers and CI systems inject configuration, and why an unexpected "Picked up JAVA_TOOL_OPTIONS" line in the output deserves attention.
+
+    For real applications, system properties are one layer in a configuration stack — typically defaults in a file, overridden by environment variables, overridden by system properties or arguments. Frameworks implement that precedence for you; the mechanics underneath are the calls shown here.
+
+    A running JVM's properties can be inspected from outside with `jcmd <pid> VM.system_properties`, which is useful in diagnosis and is the reason properties are a poor place for secrets.
+
+examples:
+  - title: "What the JVM knows about its surroundings"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("Java version: " + System.getProperty("java.version"));
+              System.out.println("Operating system: " + System.getProperty("os.name"));
+              System.out.println("User: " + System.getProperty("user.name"));
+              System.out.println("Home folder: " + System.getProperty("user.home"));
+              System.out.println("Started in: " + System.getProperty("user.dir"));
+              System.out.println("Temporary files: " + System.getProperty("java.io.tmpdir"));
+          }
+      }
+    notes:
+      - { lines: "3-8", text: "Each call looks a name up in the JVM's property table. The answers describe the machine the program runs on, so they differ from one computer to the next and no output is shown." }
+      - { lines: "7", text: "`user.dir` is the working directory — where relative file names are resolved — not the user's home." }
+  - title: "Your own settings, with sensible defaults"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String mode = System.getProperty("shop.mode", "development");
+              int retries = Integer.getInteger("shop.retries", 3);
+              boolean verbose = Boolean.getBoolean("shop.verbose");
+
+              System.out.println("mode = " + mode);
+              System.out.println("retries = " + retries);
+              System.out.println("verbose = " + verbose);
+          }
+      }
+    notes:
+      - { lines: "3", text: "Nobody set `shop.mode`, so the fallback is used." }
+      - { lines: "4", text: "`Integer.getInteger` reads a property and converts it to a number in one step, falling back to 3 when the property is missing or is not a number." }
+      - { lines: "5", text: "`Boolean.getBoolean` is `false` for a missing property." }
+      - { lines: "7-9", text: "The output shown is for a plain `java Main`. Started as `java -Dshop.mode=production -Dshop.retries=5 -Dshop.verbose=true Main`, the same class prints `production`, `5` and `true`." }
+    output: |
+      mode = development
+      retries = 3
+      verbose = false
+  - title: "Setting and clearing a property from code"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(System.getProperty("shop.currency"));
+              System.setProperty("shop.currency", "INR");
+              System.out.println(System.getProperty("shop.currency"));
+              System.clearProperty("shop.currency");
+              System.out.println(System.getProperty("shop.currency", "none"));
+          }
+      }
+    notes:
+      - { lines: "3", text: "Not set yet, so `getProperty` returns `null`, which prints as the word null." }
+      - { lines: "4-5", text: "`setProperty` adds the entry for the rest of this run." }
+      - { lines: "6-7", text: "After `clearProperty` the entry is gone and the fallback is returned." }
+    output: |
+      null
+      INR
+      none
+  - title: "Passing properties with -D (terminal session, not Java)"
+    runnable: false
+    code: |
+      $ java Main
+      mode = development
+
+      $ java -Dshop.mode=production Main
+      mode = production
+
+      $ java -Dshop.title="Monday market" -Dshop.mode=test Main
+      mode = test
+
+      $ java Main -Dshop.mode=production
+      mode = development
+    notes:
+      - { lines: "4", text: "`-D`, the name, `=`, the value — no spaces — placed before the class name." }
+      - { lines: "7", text: "Several properties, and quotation marks around a value that contains a space." }
+      - { lines: "10-11", text: "After the class name the same text is just a program argument. The property is never set, and the program falls back to its default." }
+  - title: "Separators that differ between systems"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String separator = System.getProperty("file.separator");
+              String pathSeparator = System.getProperty("path.separator");
+              System.out.println("reports" + separator + "june.txt");
+              System.out.println("out" + pathSeparator + "lib");
+              System.out.println(System.lineSeparator().length());
+          }
+      }
+    notes:
+      - { lines: "5", text: "Prints `reports/june.txt` on macOS and Linux and `reports\\june.txt` on Windows, so no fixed output is shown." }
+      - { lines: "6", text: "`out:lib` or `out;lib` — the classpath separator of the current system." }
+      - { lines: "7", text: "1 where lines end with a single newline character, 2 on Windows, where a line ends with two characters." }
+
+useCases:
+  - "Switching a program between modes — test, staging, production — at launch."
+  - "Tuning without rebuilding: timeouts, retry counts, feature switches, log detail."
+  - "Writing portable code that asks for the temporary directory, the home folder or the line separator."
+  - "Including the Java version and operating system in a bug report or a start-up log line."
+
+mistakes:
+  - title: "Putting -D after the class name"
+    detail: "`java Main -Dshop.mode=test` does not set a property. Everything after the class name goes to `main` as an argument, and `getProperty` returns `null` or the default."
+    fix: "`java -Dshop.mode=test Main`. JVM options always come before the class name."
+  - title: "Using a property without a default"
+    detail: "`System.getProperty(\"shop.mode\").equals(\"test\")` throws `NullPointerException` whenever the property is not set — that is, in every run where nobody remembered the flag."
+    fix: "Supply a fallback: `System.getProperty(\"shop.mode\", \"development\")`."
+  - title: "Treating the value as a number"
+    detail: "A property is text. `System.getProperty(\"shop.retries\") + 1` with the value 3 gives the text `31`."
+    fix: "Convert with `Integer.parseInt`, or read it with `Integer.getInteger(name, fallback)`."
+  - title: "Confusing properties with environment variables"
+    detail: "`System.getProperty(\"JAVA_HOME\")` and `System.getProperty(\"PATH\")` return `null`: those are environment variables. Conversely `System.getenv(\"java.version\")` finds nothing."
+    fix: "`System.getenv` for environment variables, `System.getProperty` for system properties. The Java installation directory is the property `java.home`."
+  - title: "Changing JVM-supplied properties at run time"
+    detail: "Calling `System.setProperty(\"user.dir\", …)` or changing `java.class.path` changes the stored text but not the JVM's behaviour, leaving the program in a confusing half-state."
+    fix: "Treat standard properties as read-only. Set such things at launch."
+
+bestPractices:
+  - "Read each configuration property once, at start-up, into a well-named variable or object."
+  - "Always provide a default, and choose the safe one."
+  - "Give your properties a prefix of your own, in lower case with dots."
+  - "Prefer `Path.of`, `System.lineSeparator()` and the other APIs over assembling paths from separator properties by hand."
+  - "Log the settings in effect when the program starts, leaving out anything secret."
+
+security: |
+  A `-D` option is part of the command line, which other users on the same machine can usually see in the process list, and which shells and deployment tools record. Anything set that way can also be read from the running JVM with diagnostic tools. Do not pass passwords, tokens or keys as system properties; use a secrets store or a file with restricted permissions. Remember too that any code in the JVM can read and change properties, including third-party libraries.
+
+comparison:
+  title: "System properties, environment variables and arguments"
+  columns: ["Aspect", "System property", "Environment variable", "Program argument"]
+  rows:
+    - ["Belongs to", "One JVM", "The operating-system environment", "One run of the program"]
+    - ["Set with", "`-Dname=value` before the class name", "The shell or the platform", "Words after the class name"]
+    - ["Read with", "`System.getProperty(name)`", "`System.getenv(name)`", "`args[i]`"]
+    - ["Identified by", "A name", "A name", "A position"]
+    - ["Changeable while running", "Yes, with `System.setProperty`", "No", "No"]
+    - ["Good for", "Named settings of this JVM", "Settings shared by the environment", "The input for this run"]
+
+interview:
+  - q: "What are system properties in Java?"
+    a: "A JVM-wide table of key–value pairs of strings, held in a `java.util.Properties` object. The JVM populates standard entries describing the runtime, the operating system and the user, and more can be added on the command line with `-D` or in code with `System.setProperty`."
+  - q: "How do you pass a system property from the command line?"
+    a: "With `-Dname=value` placed before the main class or `-jar` option, for example `java -Dapp.mode=test Main`. It is read in the program with `System.getProperty(\"app.mode\")`."
+  - q: "What is the difference between System.getProperty and System.getenv?"
+    a: "`getProperty` reads JVM system properties, which are specific to that JVM and can be modified at run time. `getenv` reads the operating system's environment variables inherited by the process, which are read-only from Java. They are separate namespaces."
+  - q: "What does System.getProperty return for a property that is not set?"
+    a: "`null`. The two-argument overload returns the supplied default instead, which is the safer form."
+  - q: "Name some standard system properties."
+    a: "`java.version`, `java.vendor`, `java.home`, `os.name`, `os.arch`, `user.name`, `user.home`, `user.dir`, `java.class.path`, `java.io.tmpdir`, `file.separator`, `path.separator` and `line.separator`."
+
+exercise:
+  title: "Settings with fallbacks"
+  prompt: |
+    The program reads a property `app.language`, but when the property is not set it prints `null`.
+
+    Change it so that:
+
+    - `app.language` falls back to `en`.
+    - A second property, `app.pageSize`, is read as a whole number that falls back to 20, and printed.
+    - A third line prints twice the page size, to prove it really is a number.
+
+    The expected output is for a run with no `-D` options.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String language = System.getProperty("app.language");
+            System.out.println("language = " + language);
+        }
+    }
+  expectedOutput: |
+    language = en
+    pageSize = 20
+    two pages = 40
+  hints:
+    - "`System.getProperty(name, fallback)` takes the default as its second argument."
+    - "`int pageSize = Integer.getInteger(\"app.pageSize\", 20);` reads a numeric property with a default."
+    - "Put the multiplication in parentheses when joining it to text: `\"two pages = \" + (pageSize * 2)`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which command sets the system property `app.mode` to `test` for the program `Main`?"
+    options:
+      - "`java Main -Dapp.mode=test`"
+      - "`java -Dapp.mode=test Main`"
+      - "`java -D app.mode test Main`"
+      - "`java Main app.mode=test`"
+    answer: 1
+    explain: "`-D` is a JVM option, so it must precede the class name, and it is written as one word: `-Dname=value`. In the first and last options the text follows the class name and becomes a program argument instead."
+  - type: predict
+    prompt: "The program is started with plain `java Main`, with no `-D` options. What does it print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String colour = System.getProperty("ui.colour", "blue");
+              String size = System.getProperty("ui.size");
+              System.out.println(colour + " " + size);
+          }
+      }
+    options:
+      - "blue null"
+      - "null null"
+      - "blue"
+      - "It throws a NullPointerException"
+    answer: 0
+    explain: "Neither property is set. The first call has a fallback, so `colour` is `blue`. The second has none, so `size` is `null`, and joining `null` to text produces the word `null`. No exception occurs because no method is called on the null value."
+  - type: mcq
+    prompt: "Which call returns the folder where the JDK or runtime is installed?"
+    options:
+      - "`System.getenv(\"java.home\")`"
+      - "`System.getProperty(\"JAVA_HOME\")`"
+      - "`System.getProperty(\"java.home\")`"
+      - "`System.getProperty(\"user.home\")`"
+    answer: 2
+    explain: "`java.home` is a standard system property set by the JVM. `JAVA_HOME` is an environment variable, read with `System.getenv`, and it may not be set at all. `user.home` is the user's home folder, not Java's."
+
+related: [command-line-arguments, environment-variables, javac-and-java-commands, classpath-basics]
+references:
+  - { label: "System.getProperties — the standard system properties (Java SE API)", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/System.html#getProperties()" }
+  - { label: "java — the launcher: the -D option", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" }
+  - { label: "JEP 400: UTF-8 by Default", url: "https://openjdk.org/jeps/400" }
+  - { label: "Properties — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Properties.html" }

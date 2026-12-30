@@ -1,0 +1,16 @@
+id: "generic-methods"
+title: "Generic methods"
+summary: "A method can have type parameters of its own, declared just before its return type. The compiler works out the type from the arguments at each call, which is how `List.of`, `Collections.max` and `Arrays.asList` adapt to whatever you pass them."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Declare a generic method, including a static one, and say where `<T>` goes."
+  - "Explain how type inference picks the type argument, and supply it explicitly when inference fails."
+  - "Decide whether a type parameter belongs on the class or on a single method."
+  - "Write a generic utility method such as a swap, a max or a first-match search."
+prerequisites:
+  - "generic-classes"
+covers:
+  - "n16.type-parameter-declaration-levels"

@@ -1,0 +1,18 @@
+id: "serialization-security"
+title: "Serialization security"
+summary: "Deserializing bytes from an untrusted source lets the sender choose which classes are instantiated and which of their methods run — a route to remote code execution that has hit many Java products. Learn how gadget chains work, how `ObjectInputFilter` narrows what a stream may contain, and why the best defence is not to use Java serialization for outside data at all."
+classification: "core"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Explain why `readObject` on untrusted input is dangerous even when the result is cast to a harmless type."
+  - "Describe in outline how a gadget chain turns ordinary library classes into an attack."
+  - "Restrict classes, graph depth and array sizes with `ObjectInputFilter` (Java 9) and a JVM-wide filter factory (Java 17)."
+  - "List what serialization exposes: private fields, objects created without constructors, broken invariants."
+  - "Choose a data format with an explicit schema — JSON, Protocol Buffers — for anything that crosses a trust boundary."
+prerequisites:
+  - "custom-serialization"
+  - "serialization-and-inheritance"
+covers:
+  - "r08.serialization-security-considerations"

@@ -1,0 +1,18 @@
+id: "file-processing-patterns"
+title: "File processing patterns"
+summary: "Put the file APIs to work on the tasks that keep coming back: merging files, interleaving two files line by line, combining every file in a folder, removing duplicate lines and extracting the lines of one file that are missing from another."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Merge several text files into one, sequentially and alternating line by line."
+  - "Remove duplicate lines while keeping the first occurrence of each."
+  - "Write the lines of one file that do not appear in another, using a set for the lookup."
+  - "Process files larger than memory by streaming them instead of loading them."
+  - "Write output safely: to a temporary file first, then an atomic move into place."
+prerequisites:
+  - "files-read-and-write"
+  - "directory-traversal"
+covers:
+  - "n12.file-io-exercises"

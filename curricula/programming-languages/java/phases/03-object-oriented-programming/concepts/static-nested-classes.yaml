@@ -1,0 +1,318 @@
+id: static-nested-classes
+title: "Nested classes and static nested classes"
+summary: "Meet the four kinds of class that can be declared inside another class, then learn the simplest and most useful one in depth: the static nested class."
+classification: core
+difficulty: intermediate
+minutes: 18
+status: guide
+objectives:
+  - "Name the four kinds of nested class and say what distinguishes them."
+  - "Declare a static nested class and create an instance of it from outside."
+  - "Explain what a static nested class can and cannot access in its enclosing class."
+  - "Decide when a helper type should be nested instead of top-level."
+prerequisites: [static-methods, access-modifiers, encapsulation]
+covers: []
+
+why: |
+  Some classes exist only to serve one other class. A linked stack needs a small `Node` type to chain its values together; nothing else in the program should ever see a `Node`. Declared as a top-level class, it clutters the list of types, invites misuse, and cannot be made private.
+
+  Java lets you declare a class **inside** another class. The helper then lives next to the only code that uses it, can be hidden with `private`, and gains access to the private members of the class around it. There are four kinds of nested class, differing in where they are declared and in what they are attached to. This lesson maps all four and covers the first; the next two lessons cover the rest.
+
+analogy: |
+  A workshop keeps a set of jigs in a drawer of the one machine they were made for. A jig is a complete tool in its own right and does not need the machine switched on to exist, but it belongs to that machine: it is stored there, labelled with the machine's name, and nobody goes looking for it anywhere else.
+
+  The machine is the outer class. A jig is a static nested class: a separate, independent thing whose home and name come from its owner.
+
+explain:
+  beginner: |
+    A **nested class** is a class written inside the braces of another class. The class around it is the **outer** (or enclosing) class.
+
+    The simplest kind is marked `static`:
+
+    `class IntStack { static class Node { ... } }`
+
+    `static` here means what it meant for fields and methods: the nested class belongs to the outer **class**, not to any particular outer object. A `Node` is an ordinary object. Being nested changes just two things.
+
+    - **Its name.** From outside it is called `IntStack.Node`, and you create one with `new IntStack.Node(...)`. Inside `IntStack` the short name `Node` is enough.
+    - **Its privileges.** The nested class and the outer class can use each other's private members.
+
+    A nested class can itself be `private`. Then only the outer class can mention it at all, which is exactly what you want for an internal helper.
+  intermediate: |
+    **The four kinds.**
+
+    - **Static nested class** — a member of the outer class, marked `static`. Independent of any outer object.
+    - **Inner class** (member inner class) — a member of the outer class without `static`. Every instance is tied to one outer object and can use its fields directly.
+    - **Local class** — declared inside a method body. Visible only in that block.
+    - **Anonymous class** — declared and instantiated in a single expression, with no name.
+
+    The last three are all called *inner* classes; the word *nested* covers all four.
+
+    **What a static nested class can access.** It is inside the outer class's scope, so it can use the outer class's **static** members, including private ones, by their simple names. It has no outer object, so it cannot use an **instance** field or method of the outer class by simple name; that is the same "non-static from a static context" rule you met with static methods. Given a reference to an outer object, though, it may reach that object's private members, since privacy is granted to the whole top-level class body. The reverse holds too: the outer class can read the nested class's private fields and call its private constructors.
+
+    **Modifiers.** A top-level class can only be public or package-private. A nested class is a member, so it can be `private`, `protected`, package-private or `public`, and also `final` or `abstract`.
+
+    **Implicitly static.** Interfaces, enums and records declared inside a class are always static, whether or not you write the keyword; there is no such thing as an inner interface. A class declared inside an interface is implicitly `public static`.
+
+    **Typical uses.** Node and entry types of data structures (the JDK's `Map.Entry` is a nested interface, and each map has a nested class implementing it); builders that assemble an object step by step; small result or key types that make sense only together with their outer class.
+  advanced: |
+    The compiler turns every nested class into a separate class file named after both classes: `IntStack$Node.class`. As far as the JVM's class format goes it is an ordinary class, which raises the question of how two separate classes read each other's private members.
+
+    Before Java 11, `javac` solved this by generating hidden package-private bridge methods (named like `access$000`) in the class that owned the private member, and rewriting the access as a call to them. Since Java 11, JEP 181 gives the JVM the concept of a **nest**: the top-level class is the nest host, the class files record their membership in the `NestHost` and `NestMembers` attributes, and the JVM's access check allows private access between nestmates directly. The synthetic methods are gone, and reflection sees the same rules as source code.
+
+    A static nested class is initialised independently of its outer class and lazily, on first use. That is the basis of the initialisation-on-demand holder idiom for singletons: the instance sits in a static field of a private static nested class, so it is created, thread-safely, only when the accessor first touches that class.
+
+    The choice between static nested and inner has a memory consequence. An inner class instance carries a hidden reference to its outer object, which keeps that object alive for as long as the inner instance is reachable. A static nested class has no such reference. If a nested class does not need the outer instance, declaring it `static` is always the better default.
+
+examples:
+  - title: "A private helper type inside its only user"
+    runnable: true
+    code: |
+      class IntStack {
+          private static class Node {
+              private final int value;
+              private final Node below;
+
+              private Node(int value, Node below) {
+                  this.value = value;
+                  this.below = below;
+              }
+          }
+
+          private Node top;
+          private int size;
+
+          void push(int value) {
+              top = new Node(value, top);
+              size++;
+          }
+
+          int pop() {
+              int value = top.value;
+              top = top.below;
+              size--;
+              return value;
+          }
+
+          int size() {
+              return size;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              IntStack stack = new IntStack();
+              stack.push(10);
+              stack.push(20);
+              stack.push(30);
+
+              System.out.println(stack.pop());
+              System.out.println(stack.pop());
+              System.out.println(stack.size());
+          }
+      }
+    notes:
+      - { lines: "2", text: "`private static`: the type `Node` cannot even be named outside `IntStack`." }
+      - { lines: "3-4", text: "Each node holds a value and a reference to the node beneath it." }
+      - { lines: "16", text: "Inside the outer class the short name is used, and the private constructor is accessible." }
+      - { lines: "21-22", text: "The outer class reads the nested class's private fields directly. No getters are needed between the two." }
+    output: |
+      30
+      20
+      1
+  - title: "Creating a nested object from outside"
+    runnable: true
+    code: |
+      class Order {
+          private static int nextId = 1;
+
+          private final int id;
+          private final String item;
+
+          private Order(int id, String item) {
+              this.id = id;
+              this.item = item;
+          }
+
+          String label() {
+              return "#" + id + " " + item;
+          }
+
+          static class Factory {
+              Order create(String item) {
+                  return new Order(nextId++, item);
+              }
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Order.Factory factory = new Order.Factory();
+              System.out.println(factory.create("tea").label());
+              System.out.println(factory.create("rice").label());
+          }
+      }
+    notes:
+      - { lines: "16", text: "Not private this time, so other classes can use it under the name `Order.Factory`." }
+      - { lines: "18", text: "The nested class uses the outer class's private static field and private constructor. Both are in scope because it is inside `Order`." }
+      - { lines: "25", text: "No `Order` object exists when the factory is created. A static nested class needs none." }
+    output: |
+      #1 tea
+      #2 rice
+  - title: "No outer object means no outer instance fields"
+    runnable: false
+    code: |
+      class Thermostat {
+          private static final int MAX = 30;
+          private int target = 21;
+
+          static class Rule {
+              boolean allows(int degrees) {
+                  return degrees <= MAX;
+              }
+
+              boolean isTarget(int degrees) {
+                  return degrees == target;
+              }
+
+              boolean isTargetOf(Thermostat thermostat, int degrees) {
+                  return degrees == thermostat.target;
+              }
+          }
+      }
+    notes:
+      - { lines: "7", text: "Legal: `MAX` is static, so no object is needed to read it." }
+      - { lines: "11", text: "Does not compile: non-static variable `target` cannot be referenced from a static context. Which thermostat's target would it be?" }
+      - { lines: "15", text: "Legal: with an explicit `Thermostat` reference the private field is accessible, because `Rule` is inside `Thermostat`." }
+
+useCases:
+  - "Node, entry and cell types inside a data structure."
+  - "A builder that collects the many optional settings of its outer class before constructing it."
+  - "A small key or result type that is meaningless away from the class that produces it."
+  - "Grouping constants or helpers under the class they relate to, such as an `Order.Status` enum."
+
+mistakes:
+  - title: "Leaving out static by habit"
+    detail: "Without `static` the class is an inner class. Each instance then silently carries a reference to an outer object, and code in a static method can no longer create one with a plain `new`."
+    fix: "Write `static` on every nested class unless its code needs the outer object's instance members."
+  - title: "Using outer instance members without a reference"
+    detail: "A static nested class has no outer `this`. Mentioning an instance field of the outer class by simple name is a compile-time error."
+    fix: "Pass the outer object (or just the values needed) to the nested class's constructor or method."
+  - title: "Creating it with `outer.new Nested()`"
+    detail: "That syntax is for inner classes. A static nested class is created with `new Outer.Nested()`, or `new Nested()` inside the outer class."
+  - title: "Nesting a class that other classes use widely"
+    detail: "If half the program writes `Order.Line`, the nesting has become a long-winded name and nothing more, and the outer file grows with unrelated code."
+    fix: "Nest a class when it serves its outer class. Promote it to a top-level class when it has a life of its own."
+
+bestPractices:
+  - "Default to `static` for member classes; drop the keyword only when you need the outer instance."
+  - "Make helper classes `private` so they can change freely."
+  - "Refer to a public nested class by its qualified name (`Order.Factory`) outside its outer class; it documents where the type lives."
+  - "Keep nested classes short. A nested class that needs its own nested classes probably deserves its own file."
+
+comparison:
+  title: "The four kinds of nested class"
+  columns: ["Kind", "Declared", "Needs an outer object", "Can use", "Typical use"]
+  rows:
+    - ["Static nested", "As a member, with `static`", "No", "Outer class's static members, including private ones", "Nodes, builders, helper types"]
+    - ["Inner (member)", "As a member, without `static`", "Yes", "Everything of the outer class, including its instance fields", "Cursors and views over one outer object"]
+    - ["Local", "Inside a method or block", "Only when declared in an instance method", "Outer members, plus effectively final local variables", "A named helper needed in one method"]
+    - ["Anonymous", "Inside an expression, with `new`", "Only when declared in an instance method", "Same as a local class", "A one-off implementation of an interface"]
+
+interview:
+  - q: "What is the difference between a static nested class and an inner class?"
+    a: "A static nested class is associated with the outer class only: it has no outer instance, is created with `new Outer.Nested()` and can use only the outer class's static members by simple name. An inner class instance is bound to an outer object, holds a hidden reference to it and can use that object's instance members directly."
+  - q: "Can a static nested class access private members of its outer class?"
+    a: "Yes. Private static members are accessible by name, and private instance members are accessible through a reference to an outer object. Access works in the other direction as well. Since Java 11 the JVM allows this directly because the classes are nestmates."
+  - q: "Why would you nest a class at all?"
+    a: "To keep a helper next to the only class that uses it, to hide it with `private`, and to let the two share private members without widening their access for everyone else."
+  - q: "How is a nested class compiled?"
+    a: "Into its own class file named with a dollar sign, such as `Outer$Nested.class`. The JVM treats it as a separate class that belongs to the same nest as its outer class."
+  - q: "Why is 'prefer static nested classes' common advice?"
+    a: "A non-static nested class stores a hidden reference to its outer object in every instance. That costs memory and can keep the outer object from being garbage collected. If the outer instance is not needed, `static` avoids both."
+
+exercise:
+  title: "A reading that belongs to its station"
+  prompt: |
+    Inside `Station`, declare a static nested class `Reading`.
+
+    - It stores an `int degrees`, set through its constructor.
+    - `boolean isHot()` returns true when the reading is above the station's private static constant `HOT_FROM`.
+    - `String label()` returns the degrees followed by `C`, for example `35C`.
+
+    `main` is complete. Notice that it creates readings without ever creating a `Station`.
+  starter: |
+    class Station {
+        private static final int HOT_FROM = 30;
+
+        // Declare the static nested class Reading here.
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Station.Reading morning = new Station.Reading(22);
+            Station.Reading noon = new Station.Reading(35);
+
+            System.out.println(morning.label() + " hot=" + morning.isHot());
+            System.out.println(noon.label() + " hot=" + noon.isHot());
+        }
+    }
+  expectedOutput: |
+    22C hot=false
+    35C hot=true
+  hints:
+    - "The declaration starts with `static class Reading {`."
+    - "`HOT_FROM` is private to `Station`, but `Reading` is inside `Station`, so it can use the name directly."
+    - "`degrees + \"C\"` builds the label."
+
+checkpoint:
+  - type: mcq
+    prompt: "`class Outer { static class Helper { } }`. How does code in another class create a `Helper`?"
+    options:
+      - "`new Outer().new Helper()`"
+      - "`new Outer.Helper()`"
+      - "`Outer.new Helper()`"
+      - "It cannot; nested classes can be created only inside the outer class"
+    answer: 1
+    explain: "A static nested class needs no outer object, so it is created like any class, using its qualified name. `outer.new Inner()` is the syntax for non-static inner classes."
+  - type: mcq
+    prompt: "Which nested declaration is static even without the keyword?"
+    options:
+      - "A class nested in a class"
+      - "An interface nested in a class"
+      - "A class declared inside a method"
+      - "None; `static` must always be written"
+    answer: 1
+    explain: "Nested interfaces, enums and records are implicitly static. A nested class without `static` is an inner class, and a class inside a method is a local class."
+  - type: predict
+    prompt: "What happens when this program is compiled and run?"
+    code: |
+      class Bank {
+          private int reserves = 100;
+          private static int branches = 3;
+
+          static class Report {
+              String text() {
+                  return "branches=" + branches + " reserves=" + reserves;
+              }
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(new Bank.Report().text());
+          }
+      }
+    options:
+      - "It prints branches=3 reserves=100"
+      - "It prints branches=3 reserves=0"
+      - "It does not compile: `reserves` is an instance field and `Report` has no `Bank` object"
+      - "It does not compile: `branches` is private"
+    answer: 2
+    explain: "A static nested class can use the outer class's private static field `branches`, but there is no outer instance whose `reserves` it could read. Privacy is not the problem; the missing object is."
+
+related: [inner-classes, local-and-anonymous-classes, static-methods, encapsulation, singleton-pattern]
+references:
+  - { label: "JLS §8.5 — Member class and interface declarations", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.5" }
+  - { label: "JLS §8.1.3 — Inner classes and enclosing instances", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.1.3" }
+  - { label: "JEP 181: Nest-Based Access Control", url: "https://openjdk.org/jeps/181" }
+  - { label: "Nested classes — dev.java", url: "https://dev.java/learn/classes-objects/nested-classes/" }

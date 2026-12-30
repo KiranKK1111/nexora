@@ -1,0 +1,11 @@
+-XX:+UseSerialGC
+-XX:TieredStopAtLevel=1
+-Xms128m
+-Xmx512m
+--enable-native-access=ALL-UNNAMED
+--sun-misc-unsafe-memory-access=allow
+-Dkotlin.colors.enabled=false
+-Dkotlin.home=/opt/kotlinc
+-cp
+/opt/kotlinc/lib/kotlin-compiler.jar
+org.jetbrains.kotlin.cli.jvm.K2JVMCompiler

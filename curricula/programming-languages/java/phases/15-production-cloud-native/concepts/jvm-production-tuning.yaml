@@ -1,0 +1,17 @@
+id: "jvm-production-tuning"
+title: "JVM production tuning"
+summary: "Start from defaults and change one thing at a time, with a measurement before and after. Size the heap for the container, account for memory outside the heap, pick a garbage collector for the latency or throughput goal, and set the flags that make failures diagnosable."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 50
+status: "outline"
+objectives:
+  - "Budget container memory across heap, metaspace, thread stacks, direct buffers and the code cache."
+  - "Choose a collector from pause-time and throughput requirements."
+  - "Read GC logs to tell an undersized heap from a leak from an allocation spike."
+  - "Enable GC logging, a heap dump on out-of-memory and native memory tracking deliberately."
+prerequisites:
+  - "kubernetes-for-java-services"
+  - "production-profiling"
+covers:
+  - "r15.jvm-production-tuning"

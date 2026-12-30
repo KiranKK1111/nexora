@@ -1,0 +1,235 @@
+id: ways-to-run-java
+title: "Ways to run a Java program"
+summary: "Class files, an executable JAR, a double-click, a launch script, a source file with no compile step, JShell or an IDE: every way to start Java code, what each needs and when to choose it."
+classification: core
+difficulty: beginner
+minutes: 12
+status: guide
+objectives:
+  - "List the common ways to start a Java program and the command for each."
+  - "Write a batch file or shell script that launches a program."
+  - "Run a single source file directly with the `java` launcher."
+  - "Explain what double-clicking a JAR does and when it is appropriate."
+  - "Choose a launch method for a given situation."
+prerequisites: [javac-and-java-commands, first-jar]
+covers:
+  - n02.ways-to-run-java-program
+  - n02.batch-file-launch
+
+why: |
+  By now you have started Java code in several ways without comparing them: `java Main`, `java -jar`, the Run button, a JShell prompt. They are not interchangeable. Some need a compile step first and some hide it. Some need a terminal and some suit a person who will never open one. Some are for trying an idea for ten seconds, others for a service that runs for a year.
+
+  Underneath, every one of them ends in the same event — a JVM starts and calls a `main` method. Seeing them side by side makes it clear what each adds, and lets you pick the right one instead of the one you happened to learn first.
+
+explain:
+  beginner: |
+    Here are the ways you will meet, from the most basic upwards.
+
+    - **Run a class file.** Compile, then name the class: `javac Main.java` and `java Main`. This is the foundation everything else is built on.
+    - **Run a JAR from the terminal.** `java -jar app.jar`. The whole program is one file that knows its own starting class.
+    - **Double-click a JAR.** On a desktop computer with Java set up, double-clicking an executable JAR starts it. Good for programs with a window; useless for programs that only print text, because no terminal opens to show it.
+    - **Double-click a launch script.** A small text file — a **batch file** (`run.bat`) on Windows, a **shell script** (`run.sh`) on macOS and Linux — that contains the `java` command. People start your program without typing anything or knowing Java is involved.
+    - **Run the source file directly.** `java Main.java` compiles in memory and runs straight away, with no `.class` file. Ideal for small programs and for learning.
+    - **JShell.** Type lines of Java at a prompt and see each result at once. For experiments, not for finished programs.
+    - **An IDE's Run button.** The IDE compiles and issues the `java` command for you.
+  intermediate: |
+    **Class files.** `java -cp out com.nexora.shop.Main arg1 arg2` is the most explicit form: a classpath, a fully qualified class name, then arguments. Every other method reduces to this.
+
+    **Executable JAR.** `java -jar shop.jar arg1`. Needs a `Main-Class` line in the manifest. The JAR is the classpath; `-cp` is ignored.
+
+    **Double-click.** The desktop associates `.jar` files with a Java launcher and effectively runs `java -jar` on the file. On Windows the association normally uses `javaw`, a variant of the launcher that opens no console window. No arguments or JVM options can be supplied this way, and nothing happens at all if the association is missing or points at an old Java.
+
+    **Launch scripts.** A script records the full command once: JVM options, system properties, the classpath or JAR, and default arguments. A minimal Windows batch file is `java -jar app.jar` on one line, often followed by `pause` so that the window stays open long enough to read the output. A minimal shell script starts with `#!/bin/sh`, contains the same command, and must be marked executable with `chmod +x run.sh`. Good scripts locate the JAR relative to the script itself, so they work from any folder, and pass their own arguments on.
+
+    **Source-file mode** (Java 11). `java Main.java` compiles the file in memory and runs the first class in it. Nothing is written to disk. Arguments follow the file name: `java Main.java Asha`. Since Java 22 the program may be spread over several source files, which the launcher finds and compiles as needed.
+
+    **JShell** evaluates snippets, and can run a saved script with `jshell file.jsh`.
+
+    **IDEs and build tools** generate the classpath and the command for you: a Run configuration in an IDE, `mvn exec:java` or `gradle run` from a build. The first line of an IDE's Run panel usually shows the exact `java` command it issued.
+  advanced: |
+    Source-file mode can turn a Java file into a **script** on Unix-like systems. Give the file no `.java` extension, make it executable, and start it with a line such as `#!/usr/bin/java --source 25`. The operating system passes the file to the launcher, which skips that first line and compiles the rest. Combined with Java 25's compact source files, a useful script can be a few lines long.
+
+    For software delivered to people who do not have Java, the launch method is a packaging decision. **`jlink`** builds a runtime image containing only the modules the application needs, with a generated launcher script in its `bin` directory. **`jpackage`** wraps the application and such a runtime into a native package — an `.msi` or `.exe` on Windows, a `.dmg` or `.pkg` on macOS, a `.deb` or `.rpm` on Linux — that installs and starts like any native program. A **GraalVM native image** goes further and compiles the application ahead of time into a single native executable that starts in milliseconds, in exchange for longer builds and restrictions on reflection and dynamic class loading.
+
+    On servers the launcher is almost always invoked by something else: a `systemd` unit, a container's entry point, a process supervisor. The command lives in that configuration, and the choices that matter are which user runs it, the memory limits, how standard output is captured as logs, and how the process is told to stop. A JVM shuts down cleanly on the termination signal a supervisor sends, running any registered shutdown hooks — which only works if the JVM, not a wrapper shell, receives the signal. That is the reason launch scripts end with `exec java …`: the shell replaces itself with the JVM instead of sitting in front of it.
+
+    Whatever the wrapper, start-up cost is the same underneath: the JVM initialises, loads classes and begins executing in the interpreter. Class-data sharing archives and, since Java 24, ahead-of-time class loading and linking caches shorten that for any of the launch methods.
+
+examples:
+  - title: "One program to launch in every way"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("The shop program has started.");
+              System.out.println("Arguments received: " + args.length);
+          }
+      }
+    notes:
+      - { lines: "1-6", text: "Save this as `Main.java` on your own machine and start it with each method below. The output shown is for a run with no arguments." }
+    output: |
+      The shop program has started.
+      Arguments received: 0
+  - title: "Five ways from a terminal (terminal session, not Java)"
+    runnable: false
+    code: |
+      # 1. Source file directly: no compile step, no class file
+      $ java Main.java
+
+      # 2. Compile, then run the class
+      $ javac -d out Main.java
+      $ java -cp out Main
+
+      # 3. Package, then run the JAR
+      $ jar --create --file shop.jar --main-class Main -C out .
+      $ java -jar shop.jar
+
+      # 4. Through a launch script
+      $ ./run.sh
+
+      # 5. Interactively
+      $ jshell
+    notes:
+      - { lines: "2", text: "Quickest for a single file. Requires Java 11 or later." }
+      - { lines: "5-6", text: "The classic two-step route that every other method is built on." }
+      - { lines: "9-10", text: "One file to hand to someone else." }
+      - { lines: "13", text: "The script contains the same `java -jar` command, so the person starting it does not have to know it." }
+  - title: "A Windows batch file: run.bat"
+    runnable: false
+    code: |
+      @echo off
+      java -jar "%~dp0shop.jar" %*
+      pause
+    notes:
+      - { lines: "1", text: "Stops the batch file from echoing each command before running it." }
+      - { lines: "2", text: "`%~dp0` expands to the folder the batch file is in, so the JAR is found wherever the script is started from. `%*` passes on any arguments given to the script." }
+      - { lines: "3", text: "Waits for a key press. Without it, a window opened by double-clicking closes the instant the program ends, before anyone can read the output." }
+  - title: "The same for macOS and Linux: run.sh"
+    runnable: false
+    code: |
+      #!/bin/sh
+      exec java -jar "$(dirname "$0")/shop.jar" "$@"
+    notes:
+      - { lines: "1", text: "Tells the system which interpreter runs the script. Make the file executable once with `chmod +x run.sh`." }
+      - { lines: "2", text: "`$(dirname \"$0\")` is the script's own folder, and `\"$@\"` passes on all arguments unchanged. `exec` replaces the shell with the JVM instead of leaving a shell process waiting in front of it." }
+  - title: "A Java file as a script (macOS and Linux)"
+    runnable: false
+    code: |
+      #!/usr/bin/java --source 25
+
+      public class Hello {
+          public static void main(String[] args) {
+              System.out.println("Hello from a script");
+          }
+      }
+    notes:
+      - { lines: "1", text: "Saved as a file named `hello` (no `.java` extension) and made executable, this runs with `./hello`. The launcher ignores the first line and compiles the rest in memory. The path must be where `java` really is on that machine." }
+
+useCases:
+  - "Learning and quick checks: JShell or `java Main.java`."
+  - "Daily development: the IDE's Run and Debug buttons."
+  - "Handing a tool to colleagues: an executable JAR, usually with a launch script beside it."
+  - "A desktop application for non-technical users: a native installer built with `jpackage`."
+  - "A server process: a JAR or runtime image started by a service manager or container."
+
+mistakes:
+  - title: "Double-clicking a console program"
+    detail: "A program that only prints text has nowhere to print when started by double-click. It runs, finishes and leaves no trace, which looks like nothing happened."
+    fix: "Start console programs from a terminal, or provide a launch script that opens one and pauses at the end."
+  - title: "A script that only works from its own folder"
+    detail: "`java -jar shop.jar` in a script uses a relative path, so the script fails when started from another directory or by double-click with a different working folder."
+    fix: "Build the path from the script's own location: `%~dp0` in a batch file, `$(dirname \"$0\")` in a shell script."
+  - title: "Expecting java Main.java to leave a class file"
+    detail: "Source-file mode compiles in memory. No `Main.class` appears, and a later `java Main` reports that the class cannot be found."
+    fix: "Use `javac` when you want class files to keep, package or put on a classpath."
+  - title: "Having both Main.java and a compiled Main in play"
+    detail: "`java Main` and `java Main.java` are different requests: the first loads a class from the classpath, possibly a stale one, and the second compiles the current source. Mixing them up leads to 'my change is not showing' confusion."
+    fix: "Know which mode you are using. For compiled runs, recompile after every change."
+  - title: "Forgetting to pass arguments through a script"
+    detail: "A script that hard-codes `java -jar shop.jar` silently drops whatever the user typed after the script's name."
+    fix: "End the command with `%*` in a batch file or `\"$@\"` in a shell script."
+
+bestPractices:
+  - "Use the lightest method that fits: JShell for a line, source-file mode for a file, a build for a project."
+  - "Ship applications as a JAR or an installer, never as loose class files."
+  - "Put the full launch command, with its options, in a script or service definition that is kept under version control."
+  - "Make launch scripts independent of the current directory and pass arguments through."
+  - "Whatever the method, be able to say what `java` command it finally runs."
+
+comparison:
+  title: "Launch methods compared"
+  columns: ["Method", "Command", "Compile step", "Best for"]
+  rows:
+    - ["Class file", "`java -cp out Main`", "Yes, `javac` first", "Understanding and scripting the basics"]
+    - ["Executable JAR", "`java -jar app.jar`", "Yes, then `jar`", "Distributing a program as one file"]
+    - ["Double-clicked JAR", "None: the desktop runs `java -jar`", "Yes, then `jar`", "Programs with a graphical window"]
+    - ["Batch file or shell script", "`run.bat` or `./run.sh`", "Done beforehand", "Users who should not type Java commands"]
+    - ["Source file", "`java Main.java`", "Automatic, in memory", "Small programs and learning"]
+    - ["JShell", "`jshell`", "Automatic, per snippet", "Experiments"]
+    - ["IDE or build tool", "Run button, `gradle run`", "Automatic", "Day-to-day development"]
+
+interview:
+  - q: "In how many ways can you run a Java program?"
+    a: "By naming a compiled class (`java Main`), by running an executable JAR (`java -jar app.jar`), by double-clicking such a JAR on a desktop that associates it with Java, through a batch file or shell script that wraps the command, by launching a source file directly (`java Main.java`, Java 11+), interactively in JShell, and from an IDE or build tool. All of them end with a JVM invoking a `main` method."
+  - q: "What happens when you double-click a JAR file?"
+    a: "The desktop's file association starts a Java launcher on it, equivalent to `java -jar file.jar` — on Windows usually with `javaw`, which opens no console. It works only if the JAR's manifest has a `Main-Class` and a suitable Java is associated, and console output is not visible."
+  - q: "Why wrap a Java command in a batch file or shell script?"
+    a: "To record the complete launch command — JVM options, system properties, classpath or JAR, default arguments — in one place, so that users and service managers can start the program without knowing it. It also makes launches reproducible."
+  - q: "What does java Main.java do?"
+    a: "Since Java 11 the launcher accepts a source file: it compiles it in memory and runs the first top-level class in the file, without writing a class file. Since Java 22 the program may span multiple source files. It is intended for small programs, scripts and learning."
+
+exercise:
+  title: "Report how the program was started"
+  prompt: |
+    A program can tell something about how it was launched by looking at its classpath: when started with `java -jar app.jar`, the classpath is exactly that JAR's file name.
+
+    Add a line that prints `Started from a JAR: true` or `Started from a JAR: false`, depending on whether the classpath ends with `.jar`.
+
+    Run it in the Coding Lab, then on your own machine start it three ways — `java Main.java`, `java -cp out Main` and `java -jar app.jar` — and compare what it reports. The output depends on the launch method, so there is no single expected output.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String classpath = System.getProperty("java.class.path");
+            System.out.println("Classpath: " + classpath);
+            System.out.println("Arguments: " + args.length);
+        }
+    }
+  hints:
+    - "A `String` can be asked whether it ends with some text: `classpath.endsWith(\".jar\")` gives `true` or `false`."
+    - "Join the answer to a label inside `println`: `\"Started from a JAR: \" + classpath.endsWith(\".jar\")`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which command runs a program from source without creating a `.class` file?"
+    options:
+      - "`javac Main.java`"
+      - "`java Main`"
+      - "`java Main.java`"
+      - "`java -jar Main.java`"
+    answer: 2
+    explain: "Given a file name ending in `.java`, the launcher compiles it in memory and runs it. `javac` writes class files, `java Main` needs an existing class file, and `-jar` expects an archive."
+  - type: mcq
+    prompt: "A program that only prints text is packaged as an executable JAR. A user double-clicks it and sees nothing. Why?"
+    options:
+      - "Double-clicking deletes the manifest"
+      - "The program ran without a console window, so its output had nowhere to appear"
+      - "JAR files cannot be started by double-click"
+      - "The program needs to be recompiled for that computer"
+    answer: 1
+    explain: "A double-click starts the JVM without a terminal. The program runs and exits, but printed text is not shown anywhere. Run it from a terminal, or wrap it in a script that keeps a window open."
+  - type: mcq
+    prompt: "What is the main purpose of a `run.bat` or `run.sh` file shipped next to a JAR?"
+    options:
+      - "To compile the program each time"
+      - "To hold the full `java` command so that users can start the program without typing it"
+      - "To make the program run faster"
+      - "To convert the JAR into a native program"
+    answer: 1
+    explain: "A launch script is a saved command line: options, the JAR or classpath, and arguments. It does not compile, speed up or convert anything."
+
+related: [first-jar, javac-and-java-commands, jshell-basics, ide-setup]
+references:
+  - { label: "java — the launcher, including source-file mode", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" }
+  - { label: "JEP 330: Launch Single-File Source-Code Programs", url: "https://openjdk.org/jeps/330" }
+  - { label: "JEP 458: Launch Multi-File Source-Code Programs", url: "https://openjdk.org/jeps/458" }
+  - { label: "jpackage — package a self-contained application", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/jpackage.html" }

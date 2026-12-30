@@ -1,0 +1,19 @@
+id: "choosing-a-concurrency-tool"
+title: "Choosing the right concurrency tool"
+summary: "Review the phase by making decisions. Given a problem — a shared counter, a cache, a pipeline, a fan-out of remote calls, a periodic job — pick the tool, justify it, and rule out the alternatives. Includes the questions interviewers ask most often about threads."
+classification: "core"
+difficulty: "advanced"
+minutes: 40
+status: "outline"
+objectives:
+  - "Map common problems to tools: atomic variable, lock, concurrent collection, blocking queue, executor, CompletableFuture, virtual thread."
+  - "Answer the standard comparisons: process and thread, `sleep` and `wait`, synchronized method and block, `Runnable` and `Callable`, deadlock and starvation."
+  - "Review a class for thread safety and name the first thing that would break under load."
+  - "Outline how to diagnose a hung or slow concurrent program from a thread dump."
+prerequisites:
+  - "concurrent-collections"
+  - "completable-future"
+  - "virtual-threads"
+covers:
+  - "n08.multithreading-faqs"
+  - "n09.concurrency-faqs"

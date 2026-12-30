@@ -1,0 +1,503 @@
+id: try-catch
+title: "try and catch"
+summary: "Put risky statements in a `try` block and a handler in `catch`, and trace exactly which statements run when nothing fails, when the exception matches and when it does not."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Write a `try`/`catch` that handles one specific exception type."
+  - "Trace which statements run when no exception occurs, when it is caught and when it is not."
+  - "Explain why execution never returns to the `try` block after a handler runs."
+  - "Explain why a `try` block should contain as little code as possible."
+prerequisites: [throwable-hierarchy]
+covers:
+  - r06.try
+  - r06.catch
+  - n07.try-catch
+  - n07.control-flow-try-catch
+
+why: |
+  Without a handler, the first exception ends the program. One malformed line in a file of ten thousand, one user who types a letter where a number belongs, and everything that was running stops with a stack trace. That is the right default for a bug, and the wrong result for a problem you could have predicted.
+
+  `try` and `catch` let you mark the statements that may fail and say what to do instead when they do: skip the bad record, ask again, use a default, report the problem in words the user understands. The program takes a different path and keeps running.
+
+analogy: |
+  A chef follows a recipe step by step. Next to one risky step the recipe has a note: "if the sauce splits, throw it away and use the jar from the shelf". When the sauce is fine the note is never read. When it splits, the chef stops that part of the recipe at once, follows the note and then carries on with whatever comes **after** the sauce section — not back in the middle of it.
+
+  The sauce section is the `try` block, the note is the `catch` block, and the kind of accident the note covers is the exception type. A note about split sauce is no help when the oven catches fire: a problem no note covers stops the cooking.
+
+explain:
+  beginner: |
+    A `try` statement has two parts.
+
+    - The **`try` block** holds the statements that might fail.
+    - The **`catch` block** names one kind of exception in parentheses and holds the statements to run if that kind of exception happens.
+
+    Three things can happen.
+
+    - **Nothing fails.** Every statement in `try` runs, the `catch` block is skipped, and the program continues after it.
+    - **A statement fails with the named exception.** The rest of the `try` block is abandoned immediately. The `catch` block runs, and then the program continues after it. This is a normal ending: the program has not crashed.
+    - **A statement fails with some other exception.** The `catch` block does not apply. The exception leaves the method as if there were no `try` at all.
+
+    Inside the `catch` block, the variable in the parentheses (often called `e`) refers to the exception object. `e.getMessage()` gives its description.
+  intermediate: |
+    The form is `try { … } catch (SomeException e) { … }`. The braces are required even for a single statement, and a `try` block cannot stand alone: it needs at least one `catch` or a `finally`.
+
+    **Matching.** A `catch (T e)` handles an exception when the thrown object is an instance of `T` — that is, of `T` itself or of any subclass. `catch (RuntimeException e)` therefore also catches `ArithmeticException` and `NumberFormatException`. The type must be `Throwable` or one of its subclasses.
+
+    **What runs.** Suppose a `try` block holds statements 1, 2 and 3, the handler holds statement 4 and statement 5 follows the whole construct.
+
+    - No exception: 1, 2, 3, 5.
+    - Statement 2 throws a matching exception: 1, 4, 5. Statement 3 never runs and control never goes back for it.
+    - Statement 2 throws an exception that does not match: 1, then the method ends abruptly. Neither 4 nor 5 runs.
+    - Statement 4 (inside the handler) throws: the method ends abruptly with that new exception. A handler is not protected by its own `try`.
+    - Statement 5 throws: it is outside the `try`, so the handler has nothing to do with it.
+
+    **Scope.** A variable declared inside the `try` block exists only there. If the handler or later code needs it, declare it before the `try`. The compiler also refuses to let you read a variable after the `try` if it was assigned only inside it, because the assignment may not have happened.
+
+    Because everything after the failing statement is skipped, a long `try` block makes it unclear which statement the handler is really for. Keep it to the statements that can throw the exception you are handling and the statements that depend on them succeeding.
+  advanced: |
+    A `try` block compiles to no instructions of its own. The compiler records the protected range in the method's **exception table**: start and end bytecode offsets, the offset of the handler and the caught type. `javap -c` prints the table below the method. When nothing is thrown, the table is never consulted, so entering and leaving a `try` block costs nothing at run time.
+
+    When an exception is thrown, the JVM searches the current method's table for the first entry whose range contains the failing instruction and whose type matches. If one is found, the operand stack is cleared, the exception reference is pushed and execution jumps to the handler. If none is found, the frame is discarded and the search repeats in the caller. The cost of an exception is in creating it — capturing the stack trace walks every frame — and in this unwinding, not in the `try`.
+
+    Three consequences are worth knowing. A handler belongs to the thread that runs the `try`: an exception thrown in another thread never arrives in it. Catching an exception does not undo anything the `try` block already did; fields written and elements added before the failure stay changed, so a handler that continues must leave the object in a sensible state. And the compiler checks handlers for checked exception types: a `catch` for a checked exception that the `try` block cannot possibly throw is a compile error, while a handler for an unchecked type is always accepted.
+
+walkthrough:
+  title: "Three calls, three paths"
+  intro: "`share` divides 100 among a number of people given as text. It is called with a good value, with text that is not a number, and with zero."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            share("4");
+            share("four");
+            share("0");
+            System.out.println("done");
+        }
+
+        static void share(String text) {
+            System.out.println("start " + text);
+            try {
+                int people = Integer.parseInt(text);
+                System.out.println("each gets " + 100 / people);
+            } catch (NumberFormatException e) {
+                System.out.println("not a number");
+            }
+            System.out.println("end " + text);
+        }
+    }
+  steps:
+    - title: "Code before the try is ordinary code"
+      body: "`share(\"4\")` starts. Line 10 is outside the `try` block and simply runs. The blue box marks the two protected statements; the handler below them covers `NumberFormatException` only."
+      lines: [3, 10]
+      output: "start 4"
+      scene:
+        kind: flow
+        nodes:
+          - { id: before, label: "Before try", sub: "line 10", col: 0, row: 1, tone: green, state: active }
+          - { id: parse, label: "parseInt(text)", sub: "line 12", col: 1, row: 1 }
+          - { id: divide, label: "100 / people", sub: "line 13", col: 2, row: 1 }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 2, row: 2 }
+          - { id: after, label: "After try-catch", sub: "line 17", col: 3.5, row: 1 }
+          - { id: caller, label: "Back to caller", sub: "exception still live", col: 3.5, row: 0 }
+        edges:
+          - { from: before, to: parse }
+          - { from: parse, to: divide }
+          - { from: divide, to: after }
+          - { from: parse, to: handler }
+          - { from: handler, to: after }
+          - { from: divide, to: caller }
+        groups:
+          - { label: "try", nodes: [parse, divide], tone: blue }
+    - title: "No exception: the try runs to its end"
+      body: "`parseInt(\"4\")` returns 4 and `100 / 4` is 25. Both statements in the `try` block complete, exactly as they would without a `try` around them."
+      lines: [12, 13]
+      output: "start 4\neach gets 25"
+      scene:
+        kind: flow
+        nodes:
+          - { id: before, label: "Before try", sub: "line 10", col: 0, row: 1, tone: green, state: done }
+          - { id: parse, label: "parseInt(text)", sub: "line 12", col: 1, row: 1, tone: green, state: done }
+          - { id: divide, label: "100 / people", sub: "line 13", col: 2, row: 1, tone: green, state: active }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 2, row: 2 }
+          - { id: after, label: "After try-catch", sub: "line 17", col: 3.5, row: 1 }
+          - { id: caller, label: "Back to caller", sub: "exception still live", col: 3.5, row: 0 }
+        edges:
+          - { from: before, to: parse, state: done }
+          - { from: parse, to: divide, state: flow }
+          - { from: divide, to: after }
+          - { from: parse, to: handler }
+          - { from: handler, to: after }
+          - { from: divide, to: caller }
+        groups:
+          - { label: "try", nodes: [parse, divide], tone: blue }
+    - title: "The catch block is skipped"
+      body: "Nothing was thrown, so the handler is not executed at all. Control passes from the end of the `try` block straight to line 17."
+      lines: [17]
+      output: "start 4\neach gets 25\nend 4"
+      callout: { kind: insight, text: "A `catch` block is not part of the normal sequence. It runs only when a matching exception arrives." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: before, label: "Before try", sub: "line 10", col: 0, row: 1, tone: green, state: done }
+          - { id: parse, label: "parseInt(text)", sub: "line 12", col: 1, row: 1, tone: green, state: done }
+          - { id: divide, label: "100 / people", sub: "line 13", col: 2, row: 1, tone: green, state: done }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 2, row: 2, state: dim }
+          - { id: after, label: "After try-catch", sub: "line 17", col: 3.5, row: 1, tone: green, state: active }
+          - { id: caller, label: "Back to caller", sub: "exception still live", col: 3.5, row: 0, state: dim }
+        edges:
+          - { from: before, to: parse, state: done }
+          - { from: parse, to: divide, state: done }
+          - { from: divide, to: after, state: flow }
+          - { from: parse, to: handler }
+          - { from: handler, to: after }
+          - { from: divide, to: caller }
+        groups:
+          - { label: "try", nodes: [parse, divide], tone: blue }
+    - title: "Second call: parseInt throws"
+      body: "`share(\"four\")` prints its first line, enters the `try` and calls `parseInt(\"four\")`. The text is not a number, so `parseInt` throws a `NumberFormatException`. The `try` block stops right there: line 13 does not run."
+      lines: [4, 10, 12]
+      output: "start 4\neach gets 25\nend 4\nstart four"
+      scene:
+        kind: flow
+        nodes:
+          - { id: before, label: "Before try", sub: "line 10", col: 0, row: 1, tone: green, state: done }
+          - { id: parse, label: "parseInt(text)", sub: "line 12", col: 1, row: 1, tone: rose, state: error }
+          - { id: divide, label: "100 / people", sub: "line 13", col: 2, row: 1, state: dim }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 2, row: 2 }
+          - { id: after, label: "After try-catch", sub: "line 17", col: 3.5, row: 1 }
+          - { id: caller, label: "Back to caller", sub: "exception still live", col: 3.5, row: 0 }
+        edges:
+          - { from: before, to: parse, state: done }
+          - { from: parse, to: divide }
+          - { from: divide, to: after }
+          - { from: parse, to: handler }
+          - { from: handler, to: after }
+          - { from: divide, to: caller }
+        groups:
+          - { label: "try", nodes: [parse, divide], tone: blue }
+    - title: "The matching handler takes over"
+      body: "The JVM compares the thrown object with the handler's type. A `NumberFormatException` was thrown and the handler names `NumberFormatException`, so control jumps to line 15 with `e` referring to the exception."
+      lines: [14, 15]
+      output: "start 4\neach gets 25\nend 4\nstart four\nnot a number"
+      scene:
+        kind: flow
+        nodes:
+          - { id: before, label: "Before try", sub: "line 10", col: 0, row: 1, tone: green, state: done }
+          - { id: parse, label: "parseInt(text)", sub: "line 12", col: 1, row: 1, tone: rose, state: error }
+          - { id: divide, label: "100 / people", sub: "line 13", col: 2, row: 1, state: dim }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 2, row: 2, tone: amber, state: active }
+          - { id: after, label: "After try-catch", sub: "line 17", col: 3.5, row: 1 }
+          - { id: caller, label: "Back to caller", sub: "exception still live", col: 3.5, row: 0 }
+        edges:
+          - { from: before, to: parse, state: done }
+          - { from: parse, to: divide }
+          - { from: divide, to: after }
+          - { from: parse, to: handler, label: "caught", state: flow }
+          - { from: handler, to: after }
+          - { from: divide, to: caller }
+        groups:
+          - { label: "try", nodes: [parse, divide], tone: blue }
+    - title: "Then on, past the whole construct"
+      body: "When the handler finishes, the exception is over. Execution continues at line 17, after the `try`-`catch`, and `share` returns normally. The skipped line 13 is never revisited."
+      lines: [17]
+      output: "start 4\neach gets 25\nend 4\nstart four\nnot a number\nend four"
+      callout: { kind: insight, text: "Handling an exception does not resume the failed work. It replaces the rest of the `try` block with the handler." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: before, label: "Before try", sub: "line 10", col: 0, row: 1, tone: green, state: done }
+          - { id: parse, label: "parseInt(text)", sub: "line 12", col: 1, row: 1, tone: rose, state: done }
+          - { id: divide, label: "100 / people", sub: "line 13", col: 2, row: 1, state: dim }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 2, row: 2, tone: amber, state: done }
+          - { id: after, label: "After try-catch", sub: "line 17", col: 3.5, row: 1, tone: green, state: active }
+          - { id: caller, label: "Back to caller", sub: "exception still live", col: 3.5, row: 0, state: dim }
+        edges:
+          - { from: before, to: parse, state: done }
+          - { from: parse, to: divide }
+          - { from: divide, to: after }
+          - { from: parse, to: handler, label: "caught", state: done }
+          - { from: handler, to: after, state: flow }
+          - { from: divide, to: caller }
+        groups:
+          - { label: "try", nodes: [parse, divide], tone: blue }
+    - title: "Third call: a different exception"
+      body: "`share(\"0\")` parses without trouble: `people` is 0. Line 13 then divides by zero, and the JVM throws an `ArithmeticException` from inside the `try` block."
+      lines: [5, 10, 12, 13]
+      output: "start 4\neach gets 25\nend 4\nstart four\nnot a number\nend four\nstart 0"
+      scene:
+        kind: flow
+        nodes:
+          - { id: before, label: "Before try", sub: "line 10", col: 0, row: 1, tone: green, state: done }
+          - { id: parse, label: "parseInt(text)", sub: "line 12", col: 1, row: 1, tone: green, state: done }
+          - { id: divide, label: "100 / people", sub: "line 13", col: 2, row: 1, tone: rose, state: error }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 2, row: 2 }
+          - { id: after, label: "After try-catch", sub: "line 17", col: 3.5, row: 1 }
+          - { id: caller, label: "Back to caller", sub: "exception still live", col: 3.5, row: 0 }
+        edges:
+          - { from: before, to: parse, state: done }
+          - { from: parse, to: divide, state: done }
+          - { from: divide, to: after }
+          - { from: parse, to: handler }
+          - { from: handler, to: after }
+          - { from: divide, to: caller }
+        groups:
+          - { label: "try", nodes: [parse, divide], tone: blue }
+    - title: "No handler matches: share ends"
+      body: "An `ArithmeticException` is not a `NumberFormatException`, so the handler does not apply. `share` ends at once without running line 17, and the exception arrives in `main`, which has no handler either. Line 6 never runs; the thread ends and the stack trace is printed to the error stream."
+      lines: [13, 14]
+      output: "start 4\neach gets 25\nend 4\nstart four\nnot a number\nend four\nstart 0"
+      callout: { kind: warn, text: "Being inside a `try` block protects a statement only against the exception types its handlers name." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: before, label: "Before try", sub: "line 10", col: 0, row: 1, tone: green, state: done }
+          - { id: parse, label: "parseInt(text)", sub: "line 12", col: 1, row: 1, tone: green, state: done }
+          - { id: divide, label: "100 / people", sub: "line 13", col: 2, row: 1, tone: rose, state: error }
+          - { id: handler, label: "catch block", sub: "NumberFormatException", col: 2, row: 2, state: dim }
+          - { id: after, label: "After try-catch", sub: "line 17", col: 3.5, row: 1, state: dim }
+          - { id: caller, label: "Back to caller", sub: "exception still live", col: 3.5, row: 0, tone: rose, state: error }
+        edges:
+          - { from: before, to: parse, state: done }
+          - { from: parse, to: divide, state: done }
+          - { from: divide, to: after }
+          - { from: parse, to: handler }
+          - { from: handler, to: after }
+          - { from: divide, to: caller, label: "uncaught", state: error }
+        groups:
+          - { label: "try", nodes: [parse, divide], tone: blue }
+
+examples:
+  - title: "Skip the bad value and keep going"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String[] inputs = {"12", "7x", "30"};
+              int total = 0;
+              for (String input : inputs) {
+                  try {
+                      total += Integer.parseInt(input);
+                  } catch (NumberFormatException e) {
+                      System.out.println("Skipped: " + e.getMessage());
+                  }
+              }
+              System.out.println("Total = " + total);
+          }
+      }
+    notes:
+      - { lines: "6-10", text: "The `try` is inside the loop, so a failure costs one element. With the loop inside the `try`, the first bad value would end the whole loop." }
+      - { lines: "7", text: "If `parseInt` throws, the `+=` never happens: `total` keeps its old value." }
+      - { lines: "9", text: "`getMessage()` returns the description stored in the exception. `parseInt` puts the offending text in it." }
+    output: |
+      Skipped: For input string: "7x"
+      Total = 42
+  - title: "The statements after the failure are skipped"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] stock = {5, 0, 8};
+              try {
+                  System.out.println("A");
+                  System.out.println(100 / stock[1]);
+                  System.out.println("B");
+              } catch (ArithmeticException e) {
+                  System.out.println("C " + e.getMessage());
+              }
+              System.out.println("D");
+          }
+      }
+    notes:
+      - { lines: "6", text: "`stock[1]` is 0. The division throws before `println` is called, so this line prints nothing." }
+      - { lines: "7", text: "Never reached. Once a statement in `try` throws, the remaining ones are abandoned." }
+      - { lines: "11", text: "Runs after the handler: the exception was dealt with, so the program continues normally." }
+    output: |
+      A
+      C / by zero
+      D
+  - title: "A handler for the wrong type does nothing"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  readSlot(5);
+              } catch (ArrayIndexOutOfBoundsException e) {
+                  System.out.println("main caught: " + e.getMessage());
+              }
+          }
+
+          static void readSlot(int index) {
+              int[] slots = {10, 20, 30};
+              try {
+                  System.out.println(slots[index]);
+              } catch (ArithmeticException e) {
+                  System.out.println("readSlot caught it");
+              }
+              System.out.println("readSlot finished");
+          }
+      }
+    notes:
+      - { lines: "13", text: "Index 5 does not exist, so the JVM throws `ArrayIndexOutOfBoundsException`." }
+      - { lines: "14", text: "This handler is for `ArithmeticException`. It does not match, so it is ignored." }
+      - { lines: "17", text: "Not printed: `readSlot` has already ended, with the exception still unhandled." }
+      - { lines: "5", text: "The exception reaches the caller, whose `try` has a handler of the right type." }
+    output: |
+      main caught: Index 5 out of bounds for length 3
+
+useCases:
+  - "Converting text that came from a user, a file or the network into numbers and dates, where bad input is expected."
+  - "Processing a batch of records so that one bad record is reported and skipped instead of ending the run."
+  - "Falling back to a default when an optional setting is missing or malformed."
+  - "Turning a technical failure into a message the user can act on."
+
+mistakes:
+  - title: "An empty catch block"
+    detail: "`catch (NumberFormatException e) { }` makes the failure vanish. The program continues with a value that was never set, and the real problem surfaces later, far from its cause and with no trace of what happened."
+    fix: "Do something in every handler: use a default deliberately, report the problem, or let the exception go by not catching it."
+  - title: "Putting far too much inside one try"
+    detail: "With twenty statements in the block, the handler cannot tell which one failed, and it may catch the same exception type from a statement you never meant it to cover — hiding a bug behind a message meant for bad input."
+    fix: "Wrap only the statements that can throw the exception you are handling, plus the ones that must be skipped when they fail."
+  - title: "Declaring a variable inside try and using it afterwards"
+    detail: "`try { int n = Integer.parseInt(s); } catch (…) { … } System.out.println(n);` does not compile: `n` exists only inside the `try` block."
+    fix: "Declare the variable before the `try` and give it a value on every path, including in the handler."
+  - title: "Expecting the try block to resume"
+    detail: "After the handler runs, the statements that were skipped in the `try` block stay skipped. Code that relies on them having run works with half-finished results."
+    fix: "If the work must be attempted again, put the `try` in a loop. Otherwise make the handler leave things in a complete, valid state."
+
+bestPractices:
+  - "Catch the most specific exception type that describes the failure you can deal with."
+  - "Keep `try` blocks short, and put the `try` inside the loop when each item should succeed or fail on its own."
+  - "Catch an exception only where you can do something useful about it; otherwise let it travel to a caller that can."
+  - "Prevent what you can test for cheaply: check an index or a divisor with `if` instead of catching the exception."
+  - "Include the offending value in whatever you report, so that the message is enough to find the problem."
+
+performance: |
+  A `try` block that completes normally costs nothing: the handler exists only as an entry in the method's exception table. Throwing is what is expensive. Creating an exception records the whole call stack, and finding the handler unwinds frames, which together cost thousands of times more than an `if`. Use exceptions for failures, not for conditions that occur on every other call.
+
+comparison:
+  title: "Which statements run"
+  columns: ["Situation", "Rest of the try block", "catch block", "Code after try-catch"]
+  rows:
+    - ["No exception", "Runs", "Skipped", "Runs"]
+    - ["Exception matches the handler", "Skipped", "Runs", "Runs"]
+    - ["Exception does not match", "Skipped", "Skipped", "Skipped: the method ends"]
+    - ["Exception thrown inside the catch block", "Skipped", "Stops part-way", "Skipped: the method ends"]
+
+interview:
+  - q: "What happens to the remaining statements of a try block after one of them throws?"
+    a: "They are skipped. Control transfers to the first matching handler, and after the handler it continues with the statement following the whole `try` statement. Execution never returns into the `try` block."
+  - q: "What happens if no catch block matches the exception?"
+    a: "The `try` statement completes abruptly with that exception. The current method ends without running the code after the `try`, and the exception propagates to the caller, where the same search for a handler is repeated. If no method on the stack handles it, the thread terminates and the default handler prints the stack trace."
+  - q: "What happens if the catch block itself throws an exception?"
+    a: "The new exception is not handled by the other handlers of the same `try`; they protect only the `try` block. It propagates out of the method like any other exception, and the original exception is lost unless the new one was created with it as its cause."
+  - q: "Does a try block slow the program down?"
+    a: "Not on the normal path. The JVM implements handlers with a per-method exception table that is consulted only when something is thrown. The cost is paid when an exception is created and thrown: capturing the stack trace and unwinding the stack."
+
+exercise:
+  title: "Count the good and the bad readings"
+  prompt: |
+    The program adds up sensor readings that arrive as text. Two of them are not whole numbers, and as written the program stops at the first one.
+
+    Add a `try`/`catch` so that a reading that cannot be parsed is counted in `rejected` and skipped, while every good reading is added to `sum` and counted in `valid`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String[] readings = {"20", "n/a", "26", "", "23"};
+            int sum = 0;
+            int valid = 0;
+            int rejected = 0;
+
+            for (String reading : readings) {
+                // Protect these two statements. A reading that is not a
+                // whole number must be counted in rejected instead.
+                sum += Integer.parseInt(reading);
+                valid++;
+            }
+
+            System.out.println("valid=" + valid + " rejected=" + rejected);
+            System.out.println("average=" + sum / valid);
+        }
+    }
+  expectedOutput: |
+    valid=3 rejected=2
+    average=23
+  hints:
+    - "`Integer.parseInt` throws `NumberFormatException` for `\"n/a\"` and also for the empty string."
+    - "Keep `valid++` inside the `try` block, after the parse: it must be skipped when the parse fails."
+    - "The `try` goes inside the loop, so that one bad reading does not end the loop."
+
+checkpoint:
+  - type: mcq
+    prompt: "A `try` block contains statements S1, S2 and S3. Its handler contains S4, and S5 follows the whole statement. S2 throws an exception that the handler matches. Which statements run?"
+    options:
+      - "S1, S2, S3, S4, S5"
+      - "S1, S4, S3, S5"
+      - "S1, S4, S5"
+      - "S1, S4"
+    answer: 2
+    explain: "S1 completes, S2 throws, and the rest of the `try` block (S3) is abandoned. The handler runs S4 and execution continues after the construct with S5. Control never goes back into the `try` block, so S3 is not run afterwards."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String text = "x1";
+              try {
+                  System.out.print("A ");
+                  int n = Integer.parseInt(text);
+                  System.out.print("B ");
+              } catch (NumberFormatException e) {
+                  System.out.print("C ");
+              }
+              System.out.println("D");
+          }
+      }
+    options:
+      - "A B C D"
+      - "A C D"
+      - "A C"
+      - "A B D"
+    answer: 1
+    explain: "`A` is printed, then `parseInt(\"x1\")` throws, so `B` is skipped. The handler prints `C`, and because the exception was handled the program continues and prints `D`."
+  - type: mcq
+    prompt: "A method's `try` block throws `ArithmeticException`, and its only handler is `catch (NumberFormatException e)`. What happens to the statement that follows the `try`-`catch` in that method?"
+    options:
+      - "It runs, because the exception happened inside a `try` block"
+      - "It runs after the handler has been skipped"
+      - "It does not run: the method ends and the exception goes to the caller"
+      - "The code does not compile, because the handler has the wrong type"
+    answer: 2
+    explain: "A handler applies only to its own type and subclasses. With no match, the `try` statement ends abruptly and takes the method with it. The code compiles: a handler for an unchecked exception type is always allowed."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] data = {4, 2};
+              int count = 0;
+              for (int i = 0; i < 4; i++) {
+                  try {
+                      count += data[i];
+                  } catch (ArrayIndexOutOfBoundsException e) {
+                      count -= 1;
+                  }
+              }
+              System.out.println(count);
+          }
+      }
+    options:
+      - "6"
+      - "4"
+      - "5"
+      - "It stops with an exception"
+    answer: 1
+    explain: "Indexes 0 and 1 add 4 and 2, giving 6. Indexes 2 and 3 throw, and each time the handler subtracts 1, giving 4. The `try` is inside the loop, so the loop carries on after each handled exception."
+
+related: [multiple-catch-blocks, finally-block, reading-stack-traces, exception-propagation]
+references:
+  - { label: "JLS §14.20 — The try statement", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.20" }
+  - { label: "JVMS §2.10 — Exceptions", url: "https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-2.html#jvms-2.10" }
+  - { label: "Catching and handling exceptions — dev.java", url: "https://dev.java/learn/exceptions/catching-handling/" }

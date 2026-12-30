@@ -1,0 +1,16 @@
+id: "jvm-startup-optimization"
+title: "JVM startup and warm-up optimization"
+summary: "A JVM starts by loading thousands of classes and runs slowly until the JIT compiler catches up, which hurts autoscaling and serverless workloads. Reduce both with class data sharing, the JDK's ahead-of-time cache and checkpoint-restore, without giving up the JIT."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Measure startup time and time to peak performance separately."
+  - "Explain what class data sharing and an ahead-of-time cache store and how a training run produces one."
+  - "Describe checkpoint-restore and the constraints it places on open files, sockets and secrets."
+  - "Protect a freshly started instance from full traffic until it is warm."
+prerequisites:
+  - "jvm-production-tuning"
+covers:
+  - "r15.jvm-production-tuning"

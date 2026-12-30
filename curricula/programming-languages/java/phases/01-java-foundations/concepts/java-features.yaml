@@ -1,0 +1,244 @@
+id: java-features
+title: "Java features"
+summary: "The design goals Java set for itself — simple, object-oriented, robust, secure, portable, multithreaded, fast enough — and the concrete mechanism behind each one."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "List the main features Java was designed around and say what each means in practice."
+  - "Name the mechanism that delivers each feature, such as the garbage collector for automatic memory management."
+  - "Explain why Java is called robust and what the compiler and the JVM each check."
+  - "Describe honestly where a feature has limits, such as the cost of portability."
+prerequisites: [what-is-java]
+covers:
+  - r01.java-features
+
+why: |
+  Every language is a set of trade-offs. C gives the programmer total control and makes them responsible for every byte. Scripting languages let you write quickly and find many mistakes only when the program runs. Java's designers chose a different balance, and wrote it down as a list of goals when the language was released.
+
+  That list is still the best short answer to "why would I use Java?", and it is asked in almost every introductory interview. It is worth more than a list of adjectives, though: each word corresponds to something the compiler or the JVM actually does, and knowing the mechanism tells you what you can rely on.
+
+explain:
+  beginner: |
+    Here is what Java promises, in plain words.
+
+    - **Simple.** It leaves out features that cause the most trouble in older languages. You never manage memory by hand, and there is one obvious way to do most things.
+    - **Object-oriented.** Programs are built from objects: small units that hold some data and the actions that go with it.
+    - **Platform independent.** You build your program once and it runs on Windows, macOS and Linux without changes.
+    - **Robust.** Java checks your program hard, both before it runs and while it runs, so that a mistake is reported clearly instead of silently damaging data.
+    - **Secure.** A Java program cannot reach into arbitrary memory, and compiled code is checked before it is run.
+    - **Multithreaded.** A program can do several things at the same time, and the language has built-in support for it.
+    - **High performance.** The JVM turns the busiest parts of your program into fast machine code while it runs.
+  intermediate: |
+    Each feature rests on a specific mechanism.
+
+    - **Simple**: no pointer arithmetic, no manual `free`, no header files, no operator overloading, no multiple inheritance of classes. Memory is reclaimed by the **garbage collector**.
+    - **Object-oriented**: all code lives in classes; encapsulation, inheritance and polymorphism are part of the language. The eight primitive types (`int`, `double` and so on) are the one exception — they are plain values, not objects.
+    - **Platform independent / architecture neutral**: `javac` produces **bytecode** for the JVM, not machine code for one processor.
+    - **Portable**: beyond bytecode, the language itself leaves nothing to the platform. An `int` is 32 bits everywhere and arithmetic gives the same results everywhere.
+    - **Robust**: **static type checking** at compile time; at run time, every array access is bounds-checked, every cast is checked, a missing object gives a `NullPointerException` with a stack trace, and problems are reported through **exceptions** you can handle.
+    - **Secure**: no direct memory access, the **bytecode verifier** checks every class before it runs, and class loaders keep code from different sources apart.
+    - **Multithreaded**: `Thread`, the `synchronized` keyword and a defined memory model are part of the language and library, joined by virtual threads in Java 21.
+    - **Interpreted and high performance**: bytecode starts out interpreted; the **JIT compiler** compiles hot methods to optimised machine code.
+    - **Distributed**: networking is in the standard library, from sockets to an HTTP client.
+    - **Dynamic**: classes are loaded when first needed, and a program can inspect and load classes at run time (reflection).
+  advanced: |
+    The list comes from the white paper Sun published with the first release, and some entries have aged in instructive ways.
+
+    **Interpreted** was literally true in 1996. HotSpot now runs a tiered system: an interpreter that profiles, the quick C1 compiler, then the optimising C2 compiler, which uses the profile to inline calls and remove checks it can prove redundant. Bounds checks and null checks are part of the language guarantee, but the JIT eliminates many of them in hot loops, which is how "robust" and "high performance" coexist.
+
+    **Secure** originally meant running untrusted applets in a sandbox enforced by the Security Manager. That model was abandoned: applets are gone and the Security Manager was permanently disabled in Java 24. What remains, and matters, is **memory safety** — no buffer overruns, no use-after-free, no forged references — which removes the class of bug behind a large share of vulnerabilities in C and C++ programs. The module system's strong encapsulation (Java 9, enforced by default since 16) extends that to the JDK's own internals.
+
+    **Robust** has a cost model. Garbage collection trades manual-memory bugs for pause times and memory overhead; collectors such as G1 (the default), ZGC and Shenandoah make different choices on that trade-off. **Portable** has a cost too: Java exposes the features common to all platforms, and anything platform-specific needs native code through JNI or the Foreign Function & Memory API (final in Java 22).
+
+    **Simple** is relative. The language has grown generics, lambdas, modules and pattern matching. The claim that holds is that Java stays *readable*: there is little hidden behaviour, and what a line does can usually be worked out from the line itself.
+
+examples:
+  - title: "Robust: a bad array index is caught, not ignored"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] scores = {70, 85, 90};
+              try {
+                  System.out.println(scores[3]);
+              } catch (ArrayIndexOutOfBoundsException e) {
+                  System.out.println("Stopped safely: " + e.getMessage());
+              }
+              System.out.println("The program keeps running.");
+          }
+      }
+    notes:
+      - { lines: "3", text: "An array with three slots, numbered 0, 1 and 2." }
+      - { lines: "5", text: "Slot 3 does not exist. In C this would read whatever happens to be in memory next to the array. Java checks the index and throws an exception instead." }
+      - { lines: "6-8", text: "The program handles the problem and carries on. The message says exactly what went wrong." }
+    output: |
+      Stopped safely: Index 3 out of bounds for length 3
+      The program keeps running.
+  - title: "Statically typed: the mistake is found before the program runs"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int quantity = 3;
+              String total = quantity * 2;
+              System.out.println(total);
+          }
+      }
+    notes:
+      - { lines: "4", text: "`quantity * 2` is a number, and `total` was declared to hold text. `javac` reports `incompatible types: int cannot be converted to String` and produces no class file." }
+  - title: "Multithreaded: a second thread of work"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) throws InterruptedException {
+              Thread worker = new Thread(() -> System.out.println("worker: counting stock"));
+              worker.start();
+              worker.join();
+              System.out.println("main: worker has finished");
+          }
+      }
+    notes:
+      - { lines: "3", text: "Describe a piece of work and give it to a new thread. Threads are part of the standard library, not an add-on." }
+      - { lines: "4", text: "`start()` begins running the work alongside `main`." }
+      - { lines: "5", text: "`join()` makes `main` wait until the worker is done. Without it, the two lines could appear in either order." }
+    output: |
+      worker: counting stock
+      main: worker has finished
+  - title: "Automatic memory management: create freely, never free"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String last = "";
+              for (int i = 1; i <= 100000; i++) {
+                  last = "order-" + i;
+              }
+              System.out.println(last);
+          }
+      }
+    notes:
+      - { lines: "4-6", text: "Each pass builds a new piece of text, so the loop creates a hundred thousand objects. As soon as `last` moves on to the next one, the previous one is unreachable and the garbage collector can reclaim it." }
+      - { lines: "7", text: "There is no line that releases memory, and no way to release it wrongly." }
+    output: |
+      order-100000
+
+useCases:
+  - "Large codebases with many contributors, where compile-time checking catches a whole category of mistakes before review."
+  - "Long-running servers, where memory safety and a mature garbage collector keep a process healthy for months."
+  - "Software that must run in mixed environments: developer laptops on macOS or Windows, servers on Linux."
+  - "Highly concurrent services, using threads, the concurrency library and virtual threads."
+
+mistakes:
+  - title: "Reciting the feature list without the mechanism"
+    detail: "Saying that Java is robust and secure says nothing unless you can add why. Interviewers follow up with exactly that question."
+    fix: "Pair each word with its mechanism: robust — type checking, bounds checks, exceptions, garbage collection; portable — bytecode and fixed-size types."
+  - title: "Saying the JVM is platform independent"
+    detail: "Your compiled program is platform independent. The JVM is the opposite: there is a separate JVM build for each operating system and processor, and that is what makes the first statement true."
+    fix: "Say that bytecode is portable and the JVM is platform specific."
+  - title: "Believing garbage collection makes memory leaks impossible"
+    detail: "The collector frees objects that nothing refers to. If a long-lived collection keeps references to objects you no longer need, they are still reachable and are never freed."
+    fix: "Remove entries you no longer need from long-lived collections and caches."
+  - title: "Calling Java slow because it is interpreted"
+    detail: "That described the 1990s. A modern JVM compiles hot code to optimised machine code and, for long-running programs, performs in the same range as ahead-of-time compiled languages. What Java still pays is start-up and warm-up time, and more memory."
+    fix: "Distinguish start-up cost from steady-state speed when you compare."
+
+bestPractices:
+  - "Let the compiler help: fix warnings instead of silencing them, and give things precise types."
+  - "Treat an exception's message and stack trace as a gift. Read them from the top before changing any code."
+  - "Do not fight the garbage collector by reusing objects by hand; short-lived objects are cheap."
+  - "Write to the standard library and the language guarantees, not to one operating system's behaviour."
+
+comparison:
+  title: "Each feature and what delivers it"
+  columns: ["Feature", "What it means for you", "Delivered by"]
+  rows:
+    - ["Simple", "Fewer ways to hurt yourself", "No pointer arithmetic, no manual memory release, garbage collection"]
+    - ["Object-oriented", "Code organised around data and behaviour together", "Classes, interfaces, inheritance, polymorphism"]
+    - ["Platform independent", "Build once, run on any system", "Bytecode plus a JVM for each platform"]
+    - ["Portable", "The same result everywhere", "Fixed-size primitive types and fully specified behaviour"]
+    - ["Robust", "Mistakes surface early and clearly", "Static typing, run-time checks, exceptions"]
+    - ["Secure", "Code cannot corrupt memory", "No raw memory access, bytecode verifier, class loaders"]
+    - ["Multithreaded", "Do several things at once", "Threads, `synchronized`, `java.util.concurrent`, virtual threads"]
+    - ["High performance", "Fast after warm-up", "The JIT compiler and modern garbage collectors"]
+    - ["Dynamic", "Code can be loaded and inspected at run time", "Lazy class loading and reflection"]
+
+interview:
+  - q: "What are the main features of Java?"
+    a: "Simple, object-oriented, platform independent and portable through bytecode and the JVM, robust through static typing, run-time checks and exceptions, secure through memory safety and bytecode verification, multithreaded, high performance through JIT compilation, distributed and dynamic. Automatic memory management by the garbage collector underlies several of them."
+  - q: "Why is Java called robust?"
+    a: "Because errors are detected early and reported precisely. The compiler rejects type errors; at run time the JVM checks array bounds, casts and null references and raises exceptions instead of letting the program corrupt memory; and garbage collection removes dangling-pointer and double-free bugs entirely."
+  - q: "What makes Java secure?"
+    a: "The language has no pointer arithmetic or direct memory access, so buffer overruns and forged references cannot be written. The JVM verifies bytecode before running it, and class loaders separate code from different origins. The old applet sandbox based on the Security Manager is no longer part of that story: it was permanently disabled in Java 24."
+  - q: "Is Java fully object-oriented?"
+    a: "No. The eight primitive types are not objects, and static members belong to a class, not to any object. Wrapper classes such as `Integer` let primitives be used where objects are required."
+  - q: "Java is interpreted, so how can it be high performance?"
+    a: "Bytecode is interpreted only at first. The JVM profiles the running program and its JIT compilers translate frequently executed methods into optimised machine code, using run-time information an ahead-of-time compiler does not have. The cost is start-up and warm-up time."
+
+exercise:
+  title: "Match each promise to its mechanism"
+  prompt: |
+    The program prints four of Java's features, but every mechanism is missing. Replace each `?` with the mechanism that delivers the feature so that the output matches the expected output exactly.
+
+    The four mechanisms are: `bytecode and the JVM`, `the garbage collector`, `the JIT compiler`, `the bytecode verifier`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("Platform independent: ?");
+            System.out.println("No manual memory release: ?");
+            System.out.println("Fast after warm-up: ?");
+            System.out.println("Class files checked before running: ?");
+        }
+    }
+  expectedOutput: |
+    Platform independent: bytecode and the JVM
+    No manual memory release: the garbage collector
+    Fast after warm-up: the JIT compiler
+    Class files checked before running: the bytecode verifier
+  hints:
+    - "Only the text inside the quotation marks needs to change."
+    - "The JIT compiler works while the program runs; the verifier works when a class is loaded."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which mechanism is responsible for Java being platform independent?"
+    options:
+      - "The garbage collector"
+      - "Compilation to bytecode that any platform's JVM can run"
+      - "The `synchronized` keyword"
+      - "Exceptions"
+    answer: 1
+    explain: "The compiler targets the JVM instead of a processor, so one set of class files runs wherever a JVM exists. Garbage collection and exceptions contribute to robustness, not portability."
+  - type: predict
+    prompt: "What happens when this program runs?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] data = {1, 2};
+              System.out.println(data[2]);
+              System.out.println("done");
+          }
+      }
+    options:
+      - "It prints 0 and then done"
+      - "It prints a random number and then done"
+      - "It stops at line 4 with an ArrayIndexOutOfBoundsException and never prints done"
+      - "It does not compile"
+    answer: 2
+    explain: "The array has indexes 0 and 1. Java checks every array access while the program runs and throws an exception for index 2. Nothing catches it here, so the program ends before line 5. It compiles because the compiler does not track the value of the index."
+  - type: mcq
+    prompt: "Which statement about the garbage collector is true?"
+    options:
+      - "It frees an object as soon as the method that created it returns"
+      - "It frees objects that can no longer be reached from the running program"
+      - "It must be called by the programmer after each object is used"
+      - "It guarantees a Java program can never run out of memory"
+    answer: 1
+    explain: "Reachability is the rule: an object nothing refers to can be reclaimed, at a time the JVM chooses. Objects that are still referenced are kept, so a program that holds on to everything can still run out of memory."
+
+related: [what-is-java, java-vs-c-and-cpp, platform-independence, bytecode]
+references:
+  - { label: "The Java Language Environment (design goals white paper)", url: "https://www.oracle.com/java/technologies/language-environment.html" }
+  - { label: "JEP 486: Permanently Disable the Security Manager", url: "https://openjdk.org/jeps/486" }
+  - { label: "The Java Language Specification, Java SE 25", url: "https://docs.oracle.com/javase/specs/jls/se25/html/index.html" }

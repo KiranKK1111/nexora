@@ -1,0 +1,17 @@
+id: "stream-terminal-operations"
+title: "Terminal operations and reduce"
+summary: "End a pipeline with a result: `forEach`, `count`, `min` and `max` with a comparator, `toArray`, `toList`, the matching and finding operations, and `reduce`, the general way to fold a stream into one value."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Choose the terminal operation that fits: a count, an extreme, a match, a first element, a list or an array."
+  - "Sort with `sorted()` and with a comparator before collecting."
+  - "Explain why `min`, `max` and `findFirst` return an `Optional`."
+  - "Write a `reduce` with an identity and an accumulator, and state the requirement that the accumulator be associative."
+  - "Prefer `sum`, `count` or a collector over a hand-written reduction when one exists."
+prerequisites:
+  - "stream-intermediate-operations"
+covers:
+  - "n03.stream-terminal-operations"

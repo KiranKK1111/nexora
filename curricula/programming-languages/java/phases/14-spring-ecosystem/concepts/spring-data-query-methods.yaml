@@ -1,0 +1,16 @@
+id: "spring-data-query-methods"
+title: "Query methods, paging and projections"
+summary: "A method named `findByStatusAndCreatedAtAfter` becomes a query. Learn the derivation rules, write JPQL or native SQL with `@Query` when names get unwieldy, page and sort with `Pageable`, and fetch only the columns you need through projections."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Derive queries from method names and recognise when a name has become too long."
+  - "Write `@Query` methods, including modifying queries."
+  - "Return a `Page` or `Slice` and explain the extra count query."
+  - "Avoid N+1 queries in repositories with fetch joins and `@EntityGraph`."
+prerequisites:
+  - "spring-data-jpa"
+covers:
+  - "r14.spring-data-jpa"

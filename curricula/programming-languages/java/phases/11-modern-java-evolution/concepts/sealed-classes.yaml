@@ -1,0 +1,16 @@
+id: "sealed-classes"
+title: "Sealed classes and interfaces"
+summary: "State exactly which classes may extend a type with `sealed` and `permits`. Final in Java 17 after previews in 15 and 16, sealed hierarchies let the compiler check that a switch covers every case."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Declare a sealed interface with its permitted subtypes and mark each one `final`, `sealed` or `non-sealed`."
+  - "State the rules on where permitted subtypes must be declared."
+  - "Explain how a sealed hierarchy of records models a closed set of alternatives."
+  - "Show how sealing makes a pattern-matching switch exhaustive without `default`."
+prerequisites:
+  - "records-in-depth"
+covers:
+  - "r11.java-17-sealed-classes-and-modern-language-features"

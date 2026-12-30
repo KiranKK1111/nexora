@@ -1,0 +1,17 @@
+id: "jvm-stacks-and-frames"
+title: "JVM stacks and frames"
+summary: "Watch one thread's stack grow and shrink as methods are called and return, and open a frame to find its local variable array, its operand stack and its link to the class's constant pool."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Describe the three parts of a frame and what the bytecode uses each for."
+  - "Trace a short method's bytecode through the local variable array and the operand stack."
+  - "Explain StackOverflowError and the effect of `-Xss`."
+  - "Explain why values in a frame are invisible to other threads."
+prerequisites:
+  - "runtime-data-areas"
+covers:
+  - "r10.stack"
+  - "n22.stack-memory"

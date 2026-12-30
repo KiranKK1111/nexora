@@ -1,0 +1,17 @@
+id: "consumer-and-supplier"
+title: "Consumer and Supplier"
+summary: "Complete the core four: `Consumer<T>` takes a value and returns nothing, `Supplier<T>` takes nothing and returns a value. See them in `forEach`, lazy defaults and factories, with their two-argument and primitive variants."
+classification: "modern"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Write a `Consumer` and chain two with `andThen`."
+  - "Write a `Supplier` and use it to defer an expensive computation."
+  - "Recognise where the JDK expects each: `forEach`, `Optional.orElseGet`, `Stream.generate`, `Collectors.toCollection`."
+  - "Pick among `BiConsumer`, `IntConsumer`, `BooleanSupplier` and their siblings."
+prerequisites:
+  - "function-interface"
+covers:
+  - "r11.consumer"
+  - "r11.supplier"

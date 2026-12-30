@@ -1,0 +1,15 @@
+id: "chain-of-responsibility-pattern"
+title: "Chain of Responsibility pattern"
+summary: "Pass a request along a line of handlers until one deals with it, or let each handler do part of the work and pass it on. Servlet filters, logging handler hierarchies and HTTP client interceptors are all chains."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Implement handlers that either process a request or forward it to the next handler."
+  - "Trace a request through a filter chain on the way in and the response on the way out."
+  - "Explain the risk of a request that falls off the end of the chain unhandled."
+prerequisites:
+  - "command-pattern"
+covers:
+  - "r12.chain-of-responsibility"

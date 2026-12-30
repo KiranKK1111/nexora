@@ -1,0 +1,19 @@
+id: "nio2-path-and-files"
+title: "Path and Files: the NIO.2 file API"
+summary: "Since Java 7 a location is a `Path` and every operation on it is a static method of `Files`. Build, join and normalise paths, then test, create, copy, move and delete files and directories — with exceptions that say what went wrong."
+classification: "core"
+difficulty: "beginner"
+minutes: 30
+status: "outline"
+objectives:
+  - "Create paths with `Path.of` and combine them with `resolve`, `relativize`, `normalize`, `getParent` and `getFileName`."
+  - "Distinguish a relative path from an absolute one and convert with `toAbsolutePath`."
+  - "Use `Files.exists`, `createFile`, `createDirectories`, `copy`, `move` and `delete`, with options such as `REPLACE_EXISTING` and `ATOMIC_MOVE`."
+  - "Read the specific exceptions: `NoSuchFileException`, `FileAlreadyExistsException`, `DirectoryNotEmptyException`, `AccessDeniedException`."
+  - "Explain three things NIO.2 fixed in `java.io.File`."
+prerequisites:
+  - "file-class"
+covers:
+  - "r08.nio2"
+  - "r08.path"
+  - "r08.files"

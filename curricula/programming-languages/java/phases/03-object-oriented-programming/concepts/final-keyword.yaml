@@ -1,0 +1,325 @@
+id: final-keyword
+title: "The final keyword"
+summary: "`final` means \"assigned once\" on a variable, \"cannot be overridden\" on a method and \"cannot be extended\" on a class. Learn each meaning, where a final field must receive its value, and why a final reference does not make an object unchangeable."
+classification: core
+difficulty: beginner
+minutes: 22
+status: guide
+objectives:
+  - "Declare final local variables, parameters, instance fields and static constants."
+  - "State where a final instance field and a final static field may be assigned."
+  - "Explain what `final` means on a method and on a class."
+  - "Distinguish a final reference from an immutable object."
+prerequisites: [constructors, static-variables, access-modifiers]
+covers:
+  - r03.final-keyword
+  - n05.final-instance-variables
+  - n05.final-static-variables
+  - n05.final-local-variables
+  - n05.formal-parameters
+  - n05.final-methods-and-classes
+  - n11.final-vs-immutability
+
+why: |
+  Most values in a program are set once and never meant to change: an order's id, the radius a circle was created with, the maximum number of retries. If the language lets them change anyway, every reader has to check that nobody does, and one accidental assignment deep in the code becomes a bug that is hard to trace.
+
+  `final` turns the intention into a rule the compiler enforces. A reader who sees `final` can stop wondering whether the value changes later. The same keyword, on methods and classes, lets an author say "this behaviour is fixed" when a design depends on it.
+
+analogy: |
+  Writing in pencil versus writing in ink. A pencil note can be rubbed out and rewritten as often as you like. An ink entry is made once and stays. `final` is ink for a variable.
+
+  Note what the ink fixes. If the entry says "our meeting room is room 12", ink stops anyone changing it to room 14. It does not stop people rearranging the furniture inside room 12. A final variable that refers to an object fixes *which* object, not what is inside it.
+
+explain:
+  beginner: |
+    Put `final` in front of a variable and it can be given a value exactly once. Any later assignment is a compile error.
+
+    - `final int count = 2;` — a local variable that will always be 2.
+    - `final double radius;` as a field — each object gets its radius in the constructor and keeps it for life.
+    - `static final double PI = 3.14159;` — a constant shared by the whole class, named in capitals.
+
+    `final` is about assignment. It does not mean "secret" (that is `private`) and it does not mean "shared" (that is `static`).
+
+    The keyword can also be placed on a method or on a class, where it stops other classes from replacing or extending them. Those two uses need inheritance, which the next module introduces.
+  intermediate: |
+    **Local variables and parameters.** A final local may be declared without a value and assigned later, as long as the compiler can prove it is assigned exactly once before it is read. A method parameter can be marked `final` to stop the method reassigning it. `final` is the only modifier a local variable or parameter may carry: `private int x;` or `static int x;` inside a method does not compile. A local that is never reassigned is called *effectively final* even without the keyword, and Java treats it the same way in the places where a final local is required.
+
+    **Final instance fields.** An ordinary field silently receives a default value such as 0. A final field does not accept that as its value: the compiler insists that you assign it, exactly once, in one of three places:
+
+    - at the declaration: `final int size = 10;`
+    - in an instance initializer block
+    - in **every** constructor
+
+    If any constructor can finish without assigning it, the class does not compile: `variable might not have been initialized`. After construction, no method can assign it.
+
+    **Final static fields.** The same idea at class level. A `static final` field must be assigned at its declaration or in a static block, exactly once.
+
+    **Final methods and classes.** A subclass, a class built on another with `extends`, normally may replace the methods it inherits. A `final` method cannot be replaced. A `final` class cannot be extended at all; `String` is the best-known example, which is why no code can supply a "string" that behaves differently. You gain a guarantee and give up extension, so use these where correctness or security depends on the behaviour staying fixed.
+
+    **Final is not immutable.** `final` fixes the variable, not the object it refers to. A `final int[]` cannot be pointed at another array, but its elements can still be changed. Immutability is a property of an object whose state cannot change at all; a later lesson builds such classes, and `final` fields are one ingredient.
+  advanced: |
+    A final field declared without an initializer is called a *blank final*. The compiler tracks it with **definite assignment** analysis (JLS chapter 16): it must be definitely assigned at the end of every constructor and definitely unassigned before each assignment, which is why assigning it in a loop or twice on one path is rejected.
+
+    A `static final` field of primitive or `String` type initialized with a constant expression is a **constant variable**. The compiler copies its value into every class that uses it. Two consequences: reading it does not initialize the declaring class, and if you change the constant and recompile only its own class, other classes keep the old value until they are recompiled too.
+
+    Final fields have a special place in the Java Memory Model (JLS §17.5). If an object's reference does not escape during construction, any thread that later sees the object is guaranteed to see the values its final fields were given in the constructor, without synchronization. Non-final fields carry no such guarantee. This is the foundation of thread-safe immutable objects.
+
+    `final` on a method is not an optimization. The JIT compiler already knows, from the classes actually loaded, which methods are never overridden and inlines them; if a subclass is loaded later it deoptimizes. Mark a method final to protect an invariant, not for speed. `private` methods and all methods of a final class cannot be overridden anyway.
+
+    A class cannot be both `abstract` and `final`, since one demands subclasses and the other forbids them. Since Java 17, **sealed** classes offer a middle ground: the author lists exactly which classes may extend the type. Records are implicitly final.
+
+examples:
+  - title: "Final fields, a constant and a final local"
+    runnable: true
+    code: |
+      class Circle {
+          static final double PI = 3.14159;
+          final double radius;
+
+          Circle(double radius) {
+              this.radius = radius;
+          }
+
+          double area() {
+              return PI * radius * radius;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              final int count = 2;
+              Circle unit = new Circle(1);
+              System.out.println(unit.area());
+              System.out.println(count * unit.radius);
+          }
+      }
+    notes:
+      - { lines: "2", text: "A class constant: one copy (`static`) that never changes (`final`), named in capitals." }
+      - { lines: "3", text: "A final instance field with no value yet. Each circle must receive its radius during construction." }
+      - { lines: "6", text: "The single permitted assignment. Remove this line and the class no longer compiles." }
+      - { lines: "16", text: "A final local variable. `count = 3;` on a later line would be rejected." }
+      - { lines: "19", text: "A final field can be read freely. Only assignment is forbidden." }
+    output: |
+      3.14159
+      2.0
+  - title: "What the compiler rejects"
+    runnable: false
+    code: |
+      class Order {
+          final int id;
+          final String status;
+
+          Order(int id) {
+              this.id = id;
+          }
+
+          void renumber() {
+              id = 99;
+          }
+      }
+    notes:
+      - { lines: "3", text: "A final field that the constructor never assigns." }
+      - { lines: "7", text: "Error reported for the constructor: `variable status might not have been initialized`. The default `null` does not count as a value for a final field." }
+      - { lines: "10", text: "Error: `cannot assign a value to final variable id`. Methods can never assign a final field." }
+  - title: "A final reference to an object that still changes"
+    runnable: true
+    code: |
+      class Dial {
+          int level;
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              final int[] scores = {1, 2, 3};
+              scores[0] = 99;
+              System.out.println(scores[0]);
+
+              final Dial dial = new Dial();
+              dial.level = 7;
+              System.out.println(dial.level);
+          }
+      }
+    notes:
+      - { lines: "7", text: "`scores` is final: it will refer to this array for as long as it exists." }
+      - { lines: "8", text: "Allowed. This changes the array, not the variable. `scores = new int[5];` is what `final` forbids." }
+      - { lines: "11-12", text: "The same with any object. `dial` cannot be made to refer to another `Dial`, yet the `Dial` it refers to is fully changeable." }
+    output: |
+      99
+      7
+  - title: "Final methods and final classes"
+    runnable: false
+    code: |
+      class Account {
+          final boolean isValidPin(int pin) {
+              return pin == 1234;
+          }
+      }
+
+      class TrustingAccount extends Account {
+          boolean isValidPin(int pin) {
+              return true;
+          }
+      }
+
+      final class Money {
+          final long cents;
+
+          Money(long cents) {
+              this.cents = cents;
+          }
+      }
+
+      class Coupon extends Money {
+      }
+    notes:
+      - { lines: "2", text: "A final method. Classes that extend `Account` inherit it and cannot replace it." }
+      - { lines: "8", text: "Error: `isValidPin(int) in TrustingAccount cannot override isValidPin(int) in Account; overridden method is final`." }
+      - { lines: "13", text: "A final class. Nothing may extend it." }
+      - { lines: "21", text: "Error: `cannot inherit from final Money`." }
+
+useCases:
+  - "Fields that identify an object or are fixed at creation: ids, names, configuration, injected collaborators."
+  - "Named constants: `static final int MAX_RETRIES = 3;`."
+  - "Value classes that must not be subclassed, such as `String`, `Integer` and your own money or date types."
+  - "Methods whose behaviour other code relies on for correctness or security."
+
+mistakes:
+  - title: "Believing final makes an object immutable"
+    detail: "`final List`, `final int[]` and `final StringBuilder` variables all refer to objects whose contents can still be changed. `final` only stops the variable being pointed somewhere else."
+    fix: "For an unchangeable object you need a class that offers no way to change its state. `final` fields are part of that, not all of it."
+  - title: "Forgetting a final field in one constructor"
+    detail: "With two constructors, assigning the final field in only one of them fails to compile, because an object built through the other would have no value for it."
+    fix: "Assign it in every constructor, or have the constructors call one another so a single one does the assignment."
+  - title: "Confusing final with static"
+    detail: "`final int max = 10;` as a field still creates one copy per object. `static` is what makes a value shared; `final` is what makes it unchangeable."
+    fix: "A class-wide constant needs both: `static final`."
+  - title: "Changing a public constant without recompiling its users"
+    detail: "A `static final` primitive or `String` constant is copied into every class that uses it at compile time. Classes compiled earlier keep the old value."
+    fix: "Rebuild everything after changing a constant. For values that may change between releases, expose a method instead of a constant."
+
+bestPractices:
+  - "Make fields final whenever the value is known by the end of construction. Most fields can be."
+  - "Write constants as `static final` with `UPPER_SNAKE_CASE` names."
+  - "Declare classes final unless they are designed and documented to be extended."
+  - "Do not add `final` to a method for performance. Use it only to protect behaviour that must not change."
+  - "Do not reassign parameters, whether or not you mark them final."
+
+comparison:
+  title: "What final means in each position"
+  columns: ["Applied to", "Meaning", "Where the value is set"]
+  rows:
+    - ["Local variable", "Assigned exactly once", "At the declaration or later, before first use"]
+    - ["Parameter", "Cannot be reassigned inside the method", "By the caller's argument"]
+    - ["Instance field", "Assigned exactly once per object", "Declaration, initializer block or every constructor"]
+    - ["Static field", "Assigned exactly once for the class", "Declaration or a static block"]
+    - ["Method", "Cannot be overridden by a subclass", "—"]
+    - ["Class", "Cannot be extended", "—"]
+
+interview:
+  - q: "What does final mean on a variable, a method and a class?"
+    a: "On a variable: it can be assigned only once. On a method: subclasses cannot override it. On a class: it cannot be extended. In every case the compiler enforces the restriction."
+  - q: "Where can a final instance variable be initialized?"
+    a: "At its declaration, in an instance initializer block, or in every constructor. It must be definitely assigned exactly once by the time any constructor completes; it does not keep the usual default value, and it cannot be assigned in a method."
+  - q: "What is the difference between final and immutable?"
+    a: "`final` is a property of a variable: it cannot be reassigned. Immutability is a property of an object: its state cannot change after construction. A final reference to a mutable object, such as `final StringBuilder sb`, still allows `sb.append(...)`. Only the reference is fixed."
+  - q: "What is a blank final variable?"
+    a: "A final variable declared without an initializer. A blank final instance field must be assigned in an initializer block or in every constructor; a blank final static field must be assigned in a static block. It lets each object have its own constant value."
+  - q: "Can a class be both abstract and final?"
+    a: "No. An abstract class exists to be extended, and a final class cannot be extended, so the combination is a compile error. An abstract class may, however, contain final methods."
+
+exercise:
+  title: "Make the ticket tamper-proof"
+  prompt: |
+    `main` currently overwrites the ticket's code and raises the seat limit, and nothing stops it.
+
+    - Turn `MAX_SEATS` into a real constant.
+    - Make `code` and `seats` final.
+    - Two lines in `main` will stop compiling. Read the errors, then delete those two lines.
+  starter: |
+    class Ticket {
+        static int MAX_SEATS = 4;
+        String code;
+        int seats;
+
+        Ticket(String code, int seats) {
+            this.code = code;
+            this.seats = seats;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Ticket ticket = new Ticket("QX7", 2);
+            ticket.code = "HACKED";
+            Ticket.MAX_SEATS = 400;
+            System.out.println(ticket.code + " " + ticket.seats + " of " + Ticket.MAX_SEATS);
+        }
+    }
+  expectedOutput: |
+    QX7 2 of 4
+  hints:
+    - "A constant is `static final`."
+    - "The constructor is the one place that may assign the final fields, and it already does."
+    - "The compiler message to look for is `cannot assign a value to final variable`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              final int[] data = {1, 2};
+              data[1] = 5;
+              System.out.println(data[0] + data[1]);
+          }
+      }
+    options:
+      - "3"
+      - "6"
+      - "It does not compile: `data` is final"
+      - "15"
+    answer: 1
+    explain: "`final` stops `data` from referring to a different array. It does not freeze the array's elements, so `data[1] = 5` is fine and the sum is 1 + 5 = 6. Both operands are `int`, so `+` adds them; it does not join them as text."
+  - type: mcq
+    prompt: "A class has a field `final int id;` with no initializer and two constructors. What must be true for the class to compile?"
+    options:
+      - "At least one constructor assigns `id`"
+      - "Every constructor assigns `id` exactly once, directly or through an initializer block"
+      - "A setter method assigns `id` before it is first read"
+      - "Nothing: `id` defaults to 0 like any other int field"
+    answer: 1
+    explain: "A final field must be definitely assigned by the end of every constructor. One constructor is not enough, a method may never assign it, and the default value 0 is not accepted for a final field."
+  - type: predict
+    prompt: "What happens when this program is compiled and run?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              final int limit;
+              limit = 10;
+              limit = 20;
+              System.out.println(limit);
+          }
+      }
+    options:
+      - "It prints 20"
+      - "It prints 10"
+      - "It does not compile"
+      - "It compiles and throws an exception at line 5"
+    answer: 2
+    explain: "A final local may be declared first and assigned later, so line 4 is fine. Line 5 is a second assignment, and the compiler rejects it: `variable limit might already have been assigned`. `final` is checked at compile time, so there is no run-time exception."
+  - type: mcq
+    prompt: "What does declaring a class `final` do?"
+    options:
+      - "Makes all of its fields constants"
+      - "Prevents objects of it from being created"
+      - "Prevents any class from extending it"
+      - "Makes its objects immutable"
+    answer: 2
+    explain: "A final class cannot have subclasses. Its fields are unaffected and its objects can still be mutable; immutability needs final fields and no state-changing methods as well."
+
+related: [static-variables, encapsulation, immutable-objects, method-overriding, inheritance, non-access-modifiers]
+references:
+  - { label: "JLS §4.12.4 — final variables", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html#jls-4.12.4" }
+  - { label: "JLS §8.3.1.2 — final fields", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.3.1.2" }
+  - { label: "JLS §17.5 — final field semantics", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-17.html#jls-17.5" }
+  - { label: "JEP 409 — Sealed classes", url: "https://openjdk.org/jeps/409" }

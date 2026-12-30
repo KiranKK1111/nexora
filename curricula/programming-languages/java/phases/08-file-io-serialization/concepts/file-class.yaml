@@ -1,0 +1,20 @@
+id: "file-class"
+title: "The File class"
+summary: "`java.io.File` holds the name of a file or directory — creating the object touches nothing on disk. Learn its constructors and its methods for testing, creating, listing and deleting, and its weak point: failures are reported as a bare `false`. In new code `Path` and `Files` do this job."
+classification: "legacy"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Build a File from a path, from a parent directory and a child name, or from a parent File."
+  - "Use `exists`, `isFile`, `isDirectory`, `length`, `createNewFile`, `mkdir`, `mkdirs`, `list` and `delete`."
+  - "List only the files or only the directories of a folder."
+  - "Explain why a `false` from `delete` or `mkdir` is a poor error report and what NIO.2 does instead."
+  - "Convert between the two APIs with `File.toPath()` and `Path.toFile()`."
+prerequisites:
+  - "io-architecture"
+covers:
+  - "r08.file"
+  - "n12.file-class"
+  - "n12.file-constructors"
+  - "n12.file-methods"

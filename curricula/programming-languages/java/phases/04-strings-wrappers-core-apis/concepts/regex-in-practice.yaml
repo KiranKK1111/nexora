@@ -1,0 +1,390 @@
+id: regex-in-practice
+title: "Regex in practice: split, replace, validate"
+summary: "Put patterns to work: split text, replace with captured groups, validate identifiers, phone numbers and e-mail addresses, pull every match out of a document — and recognise the patterns that can freeze a server."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: guide
+objectives:
+  - "Split text with `String.split` and `Pattern.split`, and explain how they differ."
+  - "Replace matches using `replaceAll`, group references such as `$1`, and a replacement function."
+  - "Write and test validation patterns for common formats, knowing their limits."
+  - "Extract all matches of a pattern from a larger text."
+  - "Explain catastrophic backtracking and rewrite a pattern to avoid it."
+prerequisites: [regex-syntax]
+covers:
+  - r04.regular-expressions
+  - n14.pattern-split
+  - n14.string-split
+  - n14.regex-validation-exercises
+  - n14.regex-file-exercises
+
+why: |
+  Knowing the syntax is half the skill. The other half is applying it to the four jobs regular expressions are used for every day: cutting text apart, rewriting it, checking that it has the right form, and fishing the interesting pieces out of a larger document.
+
+  Each job has its own methods and its own traps. And one trap is serious enough to have taken down well-known web sites: a pattern that looks harmless can take exponential time on the wrong input. A professional has to be able to spot that shape in a code review.
+
+explain:
+  beginner: |
+    **Splitting.** `text.split(regex)` cuts a string wherever the regex matches and returns the pieces: `"a, b,c".split("\\s*,\\s*")` gives `a`, `b`, `c`.
+
+    **Replacing.** `text.replaceAll(regex, replacement)` swaps every match for the replacement; `replaceFirst` swaps only the first. `"too   many".replaceAll("\\s+", " ")` collapses the run of spaces into one.
+
+    **Validating.** `text.matches(regex)` is `true` when the whole string has the described form: `"2025".matches("\\d{4}")`.
+
+    **Extracting.** A `Matcher` in a `while (matcher.find())` loop visits each match in a longer text; `matcher.group()` is the piece you want.
+
+    When the same pattern is used many times, compile it once: `static final Pattern DIGITS = Pattern.compile("\\d+");`.
+  intermediate: |
+    **Two ways to split.** `String.split(regex)` is called on the **text** and takes the **pattern**. `Pattern.split(text)` is called on a compiled **pattern** and takes the **text**. They behave identically; the second avoids recompiling. Both drop trailing empty strings unless given a negative limit, and a positive limit caps the number of pieces. To split on text that contains regex metacharacters, escape it or wrap it with `Pattern.quote`.
+
+    **Replacement strings have their own syntax.** In the second argument of `replaceAll`, `$1`, `$2`, … insert the text captured by a group, `${name}` inserts a named group, and a backslash escapes. So a literal `$` or `\` in a replacement must be escaped — or wrap the whole replacement in `Matcher.quoteReplacement`. Since Java 9, `matcher.replaceAll(function)` computes each replacement from the match.
+
+    **`replace` is not `replaceAll`.** `replace` treats its first argument as plain text; `replaceAll` treats it as a regex. `"a.b".replaceAll(".", "-")` replaces every character.
+
+    **Validation patterns.** Build them from the parts of the format. A Java-style identifier is a letter, underscore or dollar sign followed by any number of those or digits: `[A-Za-z_$][A-Za-z0-9_$]*`. An Indian mobile number is ten digits beginning with 6 to 9, optionally preceded by `0` or `91`: `(0|91)?[6-9]\d{9}`. A pragmatic e-mail check is "something, an at sign, a host with at least one dot". Always validate with `matches()` — or anchors — so that extra characters cannot hide at either end.
+
+    **Extraction** uses `find()` with a pattern that is *not* anchored, usually with `\b` so that a ten-digit number inside a longer run of digits is not picked up.
+  advanced: |
+    **Catastrophic backtracking.** Java's engine tries alternatives one after another. When a pattern can match the same text in many different ways — typically a repetition nested inside a repetition, as in `(a+)+`, or alternatives that overlap, as in `(a|aa)*` — and the overall match then **fails**, the engine must try every way of dividing the text before giving up. The number of ways doubles with each extra character, so thirty characters can mean a billion attempts. When the input comes from a user, this is a denial-of-service vulnerability known as **ReDoS**.
+
+    Recognise the shape: a quantified group whose content can match the same characters as the group's own repetition, followed by something that can fail. Fixes, in order of preference:
+
+    - rewrite so that each character can be matched in only one way (`a+` instead of `(a+)+`; `[^,]*` instead of `.*` before a comma);
+    - make the inner repetition possessive or atomic so that it cannot be re-divided;
+    - bound the input length before matching;
+    - for untrusted patterns or untrusted input at scale, use an engine with guaranteed linear time, such as RE2/J.
+
+    Newer JDKs detect and short-circuit some simple cases, but no backtracking engine can protect every pattern.
+
+    **Know when not to use a regex.** E-mail addresses, URLs, dates, numbers, HTML, JSON and CSV all have grammars that regular expressions capture only approximately. Use `URI`, `DateTimeFormatter`, `Integer.parseInt`, an HTML or JSON parser. For e-mail, a loose pattern plus a confirmation message is more reliable than any "complete" regex.
+
+    The same matching loop works on text from a file: read the content (or each line) into a string and run `find()` over it; reading and writing files is covered with I/O. `Pattern.asPredicate()` and `asMatchPredicate()` (Java 11) turn a pattern into a test for use with streams, and `splitAsStream` splits lazily.
+
+examples:
+  - title: "Splitting: String.split and Pattern.split"
+    runnable: true
+    code: |
+      import java.util.Arrays;
+      import java.util.regex.Pattern;
+
+      public class Main {
+          private static final Pattern COMMA = Pattern.compile("\\s*,\\s*");
+
+          public static void main(String[] args) {
+              System.out.println(Arrays.toString("2025-01-31".split("-")));
+              System.out.println(Arrays.toString(COMMA.split("tea , coffee,milk")));
+              System.out.println(Arrays.toString("a1b22c".split("\\d+")));
+              System.out.println(Arrays.toString("www.nexora.dev".split("\\.")));
+              System.out.println(Arrays.toString("www.nexora.dev".split(Pattern.quote("."))));
+              System.out.println(Arrays.toString("key=a=b".split("=", 2)));
+          }
+      }
+    notes:
+      - lines: "8"
+        text: 'The text calls `split` and receives the pattern.'
+      - lines: "9"
+        text: 'The compiled pattern calls `split` and receives the text. The pattern swallows the spaces around each comma, so the pieces need no trimming.'
+      - lines: "10"
+        text: 'Any run of digits is a separator.'
+      - lines: "11-12"
+        text: 'A dot must be escaped or quoted; unescaped it would match every character.'
+      - lines: "13"
+        text: 'A limit of 2 splits once and keeps the rest intact.'
+    output: |
+      [2025, 01, 31]
+      [tea, coffee, milk]
+      [a, b, c]
+      [www, nexora, dev]
+      [www, nexora, dev]
+      [key, a=b]
+  - title: "Replacing, with groups and with a function"
+    runnable: true
+    code: |
+      import java.util.regex.Matcher;
+      import java.util.regex.Pattern;
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("2025-01-31".replaceAll("(\\d{4})-(\\d{2})-(\\d{2})", "$3/$2/$1"));
+              System.out.println("a.b.c".replace(".", "-") + " " + "a.b.c".replaceAll(".", "-"));
+              System.out.println("Call 9876543210 now".replaceAll("\\d", "#"));
+              System.out.println("too    many   spaces".replaceAll("\\s+", " "));
+              System.out.println("price: 5".replaceAll("\\d+", Matcher.quoteReplacement("$9.99")));
+
+              Matcher initials = Pattern.compile("\\b[a-z]").matcher("ada lovelace");
+              System.out.println(initials.replaceAll(match -> match.group().toUpperCase()));
+          }
+      }
+    notes:
+      - lines: "6"
+        text: '`$1`, `$2` and `$3` in the replacement stand for the three captured groups, here written back in a different order.'
+      - lines: "7"
+        text: '`replace` is literal; `replaceAll` reads `.` as "any character" and replaces all five.'
+      - lines: "10"
+        text: 'A `$` in a replacement normally starts a group reference. `quoteReplacement` makes the text literal.'
+      - lines: "12-13"
+        text: 'Since Java 9 the replacement can be computed per match. Here the first letter of each word is upper-cased.'
+    output: |
+      31/01/2025
+      a-b-c -----
+      Call ########## now
+      too many spaces
+      price: $9.99
+      Ada Lovelace
+  - title: "Validation patterns"
+    runnable: true
+    code: |
+      import java.util.regex.Pattern;
+
+      public class Main {
+          private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*");
+          private static final Pattern MOBILE = Pattern.compile("(0|91)?[6-9]\\d{9}");
+          private static final Pattern EMAIL =
+                  Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+");
+
+          static boolean valid(Pattern pattern, String text) {
+              return pattern.matcher(text).matches();
+          }
+
+          public static void main(String[] args) {
+              System.out.println(valid(IDENTIFIER, "total_2") + " " + valid(IDENTIFIER, "2total") + " " + valid(IDENTIFIER, "$price"));
+              System.out.println(valid(MOBILE, "9876543210") + " " + valid(MOBILE, "09876543210") + " " + valid(MOBILE, "919876543210"));
+              System.out.println(valid(MOBILE, "5876543210") + " " + valid(MOBILE, "98765"));
+              System.out.println(valid(EMAIL, "asha.rao@nexora.dev") + " " + valid(EMAIL, "asha@mail.nexora.dev"));
+              System.out.println(valid(EMAIL, "asha@nexora") + " " + valid(EMAIL, "@nexora.dev"));
+          }
+      }
+    notes:
+      - lines: "4"
+        text: 'First character: a letter, underscore or dollar sign. Then any number of those or digits. A leading digit is rejected.'
+      - lines: "5"
+        text: 'An optional prefix `0` or `91`, one digit from 6 to 9, then exactly nine more: 10, 11 or 12 digits in all.'
+      - lines: "6-7"
+        text: 'A deliberately simple e-mail shape: a local part, `@`, and a host with at least one dot. It checks form, not existence.'
+      - lines: "10"
+        text: '`matches()` tests the whole string, so no anchors are needed in the patterns.'
+    output: |
+      true false true
+      true true true
+      false false
+      true true
+      false false
+  - title: "Extracting every match from a document"
+    runnable: true
+    code: |
+      import java.util.regex.Matcher;
+      import java.util.regex.Pattern;
+
+      public class Main {
+          private static final Pattern MOBILE = Pattern.compile("\\b[6-9]\\d{9}\\b");
+          private static final Pattern EMAIL =
+                  Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+");
+
+          public static void main(String[] args) {
+              String text = """
+                      Contact asha@nexora.dev or call 9876543210.
+                      Backup: ben.k@mail.example.org, phone 9123456780.
+                      Old number 12345 is no longer used.
+                      """;
+
+              Matcher phones = MOBILE.matcher(text);
+              while (phones.find()) {
+                  System.out.println(phones.group());
+              }
+
+              Matcher emails = EMAIL.matcher(text);
+              while (emails.find()) {
+                  System.out.println(emails.group());
+              }
+          }
+      }
+    notes:
+      - lines: "5"
+        text: 'For searching, the pattern is bounded with `\b` instead of being matched against the whole input.'
+      - lines: "16-19"
+        text: 'One matcher walks the whole text. The five-digit number is skipped because it does not fit the shape.'
+      - lines: "21-24"
+        text: 'The same loop with another pattern. The text could equally have been read from a file.'
+    output: |
+      9876543210
+      9123456780
+      asha@nexora.dev
+      ben.k@mail.example.org
+  - title: "The shape of catastrophic backtracking"
+    runnable: false
+    code: |
+      // Dangerous: a repetition inside a repetition.
+      // "aaaa" can be divided as (aaaa), (aaa)(a), (aa)(aa), (a)(a)(aa), ...
+      Pattern nested = Pattern.compile("(a+)+b");
+
+      // If the input is a long run of 'a' with no 'b' at the end, the engine
+      // must try every division before it can report that there is no match.
+      nested.matcher(longRunOfA).matches();
+
+      // Fix 1: say the same thing without nesting.
+      Pattern flat = Pattern.compile("a+b");
+
+      // Fix 2: make the inner repetition possessive, so it cannot be re-divided.
+      Pattern possessive = Pattern.compile("(a++)+b");
+
+      // Fix 3: never run a complex pattern on input of unbounded length.
+      if (input.length() > 256) {
+          throw new IllegalArgumentException("input too long");
+      }
+    notes:
+      - lines: "3"
+        text: 'The inner `a+` and the outer `+` compete for the same characters. Each extra character doubles the number of ways to split the run.'
+      - lines: "7"
+        text: 'The failing case is the slow one. A matching input returns at once, which is why tests with valid data never notice.'
+      - lines: "10"
+        text: 'Both patterns accept exactly the same strings. This one can match each character in only one way.'
+      - lines: "13"
+        text: 'A possessive quantifier keeps what it took, removing the alternatives the engine would otherwise explore.'
+
+useCases:
+  - "Validating form fields and API parameters before they reach business logic."
+  - "Cleaning data: collapsing whitespace, stripping punctuation, normalising separators."
+  - "Extracting ids, numbers, addresses or timestamps from logs and free text."
+  - "Rewriting text: reformatting dates, masking sensitive digits, renaming in bulk."
+  - "Splitting lines whose separators vary in spacing or kind."
+
+mistakes:
+  - title: "Using replaceAll for literal text"
+    detail: "`path.replaceAll(\".\", \"/\")` turns every character into a slash, and `amount.replaceAll(\"$\", \"USD\")` appends instead of replacing, because `.` and `$` are regex operators."
+    fix: "Use `replace` for literal text. Use `replaceAll` only with a real pattern."
+  - title: "An unescaped $ or backslash in the replacement"
+    detail: "`text.replaceAll(\"X\", \"$5\")` throws `IndexOutOfBoundsException: No group 5`, because `$5` is read as a group reference."
+    fix: "Escape it, or pass the replacement through `Matcher.quoteReplacement`."
+  - title: "Validating with find instead of matches"
+    detail: "`Pattern.compile(\"\\\\d{10}\").matcher(input).find()` accepts `abc9876543210xyz`, since the digits occur somewhere inside."
+    fix: "Use `matches()`, or anchor the pattern with `^` and `$`."
+  - title: "Trying to validate e-mail completely with a regex"
+    detail: "The real address grammar allows quoted parts, comments and international characters. Strict home-made patterns reject valid addresses, and elaborate ones become unreadable and slow."
+    fix: "Check the basic shape, then confirm by sending a message. Use a library validator if you need more."
+  - title: "Nested or overlapping repetition on user input"
+    detail: "Patterns such as `(\\w+\\s?)+$` or `(a|aa)+$` take exponential time on input that almost matches. One request can occupy a CPU core for minutes."
+    fix: "Remove the ambiguity, use possessive quantifiers, and limit input length."
+  - title: "Parsing structured formats with a regex"
+    detail: "HTML, JSON, CSV with quotes and nested brackets are not regular. A pattern that works on the sample breaks on the first unusual document."
+    fix: "Use a parser for the format."
+
+bestPractices:
+  - "Compile patterns once into `private static final Pattern` constants."
+  - "Validate with `matches()`; search with `find()` and word boundaries."
+  - "Use `replace` for text and `replaceAll` for patterns; quote replacements that contain `$` or backslashes."
+  - "Test every validation pattern with strings that should pass **and** strings that should fail, including almost-valid ones."
+  - "Review patterns for a repetition inside a repetition, and bound the length of input they see."
+  - "Prefer a dedicated parser or library when one exists for the format."
+
+performance: |
+  `String.split`, `matches`, `replaceAll` and `replaceFirst` compile their pattern on every call; in a loop, a precompiled `Pattern` is several times faster. `split` on a single ordinary character has a fast path that avoids the regex engine altogether.
+
+  Matching time for a well-formed pattern is close to linear in the input. For an ambiguous pattern on a non-matching input it can be exponential — the difference between microseconds and minutes — so the form of the pattern matters far more than micro-optimisation.
+
+security: |
+  **ReDoS** is the regex-specific risk: attacker-chosen input that triggers catastrophic backtracking in one of your patterns. Defend by keeping patterns unambiguous, limiting input size before matching, and never compiling patterns supplied by users unless you use a linear-time engine.
+
+  Validation by regex is also only a format check. A string that looks like an e-mail address, a file name or a URL can still be malicious; continue to use parameterised queries, output encoding and proper path handling. And when building a pattern from user text, always wrap that text in `Pattern.quote`.
+
+comparison:
+  title: "Split and replace: text method or Pattern method"
+  columns: ["Task", "On String", "On Pattern / Matcher", "Difference"]
+  rows:
+    - ["Split", "`text.split(regex)`", "`pattern.split(text)`", "Who is the receiver; the Pattern form is precompiled"]
+    - ["Replace all", "`text.replaceAll(regex, repl)`", "`pattern.matcher(text).replaceAll(repl)`", "Matcher form also accepts a function (Java 9)"]
+    - ["Replace literally", "`text.replace(target, repl)`", "—", "No regex involved at all"]
+    - ["Whole-string test", "`text.matches(regex)`", "`pattern.matcher(text).matches()`", "String form recompiles each call"]
+    - ["Find all", "—", "`while (matcher.find())` or `matcher.results()`", "Only a Matcher can iterate"]
+
+interview:
+  - q: "What is the difference between String.split and Pattern.split?"
+    a: "They do the same job with the roles reversed. `String.split(regex)` is invoked on the target text and receives the regular expression, compiling it each time. `Pattern.split(text)` is invoked on a compiled pattern and receives the target text. Both remove trailing empty strings unless a negative limit is given."
+  - q: "How do you refer to a captured group in a replacement?"
+    a: "With `$n` for the n-th group or `${name}` for a named group, for example `replaceAll(\"(\\\\d+)-(\\\\d+)\", \"$2-$1\")`. A literal dollar sign or backslash in the replacement must be escaped, most easily with `Matcher.quoteReplacement`."
+  - q: "What is catastrophic backtracking?"
+    a: "Exponential running time in a backtracking regex engine, caused by a pattern that can match the same input in very many ways — typically nested quantifiers like `(a+)+` — when the overall match fails. The engine tries every combination before giving up. With attacker-controlled input it is a denial-of-service vector called ReDoS."
+  - q: "How would you validate a ten-digit mobile number that must start with 6, 7, 8 or 9?"
+    a: "`input.matches(\"[6-9]\\\\d{9}\")`, or a precompiled `Pattern` with `matcher(input).matches()`. Using `matches` ensures there is nothing before or after the ten digits."
+  - q: "When should you not use a regular expression?"
+    a: "When the text is fixed (use `contains`, `startsWith`, `replace`), when a dedicated parser exists (dates, numbers, URLs, JSON, HTML, CSV), or when the grammar is nested and therefore not regular. Regexes are for flat, pattern-shaped text."
+
+exercise:
+  title: "Clean up phone numbers"
+  prompt: |
+    Each entry is a phone number typed with arbitrary spaces and punctuation. For each one, remove every character that is not a digit. If what remains is a ten-digit number starting with 6, 7, 8 or 9, print it; otherwise print `invalid`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String[] entries = {"98765 43210", "(912) 345-6780", "12345", "98-76"};
+
+            for (String entry : entries) {
+                // 1. Strip everything that is not a digit.
+                // 2. Check the shape and print the digits or "invalid".
+            }
+        }
+    }
+  expectedOutput: |
+    9876543210
+    9123456780
+    invalid
+    invalid
+  hints:
+    - "`\\D` matches any character that is not a digit: `entry.replaceAll(\"\\\\D\", \"\")`."
+    - "The shape is `[6-9]\\d{9}`; test it with `matches`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("a,b;c".split("[,;]").length + " " + "x1y2".replaceAll("[0-9]", ""));
+          }
+      }
+    options:
+      - "3 xy"
+      - "1 x1y2"
+      - "2 xy"
+      - "3 x y"
+    answer: 0
+    explain: "The class `[,;]` matches a comma or a semicolon, so the string splits into three parts. Every digit is replaced by the empty string, leaving `xy`."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("2025-01-31".replaceAll("(\\d+)-(\\d+)-(\\d+)", "$2/$3"));
+          }
+      }
+    options:
+      - "01/31"
+      - "2025/01"
+      - "$2/$3"
+      - "2025-01-31"
+    answer: 0
+    explain: "The pattern matches the whole date and captures three groups: `2025`, `01`, `31`. The replacement uses the second and third, so the result is `01/31`."
+  - type: mcq
+    prompt: "Which pattern is at risk of catastrophic backtracking on a long input that does not match?"
+    options:
+      - "`\\d{4}-\\d{2}-\\d{2}`"
+      - "`[a-z]+@[a-z]+\\.com`"
+      - "`(\\w+)*!`"
+      - "`[^,]*,[^,]*`"
+    answer: 2
+    explain: "`(\\w+)*` is a repetition inside a repetition: a run of word characters can be split between the inner and outer loop in exponentially many ways, and all are tried when the final `!` is missing. The other patterns give each character only one way to match."
+  - type: mcq
+    prompt: "What is the result of `\"1.2.3\".replaceAll(\".\", \"-\")`?"
+    options:
+      - "`1-2-3`"
+      - "`-----`"
+      - "`1.2.3`"
+      - "It throws PatternSyntaxException"
+    answer: 1
+    explain: "`replaceAll` interprets `.` as \"any character\", so all five characters are replaced. `replace(\".\", \"-\")` or `replaceAll(\"\\\\.\", \"-\")` would give `1-2-3`."
+
+related: [regex-syntax, regular-expressions, stringtokenizer]
+references:
+  - { label: "Matcher — replaceAll and group references", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/regex/Matcher.html" }
+  - { label: "Pattern.split — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/regex/Pattern.html#split(java.lang.CharSequence)" }
+  - { label: "Regular expression Denial of Service — OWASP", url: "https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS" }

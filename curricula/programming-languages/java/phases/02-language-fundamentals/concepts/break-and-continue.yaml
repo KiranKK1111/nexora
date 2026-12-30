@@ -1,0 +1,513 @@
+id: break-and-continue
+title: "break and continue"
+summary: "Two jumps that steer a loop from the inside: break leaves it, continue skips to its next round. Follow both through a loop, then use labels to steer an outer loop from an inner one."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Trace a loop that contains break and continue and state exactly which statements are skipped."
+  - "Say where continue jumps to in a for, a while and a do-while loop."
+  - "Use a labeled break or continue to leave or advance an outer loop from inside a nested one."
+  - "State where break and continue are allowed and what the compiler reports elsewhere."
+prerequisites: [while-and-do-while-loops, for-loop, switch-statement]
+covers:
+  - r02.break-and-continue
+  - n04.break-statement
+  - n04.continue-statement
+  - n04.labeled-break-continue
+  - n04.do-while-with-continue
+
+why: |
+  A loop condition is checked only at one point of each round. Real loops often discover in the middle of the body that the work is finished — the item being searched for has turned up — or that this particular round has nothing to do — the line is blank, the number is negative.
+
+  Without a way to act on that immediately you end up with flag variables threaded through the condition and the rest of the body wrapped in ever-deeper `if` blocks. `break` and `continue` say it directly: *stop the loop now* and *skip to the next round*.
+
+analogy: |
+  Checking a stack of exam papers. `continue` is putting an unsigned paper aside without marking it and picking up the next one. `break` is the bell ringing: you put your pen down and leave, however many papers remain. A **label** matters when you are marking papers stack by stack: "next stack" and "stop altogether" need to say which loop they mean, because by default they apply only to the paper-by-paper loop you are in.
+
+explain:
+  beginner: |
+    Both statements are a single keyword and a semicolon, almost always inside an `if`.
+
+    - `break;` ends the loop at once. Execution continues with the first statement after the loop.
+    - `continue;` ends only the **current round**. The rest of the body is skipped and the loop carries on with its next round, if the condition still allows one.
+
+    In a `for` loop, `continue` jumps to the **update** section — `i++` still runs — and then the condition is tested. `break` skips the update and the condition altogether.
+
+    You have already met `break` in the classic `switch` statement, where it ends the switch. It is the same statement doing the same job: leave the enclosing construct.
+  intermediate: |
+    **Where `continue` lands** depends on the kind of loop.
+
+    - `for`: the update section, then the condition.
+    - `while`: straight to the condition. If the statement that changes the loop variable sits below the `continue`, it is skipped and the loop may never end.
+    - `do-while`: also to the condition at the **bottom**, not to the top of the body. A `continue` in the final round therefore ends the loop, because the condition is tested and fails.
+
+    **Nearest construct only.** A plain `break` leaves the innermost enclosing loop or switch; a plain `continue` advances the innermost enclosing loop. In nested loops the outer loop keeps running. A `break` inside a `switch` that is inside a loop leaves the switch, not the loop.
+
+    **Labels.** Any statement may be given a label: an identifier and a colon in front of it, as in `outer: for (...)`. `break outer;` leaves the statement labeled `outer`, however deeply nested the `break` is. `continue outer;` abandons the inner loops and starts the next round of the loop labeled `outer`.
+
+    **Where they are legal.**
+
+    - `break` without a label: inside a loop or a `switch`. Elsewhere the compiler reports *break outside switch or loop*.
+    - `break` with a label: inside the labeled statement, which may be any statement, including a plain block.
+    - `continue`, with or without a label: inside a loop, and a label must name a loop. Elsewhere: *continue outside of loop*.
+
+    A statement written directly after a `break` or `continue` in the same block can never run, and the compiler rejects it as an *unreachable statement*.
+  advanced: |
+    Labels are Java's replacement for `goto`, which is reserved as a keyword precisely so that it can never be used. A labeled jump is restricted to *leaving* an enclosing statement or restarting an enclosing loop; it cannot jump into a block or sideways, so the structure of the code remains a tree. Labels live in their own namespace: a label may have the same name as a variable, and its scope is the statement it labels.
+
+    In bytecode all four forms are a plain `goto` to a different address; there is no cost over a condition test. When a jump leaves a `try` block that has a `finally`, the `finally` block runs first, and a `break` or `continue` *inside* a `finally` discards any exception in flight — a reason never to write one there.
+
+    Inside a modern arrow-form `switch` there is no fall-through, so `break` is not needed, and inside a switch *expression* a `break` or `continue` that would jump out of it is a compile-time error: an expression has to produce a value.
+
+    On style: a search loop in its own method can `return` the answer directly, which is clearer than `break` plus a flag and far clearer than a label. Treat a labeled jump as a sign that the inner loops deserve a method of their own. `while (true)` with a `break` in the middle — the "loop and a half" — is legitimate when the exit test naturally falls between reading a value and processing it. Stream pipelines and `forEach` lambdas have no `break` or `continue`; `takeWhile`, `filter` and `findFirst` express the same intent.
+
+walkthrough:
+  title: "One loop, two jumps"
+  intro: "The loop would count from 1 to 6. A continue removes one round's output and a break removes the last rounds entirely."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            for (int i = 1; i <= 6; i++) {
+                if (i == 2) {
+                    continue;
+                }
+                if (i == 4) {
+                    break;
+                }
+                System.out.println(i);
+            }
+            System.out.println("after");
+        }
+    }
+  steps:
+    - title: "A loop with two side exits"
+      body: "The normal cycle is condition, body, update. Two `if` statements in the body add jumps: one back to the update, one out of the loop."
+      lines: [3, 4, 5, 6, 7, 8, 9]
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int i = 1", col: 0, row: 0 }
+          - { id: cond, label: "i <= 6 ?", sub: "condition", col: 1, row: 0 }
+          - { id: exit, label: 'print "after"', sub: "after the loop", col: 2, row: 0 }
+          - { id: is2, label: "i == 2 ?", col: 1, row: 1 }
+          - { id: is4, label: "i == 4 ?", col: 2, row: 1 }
+          - { id: print, label: "println(i)", col: 3, row: 1 }
+          - { id: upd, label: "i++", sub: "update", col: 2, row: 2 }
+        edges:
+          - { from: init, to: cond }
+          - { from: cond, to: is2, label: "true" }
+          - { from: cond, to: exit, label: "false" }
+          - { from: is2, to: is4, label: "no" }
+          - { from: is2, to: upd, label: "continue", dashed: true }
+          - { from: is4, to: print, label: "no" }
+          - { from: is4, to: exit, label: "break", dashed: true }
+          - { from: print, to: upd }
+          - { from: upd, to: cond }
+    - title: "i = 1: an ordinary round"
+      body: "Neither test is true for 1, so the body runs to its end and prints. Then the update makes `i` 2."
+      lines: [10]
+      output: "1"
+      metrics:
+        - { label: "i", value: "1" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int i = 1", col: 0, row: 0, state: done }
+          - { id: cond, label: "i <= 6 ?", sub: "condition", col: 1, row: 0, state: done }
+          - { id: exit, label: 'print "after"', sub: "after the loop", col: 2, row: 0 }
+          - { id: is2, label: "i == 2 ?", col: 1, row: 1, state: done }
+          - { id: is4, label: "i == 4 ?", col: 2, row: 1, state: done }
+          - { id: print, label: "println(i)", col: 3, row: 1, tone: green, state: active }
+          - { id: upd, label: "i++", sub: "update", col: 2, row: 2 }
+        edges:
+          - { from: init, to: cond, state: done }
+          - { from: cond, to: is2, label: "true", state: done }
+          - { from: cond, to: exit, label: "false" }
+          - { from: is2, to: is4, label: "no", state: done }
+          - { from: is2, to: upd, label: "continue", dashed: true }
+          - { from: is4, to: print, label: "no", state: done }
+          - { from: is4, to: exit, label: "break", dashed: true }
+          - { from: print, to: upd, state: flow }
+          - { from: upd, to: cond }
+    - title: "i = 2: continue skips the rest"
+      body: "`i == 2` is true and `continue` runs. The second test and the `println` are skipped for this round. Control goes to the **update**, not to the top of the body."
+      lines: [4, 5]
+      output: "1"
+      callout: { kind: insight, text: "In a for loop, continue still runs the update. That is what keeps the loop moving." }
+      metrics:
+        - { label: "i", value: "2", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int i = 1", col: 0, row: 0, state: done }
+          - { id: cond, label: "i <= 6 ?", sub: "condition", col: 1, row: 0, state: done }
+          - { id: exit, label: 'print "after"', sub: "after the loop", col: 2, row: 0 }
+          - { id: is2, label: "i == 2 ?", col: 1, row: 1, tone: amber, state: active }
+          - { id: is4, label: "i == 4 ?", col: 2, row: 1, state: dim }
+          - { id: print, label: "println(i)", col: 3, row: 1, state: dim }
+          - { id: upd, label: "i++", sub: "update", col: 2, row: 2 }
+        edges:
+          - { from: init, to: cond, state: done }
+          - { from: cond, to: is2, label: "true", state: done }
+          - { from: cond, to: exit, label: "false" }
+          - { from: is2, to: is4, label: "no" }
+          - { from: is2, to: upd, label: "continue", dashed: true, state: flow }
+          - { from: is4, to: print, label: "no" }
+          - { from: is4, to: exit, label: "break", dashed: true }
+          - { from: print, to: upd }
+          - { from: upd, to: cond }
+    - title: "i = 3: back to normal"
+      body: "The update made `i` 3 and the condition passed. A `continue` affects one round only: this round runs in full and prints 3."
+      lines: [10]
+      output: "1\n3"
+      metrics:
+        - { label: "i", value: "3" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int i = 1", col: 0, row: 0, state: done }
+          - { id: cond, label: "i <= 6 ?", sub: "condition", col: 1, row: 0, state: done }
+          - { id: exit, label: 'print "after"', sub: "after the loop", col: 2, row: 0 }
+          - { id: is2, label: "i == 2 ?", col: 1, row: 1, state: done }
+          - { id: is4, label: "i == 4 ?", col: 2, row: 1, state: done }
+          - { id: print, label: "println(i)", col: 3, row: 1, tone: green, state: active }
+          - { id: upd, label: "i++", sub: "update", col: 2, row: 2 }
+        edges:
+          - { from: init, to: cond, state: done }
+          - { from: cond, to: is2, label: "true", state: done }
+          - { from: cond, to: exit, label: "false" }
+          - { from: is2, to: is4, label: "no", state: done }
+          - { from: is2, to: upd, label: "continue", dashed: true }
+          - { from: is4, to: print, label: "no", state: done }
+          - { from: is4, to: exit, label: "break", dashed: true }
+          - { from: print, to: upd, state: flow }
+          - { from: upd, to: cond }
+    - title: "i = 4: break leaves the loop"
+      body: "The first test is false, the second is true, and `break` runs. Control leaves the loop immediately: no `println`, no update, no further condition test."
+      lines: [7, 8]
+      output: "1\n3"
+      callout: { kind: warn, text: "The loop header says `i <= 6`, yet rounds 5 and 6 never happen. To know when a loop ends you must read its body as well as its header." }
+      metrics:
+        - { label: "i", value: "4", tone: rose }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int i = 1", col: 0, row: 0, state: done }
+          - { id: cond, label: "i <= 6 ?", sub: "condition", col: 1, row: 0, state: done }
+          - { id: exit, label: 'print "after"', sub: "after the loop", col: 2, row: 0 }
+          - { id: is2, label: "i == 2 ?", col: 1, row: 1, state: done }
+          - { id: is4, label: "i == 4 ?", col: 2, row: 1, tone: rose, state: active }
+          - { id: print, label: "println(i)", col: 3, row: 1, state: dim }
+          - { id: upd, label: "i++", sub: "update", col: 2, row: 2, state: dim }
+        edges:
+          - { from: init, to: cond, state: done }
+          - { from: cond, to: is2, label: "true", state: done }
+          - { from: cond, to: exit, label: "false" }
+          - { from: is2, to: is4, label: "no", state: done }
+          - { from: is2, to: upd, label: "continue", dashed: true }
+          - { from: is4, to: print, label: "no" }
+          - { from: is4, to: exit, label: "break", dashed: true, state: flow }
+          - { from: print, to: upd }
+          - { from: upd, to: cond }
+    - title: "Execution resumes after the loop"
+      body: "The first statement after the loop's closing brace runs next. The loop variable `i` no longer exists; it stopped at 4."
+      lines: [12]
+      output: "1\n3\nafter"
+      metrics:
+        - { label: "rounds started", value: "4" }
+        - { label: "values printed", value: "2", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: init, label: "int i = 1", col: 0, row: 0, state: done }
+          - { id: cond, label: "i <= 6 ?", sub: "condition", col: 1, row: 0, state: done }
+          - { id: exit, label: 'print "after"', sub: "after the loop", col: 2, row: 0, tone: green, state: active }
+          - { id: is2, label: "i == 2 ?", col: 1, row: 1, state: done }
+          - { id: is4, label: "i == 4 ?", col: 2, row: 1, state: done }
+          - { id: print, label: "println(i)", col: 3, row: 1, state: dim }
+          - { id: upd, label: "i++", sub: "update", col: 2, row: 2, state: dim }
+        edges:
+          - { from: init, to: cond, state: done }
+          - { from: cond, to: is2, label: "true", state: done }
+          - { from: cond, to: exit, label: "false" }
+          - { from: is2, to: is4, label: "no", state: done }
+          - { from: is2, to: upd, label: "continue", dashed: true }
+          - { from: is4, to: print, label: "no" }
+          - { from: is4, to: exit, label: "break", dashed: true, state: done }
+          - { from: print, to: upd }
+          - { from: upd, to: cond }
+
+examples:
+  - title: "A plain break leaves only the inner loop"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              for (int row = 1; row <= 3; row++) {
+                  for (int col = 1; col <= 3; col++) {
+                      if (col == 2) {
+                          break;
+                      }
+                      System.out.println(row + "," + col);
+                  }
+              }
+          }
+      }
+    notes:
+      - { lines: "6", text: "This `break` belongs to the nearest loop, the one over `col`. The outer loop is unaffected and starts its next row." }
+    output: |
+      1,1
+      2,1
+      3,1
+  - title: "A labeled break leaves both loops"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int foundA = 0;
+              int foundB = 0;
+              search:
+              for (int a = 1; a <= 9; a++) {
+                  for (int b = 1; b <= 9; b++) {
+                      if (a * b == 12) {
+                          foundA = a;
+                          foundB = b;
+                          break search;
+                      }
+                  }
+              }
+              System.out.println(foundA + " x " + foundB);
+          }
+      }
+    notes:
+      - { lines: "5", text: "A label: a name and a colon in front of a statement. It labels the outer `for`." }
+      - { lines: "11", text: "`break search;` leaves the statement labeled `search` — both loops at once. With a plain `break` the outer loop would keep going and the answer would be overwritten by the later pairs 3 x 4, 4 x 3 and 6 x 2." }
+    output: |
+      2 x 6
+  - title: "A labeled continue starts the next outer round"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              outer:
+              for (int row = 1; row <= 3; row++) {
+                  for (int col = 1; col <= 3; col++) {
+                      if (col == 2) {
+                          continue outer;
+                      }
+                      if (row == 3) {
+                          break outer;
+                      }
+                      System.out.println(row + "," + col);
+                  }
+              }
+              System.out.println("done");
+          }
+      }
+    notes:
+      - { lines: "7", text: "Abandons the rest of the inner loop and jumps to the outer loop's update, `row++`." }
+      - { lines: "10", text: "In row 3 the very first column triggers this and ends everything." }
+    output: |
+      1,1
+      2,1
+      done
+  - title: "continue in a do-while goes to the condition"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int x = 0;
+              do {
+                  x++;
+                  if (x == 2) {
+                      continue;
+                  }
+                  System.out.println(x);
+              } while (x < 4);
+          }
+      }
+    notes:
+      - { lines: "7", text: "Skips the `println` and jumps to the test on line 10 at the bottom, not back to line 5. With `x` equal to 2 the test passes and another round begins." }
+      - { lines: "5", text: "The change to `x` sits above the `continue`. If it were below, the skipped round would never change `x` and the loop would run forever." }
+    output: |
+      1
+      3
+      4
+  - title: "while (true) with a break in the middle"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int n = 6;
+              int steps = 0;
+              while (true) {
+                  if (n == 1) {
+                      break;
+                  }
+                  n = (n % 2 == 0) ? n / 2 : 3 * n + 1;
+                  steps++;
+              }
+              System.out.println(steps + " steps");
+          }
+      }
+    notes:
+      - { lines: "5", text: "The condition never ends this loop. The only way out is the `break`." }
+      - { lines: "9", text: "Halve an even number; triple an odd one and add 1. Starting from 6: 3, 10, 5, 16, 8, 4, 2, 1." }
+    output: |
+      8 steps
+
+useCases:
+  - "Searching: stop at the first match instead of examining the remaining elements."
+  - "Filtering inside a loop: skip blank lines, comments, invalid records or values that need no processing."
+  - "Loops whose exit test belongs in the middle: read a value, stop if it is the end marker, otherwise process it."
+  - "Scanning a grid for the first cell that satisfies a condition and stopping both loops."
+
+mistakes:
+  - title: "continue before the update in a while loop"
+    detail: "In `while (i < 5) { if (i == 2) { continue; } i++; }` the `continue` jumps to the condition with `i` still 2, and it stays 2 for ever. The same loop written with `for` would be fine, because `continue` runs the update section."
+    fix: "Change the loop variable before any `continue`, or use a `for` loop."
+  - title: "Expecting break to leave every loop"
+    detail: "A plain `break` ends only the innermost loop. The outer loop simply starts its next round and the inner loop begins again."
+    fix: "Use a labeled break, or move the nested loops into a method and `return`."
+  - title: "break inside a switch inside a loop"
+    detail: "The `break` ends the `switch`. The loop carries on, although the intention was to stop it."
+    fix: "Label the loop and use `break label;`, use an arrow-form switch, or set a flag the loop condition checks."
+  - title: "Code after the jump"
+    detail: "A statement placed directly after `break;` or `continue;` in the same block does not compile: the compiler reports an unreachable statement."
+    fix: "Put the jump last in its block."
+  - title: "Labelling the wrong statement"
+    detail: "`continue label;` requires the label to be on a loop. A label on a block, or on the statement before the loop, is a compile-time error."
+    fix: "Write the label on the line directly above the loop it names."
+
+bestPractices:
+  - "Put exit and skip tests at the top of the body, so the reader meets the special cases first and the main work is not indented."
+  - "Prefer a loop condition that tells the truth. Reserve `break` for exits that cannot be expressed there."
+  - "Keep to one or two jumps per loop. More than that usually means the body should be a method."
+  - "Extract nested search loops into a method and `return` the result instead of using a label."
+  - "When a label is the clearest choice, name it for the loop's purpose: `rows`, `search`, `nextCandidate`."
+
+comparison:
+  title: "break and continue"
+  columns: ["Aspect", "break", "continue"]
+  rows:
+    - ["Effect", "Ends the whole loop or switch", "Ends the current round only"]
+    - ["Next thing to run", "The statement after the loop", "for: the update, then the condition. while / do-while: the condition"]
+    - ["Allowed in", "Loops, switch, and (with a label) any labeled statement", "Loops only"]
+    - ["With a label", "Leaves the labeled statement", "Starts the next round of the labeled loop"]
+    - ["Typical use", "The answer is found; stop", "This item does not apply; next"]
+
+interview:
+  - q: "What is the difference between break and continue?"
+    a: "`break` terminates the innermost enclosing loop or switch and execution resumes after it. `continue` terminates only the current iteration: in a `for` loop control goes to the update expression and then the condition, in `while` and `do-while` loops it goes directly to the condition."
+  - q: "How do you exit from nested loops in Java?"
+    a: "Put a label on the outer loop and use `break label;`. Alternatives are a boolean flag tested by both loop conditions, or — usually the cleanest — moving the loops into a method and using `return`."
+  - q: "Where does continue jump to in a do-while loop?"
+    a: "To the condition at the bottom of the loop, not to the first statement of the body. If the condition is then false the loop ends, so a `continue` in what turns out to be the last iteration finishes the loop."
+  - q: "Does Java have goto?"
+    a: "`goto` is a reserved keyword with no meaning; it cannot be used. Labeled `break` and `continue` cover the legitimate uses — leaving or restarting an enclosing statement — without permitting arbitrary jumps."
+  - q: "Can break be used outside a loop or switch?"
+    a: "Only in its labeled form, inside the labeled statement, which may be an ordinary block. An unlabeled `break` anywhere else is a compile-time error, as is any `continue` outside a loop."
+
+exercise:
+  title: "Skip some, stop early"
+  prompt: |
+    The loop counts `n` from 1 to 100. Complete the body so that it:
+
+    - skips every multiple of 3 without adding it;
+    - adds every other `n` to `total`;
+    - as soon as `total` is greater than 20, prints one line in the format shown and stops the loop.
+
+    Use one `continue` and one `break`.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int total = 0;
+            for (int n = 1; n <= 100; n++) {
+                // 1. skip multiples of 3
+                // 2. add n to total
+                // 3. when total is greater than 20: print "Stopped at <n>, total <total>" and stop
+            }
+        }
+    }
+  expectedOutput: |
+    Stopped at 8, total 27
+  hints:
+    - "`n % 3 == 0` is true for multiples of 3."
+    - "The `continue` test must come before the line that adds to `total`."
+    - "The running totals are 1, 3, 7, 12, 19, 27."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int n = 0;
+              do {
+                  n += 2;
+                  if (n == 4) {
+                      continue;
+                  }
+                  System.out.print(n + " ");
+              } while (n < 4);
+          }
+      }
+    options:
+      - "2"
+      - "2 4"
+      - "2 6"
+      - "It never stops"
+    answer: 0
+    explain: "The first round prints 2 and the test `2 < 4` passes. In the second round `n` becomes 4 and `continue` jumps to the condition at the bottom: `4 < 4` is false, so the loop ends without printing again. If `continue` went to the top of the body, `n` would become 6 and be printed — it does not."
+  - type: predict
+    prompt: "What does this print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int count = 0;
+              outer:
+              for (int i = 0; i < 3; i++) {
+                  for (int j = 0; j < 3; j++) {
+                      if (j == 1) {
+                          continue outer;
+                      }
+                      count++;
+                  }
+              }
+              System.out.println(count);
+          }
+      }
+    options:
+      - "3"
+      - "6"
+      - "9"
+      - "1"
+    answer: 0
+    explain: "For each `i`, the inner loop counts once with `j` equal to 0, then `continue outer` abandons the inner loop and moves to the next `i`. Three outer rounds, one count each. A plain `continue` would skip only `j == 1` and give 6."
+  - type: mcq
+    prompt: "A `for` loop contains a `switch`, and one case of the switch executes a plain `break;`. What ends?"
+    options:
+      - "The loop"
+      - "The switch only; the loop continues"
+      - "Both the switch and the loop"
+      - "Nothing: it is a compile-time error"
+    answer: 1
+    explain: "An unlabeled `break` leaves the innermost enclosing switch or loop, and here that is the switch. The loop goes on to its next round. To end the loop from there you need a labeled break."
+  - type: mcq
+    prompt: "Inside a `for (int i = 0; i < 10; i++)` loop, what runs immediately after `continue;`?"
+    options:
+      - "The first statement of the body"
+      - "The condition `i < 10`"
+      - "The update `i++`"
+      - "The statement after the loop"
+    answer: 2
+    explain: "In a `for` loop `continue` jumps to the update section; the condition is tested after that. This is the difference from a `while` loop, where `continue` goes straight to the condition and any increment in the body is skipped."
+
+related: [for-loop, while-and-do-while-loops, switch-statement, search-swap-and-reverse, pattern-programming]
+references:
+  - { label: "JLS §14.15 — The break statement", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.15" }
+  - { label: "JLS §14.16 — The continue statement", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.16" }
+  - { label: "JLS §14.7 — Labeled statements", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.7" }
+  - { label: "Control flow statements — dev.java", url: "https://dev.java/learn/language-basics/controlling-flow/" }

@@ -1,0 +1,16 @@
+id: "spring-java-configuration"
+title: "Java configuration"
+summary: "Declare beans you cannot annotate, such as a third-party client, with `@Bean` methods in a `@Configuration` class. Compose configurations with `@Import`, switch beans on with conditions and profiles, and recognise the XML configuration that older projects still carry."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Write a `@Configuration` class whose `@Bean` methods depend on other beans."
+  - "Explain why calling one `@Bean` method from another returns the shared instance."
+  - "Activate beans per environment with `@Profile` and per condition with `@Conditional`."
+  - "Read a legacy XML bean definition and state its Java equivalent."
+prerequisites:
+  - "spring-bean-lifecycle"
+covers:
+  - "r14.configuration"

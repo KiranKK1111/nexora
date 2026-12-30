@@ -1,0 +1,354 @@
+id: compile-and-run
+title: "How a Java program runs"
+summary: "Follow one small program from the text you type, through the compiler, into bytecode and through the JVM until a line appears on the screen."
+classification: core
+difficulty: beginner
+minutes: 15
+status: interactive
+objectives:
+  - "Name the two commands that turn source code into a running program, and what each produces."
+  - "Explain what bytecode is and why it is not tied to one operating system."
+  - "Tell a compile-time error from a run-time error."
+prerequisites: []
+covers:
+  - r01.compilation
+  - r01.execution
+
+why: |
+  A computer's processor only understands its own machine instructions, and those differ between an Intel laptop, an Apple-silicon Mac and a phone. If Java compiled straight to machine instructions you would need a different build for every kind of machine.
+
+  Java splits the job in two. The compiler translates your code once, into a compact in-between form called **bytecode**. A program called the **Java Virtual Machine (JVM)** then runs that bytecode on whatever machine it is installed on. Almost everything you learn later — the classpath, class loading, garbage collection, performance tuning — is a detail of one of these two stages, so it pays to see them clearly now.
+
+analogy: |
+  Think of a recipe written in English that has to be cooked in kitchens around the world. Translating it separately for every country is slow and error-prone. Instead you translate it once into a simple, precise set of kitchen symbols. Every kitchen has a local cook who reads those symbols and does the work with the equipment that kitchen has.
+
+  Your `.java` file is the English recipe, `javac` is the translator, the `.class` file is the page of symbols, and the JVM is the local cook.
+
+explain:
+  beginner: |
+    Running a Java program takes two steps.
+
+    - **Compile.** `javac Main.java` reads your source file, checks it for mistakes and writes a new file, `Main.class`.
+    - **Run.** `java Main` starts the JVM, which loads `Main.class` and carries out its instructions, starting at the `main` method.
+
+    If the compiler finds a mistake it stops and tells you the line — no `.class` file is written, so there is nothing to run. Fix the line and compile again.
+  intermediate: |
+    `javac` produces one `.class` file **per class**, not per source file. A source file that declares three classes compiles to three class files.
+
+    Notice the asymmetry in the commands: `javac` takes a **file name** (`Main.java`), while `java` takes a **class name** (`Main`, no extension). The JVM finds the class by searching the **classpath**, which defaults to the current directory.
+
+    Two kinds of failure follow from the two stages. A **compile-time error** (a missing semicolon, an unknown variable, a type mismatch) is found by `javac` before anything runs. A **run-time error** (dividing by zero, using an array index that does not exist) happens while the JVM is executing a program that compiled successfully.
+
+    Since Java 11 you can also write `java Main.java`. The launcher compiles the file in memory and runs it straight away — handy for small programs, but the same two stages still happen.
+  advanced: |
+    A class file is a precisely specified binary format. It begins with the magic number `0xCAFEBABE`, then a version (major version 65 for Java 21, 69 for Java 25), a **constant pool** holding every name, string and number the class refers to, and then the fields and methods with their bytecode. `javap -c Main` prints it in readable form.
+
+    The JVM does not simply interpret bytecode forever. HotSpot starts by interpreting, counts how often each method and loop runs, and hands the hot ones to its **just-in-time (JIT) compilers**: C1 produces machine code quickly, C2 later replaces it with heavily optimised code. This is why a Java program gets faster as it warms up, and why benchmarks must run long enough to measure compiled code.
+
+    Before any method runs, the **bytecode verifier** proves the class is well formed: jumps land inside the method, the operand stack never underflows, types are used consistently. This is a security boundary — it is why bytecode from an untrusted source cannot forge a pointer.
+
+    Two launch-time conveniences build on this: source-file mode extended to multi-file programs in Java 22, and ahead-of-time class loading and linking (Java 24) which caches the loaded, linked classes from a training run to shorten start-up.
+
+walkthrough:
+  title: "From source file to output"
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("Hello, Nexora!");
+        }
+    }
+  steps:
+    - title: "You write source code"
+      body: "Everything starts as plain text in a file called `Main.java`. It is written for people to read; the processor cannot run it."
+      lines: [1, 2, 3, 4, 5]
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: active }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1 }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1 }
+          - { id: loader, label: "Class loader", col: 3, row: 0 }
+          - { id: verify, label: "Verifier", col: 3, row: 1 }
+          - { id: engine, label: "Execution engine", sub: "interpreter + JIT", col: 3, row: 2 }
+          - { id: cpu, label: "Your processor", sub: "machine code", col: 4, row: 2 }
+        edges:
+          - { from: src, to: javac }
+          - { from: javac, to: cls }
+          - { from: cls, to: loader }
+          - { from: loader, to: verify }
+          - { from: verify, to: engine }
+          - { from: engine, to: cpu }
+        groups:
+          - { label: "JVM", nodes: [loader, verify, engine], tone: violet }
+    - title: "javac checks every line"
+      body: "`javac Main.java` reads the file and checks it against the rules of the language: every name must be declared, every type must fit, every statement must be complete. One mistake and it stops with an error message."
+      lines: [1, 2, 3, 4, 5]
+      callout: { kind: insight, text: "Errors caught here cost you seconds. The same mistake found while the program is running in production costs far more — which is why Java checks so much up front." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: done }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1, tone: amber, state: active }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1 }
+          - { id: loader, label: "Class loader", col: 3, row: 0 }
+          - { id: verify, label: "Verifier", col: 3, row: 1 }
+          - { id: engine, label: "Execution engine", sub: "interpreter + JIT", col: 3, row: 2 }
+          - { id: cpu, label: "Your processor", sub: "machine code", col: 4, row: 2 }
+        edges:
+          - { from: src, to: javac, state: flow }
+          - { from: javac, to: cls }
+          - { from: cls, to: loader }
+          - { from: loader, to: verify }
+          - { from: verify, to: engine }
+          - { from: engine, to: cpu }
+        groups:
+          - { label: "JVM", nodes: [loader, verify, engine], tone: violet }
+    - title: "Bytecode comes out"
+      body: "The compiler writes `Main.class`. It contains **bytecode**: compact instructions for an imaginary machine, the JVM. It is not machine code for your processor, so the same file works on Windows, Linux and macOS."
+      metrics:
+        - { label: "Files on disk", value: "Main.java, Main.class" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: done }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1, tone: amber, state: done }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1, tone: cyan, state: active }
+          - { id: loader, label: "Class loader", col: 3, row: 0 }
+          - { id: verify, label: "Verifier", col: 3, row: 1 }
+          - { id: engine, label: "Execution engine", sub: "interpreter + JIT", col: 3, row: 2 }
+          - { id: cpu, label: "Your processor", sub: "machine code", col: 4, row: 2 }
+        edges:
+          - { from: src, to: javac, state: done }
+          - { from: javac, to: cls, state: flow }
+          - { from: cls, to: loader }
+          - { from: loader, to: verify }
+          - { from: verify, to: engine }
+          - { from: engine, to: cpu }
+        groups:
+          - { label: "JVM", nodes: [loader, verify, engine], tone: violet }
+    - title: "java Main starts a JVM"
+      body: "`java Main` starts a new JVM process and asks it for the class named `Main`. The **class loader** finds `Main.class` on the classpath and reads it into memory."
+      callout: { kind: tip, text: "`java` takes a class name, not a file name. `java Main.class` fails with “Could not find or load main class”." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1, tone: amber, state: dim }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1, tone: cyan, state: done }
+          - { id: loader, label: "Class loader", col: 3, row: 0, tone: violet, state: active }
+          - { id: verify, label: "Verifier", col: 3, row: 1 }
+          - { id: engine, label: "Execution engine", sub: "interpreter + JIT", col: 3, row: 2 }
+          - { id: cpu, label: "Your processor", sub: "machine code", col: 4, row: 2 }
+        edges:
+          - { from: src, to: javac, state: done }
+          - { from: javac, to: cls, state: done }
+          - { from: cls, to: loader, state: flow }
+          - { from: loader, to: verify }
+          - { from: verify, to: engine }
+          - { from: engine, to: cpu }
+        groups:
+          - { label: "JVM", nodes: [loader, verify, engine], tone: violet }
+    - title: "The verifier checks the bytecode"
+      body: "Before running anything, the JVM proves the bytecode is safe: no jumps to nowhere, no value used as the wrong type. A class file that was damaged or tampered with is rejected here."
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1, tone: amber, state: dim }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1, tone: cyan, state: done }
+          - { id: loader, label: "Class loader", col: 3, row: 0, tone: violet, state: done }
+          - { id: verify, label: "Verifier", col: 3, row: 1, tone: violet, state: active }
+          - { id: engine, label: "Execution engine", sub: "interpreter + JIT", col: 3, row: 2 }
+          - { id: cpu, label: "Your processor", sub: "machine code", col: 4, row: 2 }
+        edges:
+          - { from: src, to: javac, state: done }
+          - { from: javac, to: cls, state: done }
+          - { from: cls, to: loader, state: done }
+          - { from: loader, to: verify, state: flow }
+          - { from: verify, to: engine }
+          - { from: engine, to: cpu }
+        groups:
+          - { label: "JVM", nodes: [loader, verify, engine], tone: violet }
+    - title: "The engine runs main"
+      body: "The execution engine looks for `public static void main(String[] args)` and starts carrying out its bytecode one instruction at a time. Line 3 asks the system to print, and the text appears."
+      lines: [2, 3]
+      output: "Hello, Nexora!"
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1, tone: amber, state: dim }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1, tone: cyan, state: done }
+          - { id: loader, label: "Class loader", col: 3, row: 0, tone: violet, state: done }
+          - { id: verify, label: "Verifier", col: 3, row: 1, tone: violet, state: done }
+          - { id: engine, label: "Execution engine", sub: "interpreter + JIT", col: 3, row: 2, tone: green, state: active }
+          - { id: cpu, label: "Your processor", sub: "machine code", col: 4, row: 2 }
+        edges:
+          - { from: src, to: javac, state: done }
+          - { from: javac, to: cls, state: done }
+          - { from: cls, to: loader, state: done }
+          - { from: loader, to: verify, state: done }
+          - { from: verify, to: engine, state: flow }
+          - { from: engine, to: cpu, state: active }
+        groups:
+          - { label: "JVM", nodes: [loader, verify, engine], tone: violet }
+    - title: "Hot code becomes machine code"
+      body: "This program ends at once, but in a long-running one the JVM notices which methods run most and compiles them to real machine code for your processor while the program is running. That is the **JIT** (just-in-time) compiler."
+      output: "Hello, Nexora!"
+      callout: { kind: insight, text: "Compile once to bytecode, then let each machine's JVM produce its own machine code. That is how “write once, run anywhere” is actually delivered." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "Main.java", sub: "source code", col: 0, row: 1, tone: blue, state: dim }
+          - { id: javac, label: "javac", sub: "compiler", col: 1, row: 1, tone: amber, state: dim }
+          - { id: cls, label: "Main.class", sub: "bytecode", col: 2, row: 1, tone: cyan, state: done }
+          - { id: loader, label: "Class loader", col: 3, row: 0, tone: violet, state: done }
+          - { id: verify, label: "Verifier", col: 3, row: 1, tone: violet, state: done }
+          - { id: engine, label: "Execution engine", sub: "interpreter + JIT", col: 3, row: 2, tone: green, state: done }
+          - { id: cpu, label: "Your processor", sub: "machine code", col: 4, row: 2, tone: green, state: active }
+        edges:
+          - { from: src, to: javac, state: done }
+          - { from: javac, to: cls, state: done }
+          - { from: cls, to: loader, state: done }
+          - { from: loader, to: verify, state: done }
+          - { from: verify, to: engine, state: done }
+          - { from: engine, to: cpu, state: flow }
+        groups:
+          - { label: "JVM", nodes: [loader, verify, engine], tone: violet }
+
+examples:
+  - title: "The smallest complete program"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("Hello, Nexora!");
+          }
+      }
+    notes:
+      - { lines: "1", text: "A class named `Main`. A public class must live in a file with the same name: `Main.java`." }
+      - { lines: "2", text: "The entry point. The JVM looks for exactly this method when you run `java Main`." }
+      - { lines: "3", text: "One statement: print a line of text. Statements end with a semicolon." }
+    output: |
+      Hello, Nexora!
+  - title: "What a compile-time error looks like"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("Hello, Nexora!")
+          }
+      }
+    notes:
+      - { lines: "3", text: "The semicolon is missing. `javac` reports `Main.java:3: error: ';' expected` and writes no class file, so there is nothing to run." }
+
+useCases:
+  - "Reading a build failure: is it `javac` rejecting the code, or the program failing while it runs?"
+  - "Shipping software: you distribute class files (usually packed in a JAR), and each machine's JVM runs them."
+  - "Understanding warm-up: why a service is slower for its first few seconds after starting."
+
+mistakes:
+  - title: "Running the file name instead of the class name"
+    detail: "`java Main.class` makes the JVM look for a class called `Main.class`, which does not exist."
+    fix: "Use `java Main`. Only `javac` takes a file name."
+  - title: "Editing the source and forgetting to recompile"
+    detail: "The JVM runs `Main.class`. If you change `Main.java` and run `java Main` again, you are still running the old bytecode."
+    fix: "Recompile after every change, or let an IDE or build tool do it for you."
+  - title: "File name does not match the public class"
+    detail: "A file `Hello.java` containing `public class Main` fails to compile: a public class must be declared in a file of the same name."
+    fix: "Rename the file or the class so they match exactly, including upper and lower case."
+
+bestPractices:
+  - "Read the first compiler error first. Later errors are often only consequences of it."
+  - "Keep one public class per file, named after the file."
+  - "Use the same JDK version to compile and to run while you are learning; mismatches cause confusing `UnsupportedClassVersionError`s."
+
+performance: |
+  Starting a JVM costs time (tens of milliseconds for a small program) and a freshly started program runs interpreted, so it is slowest at the beginning. Long-running programs earn that back many times over once the JIT has compiled the hot paths. Start-up-sensitive tools reduce the cost with class-data sharing, ahead-of-time caches or a native image.
+
+security: |
+  The verifier is the reason bytecode cannot corrupt memory: it rejects any class that would break the type system. It does not make untrusted code safe to run, though — a verified program can still delete files or open network connections. Untrusted code needs an isolated environment, which is exactly what the Coding Lab's sandbox provides.
+
+comparison:
+  title: "Three ways to get from source to a running program"
+  columns: ["Aspect", "Compiled to machine code (C, C++)", "Bytecode + virtual machine (Java)", "Interpreted from source (classic scripting)"]
+  rows:
+    - ["Translated", "Once, ahead of time, per platform", "Once to bytecode, then JIT-compiled on each machine", "As it runs"]
+    - ["What you ship", "A binary per operating system and processor", "One set of class files for every platform", "The source itself"]
+    - ["Errors found before running", "Many", "Many", "Few"]
+    - ["Start-up", "Fastest", "Slower: the JVM starts and warms up", "Fast"]
+    - ["Steady-state speed", "Fast", "Fast once JIT-compiled", "Usually slower"]
+
+interview:
+  - q: "Is Java compiled or interpreted?"
+    a: "Both. `javac` compiles source to bytecode ahead of time. The JVM then interprets that bytecode and JIT-compiles the frequently executed parts to machine code while the program runs."
+  - q: "What makes Java platform independent?"
+    a: "The bytecode is. A class file contains instructions for the JVM, not for a particular processor, so the same file runs wherever a JVM exists. The JVM itself is platform specific — there is a different JVM build for each operating system and processor."
+  - q: "What is the difference between a compile-time and a run-time error?"
+    a: "A compile-time error is a rule violation `javac` detects from the source alone, such as a syntax or type error; no class file is produced. A run-time error occurs while the JVM executes valid bytecode — for example dividing an integer by zero — and is reported as an exception."
+
+exercise:
+  title: "Two lines, two stages"
+  prompt: |
+    Change the program so that it prints exactly these two lines, in this order:
+
+    `Compiled by javac`
+
+    `Run by the JVM`
+
+    Then deliberately remove one semicolon, run it again and read the error the compiler gives you.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("Hello, Nexora!");
+        }
+    }
+  expectedOutput: |
+    Compiled by javac
+    Run by the JVM
+  hints:
+    - "Each `System.out.println(...)` call prints one line."
+    - "The compiler's message starts with the file name and the line number."
+
+checkpoint:
+  - type: mcq
+    prompt: "What does `javac Main.java` produce when the code is correct?"
+    options:
+      - "A file of machine code for your processor"
+      - "A `Main.class` file containing bytecode"
+      - "Nothing on disk — it runs the program directly"
+      - "A copy of the source with the errors removed"
+    answer: 1
+    explain: "`javac` writes bytecode to a class file. Machine code is produced later, inside the JVM, by the JIT compiler."
+  - type: mcq
+    prompt: "You compile on Windows and copy `Main.class` to a Linux server that has a JVM installed. What happens when you run `java Main` there?"
+    options:
+      - "It fails: class files are specific to the operating system"
+      - "It runs: the Linux JVM executes the same bytecode"
+      - "It runs only if you recompile with a special flag"
+      - "It runs, but only in interpreted mode"
+    answer: 1
+    explain: "Bytecode targets the JVM, not the operating system. The Linux JVM loads the same class file and compiles its hot code for the Linux machine's processor."
+  - type: predict
+    prompt: "This program is compiled and run. What happens?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int total = 10 / 0;
+              System.out.println(total);
+          }
+      }
+    options:
+      - "`javac` refuses to compile it"
+      - "It compiles, then fails while running with an ArithmeticException"
+      - "It prints 0"
+      - "It prints Infinity"
+    answer: 1
+    explain: "The code follows every rule of the language, so it compiles. The division happens only when the JVM runs line 3, and integer division by zero throws `ArithmeticException` — a run-time error."
+
+related: []
+references:
+  - { label: "javac — the Java compiler (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/javac.html" }
+  - { label: "java — the launcher (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html" }
+  - { label: "The Java Virtual Machine Specification", url: "https://docs.oracle.com/javase/specs/jvms/se25/html/index.html" }
+  - { label: "Getting started with Java — dev.java", url: "https://dev.java/learn/getting-started/" }

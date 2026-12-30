@@ -1,0 +1,32 @@
+# Component: run sandbox Jobs on dedicated nodes, with the standard container
+# runtime. Use this OR components/gvisor, not both.
+#
+# How pods get steered there without the gateway knowing anything about nodes:
+# the gateway puts `runtimeClassName: <RUNTIME_CLASS>` on each Job's pod. A
+# RuntimeClass can carry scheduling rules, and Kubernetes' built-in RuntimeClass
+# admission controller copies them onto every pod that uses the class:
+#
+#   RuntimeClass `nexora-sandbox`
+#     scheduling.nodeSelector   nexora/pool=sandbox      -> only those nodes
+#     scheduling.tolerations    nexora/pool=sandbox      -> may enter tainted nodes
+#
+# Prerequisites, done once by an admin (docs/deployment.md, "Dedicated sandbox
+# nodes"):
+#   1. label and taint the nodes:
+#        kubectl label node <node> nexora/pool=sandbox
+#        kubectl taint node <node> nexora/pool=sandbox:NoSchedule
+#   2. kubectl apply -f infrastructure/k8s/cluster-addons/runtime-classes/sandbox-pool.yaml
+#
+# If you enable this before step 1, sandbox pods stay Pending (no node matches)
+# and every run times out.
+#
+# Depends on the gateway honouring RUNTIME_CLASS by setting runtimeClassName.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+configMapGenerator:
+  - name: sandbox-gateway-config
+    namespace: nexora
+    behavior: merge
+    literals:
+      - RUNTIME_CLASS=nexora-sandbox

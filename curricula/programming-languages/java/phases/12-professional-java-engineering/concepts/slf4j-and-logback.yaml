@@ -1,0 +1,16 @@
+id: "slf4j-and-logback"
+title: "SLF4J with Logback and Log4j 2"
+summary: "Application code logs through the SLF4J facade; one backend on the classpath, Logback or Log4j 2, decides where the lines go. Configure appenders, patterns, per-package levels and rolling files, and untangle the bridges when libraries use different logging APIs."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Explain why libraries depend on a facade and only the application chooses the backend."
+  - "Write parameterised messages with `{}` placeholders and explain what they save over string concatenation."
+  - "Configure a console appender, a rolling file appender and package-level log levels."
+  - "Diagnose a missing or duplicated logging provider on the classpath."
+prerequisites:
+  - "logging-fundamentals"
+covers:
+  - "r12.logging"

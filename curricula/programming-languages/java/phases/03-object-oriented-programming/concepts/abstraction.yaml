@@ -1,0 +1,237 @@
+id: abstraction
+title: "Abstraction"
+summary: "Decide what the outside world needs to know about a type and hide everything else, so that callers depend on what an object does and never on how it does it."
+classification: core
+difficulty: beginner
+minutes: 12
+status: guide
+objectives:
+  - "Explain abstraction as the separation of what a type does from how it does it."
+  - "Tell abstraction apart from encapsulation."
+  - "Name the Java features used to build abstractions."
+  - "Recognise an abstraction that leaks or that was introduced too early."
+prerequisites: [encapsulation, runtime-polymorphism]
+covers:
+  - r03.abstraction
+  - n06.abstraction
+
+why: |
+  A program of any size has more detail in it than one person can hold in their head. If every piece of code had to know how every other piece worked inside, a change in one place would ripple through all of them, and nobody could reason about anything without reading everything.
+
+  Abstraction is how that detail is kept under control. You pick a small set of operations that describe what a thing does, give them names, and let the rest of the program use only those. The code behind the names can then be rewritten, replaced or multiplied into several variants without any caller noticing.
+
+analogy: |
+  A card terminal in a shop offers a customer three operations: present a card, enter a PIN, take the receipt. Behind the counter the terminal may talk to one bank or another, over a phone line or over Wi-Fi, and next year the shop may swap it for a different brand. The customer's part does not change.
+
+  The three operations are the abstraction. The wiring, the bank protocol and the brand are the implementation. The shop can change the implementation as often as it likes because customers were never shown it.
+
+explain:
+  beginner: |
+    **Abstraction** means showing what something does and hiding how it does it.
+
+    You have used abstractions since your first program. `System.out.println("Hi")` puts text on the screen; you have never needed to know how characters reach the terminal. The method name and its parameter are all you were shown, and they were enough.
+
+    In object-oriented code the idea is applied to types. You describe a kind of thing by the operations it offers — a `Notifier` can `send` a message — and write the rest of the program against that description. Whether a particular notifier sends an email or a text message is a detail that only the notifier's own class knows.
+  intermediate: |
+    Java gives you four tools for building an abstraction, in increasing strength.
+
+    - **Methods.** A method name stands for the statements inside it. The caller sees a signature, not a body.
+    - **Access control.** `private` members cannot be named from outside, so they cannot become part of what callers rely on.
+    - **Abstract classes.** A parent class that declares an operation without supplying it, leaving each subclass to fill it in.
+    - **Interfaces.** A type that is nothing but the list of operations, with no state at all.
+
+    The last two are the subject of the next lessons. Both rely on run-time polymorphism: the caller holds a reference of the abstract type, calls a method on it, and the object on the other end decides which body runs.
+
+    Abstraction and **encapsulation** are often confused because both hide things. They answer different questions. Encapsulation asks "how does this one class stop outsiders from corrupting its data?" and answers with private fields and checked methods. Abstraction asks "what does the outside world need to know about this kind of thing at all?" and answers with a deliberately small set of operations. A class can be perfectly encapsulated and still be a poor abstraction, for example when it has a getter and a setter for every field: nothing can be corrupted, yet every internal detail is on display.
+  advanced: |
+    An abstraction is a promise, and its value depends on how well the promise holds. A **leaky abstraction** forces callers to know the implementation anyway: a "storage" type whose `save` is instant for one implementation and takes seconds over a network for another has not really hidden the difference, because callers must design around the slow case. Cost, failure modes and ordering guarantees tend to leak; a good abstraction either states them as part of the contract or keeps them uniform.
+
+    Abstractions also have a price. Each one is another name to learn and another hop to follow when reading or debugging, and a call through an abstract type is a virtual call (which the JIT usually removes when only one or two implementations are ever loaded). The larger cost is choosing the wrong one: an abstraction invented before there are two real cases is a guess, and a wrong guess is harder to remove than duplicated code is to merge. A common working rule is to wait for the second or third concrete case and extract what they actually share.
+
+    Finally, the level matters. A method named `sendEmailOverSmtp` in a type called `Notifier` has dragged an implementation detail up into the contract. Names in an abstraction should make sense for every implementation you can imagine, not only for the first one you wrote.
+
+examples:
+  - title: "main knows only what a Notifier can do"
+    runnable: true
+    code: |
+      abstract class Notifier {
+          abstract void send(String message);
+      }
+
+      class EmailNotifier extends Notifier {
+          @Override
+          void send(String message) {
+              System.out.println("Email: " + message);
+          }
+      }
+
+      class SmsNotifier extends Notifier {
+          @Override
+          void send(String message) {
+              System.out.println("SMS: " + message);
+          }
+      }
+
+      public class Main {
+          static void announce(Notifier notifier) {
+              notifier.send("Build finished");
+          }
+
+          public static void main(String[] args) {
+              announce(new EmailNotifier());
+              announce(new SmsNotifier());
+          }
+      }
+    notes:
+      - { lines: "1-3", text: "The abstraction: every notifier can `send`. The word `abstract` means the method has no body here; the next lesson covers it in full." }
+      - { lines: "5-17", text: "Two implementations. Each knows its own delivery mechanism and nothing about the other." }
+      - { lines: "20-22", text: "`announce` is written once against `Notifier`. It never mentions email or SMS, so a third kind of notifier needs no change here." }
+      - { lines: "25-26", text: "The only place that names concrete classes is the place that creates the objects." }
+    output: |
+      Email: Build finished
+      SMS: Build finished
+
+useCases:
+  - "Letting one piece of business logic work with several payment providers, storage systems or message channels."
+  - "Replacing a slow or external component with a simple stand-in while testing."
+  - "Changing how a feature is implemented without editing the code that uses it."
+  - "Dividing work between teams: one team implements the operations, others call them."
+
+mistakes:
+  - title: "Treating abstraction and encapsulation as the same thing"
+    detail: "Making fields private protects one class's data. It does not, by itself, give callers a simpler picture of what the class is for."
+    fix: "Ask both questions separately: is the state protected, and is the set of public operations small and meaningful?"
+  - title: "Exposing the implementation through the method names"
+    detail: "A method such as `writeToMySqlTable` in a general `Storage` type ties every caller to one implementation, even though the code is formally written against the abstract type."
+    fix: "Name operations for what the caller wants done (`save`), not for how one implementation does it."
+  - title: "Abstracting before there is anything to abstract over"
+    detail: "A parent type with exactly one subclass, written just in case, adds indirection and usually guesses the wrong operations."
+    fix: "Write the concrete class first. Extract the abstract type when a second real case appears and shows what the two share."
+  - title: "Checking the concrete type behind the abstraction"
+    detail: "Code like `if (notifier instanceof EmailNotifier)` inside the caller brings the hidden detail straight back; every new implementation then needs another branch."
+    fix: "Move the differing behaviour into a method of the abstract type and let each implementation supply it."
+
+bestPractices:
+  - "Keep the abstract type small: a few operations that every implementation can honour."
+  - "Write callers against the abstract type and mention concrete classes only where objects are created."
+  - "State costs and failure behaviour that callers must plan for as part of the contract."
+  - "Introduce an abstraction when you have two real cases, not in anticipation of them."
+
+interview:
+  - q: "What is abstraction?"
+    a: "Presenting a type through the operations it offers while hiding how those operations are carried out. Callers depend on the what, so the how can change or exist in several versions without affecting them."
+  - q: "How is abstraction different from encapsulation?"
+    a: "Encapsulation bundles data with the methods that guard it and prevents outside code from touching the data directly; it is about protecting one class's state. Abstraction is a design decision about which operations are visible at all; it is about simplifying what callers have to know. Encapsulation is one of the mechanisms that makes an abstraction enforceable."
+  - q: "How does Java support abstraction?"
+    a: "Through methods and access modifiers at the smallest scale, and through abstract classes and interfaces at the level of types. A reference of the abstract type plus dynamic dispatch lets a caller use any implementation without naming it."
+  - q: "What is a leaky abstraction?"
+    a: "One whose callers still need to know implementation details to use it correctly, typically because performance, failure modes or ordering differ between implementations in ways the contract does not mention."
+
+exercise:
+  title: "A third notifier, no changes to the caller"
+  prompt: |
+    Add a class `PushNotifier` that extends `Notifier` and prints `Push: ` followed by the message. Then make `main` announce through it as well, after the other two.
+
+    Do not change the `announce` method. That it needs no change is the point of the exercise.
+  starter: |
+    abstract class Notifier {
+        abstract void send(String message);
+    }
+
+    class EmailNotifier extends Notifier {
+        @Override
+        void send(String message) {
+            System.out.println("Email: " + message);
+        }
+    }
+
+    class SmsNotifier extends Notifier {
+        @Override
+        void send(String message) {
+            System.out.println("SMS: " + message);
+        }
+    }
+
+    // Add PushNotifier here.
+
+    public class Main {
+        static void announce(Notifier notifier) {
+            notifier.send("Build finished");
+        }
+
+        public static void main(String[] args) {
+            announce(new EmailNotifier());
+            announce(new SmsNotifier());
+            // Announce through a PushNotifier too.
+        }
+    }
+  expectedOutput: |
+    Email: Build finished
+    SMS: Build finished
+    Push: Build finished
+  hints:
+    - "Copy the shape of `SmsNotifier`: extend `Notifier` and override `send`."
+    - "`announce` accepts any `Notifier`, so `announce(new PushNotifier())` compiles as soon as the class exists."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which statement describes abstraction rather than encapsulation?"
+    options:
+      - "The `balance` field is private and can change only through `deposit` and `withdraw`."
+      - "Code that sends alerts depends on a `Notifier` type with one `send` operation and never learns which kind of notifier it has."
+      - "A setter rejects negative values."
+      - "A class declares all its fields `final`."
+    answer: 1
+    explain: "Depending on a small set of operations instead of a concrete class is abstraction. The private field and the validating setter are encapsulation: they protect the state of one class."
+  - type: mcq
+    prompt: "A `Storage` type has two implementations. Callers have started writing `if (storage instanceof CloudStorage)` to add retries. What has gone wrong?"
+    options:
+      - "Nothing; checking the type is how abstractions are meant to be used."
+      - "The abstraction leaks: callers need a detail the abstract type does not express."
+      - "`instanceof` cannot be used with abstract types."
+      - "The fields of `CloudStorage` should be public."
+    answer: 1
+    explain: "The contract hides a difference (operations that can fail and need retrying) that callers must handle. Either the retry belongs inside `CloudStorage`, or the possibility of failure belongs in the contract for every implementation."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      abstract class Shape {
+          abstract int sides();
+      }
+
+      class Triangle extends Shape {
+          @Override
+          int sides() {
+              return 3;
+          }
+      }
+
+      class Square extends Shape {
+          @Override
+          int sides() {
+              return 4;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Shape[] shapes = { new Square(), new Triangle(), new Square() };
+              int total = 0;
+              for (Shape shape : shapes) {
+                  total += shape.sides();
+              }
+              System.out.println(total);
+          }
+      }
+    options:
+      - "9"
+      - "10"
+      - "11"
+      - "12"
+    answer: 2
+    explain: "The loop sees only `Shape`, but each call runs the method of the actual object: 4 + 3 + 4 = 11. The loop would work unchanged for any future shape."
+
+related: [abstract-classes, interfaces, encapsulation, runtime-polymorphism, coupling-and-cohesion]
+references:
+  - { label: "Object-oriented programming concepts — dev.java", url: "https://dev.java/learn/oop/" }
+  - { label: "JLS §8.1.1.1 — abstract classes", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.1.1.1" }

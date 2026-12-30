@@ -1,0 +1,132 @@
+# Static site: nginx serving the Next.js export. No state, no secrets, no
+# outbound connections - any replica can answer any request.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: nexora
+  labels:
+    app.kubernetes.io/name: nexora-web
+    app.kubernetes.io/component: web
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  # `replicas` is intentionally absent. The HorizontalPodAutoscaler
+  # (hpa.yaml, minimum 2) owns the replica count; writing a number here would
+  # reset it on every deploy and briefly throw away capacity under load.
+  revisionHistoryLimit: 5 # old ReplicaSets kept for `kubectl rollout undo`
+  minReadySeconds: 5 # a new pod must stay Ready this long before it counts
+  progressDeadlineSeconds: 300
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0 # never drop below current capacity during a rollout
+      maxSurge: 25%
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: nexora-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: nexora-web
+        app.kubernetes.io/component: web
+        app.kubernetes.io/part-of: nexora
+        app.kubernetes.io/managed-by: kustomize
+    spec:
+      # nginx never talks to the Kubernetes API: give it no credentials.
+      automountServiceAccountToken: false
+      # Do not inject the legacy *_SERVICE_HOST variables for every Service.
+      enableServiceLinks: false
+      priorityClassName: nexora-serving
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101 # the nginx user of nginx-unprivileged
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      # Spread replicas across nodes so losing one node does not take the site
+      # down. ScheduleAnyway: on a single-node cluster this is a no-op instead
+      # of a reason for pods to stay Pending.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: nexora-web
+          # Count each rollout generation separately, so old pods that are
+          # about to disappear do not distort the spread of the new ones.
+          matchLabelKeys:
+            - pod-template-hash
+      containers:
+        - name: nginx
+          # Logical name; the overlay's `images:` block maps it to the real
+          # registry path and tag.
+          image: nexora-web
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          # Startup: up to 30 s to come up, checked every second so a healthy
+          # pod is in service almost immediately.
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 1
+            failureThreshold: 30
+          # Readiness: out of the Service within ~10 s of going unhealthy.
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          # Liveness: restart only after 30 s of consecutive failures.
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          lifecycle:
+            # On shutdown the pod is removed from the Service and signalled at
+            # the same moment. Waiting a few seconds lets the ingress stop
+            # sending requests before nginx starts refusing them.
+            preStop:
+              exec:
+                command: ["/bin/sleep", "8"]
+          resources:
+            # Static file serving is cheap: this request is what the scheduler
+            # reserves and what the HPA's 60 % target is measured against
+            # (so it adds a pod when average use passes ~120m).
+            # ephemeral-storage also counts the container's log files, which
+            # the kubelet keeps up to roughly 50Mi of before rotating them away.
+            requests:
+              cpu: 200m
+              memory: 64Mi
+              ephemeral-storage: 64Mi
+            limits:
+              cpu: "1"
+              memory: 192Mi
+              ephemeral-storage: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            # The only writable path: nginx's pid file and temp directories
+            # (see infrastructure/docker/nginx/nginx.conf).
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi

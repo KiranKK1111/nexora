@@ -1,0 +1,18 @@
+id: "hashtable"
+title: "Hashtable"
+summary: "The synchronized hash table from Java 1.0, a subclass of the obsolete `Dictionary`. It locks the whole table for every call and rejects `null` keys and values. `HashMap` replaced it for single-threaded code and `ConcurrentHashMap` for shared maps."
+classification: "legacy"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Compare Hashtable with HashMap: synchronisation, null handling, iteration and age."
+  - "Explain how Hashtable picks a bucket — the hash code reduced modulo a table length that starts at 11 — and how that differs from HashMap's bit mask."
+  - "Explain why one lock around every method is slow under contention and still leaves check-then-act sequences unsafe."
+  - "Choose HashMap or ConcurrentHashMap when replacing a Hashtable."
+prerequisites:
+  - "hashmap"
+covers:
+  - "r07.hashtable"
+  - "n15.hashtable"
+  - "n15.hashmap-vs-hashtable"

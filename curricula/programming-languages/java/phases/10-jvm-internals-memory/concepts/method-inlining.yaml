@@ -1,0 +1,15 @@
+id: "method-inlining"
+title: "Method inlining"
+summary: "Understand the optimisation that makes all the others possible: the JIT compiler copies the body of a called method into its caller, so small methods, getters and lambdas cost nothing — until a call site becomes megamorphic."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 20
+status: "outline"
+objectives:
+  - "Explain what inlining does and why it unlocks further optimisations."
+  - "Describe how virtual calls are inlined using class hierarchy analysis and type profiles."
+  - "Distinguish monomorphic, bimorphic and megamorphic call sites."
+  - "Inspect inlining decisions with `-XX:+PrintInlining`."
+prerequisites:
+  - "jit-compilation"
+covers: []

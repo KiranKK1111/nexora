@@ -1,0 +1,20 @@
+id: "callable-and-future"
+title: "Callable and Future"
+summary: "A `Runnable` returns nothing and cannot throw a checked exception. A `Callable<V>` does both. Submit one and you get a `Future<V>` at once: a handle to a result that does not exist yet, which you can wait for, time out on or cancel."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Compare Runnable and Callable: method, result, checked exceptions, package and version."
+  - "Submit a Callable and retrieve its value with `Future.get`, with and without a timeout."
+  - "Unwrap the task's own exception from the `ExecutionException` that `get` throws."
+  - "Cancel a task and check `isDone` and `isCancelled`."
+  - "Run a batch of tasks with `invokeAll` and `invokeAny`."
+prerequisites:
+  - "executor-framework"
+covers:
+  - "r09.callable"
+  - "r09.future"
+  - "n09.callable-and-future"
+  - "n09.runnable-vs-callable"

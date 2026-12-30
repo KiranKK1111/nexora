@@ -1,0 +1,17 @@
+id: "java-11-release"
+title: "Java 11 LTS: HTTP Client, String methods, single-file launch"
+summary: "Survey the September 2018 long-term-support release: the standard HTTP Client, new `String` methods (`isBlank`, `strip`, `lines`, `repeat`), `Files.readString`, running a source file directly with `java Main.java`, and the removal of the Java EE and CORBA modules from the JDK."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Use the String additions and explain how `strip` differs from `trim`."
+  - "Run a single-file program without a separate compile step."
+  - "List what was removed in Java 11 — JAXB, JAX-WS, CORBA — and how projects replaced them."
+  - "Explain what a long-term-support release is and who provides the support."
+prerequisites:
+  - "http-client"
+  - "java-10-release"
+covers:
+  - "r11.java-11-http-client"

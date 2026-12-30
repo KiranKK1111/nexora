@@ -1,0 +1,15 @@
+id: "dry-kiss-yagni"
+title: "DRY, KISS and YAGNI"
+summary: "Three short rules that pull in different directions: remove duplicated knowledge, prefer the simplest thing that works, and do not build what nobody has asked for. See where each one helps and where following it blindly makes code worse."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Tell duplicated knowledge apart from code that merely looks alike."
+  - "Explain why a premature abstraction can cost more than the duplication it removed."
+  - "Decide whether a proposed extension point is needed now or is speculation."
+prerequisites:
+  - "clean-code"
+covers:
+  - "r12.dry-kiss-and-yagni"

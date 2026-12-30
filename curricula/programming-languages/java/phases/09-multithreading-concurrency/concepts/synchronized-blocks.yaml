@@ -1,0 +1,18 @@
+id: "synchronized-blocks"
+title: "Synchronized blocks"
+summary: "Lock only the lines that need it, on the object you choose. A synchronized block shortens the time a lock is held and lets one class guard separate pieces of state with separate, private lock objects."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Shrink a synchronized method to a block around its critical section."
+  - "Lock on `this`, on a private final lock object or on a class literal, and justify the choice."
+  - "Explain why locking on a String literal, a boxed number or a reassignable field is a bug."
+  - "Hold two locks in nested blocks and recognise the deadlock risk that creates."
+  - "Explain why a primitive cannot be used as a lock."
+prerequisites:
+  - "synchronized-methods"
+covers:
+  - "r09.synchronized-blocks"
+  - "n08.synchronized-block"

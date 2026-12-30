@@ -1,0 +1,16 @@
+id: "java-17-release"
+title: "Java 17 LTS: sealed classes and strong encapsulation"
+summary: "Survey the September 2021 long-term-support release: sealed classes final, JDK internals strongly encapsulated with no general opt-out, the Security Manager and the Applet API deprecated for removal, and pattern matching for `switch` as a first preview. For many teams this was the jump from Java 8 or 11."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "List the language features an upgrade from Java 11 to 17 makes available as standard."
+  - "Explain strong encapsulation of JDK internals and the role of `--add-opens`."
+  - "Name what Java 17 deprecated for removal or removed."
+  - "State that pattern matching for switch was a preview in Java 17, not a standard feature."
+prerequisites:
+  - "java-15-16-releases"
+covers:
+  - "r11.java-17-sealed-classes-and-modern-language-features"

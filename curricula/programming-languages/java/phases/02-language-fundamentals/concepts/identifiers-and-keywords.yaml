@@ -1,0 +1,279 @@
+id: identifiers-and-keywords
+title: "Identifiers and keywords"
+summary: "Learn exactly which names Java lets you invent, which words it keeps for itself, and why newer words such as `var` and `record` are reserved only in certain places."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "Decide whether a given name is a legal identifier and say which rule an illegal one breaks."
+  - "Recognise Java's reserved keywords, including the two that are reserved but unused."
+  - "Explain why `true`, `false` and `null` are not keywords yet still cannot be used as names."
+  - "Explain what a contextual keyword is and why Java adds new words that way."
+prerequisites: [lexical-structure]
+covers:
+  - r02.keywords
+  - r02.identifiers
+  - n01.identifiers
+  - n01.reserved-words
+  - n01.newer-keywords
+
+why: |
+  A program is mostly names. Every variable, class and method needs one, and you will choose thousands of them. The compiler has to be able to tell a name you invented from a word that is part of the language, so Java sets two things in stone: the spelling rules a name must follow, and the list of words that are never available as names.
+
+  Break either rule and the error message is rarely "that name is not allowed". It is something like `not a statement` or `<identifier> expected`, because the compiler read your name as a different kind of token. Knowing the rules turns those messages from riddles into one-second fixes.
+
+analogy: |
+  Think of naming a child. Almost anything goes, as long as it is written with letters the registry accepts. But a registry would refuse the name "Birth Certificate" or "Date of Birth": those words already label parts of the form, and using them as a name would make the form impossible to read.
+
+  Identifiers are the names you may register. Keywords are the words printed on the form.
+
+explain:
+  beginner: |
+    An **identifier** is a name. In `int age = 30;` the word `age` is an identifier: it names a variable, a labelled place that holds a number. (Variables get their own lesson next.) `Main`, `main`, `String` and `println` are identifiers too.
+
+    The rules for a legal identifier are short.
+
+    - It may contain letters, digits, the underscore `_` and the dollar sign `$`.
+    - It must **not start with a digit**: `player2` is fine, `2player` is not.
+    - It may not contain spaces or symbols such as `-`, `+`, `#`, `@` or `.`.
+    - It is **case sensitive**: `total`, `Total` and `TOTAL` are three different names.
+    - It can be as long as you like.
+    - It must not be one of Java's reserved words.
+
+    A **keyword** is a word with a fixed meaning in the language, such as `int`, `class`, `public`, `static`, `void`, `if` and `return`. Every keyword is written entirely in lower case. Because the compiler reads `class` as "a class starts here", you cannot also have a variable called `class`.
+  intermediate: |
+    **The reserved keywords.** Fifty words are reserved, plus the single underscore `_`. Grouped by what they are for:
+
+    - **Primitive types and no-value:** `boolean` `byte` `char` `short` `int` `long` `float` `double` `void`
+    - **Flow control:** `if` `else` `switch` `case` `default` `for` `while` `do` `break` `continue` `return`
+    - **Errors and checks:** `try` `catch` `finally` `throw` `throws` `assert`
+    - **Declaring and organising types:** `class` `interface` `enum` `extends` `implements` `package` `import`
+    - **Modifiers:** `public` `protected` `private` `static` `final` `abstract` `native` `synchronized` `transient` `volatile` `strictfp`
+    - **Working with objects:** `new` `this` `super` `instanceof`
+    - **Reserved but unused:** `goto` `const`
+
+    `goto` and `const` do nothing in Java. They are reserved so that a programmer arriving from C or C++ who types them gets a clear error instead of a confusing one, and so that they can never appear as names.
+
+    **Three words that look like keywords but are not.** `true`, `false` and `null` are **literals** — values, like `42`. You still cannot name anything `true`, so in practice they are just as off-limits.
+
+    **Words added after Java 1.0.** `strictfp` arrived in Java 1.2, `assert` in 1.4 and `enum` in 5. Each addition broke existing programs that had used the word as a name, which is why Java stopped doing it that way.
+
+    **Contextual keywords.** Newer words — `var` (Java 10), `yield` (14), `record` (16), `sealed`, `permits` and `non-sealed` (17), `when` (21), and the module words `module`, `requires`, `exports`, `opens`, `uses`, `provides`, `to`, `with`, `open`, `transitive` (9) — act as keywords only where the grammar expects them. Everywhere else they are ordinary identifiers, so `int record = 5;` and `int var = 10;` still compile, and programs written before those features existed kept working.
+
+    **The underscore.** A lone `_` has been a keyword since Java 9 and could not be used at all. Since Java 22 it marks an **unnamed variable**: a place where the syntax needs a variable but you will never read it. It is still not a name you can refer to. Underscores *inside* a name (`max_value`, `_count`) have always been legal.
+
+    **Names that are legal but unwise.** `String`, `System` and `Integer` are class names, not keywords, so `int String = 5;` compiles. Do not do it: the next reader will not thank you, and inside that block the name now means your variable.
+
+    Conventions about *how* to choose good names — `camelCase` for variables and methods, `PascalCase` for classes, `UPPER_SNAKE_CASE` for constants — are covered in Phase 01. The compiler enforces none of them; it enforces only the rules on this page.
+  advanced: |
+    **What counts as a letter.** The specification defines an identifier as a *Java letter* followed by any number of *Java letters or digits*, using `Character.isJavaIdentifierStart` and `Character.isJavaIdentifierPart`. "Letter" therefore means any Unicode letter — `größe`, `π` and `名前` are legal identifiers — plus currency symbols such as `$` and connecting punctuation such as `_`. Two identifiers are the same only if they consist of the same Unicode characters, so a Latin `a` and a Cyrillic `а` produce two different names that look identical on screen. That is a real security concern in code review, and a good reason for an ASCII-only rule in shared code.
+
+    **Length.** The language sets no limit. The practical ceiling comes from the class-file format, where a name is stored in an entry that can hold at most 65,535 bytes.
+
+    **The dollar sign.** The compiler uses `$` in the names it generates itself, for example `Outer$Inner.class` for a nested class. The specification asks that `$` appear only in mechanically generated code, so treat it as reserved in practice.
+
+    **Obscuring.** When a simple name could refer to a variable or to a type, the variable wins. After `int System = 1;` the statement `System.out.println("x")` fails with `int cannot be dereferenced`, because `System` now means your `int`. This is the precise reason reusing library class names is harmful, not just untidy.
+
+    **Restricted type names.** Contextual keywords are not completely free. `var`, `yield`, `record`, `sealed` and `permits` may be used as variable or method names but not as the name of a class or interface, because a type with that name would make the grammar ambiguous. A method named `yield` must also be called with a qualifier (`this.yield()` or `Thread.yield()`), because a bare `yield` at the start of a statement is taken for the `yield` statement.
+
+    **`strictfp` today.** Since Java 17 every floating-point operation is evaluated strictly (JEP 306), so the modifier changes nothing and `javac` warns that it is redundant. It remains reserved. `assert` is still in use but assertions are disabled at run time unless the JVM is started with `-ea`.
+
+examples:
+  - title: "Legal identifiers"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int age = 30;
+              int Age = 31;
+              int _count = 1;
+              int $price = 2;
+              int total2 = 3;
+              int maxValueSeenSoFar = 4;
+              System.out.println(age);
+              System.out.println(Age);
+              System.out.println(_count + $price + total2 + maxValueSeenSoFar);
+          }
+      }
+    notes:
+      - { lines: "3-4", text: "`age` and `Age` differ only in case, so they are two separate variables. Legal, but a trap for the reader." }
+      - { lines: "5-6", text: "A name may start with `_` or `$`. Both are legal and both are avoided in normal code." }
+      - { lines: "7", text: "Digits are allowed anywhere except the first position." }
+      - { lines: "8", text: "There is no length limit. A longer, descriptive name is better than a short cryptic one." }
+    output: |
+      30
+      31
+      10
+  - title: "Names the compiler rejects"
+    runnable: false
+    code: |
+      int 2fast = 1;
+      int total-cost = 2;
+      int my value = 3;
+      int class = 4;
+      int true = 5;
+      int goto = 6;
+      int user@home = 7;
+    notes:
+      - { lines: "1", text: "Starts with a digit. The tokenizer reads `2` as the start of a number, and reports `not a statement`." }
+      - { lines: "2", text: "`-` is the minus operator, so this reads as `total` minus `cost`, not as one name." }
+      - { lines: "3", text: "Whitespace ends an identifier. `my` and `value` are two tokens." }
+      - { lines: "4", text: "`class` is a reserved keyword." }
+      - { lines: "5", text: "`true` is a literal, not a keyword, but it is just as unavailable as a name." }
+      - { lines: "6", text: "`goto` is reserved even though Java has no goto statement." }
+      - { lines: "7", text: "`@` is a separator, not a letter." }
+  - title: "Contextual keywords are still usable as names"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int var = 10;
+              int record = 20;
+              int module = 30;
+              System.out.println(var + record + module);
+          }
+      }
+    notes:
+      - { lines: "3", text: "`var` is a keyword only where a type is expected in a local variable declaration. Here it stands where a name is expected, so it is an identifier." }
+      - { lines: "4-5", text: "The same goes for `record` and `module`. Code written before these features existed did not have to change." }
+      - { lines: "6", text: "Legal is not the same as wise: do not name new variables after language features." }
+    output: |
+      60
+  - title: "A class name is not a keyword"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String String = "legal, but confusing";
+              System.out.println(String);
+          }
+      }
+    notes:
+      - lines: "3"
+        text: "The first `String` is the type and the second is the variable's name. `String` is an ordinary identifier that happens to name a library class, so nothing stops you reusing it."
+      - lines: "4"
+        text: "This prints the variable. Compare with a keyword: `int int = 5;` can never compile."
+    output: |
+      legal, but confusing
+
+useCases:
+  - "Decoding compiler messages such as `<identifier> expected` and `not a statement`, which usually mean a name was read as some other token."
+  - "Upgrading old code to a newer Java version: knowing that `enum` and `assert` became reserved explains why very old libraries stop compiling."
+  - "Mapping names from other systems — database columns such as `class` or `default`, JSON fields with hyphens — onto names Java accepts."
+  - "Reviewing generated code, where `$` and `_` in names signal that a tool, not a person, wrote it."
+
+mistakes:
+  - title: "Starting a name with a digit"
+    detail: "`int 1stPlace = 1;` fails because the tokenizer sees a digit and starts reading a number. The error (`not a statement`, then `';' expected`) says nothing about names."
+    fix: "Move the digit: `firstPlace` or `place1`."
+  - title: "Using a hyphen or a space inside a name"
+    detail: "`int total-cost` is read as the expression `total - cost`. `int total cost` is read as two names in a row. Neither is one identifier."
+    fix: "Join the words with capital letters: `totalCost`."
+  - title: "Choosing a reserved word as a name"
+    detail: "`int default = 0;`, `String class = \"A\";` and `boolean new = true;` are common attempts when a field in some data is called that. The compiler reports `not a statement` or `<identifier> expected`."
+    fix: "Pick a more specific name: `defaultValue`, `className`, `isNew`."
+  - title: "Treating different capitalisation as the same name"
+    detail: "Declaring `userName` and later writing `username` gives `cannot find symbol`. Declaring both creates two variables that are easily confused."
+    fix: "Follow one convention consistently and let the editor's auto-completion insert names for you."
+  - title: "Reusing a library class name for a variable"
+    detail: "After `int System = 1;` every later `System.out.println(...)` in that block fails with `int cannot be dereferenced`, because the name now refers to your variable."
+    fix: "Never name a variable after a well-known class. Rename it to say what it holds."
+
+bestPractices:
+  - "Choose names that say what the value means: `daysUntilExpiry`, not `d` or `temp2`."
+  - "Do not use `$` in names, and do not begin a name with `_`; leave both to generated code."
+  - "Never let two names in the same scope differ only by case."
+  - "Avoid contextual keywords (`var`, `record`, `yield`, `sealed`, `module`) as names in new code, even though they are legal."
+  - "Keep identifiers in plain ASCII in shared code so that every keyboard can type them and look-alike characters cannot sneak in."
+
+interview:
+  - q: "What are the rules for a valid identifier in Java?"
+    a: "It is a sequence of letters, digits, underscores and dollar signs that does not begin with a digit. It is case sensitive, has no length limit, and must not be a reserved keyword, `true`, `false` or `null`. Letters include any Unicode letter, not only A–Z."
+  - q: "Are `goto` and `const` keywords in Java?"
+    a: "Yes. They are reserved keywords that have no function in the language. Reserving them prevents their use as names and lets the compiler give a clear error to people who type them out of habit from C or C++."
+  - q: "Is `true` a keyword?"
+    a: "No. `true`, `false` and `null` are literals: tokens that denote a value. They cannot be used as identifiers, so the practical effect is the same, but they are not in the keyword list."
+  - q: "What is a contextual keyword, and why does Java have them?"
+    a: "A word that acts as a keyword only in the grammatical positions where it is expected and is an ordinary identifier elsewhere. Examples are `var`, `record`, `yield`, `sealed` and `permits`. Java adds new words this way because making a word fully reserved breaks every existing program that used it as a name, as happened with `assert` in 1.4 and `enum` in 5."
+  - q: "Can you name a variable `String`?"
+    a: "Yes. `String` is a class name, not a keyword, so `int String = 5;` compiles. Inside that scope the simple name then refers to the variable when used in an expression, which can break code such as `String.valueOf(1)`. It is legal and a bad idea."
+  - q: "Can `_` be used as an identifier?"
+    a: "Not as a name you can refer to. It produced a warning in Java 8, became a keyword in Java 9, and since Java 22 it declares an unnamed variable or pattern — a placeholder that cannot be read. Underscores inside longer names are unaffected."
+
+exercise:
+  title: "Rename until it compiles"
+  prompt: |
+    Four variables in this program have names Java does not accept. Rename each one to a legal, descriptive name — and change every place the name is used — so that the program compiles and prints the total.
+
+    Do not change any of the numbers.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            int 1stScore = 70;
+            int second-score = 85;
+            int final = 90;
+            int total score = 1stScore + second-score + final;
+            System.out.println(total score);
+        }
+    }
+  expectedOutput: |
+    245
+  hints:
+    - "A name cannot start with a digit, contain `-` or a space, or be a reserved keyword."
+    - "`final` is a keyword. What does that third number represent? Name it after that."
+    - "Join words with capital letters: `secondScore`, `totalScore`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which of these is a legal identifier?"
+    options:
+      - "`2ndPlace`"
+      - "`second-place`"
+      - "`second_place$`"
+      - "`class`"
+    answer: 2
+    explain: "Underscores and dollar signs are permitted characters, so `second_place$` is legal (if ugly). `2ndPlace` starts with a digit, `second-place` contains the minus operator, and `class` is a reserved keyword."
+  - type: mcq
+    prompt: "Which of these words is NOT a reserved keyword in Java?"
+    options:
+      - "`goto`"
+      - "`const`"
+      - "`true`"
+      - "`strictfp`"
+    answer: 2
+    explain: "`true` is a boolean literal — a value — not a keyword, although it still cannot be used as a name. `goto` and `const` are reserved despite being unused, and `strictfp` is reserved despite no longer having any effect."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int count = 1;
+              int Count = 2;
+              int COUNT = 3;
+              System.out.println(count + Count + COUNT);
+          }
+      }
+    options:
+      - "6"
+      - "3"
+      - "It does not compile: `count` is declared three times"
+      - "9"
+    answer: 0
+    explain: "Identifiers are case sensitive, so these are three different variables holding 1, 2 and 3. The sum is 6. The compiler would complain about a duplicate only if the spelling, including case, were identical."
+  - type: mcq
+    prompt: "`int record = 5;` compiles on Java 21 even though `record` introduces a record declaration. Why?"
+    options:
+      - "Keywords may be used as variable names as long as the type is primitive"
+      - "`record` is a contextual keyword: it has its special meaning only where a declaration of a record is expected"
+      - "The compiler ignores keywords inside `main`"
+      - "It compiles only with a special compiler flag"
+    answer: 1
+    explain: "Words added in recent versions are contextual so that older code using them as names keeps compiling. A fully reserved keyword such as `class` or `int` can never be a name, whatever the type of the variable."
+
+related: [lexical-structure, variables, literals]
+references:
+  - { label: "JLS §3.8 Identifiers and §3.9 Keywords", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-3.html" }
+  - { label: "Creating variables and naming them — dev.java", url: "https://dev.java/learn/language-basics/variables/" }
+  - { label: "JEP 456 — Unnamed Variables and Patterns", url: "https://openjdk.org/jeps/456" }
+  - { label: "JEP 306 — Restore Always-Strict Floating-Point Semantics", url: "https://openjdk.org/jeps/306" }

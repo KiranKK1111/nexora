@@ -1,0 +1,17 @@
+id: "fail-fast-iterators"
+title: "Fail-fast iterators and ConcurrentModificationException"
+summary: "Change a list inside a for-each loop and it throws `ConcurrentModificationException` — in a program with one thread. See the modification counter that causes it, and how fail-fast iterators differ from the snapshot and weakly consistent iterators of the concurrent collections."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Explain how `modCount` and the iterator's expected count detect a structural change."
+  - "Fix a loop that modifies its own collection using `Iterator.remove`, `removeIf` or a second collection."
+  - "Explain why fail-fast behaviour is a best-effort bug detector and not a thread-safety guarantee."
+  - "Contrast fail-fast iterators with snapshot iterators (`CopyOnWriteArrayList`) and weakly consistent ones (`ConcurrentHashMap`)."
+prerequisites:
+  - "iterators"
+  - "arraylist"
+covers:
+  - "n15.fail-fast-vs-fail-safe"

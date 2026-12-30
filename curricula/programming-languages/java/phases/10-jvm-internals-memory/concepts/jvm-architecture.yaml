@@ -1,0 +1,718 @@
+id: jvm-architecture
+title: "JVM architecture"
+summary: "See the three subsystems of a running JVM — class loader, runtime data areas, execution engine — and the bridge to native code, by following one class from a file on disk to a method that is executing."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Name the three subsystems of the JVM and the native interface, and say what each one is responsible for."
+  - "Trace a class through loading, linking and initialization to the first frame on a thread's stack."
+  - "Tell which runtime data areas are shared by every thread and which belong to one thread."
+  - "Map a JVM error such as StackOverflowError or OutOfMemoryError to the part of the JVM that raised it."
+prerequisites: []
+covers:
+  - r10.jvm-architecture
+  - n22.jvm-architecture-overview
+
+why: |
+  Until now the JVM has been the program that "runs your code". That is enough to write Java, but not enough to fix it when it misbehaves. A service that dies with `OutOfMemoryError`, a recursion that ends in `StackOverflowError`, a `NoClassDefFoundError` that appears only in production, an endpoint that is slow for the first minute after a deploy — each of these comes from a different part of the JVM, and each has a different fix.
+
+  The JVM is not one mechanism. It is a small number of cooperating parts with clear jobs. Once you can draw them and say which one a symptom belongs to, the rest of this phase — class loading, memory areas, garbage collection, JIT compilation, diagnostics — is a closer look at one box at a time.
+
+analogy: |
+  Think of a restaurant kitchen. Deliveries arrive at the back door, where someone checks each crate before anything is allowed inside. Recipes go on one shelf that every cook reads from; prepared ingredients go in a shared pantry. Each cook has a private workbench holding only the dish in progress. The cooks do the actual work, one of them has memorised the most-ordered dishes and makes them without looking at the recipe, and a dishwasher clears away whatever nobody will use again. A phone on the wall orders things the kitchen cannot make itself.
+
+  The back door is the **class loader subsystem**. The recipe shelf is the **method area** and the pantry is the **heap** — both shared. A workbench is one thread's **stack**. The cooks are the **execution engine**: the interpreter follows the recipe step by step, the JIT compiler is the cook who memorised it, the garbage collector is the dishwasher. The phone is the **native interface**.
+
+explain:
+  beginner: |
+    The JVM is a program whose job is to run your compiled classes. It has three main parts and one bridge.
+
+    - The **class loader subsystem** brings classes in. It finds a `.class` file, reads it, checks that it is safe and gets it ready to use.
+    - The **runtime data areas** are the memory the JVM organises for your program. The **heap** holds objects, the **stacks** keep track of the methods that are currently running, and the **method area** holds what the JVM knows about each class.
+    - The **execution engine** does the work. Its **interpreter** carries out bytecode instructions, its **JIT compiler** turns the busiest code into fast machine code, and its **garbage collector** frees objects the program can no longer use.
+    - The **native method interface** is the bridge to code that is not Java — the operating system's own functions for files, the network and the screen.
+
+    When you run `java Main`, the class moves through these parts from left to right: it is loaded, its data is placed in memory, and the engine starts executing `main`.
+  intermediate: |
+    Every class goes through three stages, in order, before its code can run.
+
+    - **Loading** — a class loader finds the binary form of the class, parses it, stores the class's data in the method area and creates one `java.lang.Class` object for it on the heap.
+    - **Linking** — *verification* proves the bytecode obeys the JVM's rules; *preparation* allocates static fields and sets them to default values (`0`, `false`, `null`); *resolution* replaces symbolic names of other classes, fields and methods with direct references.
+    - **Initialization** — static field initialisers and `static { }` blocks run, top to bottom, exactly once.
+
+    Classes are loaded **lazily**: not at start-up, but the first time the running program needs them.
+
+    The runtime data areas divide into two groups. The **heap** and the **method area** exist once per JVM and are shared by all threads. Each thread additionally gets its own **JVM stack** (one *frame* per method call, holding local variables and an operand stack), its own **PC register** (which instruction it is executing) and its own **native method stack**.
+
+    That division tells you where an error comes from:
+
+    - `ClassNotFoundException`, `NoClassDefFoundError` — loading
+    - `VerifyError`, `NoSuchMethodError` — linking
+    - `ExceptionInInitializerError` — initialization
+    - `OutOfMemoryError: Java heap space` — the heap
+    - `OutOfMemoryError: Metaspace` — the method area
+    - `StackOverflowError` — one thread's stack
+  advanced: |
+    The Java Virtual Machine Specification describes *behaviour*, not an implementation. "Method area" and "native method stack" are abstract; what follows is what HotSpot, the JVM in OpenJDK, actually does.
+
+    - The method area is **Metaspace**: native memory outside the Java heap, introduced in Java 8 to replace the fixed-size permanent generation. Class metadata lives there. Static fields and interned strings were moved onto the heap in Java 7 — a class's static fields are stored with its `Class` object.
+    - JIT-compiled machine code lives in a separate **code cache**. With tiered compilation (the default since Java 8) a method starts in the interpreter, is compiled quickly by C1 with profiling, and is recompiled by C2 once it is hot.
+    - HotSpot does not keep a separate native method stack. A platform thread has one native stack, sized by `-Xss`, that carries interpreted frames, compiled frames and native frames alike. The frames of a virtual thread (Java 21) are copied to the heap while it is not running on a carrier thread.
+    - Resolution is lazy: a symbolic reference is resolved the first time the instruction that uses it executes, which is why a missing class can surface as `NoClassDefFoundError` long after start-up.
+    - Since Java 9 the JDK's own classes come from a modular run-time image rather than `rt.jar`, and the loader hierarchy is bootstrap → platform → application.
+    - Start-up work can be skipped rather than repeated: class-data sharing maps an archive of already-parsed JDK classes into memory, and the ahead-of-time cache (Java 24) stores classes in their loaded *and linked* state from a training run.
+
+    For calling native code, JNI is the original mechanism. The Foreign Function & Memory API, final in Java 22, does the same job from pure Java and is the choice for new code.
+
+walkthrough:
+  title: "One class, from file to running method"
+  intro: "The boxes are the parts of the JVM. Watch which one is busy as `Main` is loaded, linked, initialised and executed."
+  code: |
+    public class Main {
+        static int counter = 10;
+
+        static int square(int n) {
+            return n * n;
+        }
+
+        public static void main(String[] args) {
+            int result = square(counter);
+            System.out.println(result);
+        }
+    }
+  steps:
+    - title: "Three subsystems and a bridge"
+      body: "A running JVM has three jobs: bring classes in, give the program memory, and execute bytecode. A fourth part connects it to code that is not Java. `Main.class` is about to pass through all of them."
+      scene:
+        kind: flow
+        nodes:
+          - { id: cls, label: "Main.class", sub: "bytecode on disk", col: 0, row: 0, tone: cyan, state: active }
+          - { id: load, label: "Loading", sub: "find and read", col: 1, row: 0, tone: violet }
+          - { id: link, label: "Linking", sub: "verify prepare resolve", col: 2, row: 0, tone: violet }
+          - { id: init, label: "Initialization", sub: "run static code", col: 3, row: 0, tone: violet }
+          - { id: heap, label: "Heap", sub: "objects and arrays", col: 0, row: 1.25, tone: blue }
+          - { id: method, label: "Method area", sub: "class data, bytecode", col: 1, row: 1.25, tone: blue }
+          - { id: stack, label: "JVM stacks", sub: "a frame per call", col: 2, row: 1.25, tone: blue }
+          - { id: pc, label: "PC registers", sub: "current instruction", col: 3, row: 1.25, tone: blue }
+          - { id: nstack, label: "Native stacks", sub: "for native methods", col: 4, row: 1.25, tone: blue }
+          - { id: gc, label: "Garbage collector", sub: "frees dead objects", col: 0, row: 2.5, tone: green }
+          - { id: jit, label: "JIT compiler", sub: "hot code to native", col: 1, row: 2.5, tone: green }
+          - { id: interp, label: "Interpreter", sub: "runs bytecode", col: 2, row: 2.5, tone: green }
+          - { id: jni, label: "Native interface", sub: "JNI", col: 3.5, row: 2.5, tone: amber }
+          - { id: libs, label: "Native libraries", sub: "operating system code", col: 4.5, row: 2.5, tone: amber }
+        edges:
+          - { from: cls, to: load }
+          - { from: load, to: link }
+          - { from: link, to: init }
+          - { from: load, to: method }
+          - { from: load, to: heap }
+          - { from: method, to: interp }
+          - { from: interp, to: stack }
+          - { from: interp, to: pc }
+          - { from: interp, to: jit }
+          - { from: gc, to: heap }
+          - { from: interp, to: jni }
+          - { from: jni, to: libs }
+          - { from: jni, to: nstack }
+        groups:
+          - { label: "Class loader subsystem", nodes: [load, link, init], tone: violet }
+          - { label: "Runtime data areas", nodes: [heap, method, stack, pc, nstack], tone: blue }
+          - { label: "Execution engine", nodes: [gc, jit, interp], tone: green }
+          - { label: "Native method interface", nodes: [jni, libs], tone: amber }
+    - title: "Loading finds the class file"
+      body: "`java Main` asks the application class loader for a class named `Main`. The loader first gives its parent loaders the chance to supply it; they cannot, so it searches the classpath, finds `Main.class` and reads its bytes."
+      lines: [1]
+      callout: { kind: tip, text: "`Main` is far from the first class in. By this point the JVM has already loaded several hundred JDK classes, starting with `Object`, `String` and `Class`." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: cls, label: "Main.class", sub: "bytecode on disk", col: 0, row: 0, tone: cyan, state: done }
+          - { id: load, label: "Loading", sub: "find and read", col: 1, row: 0, tone: violet, state: active }
+          - { id: link, label: "Linking", sub: "verify prepare resolve", col: 2, row: 0, tone: violet }
+          - { id: init, label: "Initialization", sub: "run static code", col: 3, row: 0, tone: violet }
+          - { id: heap, label: "Heap", sub: "objects and arrays", col: 0, row: 1.25, tone: blue }
+          - { id: method, label: "Method area", sub: "class data, bytecode", col: 1, row: 1.25, tone: blue }
+          - { id: stack, label: "JVM stacks", sub: "a frame per call", col: 2, row: 1.25, tone: blue }
+          - { id: pc, label: "PC registers", sub: "current instruction", col: 3, row: 1.25, tone: blue }
+          - { id: nstack, label: "Native stacks", sub: "for native methods", col: 4, row: 1.25, tone: blue }
+          - { id: gc, label: "Garbage collector", sub: "frees dead objects", col: 0, row: 2.5, tone: green }
+          - { id: jit, label: "JIT compiler", sub: "hot code to native", col: 1, row: 2.5, tone: green }
+          - { id: interp, label: "Interpreter", sub: "runs bytecode", col: 2, row: 2.5, tone: green }
+          - { id: jni, label: "Native interface", sub: "JNI", col: 3.5, row: 2.5, tone: amber }
+          - { id: libs, label: "Native libraries", sub: "operating system code", col: 4.5, row: 2.5, tone: amber }
+        edges:
+          - { from: cls, to: load, state: flow }
+          - { from: load, to: link }
+          - { from: link, to: init }
+          - { from: load, to: method }
+          - { from: load, to: heap }
+          - { from: method, to: interp }
+          - { from: interp, to: stack }
+          - { from: interp, to: pc }
+          - { from: interp, to: jit }
+          - { from: gc, to: heap }
+          - { from: interp, to: jni }
+          - { from: jni, to: libs }
+          - { from: jni, to: nstack }
+        groups:
+          - { label: "Class loader subsystem", nodes: [load, link, init], tone: violet }
+          - { label: "Runtime data areas", nodes: [heap, method, stack, pc, nstack], tone: blue }
+          - { label: "Execution engine", nodes: [gc, jit, interp], tone: green }
+          - { label: "Native method interface", nodes: [jni, libs], tone: amber }
+    - title: "Class data lands in two places"
+      body: "The parsed class — its constant pool, its field and method tables and the bytecode of `main` and `square` — is stored in the **method area**. On the heap the JVM creates one `java.lang.Class` object, which is how Java code itself refers to the class (`Main.class`)."
+      lines: [1]
+      metrics:
+        - { label: "Class objects for Main", value: "1" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: cls, label: "Main.class", sub: "bytecode on disk", col: 0, row: 0, tone: cyan, state: done }
+          - { id: load, label: "Loading", sub: "find and read", col: 1, row: 0, tone: violet, state: active }
+          - { id: link, label: "Linking", sub: "verify prepare resolve", col: 2, row: 0, tone: violet }
+          - { id: init, label: "Initialization", sub: "run static code", col: 3, row: 0, tone: violet }
+          - { id: heap, label: "Heap", sub: "objects and arrays", col: 0, row: 1.25, tone: blue, state: active }
+          - { id: method, label: "Method area", sub: "class data, bytecode", col: 1, row: 1.25, tone: blue, state: active }
+          - { id: stack, label: "JVM stacks", sub: "a frame per call", col: 2, row: 1.25, tone: blue }
+          - { id: pc, label: "PC registers", sub: "current instruction", col: 3, row: 1.25, tone: blue }
+          - { id: nstack, label: "Native stacks", sub: "for native methods", col: 4, row: 1.25, tone: blue }
+          - { id: gc, label: "Garbage collector", sub: "frees dead objects", col: 0, row: 2.5, tone: green }
+          - { id: jit, label: "JIT compiler", sub: "hot code to native", col: 1, row: 2.5, tone: green }
+          - { id: interp, label: "Interpreter", sub: "runs bytecode", col: 2, row: 2.5, tone: green }
+          - { id: jni, label: "Native interface", sub: "JNI", col: 3.5, row: 2.5, tone: amber }
+          - { id: libs, label: "Native libraries", sub: "operating system code", col: 4.5, row: 2.5, tone: amber }
+        edges:
+          - { from: cls, to: load, state: done }
+          - { from: load, to: link }
+          - { from: link, to: init }
+          - { from: load, to: method, label: "class data", state: flow }
+          - { from: load, to: heap, label: "Class object", state: flow }
+          - { from: method, to: interp }
+          - { from: interp, to: stack }
+          - { from: interp, to: pc }
+          - { from: interp, to: jit }
+          - { from: gc, to: heap }
+          - { from: interp, to: jni }
+          - { from: jni, to: libs }
+          - { from: jni, to: nstack }
+        groups:
+          - { label: "Class loader subsystem", nodes: [load, link, init], tone: violet }
+          - { label: "Runtime data areas", nodes: [heap, method, stack, pc, nstack], tone: blue }
+          - { label: "Execution engine", nodes: [gc, jit, interp], tone: green }
+          - { label: "Native method interface", nodes: [jni, libs], tone: amber }
+    - title: "Linking makes the class safe to run"
+      body: "**Verify**: prove the bytecode obeys the JVM's rules. **Prepare**: allocate the static fields and give them default values — `counter` is 0 at this moment, not 10. **Resolve**: turn names such as `java/io/PrintStream.println` into direct references; HotSpot does this lazily, the first time each one is used."
+      lines: [2]
+      metrics:
+        - { label: "counter", value: "0", tone: amber }
+      scene:
+        kind: flow
+        nodes:
+          - { id: cls, label: "Main.class", sub: "bytecode on disk", col: 0, row: 0, tone: cyan, state: done }
+          - { id: load, label: "Loading", sub: "find and read", col: 1, row: 0, tone: violet, state: done }
+          - { id: link, label: "Linking", sub: "verify prepare resolve", col: 2, row: 0, tone: violet, state: active }
+          - { id: init, label: "Initialization", sub: "run static code", col: 3, row: 0, tone: violet }
+          - { id: heap, label: "Heap", sub: "objects and arrays", col: 0, row: 1.25, tone: blue, state: done }
+          - { id: method, label: "Method area", sub: "class data, bytecode", col: 1, row: 1.25, tone: blue, state: done }
+          - { id: stack, label: "JVM stacks", sub: "a frame per call", col: 2, row: 1.25, tone: blue }
+          - { id: pc, label: "PC registers", sub: "current instruction", col: 3, row: 1.25, tone: blue }
+          - { id: nstack, label: "Native stacks", sub: "for native methods", col: 4, row: 1.25, tone: blue }
+          - { id: gc, label: "Garbage collector", sub: "frees dead objects", col: 0, row: 2.5, tone: green }
+          - { id: jit, label: "JIT compiler", sub: "hot code to native", col: 1, row: 2.5, tone: green }
+          - { id: interp, label: "Interpreter", sub: "runs bytecode", col: 2, row: 2.5, tone: green }
+          - { id: jni, label: "Native interface", sub: "JNI", col: 3.5, row: 2.5, tone: amber }
+          - { id: libs, label: "Native libraries", sub: "operating system code", col: 4.5, row: 2.5, tone: amber }
+        edges:
+          - { from: cls, to: load, state: done }
+          - { from: load, to: link, state: flow }
+          - { from: link, to: init }
+          - { from: load, to: method, label: "class data", state: done }
+          - { from: load, to: heap, label: "Class object", state: done }
+          - { from: method, to: interp }
+          - { from: interp, to: stack }
+          - { from: interp, to: pc }
+          - { from: interp, to: jit }
+          - { from: gc, to: heap }
+          - { from: interp, to: jni }
+          - { from: jni, to: libs }
+          - { from: jni, to: nstack }
+        groups:
+          - { label: "Class loader subsystem", nodes: [load, link, init], tone: violet }
+          - { label: "Runtime data areas", nodes: [heap, method, stack, pc, nstack], tone: blue }
+          - { label: "Execution engine", nodes: [gc, jit, interp], tone: green }
+          - { label: "Native method interface", nodes: [jni, libs], tone: amber }
+    - title: "Initialization runs static code"
+      body: "The class's static initialisers now run, top to bottom, in a compiler-generated method named `<clinit>`. `counter` receives its real value, 10. This happens once, immediately before the class is first used — here, because the JVM is about to call `main`."
+      lines: [2]
+      callout: { kind: insight, text: "Load, link, initialise: every class goes through the same three stages, in that order, once." }
+      metrics:
+        - { label: "counter", value: "10", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: cls, label: "Main.class", sub: "bytecode on disk", col: 0, row: 0, tone: cyan, state: done }
+          - { id: load, label: "Loading", sub: "find and read", col: 1, row: 0, tone: violet, state: done }
+          - { id: link, label: "Linking", sub: "verify prepare resolve", col: 2, row: 0, tone: violet, state: done }
+          - { id: init, label: "Initialization", sub: "run static code", col: 3, row: 0, tone: violet, state: active }
+          - { id: heap, label: "Heap", sub: "objects and arrays", col: 0, row: 1.25, tone: blue, state: done }
+          - { id: method, label: "Method area", sub: "class data, bytecode", col: 1, row: 1.25, tone: blue, state: done }
+          - { id: stack, label: "JVM stacks", sub: "a frame per call", col: 2, row: 1.25, tone: blue }
+          - { id: pc, label: "PC registers", sub: "current instruction", col: 3, row: 1.25, tone: blue }
+          - { id: nstack, label: "Native stacks", sub: "for native methods", col: 4, row: 1.25, tone: blue }
+          - { id: gc, label: "Garbage collector", sub: "frees dead objects", col: 0, row: 2.5, tone: green }
+          - { id: jit, label: "JIT compiler", sub: "hot code to native", col: 1, row: 2.5, tone: green }
+          - { id: interp, label: "Interpreter", sub: "runs bytecode", col: 2, row: 2.5, tone: green }
+          - { id: jni, label: "Native interface", sub: "JNI", col: 3.5, row: 2.5, tone: amber }
+          - { id: libs, label: "Native libraries", sub: "operating system code", col: 4.5, row: 2.5, tone: amber }
+        edges:
+          - { from: cls, to: load, state: done }
+          - { from: load, to: link, state: done }
+          - { from: link, to: init, state: flow }
+          - { from: load, to: method, label: "class data", state: done }
+          - { from: load, to: heap, label: "Class object", state: done }
+          - { from: method, to: interp }
+          - { from: interp, to: stack }
+          - { from: interp, to: pc }
+          - { from: interp, to: jit }
+          - { from: gc, to: heap }
+          - { from: interp, to: jni }
+          - { from: jni, to: libs }
+          - { from: jni, to: nstack }
+        groups:
+          - { label: "Class loader subsystem", nodes: [load, link, init], tone: violet }
+          - { label: "Runtime data areas", nodes: [heap, method, stack, pc, nstack], tone: blue }
+          - { label: "Execution engine", nodes: [gc, jit, interp], tone: green }
+          - { label: "Native method interface", nodes: [jni, libs], tone: amber }
+    - title: "main runs in a stack frame"
+      body: "The JVM pushes a **frame** for `main` onto the main thread's stack: slots for `args` and `result`, plus an operand stack for intermediate values. The interpreter reads the bytecode of `main` from the method area and executes it one instruction at a time, while the thread's **PC register** records which instruction that is."
+      lines: [8]
+      metrics:
+        - { label: "frames on the main thread", value: "1" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: cls, label: "Main.class", sub: "bytecode on disk", col: 0, row: 0, tone: cyan, state: dim }
+          - { id: load, label: "Loading", sub: "find and read", col: 1, row: 0, tone: violet, state: done }
+          - { id: link, label: "Linking", sub: "verify prepare resolve", col: 2, row: 0, tone: violet, state: done }
+          - { id: init, label: "Initialization", sub: "run static code", col: 3, row: 0, tone: violet, state: done }
+          - { id: heap, label: "Heap", sub: "objects and arrays", col: 0, row: 1.25, tone: blue, state: done }
+          - { id: method, label: "Method area", sub: "class data, bytecode", col: 1, row: 1.25, tone: blue, state: done }
+          - { id: stack, label: "JVM stacks", sub: "a frame per call", col: 2, row: 1.25, tone: blue, state: active }
+          - { id: pc, label: "PC registers", sub: "current instruction", col: 3, row: 1.25, tone: blue, state: active }
+          - { id: nstack, label: "Native stacks", sub: "for native methods", col: 4, row: 1.25, tone: blue }
+          - { id: gc, label: "Garbage collector", sub: "frees dead objects", col: 0, row: 2.5, tone: green }
+          - { id: jit, label: "JIT compiler", sub: "hot code to native", col: 1, row: 2.5, tone: green }
+          - { id: interp, label: "Interpreter", sub: "runs bytecode", col: 2, row: 2.5, tone: green, state: active }
+          - { id: jni, label: "Native interface", sub: "JNI", col: 3.5, row: 2.5, tone: amber }
+          - { id: libs, label: "Native libraries", sub: "operating system code", col: 4.5, row: 2.5, tone: amber }
+        edges:
+          - { from: cls, to: load, state: done }
+          - { from: load, to: link, state: done }
+          - { from: link, to: init, state: done }
+          - { from: load, to: method, label: "class data", state: done }
+          - { from: load, to: heap, label: "Class object", state: done }
+          - { from: method, to: interp, label: "bytecode", state: flow }
+          - { from: interp, to: stack, state: active }
+          - { from: interp, to: pc, state: active }
+          - { from: interp, to: jit }
+          - { from: gc, to: heap }
+          - { from: interp, to: jni }
+          - { from: jni, to: libs }
+          - { from: jni, to: nstack }
+        groups:
+          - { label: "Class loader subsystem", nodes: [load, link, init], tone: violet }
+          - { label: "Runtime data areas", nodes: [heap, method, stack, pc, nstack], tone: blue }
+          - { label: "Execution engine", nodes: [gc, jit, interp], tone: green }
+          - { label: "Native method interface", nodes: [jni, libs], tone: amber }
+    - title: "Calling square pushes another frame"
+      body: "`square(counter)` reads the static field and pushes a second frame holding `n = 10`. The frame multiplies, returns 100 and is popped; the value lands in `result` in the frame of `main`. Nothing was allocated on the heap: an `int` lives directly in its frame."
+      lines: [4, 5, 9]
+      metrics:
+        - { label: "frames at the deepest point", value: "2", tone: amber }
+        - { label: "result", value: "100", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: cls, label: "Main.class", sub: "bytecode on disk", col: 0, row: 0, tone: cyan, state: dim }
+          - { id: load, label: "Loading", sub: "find and read", col: 1, row: 0, tone: violet, state: done }
+          - { id: link, label: "Linking", sub: "verify prepare resolve", col: 2, row: 0, tone: violet, state: done }
+          - { id: init, label: "Initialization", sub: "run static code", col: 3, row: 0, tone: violet, state: done }
+          - { id: heap, label: "Heap", sub: "objects and arrays", col: 0, row: 1.25, tone: blue, state: done }
+          - { id: method, label: "Method area", sub: "class data, bytecode", col: 1, row: 1.25, tone: blue, state: done }
+          - { id: stack, label: "JVM stacks", sub: "a frame per call", col: 2, row: 1.25, tone: blue, state: active }
+          - { id: pc, label: "PC registers", sub: "current instruction", col: 3, row: 1.25, tone: blue, state: done }
+          - { id: nstack, label: "Native stacks", sub: "for native methods", col: 4, row: 1.25, tone: blue }
+          - { id: gc, label: "Garbage collector", sub: "frees dead objects", col: 0, row: 2.5, tone: green }
+          - { id: jit, label: "JIT compiler", sub: "hot code to native", col: 1, row: 2.5, tone: green }
+          - { id: interp, label: "Interpreter", sub: "runs bytecode", col: 2, row: 2.5, tone: green, state: active }
+          - { id: jni, label: "Native interface", sub: "JNI", col: 3.5, row: 2.5, tone: amber }
+          - { id: libs, label: "Native libraries", sub: "operating system code", col: 4.5, row: 2.5, tone: amber }
+        edges:
+          - { from: cls, to: load, state: done }
+          - { from: load, to: link, state: done }
+          - { from: link, to: init, state: done }
+          - { from: load, to: method, label: "class data", state: done }
+          - { from: load, to: heap, label: "Class object", state: done }
+          - { from: method, to: interp, label: "bytecode", state: done }
+          - { from: interp, to: stack, label: "push, pop", state: flow }
+          - { from: interp, to: pc, state: done }
+          - { from: interp, to: jit }
+          - { from: gc, to: heap }
+          - { from: interp, to: jni }
+          - { from: jni, to: libs }
+          - { from: jni, to: nstack }
+        groups:
+          - { label: "Class loader subsystem", nodes: [load, link, init], tone: violet }
+          - { label: "Runtime data areas", nodes: [heap, method, stack, pc, nstack], tone: blue }
+          - { label: "Execution engine", nodes: [gc, jit, interp], tone: green }
+          - { label: "Native method interface", nodes: [jni, libs], tone: amber }
+    - title: "println crosses into native code"
+      body: "`System.out.println` is ordinary Java most of the way down, but the final write to the console is a `native` method: its body is machine code inside the JDK, not bytecode. The call leaves the interpreter through the native interface and runs operating-system code on the thread's native stack."
+      lines: [10]
+      output: "100"
+      scene:
+        kind: flow
+        nodes:
+          - { id: cls, label: "Main.class", sub: "bytecode on disk", col: 0, row: 0, tone: cyan, state: dim }
+          - { id: load, label: "Loading", sub: "find and read", col: 1, row: 0, tone: violet, state: done }
+          - { id: link, label: "Linking", sub: "verify prepare resolve", col: 2, row: 0, tone: violet, state: done }
+          - { id: init, label: "Initialization", sub: "run static code", col: 3, row: 0, tone: violet, state: done }
+          - { id: heap, label: "Heap", sub: "objects and arrays", col: 0, row: 1.25, tone: blue, state: done }
+          - { id: method, label: "Method area", sub: "class data, bytecode", col: 1, row: 1.25, tone: blue, state: done }
+          - { id: stack, label: "JVM stacks", sub: "a frame per call", col: 2, row: 1.25, tone: blue, state: done }
+          - { id: pc, label: "PC registers", sub: "current instruction", col: 3, row: 1.25, tone: blue, state: done }
+          - { id: nstack, label: "Native stacks", sub: "for native methods", col: 4, row: 1.25, tone: blue, state: active }
+          - { id: gc, label: "Garbage collector", sub: "frees dead objects", col: 0, row: 2.5, tone: green }
+          - { id: jit, label: "JIT compiler", sub: "hot code to native", col: 1, row: 2.5, tone: green }
+          - { id: interp, label: "Interpreter", sub: "runs bytecode", col: 2, row: 2.5, tone: green, state: done }
+          - { id: jni, label: "Native interface", sub: "JNI", col: 3.5, row: 2.5, tone: amber, state: active }
+          - { id: libs, label: "Native libraries", sub: "operating system code", col: 4.5, row: 2.5, tone: amber, state: active }
+        edges:
+          - { from: cls, to: load, state: done }
+          - { from: load, to: link, state: done }
+          - { from: link, to: init, state: done }
+          - { from: load, to: method, label: "class data", state: done }
+          - { from: load, to: heap, label: "Class object", state: done }
+          - { from: method, to: interp, label: "bytecode", state: done }
+          - { from: interp, to: stack, state: done }
+          - { from: interp, to: pc, state: done }
+          - { from: interp, to: jit }
+          - { from: gc, to: heap }
+          - { from: interp, to: jni, label: "native call", state: flow }
+          - { from: jni, to: libs, state: flow }
+          - { from: jni, to: nstack, state: active }
+        groups:
+          - { label: "Class loader subsystem", nodes: [load, link, init], tone: violet }
+          - { label: "Runtime data areas", nodes: [heap, method, stack, pc, nstack], tone: blue }
+          - { label: "Execution engine", nodes: [gc, jit, interp], tone: green }
+          - { label: "Native method interface", nodes: [jni, libs], tone: amber }
+    - title: "Hot methods go to the JIT compiler"
+      body: "This program is over in milliseconds, so everything was interpreted. In a long-running program the JVM counts calls and loop iterations; a method such as `square` that runs thousands of times is compiled to machine code for your processor, and later calls skip the interpreter."
+      lines: [4, 5]
+      output: "100"
+      scene:
+        kind: flow
+        nodes:
+          - { id: cls, label: "Main.class", sub: "bytecode on disk", col: 0, row: 0, tone: cyan, state: dim }
+          - { id: load, label: "Loading", sub: "find and read", col: 1, row: 0, tone: violet, state: done }
+          - { id: link, label: "Linking", sub: "verify prepare resolve", col: 2, row: 0, tone: violet, state: done }
+          - { id: init, label: "Initialization", sub: "run static code", col: 3, row: 0, tone: violet, state: done }
+          - { id: heap, label: "Heap", sub: "objects and arrays", col: 0, row: 1.25, tone: blue, state: done }
+          - { id: method, label: "Method area", sub: "class data, bytecode", col: 1, row: 1.25, tone: blue, state: done }
+          - { id: stack, label: "JVM stacks", sub: "a frame per call", col: 2, row: 1.25, tone: blue, state: done }
+          - { id: pc, label: "PC registers", sub: "current instruction", col: 3, row: 1.25, tone: blue, state: done }
+          - { id: nstack, label: "Native stacks", sub: "for native methods", col: 4, row: 1.25, tone: blue, state: done }
+          - { id: gc, label: "Garbage collector", sub: "frees dead objects", col: 0, row: 2.5, tone: green }
+          - { id: jit, label: "JIT compiler", sub: "hot code to native", col: 1, row: 2.5, tone: green, state: active }
+          - { id: interp, label: "Interpreter", sub: "runs bytecode", col: 2, row: 2.5, tone: green, state: done }
+          - { id: jni, label: "Native interface", sub: "JNI", col: 3.5, row: 2.5, tone: amber, state: done }
+          - { id: libs, label: "Native libraries", sub: "operating system code", col: 4.5, row: 2.5, tone: amber, state: done }
+        edges:
+          - { from: cls, to: load, state: done }
+          - { from: load, to: link, state: done }
+          - { from: link, to: init, state: done }
+          - { from: load, to: method, label: "class data", state: done }
+          - { from: load, to: heap, label: "Class object", state: done }
+          - { from: method, to: interp, label: "bytecode", state: done }
+          - { from: interp, to: stack, state: done }
+          - { from: interp, to: pc, state: done }
+          - { from: interp, to: jit, label: "hot methods", state: flow }
+          - { from: gc, to: heap }
+          - { from: interp, to: jni, state: done }
+          - { from: jni, to: libs, state: done }
+          - { from: jni, to: nstack, state: done }
+        groups:
+          - { label: "Class loader subsystem", nodes: [load, link, init], tone: violet }
+          - { label: "Runtime data areas", nodes: [heap, method, stack, pc, nstack], tone: blue }
+          - { label: "Execution engine", nodes: [gc, jit, interp], tone: green }
+          - { label: "Native method interface", nodes: [jni, libs], tone: amber }
+    - title: "The collector keeps the heap usable"
+      body: "Objects created along the way — the `String` built to print `100`, for instance — stay on the heap until nothing can reach them. The garbage collector, the third member of the execution engine, finds those objects and reclaims their memory while the program runs."
+      output: "100"
+      callout: { kind: insight, text: "Every JVM problem you will ever debug belongs to one of these boxes. Naming the box is the first step of the diagnosis." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: cls, label: "Main.class", sub: "bytecode on disk", col: 0, row: 0, tone: cyan, state: dim }
+          - { id: load, label: "Loading", sub: "find and read", col: 1, row: 0, tone: violet, state: done }
+          - { id: link, label: "Linking", sub: "verify prepare resolve", col: 2, row: 0, tone: violet, state: done }
+          - { id: init, label: "Initialization", sub: "run static code", col: 3, row: 0, tone: violet, state: done }
+          - { id: heap, label: "Heap", sub: "objects and arrays", col: 0, row: 1.25, tone: blue, state: active }
+          - { id: method, label: "Method area", sub: "class data, bytecode", col: 1, row: 1.25, tone: blue, state: done }
+          - { id: stack, label: "JVM stacks", sub: "a frame per call", col: 2, row: 1.25, tone: blue, state: done }
+          - { id: pc, label: "PC registers", sub: "current instruction", col: 3, row: 1.25, tone: blue, state: done }
+          - { id: nstack, label: "Native stacks", sub: "for native methods", col: 4, row: 1.25, tone: blue, state: done }
+          - { id: gc, label: "Garbage collector", sub: "frees dead objects", col: 0, row: 2.5, tone: green, state: active }
+          - { id: jit, label: "JIT compiler", sub: "hot code to native", col: 1, row: 2.5, tone: green, state: done }
+          - { id: interp, label: "Interpreter", sub: "runs bytecode", col: 2, row: 2.5, tone: green, state: done }
+          - { id: jni, label: "Native interface", sub: "JNI", col: 3.5, row: 2.5, tone: amber, state: done }
+          - { id: libs, label: "Native libraries", sub: "operating system code", col: 4.5, row: 2.5, tone: amber, state: done }
+        edges:
+          - { from: cls, to: load, state: done }
+          - { from: load, to: link, state: done }
+          - { from: link, to: init, state: done }
+          - { from: load, to: method, label: "class data", state: done }
+          - { from: load, to: heap, label: "Class object", state: done }
+          - { from: method, to: interp, label: "bytecode", state: done }
+          - { from: interp, to: stack, state: done }
+          - { from: interp, to: pc, state: done }
+          - { from: interp, to: jit, state: done }
+          - { from: gc, to: heap, label: "reclaims", state: flow }
+          - { from: interp, to: jni, state: done }
+          - { from: jni, to: libs, state: done }
+          - { from: jni, to: nstack, state: done }
+        groups:
+          - { label: "Class loader subsystem", nodes: [load, link, init], tone: violet }
+          - { label: "Runtime data areas", nodes: [heap, method, stack, pc, nstack], tone: blue }
+          - { label: "Execution engine", nodes: [gc, jit, interp], tone: green }
+          - { label: "Native method interface", nodes: [jni, libs], tone: amber }
+
+examples:
+  - title: "A class is initialised on first use, not at start-up"
+    runnable: true
+    code: |
+      public class Main {
+          static class Config {
+              static int size = 16;
+
+              static {
+                  System.out.println("Config initialized, size = " + size);
+              }
+          }
+
+          public static void main(String[] args) {
+              System.out.println("main starts");
+              System.out.println("about to use Config");
+              int size = Config.size;
+              System.out.println("read size " + size);
+          }
+      }
+    notes:
+      - { lines: "3", text: "A static field with an initialiser. During preparation it is 0; it becomes 16 only when the class is initialised." }
+      - { lines: "5-7", text: "A static block runs as part of initialization, after the field initialiser above it — which is why it already sees 16." }
+      - { lines: "11-12", text: "Two lines are printed before `Config` is touched. The class has not been initialised yet." }
+      - { lines: "13", text: "The first read of a static field triggers initialization. Only now does the static block run." }
+    output: |
+      main starts
+      about to use Config
+      Config initialized, size = 16
+      read size 16
+  - title: "Every call needs a frame, and a stack is finite"
+    runnable: true
+    code: |
+      public class Main {
+          static int depth = 0;
+
+          static void dive() {
+              depth++;
+              dive();
+          }
+
+          public static void main(String[] args) {
+              try {
+                  dive();
+              } catch (StackOverflowError e) {
+                  System.out.println("stack overflow: the thread ran out of room for frames");
+              }
+              System.out.println(depth > 1000);
+          }
+      }
+    notes:
+      - { lines: "4-7", text: "Recursion with no way out. Each call pushes one more frame onto the main thread's stack." }
+      - { lines: "12", text: "`StackOverflowError` comes from one thread's stack, not from the heap. A bigger heap (`-Xmx`) does not help; a bigger stack (`-Xss`) only delays it." }
+      - { lines: "15", text: "The exact depth depends on the stack size, the frame size and whether the method has been JIT-compiled, so the program prints only that it was large." }
+    output: |
+      stack overflow: the thread ran out of room for frames
+      true
+  - title: "What the interpreter actually executes"
+    runnable: false
+    code: |
+      static int square(int);
+        Code:
+           0: iload_0
+           1: iload_0
+           2: imul
+           3: ireturn
+    notes:
+      - { lines: "1-2", text: "Output of `javap -c Main` for the `square` method of the walkthrough. This is what the method area holds for it." }
+      - { lines: "3-4", text: "`iload_0` pushes local variable 0 — the parameter `n` — onto the frame's operand stack. Twice, because `n * n` needs two operands." }
+      - { lines: "5", text: "`imul` pops two ints and pushes their product." }
+      - { lines: "6", text: "`ireturn` pops the result, discards this frame and pushes the value onto the caller's operand stack. The numbers on the left are what the PC register holds." }
+
+useCases:
+  - "Reading an error: deciding from its name alone whether to look at the classpath, a static initialiser, the heap or a thread's stack."
+  - "Sizing a container: the process needs memory for the heap and for Metaspace, the code cache and every thread's stack."
+  - "Explaining warm-up: a freshly deployed service is interpreting code that will later be JIT-compiled."
+  - "Answering the architecture question that opens most JVM interviews."
+
+mistakes:
+  - title: "Saying objects live on the stack"
+    detail: "`Person p = new Person();` creates the object on the heap. Only the reference `p` — a small fixed-size value — sits in the frame. When the method returns, the reference disappears and the object stays until the collector reclaims it."
+    fix: "Frames hold primitives and references. Objects and arrays are on the heap."
+  - title: "Assuming every class is loaded at start-up"
+    detail: "Classes are loaded and initialised on first use. A missing dependency or a failing static initialiser can therefore surface hours into a run, on the first request that touches that class."
+    fix: "Exercise every code path in tests, and read `NoClassDefFoundError` as a loading or initialization failure, not as a missing source file."
+  - title: "Raising the heap size for every memory error"
+    detail: "`-Xmx` enlarges only the heap. `StackOverflowError` comes from a thread's stack and `OutOfMemoryError: Metaspace` from class metadata; neither is affected by it."
+    fix: "Read the full message first. It names the area: Java heap space, Metaspace, unable to create native thread."
+  - title: "Treating the specification as a description of HotSpot"
+    detail: "The JVM specification describes abstract areas. Real JVMs implement them differently: HotSpot's method area is Metaspace in native memory, and it has no separate native method stack."
+    fix: "Say which you mean — the specified model or a particular JVM and version."
+  - title: "Mixing up JDK, JRE and JVM"
+    detail: "The JVM is the engine that runs bytecode. A Java runtime is the JVM plus the standard class library. The JDK is a runtime plus development tools such as `javac`, `jshell` and `jcmd`."
+    fix: "You install a JDK. Since Java 11 Oracle no longer ships a separate JRE; deployments use a full JDK or a trimmed runtime image built with `jlink`."
+
+bestPractices:
+  - "When a JVM error appears, name the subsystem before changing anything: loading, linking, initialization, heap, Metaspace or stack."
+  - "Keep static initialisers small and free of I/O. An exception there makes the class unusable for the life of the JVM."
+  - "Budget memory for more than the heap: Metaspace, the code cache, thread stacks and direct buffers all sit outside `-Xmx`."
+  - "Measure performance after warm-up, once the JIT compiler has compiled the hot paths."
+  - "Use the JDK's own tools — `javap`, `jcmd`, `jshell` — to check a claim about the JVM instead of trusting a diagram, this one included."
+
+performance: |
+  Two costs come straight from this architecture. **Start-up**: before `main` runs, the JVM loads, links and initialises several hundred classes, and your application adds its own. Class-data sharing (a default archive ships with the JDK since Java 12) and the ahead-of-time cache (Java 24) reduce that by reusing work done earlier. **Warm-up**: code starts in the interpreter and reaches full speed only after the JIT compiler has compiled it, so the first requests to a new process are the slowest.
+
+  Stack allocation is nearly free — pushing a frame moves a pointer — while heap allocation has to be paid back later by the garbage collector. That asymmetry is the reason the JIT compiler works hard to keep short-lived objects off the heap.
+
+security: |
+  Each stage of the class loader subsystem is also a safety check. The verifier rejects bytecode that would break type safety. Class loaders form separate namespaces, so application code cannot replace `java.lang.String` with its own version. Since Java 17 the JDK's internal packages are strongly encapsulated and cannot be opened by reflection without an explicit command-line option.
+
+  The native interface is the one place where none of this applies: native code can read and write any memory in the process. That is why the Foreign Function & Memory API marks its unsafe methods as restricted, and why Java 24 began printing a warning when code loads or binds native code through JNI without `--enable-native-access`.
+
+comparison:
+  title: "The runtime data areas"
+  columns: ["Area", "Holds", "How many", "Error when it runs out"]
+  rows:
+    - ["Heap", "Every object and array", "One per JVM, shared by all threads", "OutOfMemoryError: Java heap space"]
+    - ["Method area (Metaspace in HotSpot)", "Class metadata, constant pools, method bytecode", "One per JVM, shared by all threads", "OutOfMemoryError: Metaspace"]
+    - ["JVM stack", "One frame per active method call: local variables and operand stack", "One per thread", "StackOverflowError"]
+    - ["PC register", "The address of the bytecode instruction being executed", "One per thread", "None — it is a single value"]
+    - ["Native method stack", "Frames of native (non-Java) methods", "One per thread", "StackOverflowError"]
+
+interview:
+  - q: "What are the main components of the JVM?"
+    a: "Three subsystems and a bridge. The class loader subsystem loads, links and initialises classes. The runtime data areas are the memory: the heap and method area shared by all threads, and a stack, PC register and native method stack per thread. The execution engine runs the code with an interpreter, JIT compilers and the garbage collector. The native method interface connects Java to native libraries."
+  - q: "What happens between typing java Main and the first line of main running?"
+    a: "The launcher creates a JVM, which loads and initialises the core JDK classes. The application class loader then locates `Main.class`, parses it into the method area and creates its `Class` object. The class is linked — verified, prepared with default static values, resolved lazily — and initialised by running its static initialisers. Finally the JVM pushes a frame for `main` on the main thread's stack and the interpreter starts executing its bytecode."
+  - q: "Which memory areas are per thread and which are shared?"
+    a: "The heap and the method area are shared. Each thread has its own JVM stack, PC register and native method stack. This is why local variables are inherently thread-safe while objects on the heap need synchronisation when shared."
+  - q: "What is the difference between the JDK, the JRE and the JVM?"
+    a: "The JVM executes bytecode. A JRE is a JVM plus the standard class library — everything needed to run a program. The JDK adds the development tools: compiler, debugger, diagnostic commands. Modern releases are distributed as a JDK; a smaller runtime can be assembled with `jlink`."
+  - q: "Where are static variables stored?"
+    a: "The specification places class-level data in the method area. In HotSpot since Java 7, the static fields of a class are stored on the heap alongside its `java.lang.Class` object, while the class's metadata lives in Metaspace (Java 8 and later). An object referenced from a static field is on the heap in every version."
+
+exercise:
+  title: "Catch the moment a class is initialised"
+  prompt: |
+    `Engine` has a static block that reports when the class is initialised. Add code between the two existing `println` calls so that the program prints exactly the expected output.
+
+    - First declare a local variable of type `Engine` set to `null`, then print `declared`.
+    - Then call `Engine.start()`.
+
+    Before you run it, decide which of your two steps makes the line `Engine initialized` appear.
+  starter: |
+    public class Main {
+        static class Engine {
+            static {
+                System.out.println("Engine initialized");
+            }
+
+            static void start() {
+                System.out.println("Engine started");
+            }
+        }
+
+        public static void main(String[] args) {
+            System.out.println("main starts");
+
+            // Your code goes here.
+
+            System.out.println("main ends");
+        }
+    }
+  expectedOutput: |
+    main starts
+    declared
+    Engine initialized
+    Engine started
+    main ends
+  hints:
+    - "Declaring a variable of a class type does not use the class: `Engine engine = null;` initialises nothing."
+    - "Calling a static method is a first use. Initialization runs just before the method body does."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which of these exists once per thread rather than once per JVM?"
+    options:
+      - "The heap"
+      - "The method area"
+      - "The JVM stack"
+      - "The class loader subsystem"
+    answer: 2
+    explain: "Each thread has its own stack of frames, which is why two threads can run the same method with different local variables. The heap and the method area are shared by every thread."
+  - type: mcq
+    prompt: "During which stage does a static field declared as `static int counter = 10;` first hold the value 10?"
+    options:
+      - "Loading"
+      - "Preparation, a step of linking"
+      - "Initialization"
+      - "When `main` first reads it"
+    answer: 2
+    explain: "Preparation allocates the field and sets it to the default value, 0. The assignment of 10 is code, and code runs during initialization. Reading the field does not assign it — though the first read of a static field is one of the events that triggers initialization."
+  - type: predict
+    prompt: "What does this program print, one value per line?"
+    code: |
+      public class Main {
+          static class Lazy {
+              static {
+                  System.out.println("B");
+              }
+
+              static final int LIMIT = 5;
+              static int count = 1;
+          }
+
+          public static void main(String[] args) {
+              System.out.println("A");
+              System.out.println(Lazy.LIMIT);
+              System.out.println("C");
+              System.out.println(Lazy.count);
+          }
+      }
+    options:
+      - "A, B, 5, C, 1"
+      - "A, 5, C, B, 1"
+      - "B, A, 5, C, 1"
+      - "A, 5, C, 1"
+    answer: 1
+    explain: "`LIMIT` is a compile-time constant, so `javac` copies the value 5 into `main`; reading it does not touch the class `Lazy` at all. `count` is an ordinary static field, and its first read triggers initialization: the static block prints B, then the value 1 is printed. The first option assumes any mention of a class initialises it."
+
+related: [class-loading, runtime-data-areas, jit-compilation, garbage-collection-basics]
+references:
+  - { label: "JVMS chapter 2 — The Structure of the Java Virtual Machine", url: "https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-2.html" }
+  - { label: "JVMS chapter 5 — Loading, Linking, and Initializing", url: "https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-5.html" }
+  - { label: "JEP 122 — Remove the Permanent Generation", url: "https://openjdk.org/jeps/122" }
+  - { label: "JEP 483 — Ahead-of-Time Class Loading & Linking", url: "https://openjdk.org/jeps/483" }
+  - { label: "javap — the class file disassembler (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/javap.html" }

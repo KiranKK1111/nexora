@@ -1,0 +1,648 @@
+id: stream-pipeline
+title: "The stream pipeline"
+summary: "Build a pipeline from a source, intermediate operations and one terminal operation, then watch each element travel through it alone — and see why nothing runs until the end, and why a short-circuit can stop it early."
+classification: modern
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Identify the source, the intermediate operations and the terminal operation of a pipeline."
+  - "Explain why a pipeline does no work until a terminal operation is called."
+  - "Trace the order in which lambdas run: element by element, not stage by stage."
+  - "Predict which elements a short-circuiting operation such as limit or findFirst never touches."
+prerequisites: [lambda-expressions, functional-interfaces, method-references]
+covers:
+  - r11.stream-api
+  - n03.streams-introduction
+
+why: |
+  Most code that handles a collection has the same shape: go through the elements, keep some, transform them, and gather a result. Written as a loop, that shape is buried under bookkeeping — a result list declared up front, an `if`, an `add`, a counter and a `break`. The reader has to run the loop in their head to find out what it is for.
+
+  A stream lets you state the steps directly: *filter* these, *map* them to that, *limit* to two, collect *to a list*. Each step is a named operation that takes a small function. The stream library decides how to traverse the data, and because it is in charge of the traversal it can skip work you did not ask for — it stops as soon as the answer is known. To use streams well you need one mental model: how elements actually move through the pipeline. It is not the one most people guess.
+
+analogy: |
+  Think of an assembly line with stations: an inspector who rejects faulty parts, a painter, and at the end a packer who has been told to fill a box of two. Parts come off a pallet one at a time. Each part goes down the whole line before the next is picked up. A rejected part never reaches the painter. And the moment the box holds two, the packer stops the line — the parts still on the pallet are never touched.
+
+  The pallet is the **source**. The inspector and the painter are **intermediate operations**. The packer is the **terminal operation**, and nothing on the line moves until the packer asks for the first part. Drawing up the plan of the line — which stations, in which order — is all that the intermediate calls do.
+
+explain:
+  beginner: |
+    A stream is not a place where data is stored. It is a description of work to be done on data that lives somewhere else, such as a list.
+
+    A stream **pipeline** has three parts.
+
+    - A **source**: where the elements come from. `names.stream()` uses the list `names`.
+    - Zero or more **intermediate operations**: each one says what to do with an element. `filter` keeps the elements that pass a test, `map` turns each element into something else, `limit` lets only the first few through.
+    - One **terminal operation**: it produces the result. `toList()` gathers the elements into a new list, `count()` counts them, `forEach` does something with each one.
+
+    The operations are chained with dots and read top to bottom. The original list is never changed; the pipeline produces a new result.
+
+    The name can mislead: these streams have nothing to do with `InputStream` and `OutputStream` in `java.io`, which move bytes to and from files and sockets.
+  intermediate: |
+    Three rules explain almost everything a pipeline does.
+
+    **Intermediate operations are lazy.** Calling `filter` or `map` returns a new `Stream` immediately and runs nothing. The work starts only when a terminal operation is called. A pipeline with no terminal operation is a description that is never carried out.
+
+    **Elements flow one at a time.** The terminal operation pulls a single element from the source and sends it through every stage as far as it gets. Only then is the next element pulled. The pipeline does *not* run the filter over all the elements and then the map over the survivors.
+
+    **Some operations can stop the pipeline.** `limit(n)`, `findFirst`, `findAny`, `anyMatch`, `allMatch`, `noneMatch` and `takeWhile` are **short-circuiting**: once they have what they need, no further elements are pulled.
+
+    Two more things to know:
+
+    - Most intermediate operations are **stateless**: they handle each element on its own (`filter`, `map`, `peek`). A few are **stateful**: `sorted` and `distinct` have to remember elements, and `sorted` must receive every element before it can pass the first one on.
+    - A stream can be used **once**. After a terminal operation it is consumed; calling another operation on it throws `IllegalStateException`. To process the data again, ask the source for a new stream.
+
+    An intermediate operation always returns a `Stream`; a terminal operation never does. That is the quick way to tell them apart.
+  advanced: |
+    Each intermediate call appends a stage object to a linked list; nothing else happens. The terminal operation then builds a chain of `Sink` objects from the last stage back to the first — each sink's `accept` does its own work and calls the next sink — and hands the head of that chain to the source's `Spliterator`. A run of stateless stages is therefore fused into a single traversal of the source, however many stages there are.
+
+    - For a pipeline that cannot short-circuit, the source pushes everything with one `forEachRemaining` call. With a short-circuiting stage the library instead loops on `tryAdvance`, asking the sink chain before each element whether it wants more. That check is how `limit(2)` leaves the rest of the source untouched.
+    - `sorted()` is a barrier: its sink buffers every element, sorts when the upstream is exhausted and only then pushes downstream. On an infinite stream it never finishes, and a `limit` placed *after* it cannot help.
+    - Stages carry flags such as `SIZED`, `ORDERED`, `SORTED` and `DISTINCT`, and the library uses them to skip work. Since Java 9, `count()` may return the size straight from the source without running the pipeline at all: `List.of(1, 2, 3).stream().peek(System.out::println).count()` prints nothing. Side effects in `peek` or `map` are for debugging, never for program logic.
+    - The functions you pass must not modify the stream's source (non-interference) and should be stateless. Breaking either rule gives results that depend on implementation details and fall apart completely in a parallel stream.
+    - `Stream<Integer>` boxes every value. `IntStream`, `LongStream` and `DoubleStream` work on primitives and add `sum`, `average` and `range`.
+    - `Stream.toList()` (Java 16) returns an unmodifiable list; `collect(Collectors.toList())` makes no promise about the kind of list it returns.
+
+    For anything the built-in intermediate operations cannot express — fixed-size windows, a running fold — Java 24 added `Stream.gather` and the `Gatherer` interface, a way to write your own intermediate operations.
+
+walkthrough:
+  title: "Five names through three stages"
+  intro: "First the plan of the pipeline, then the elements moving through it. Count how often each lambda actually runs."
+  code: |
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<String> names = List.of("Asha", "Bo", "Chen", "Dev", "Esi");
+            List<String> result = names.stream()
+                    .filter(n -> n.length() > 2)
+                    .map(String::toUpperCase)
+                    .limit(2)
+                    .toList();
+            System.out.println(result);
+        }
+    }
+  steps:
+    - title: "Source, operations, terminal operation"
+      body: "A pipeline has three parts. A **source** supplies the elements — here the list `names`. **Intermediate operations** describe what should happen to each element. One **terminal operation** produces the result."
+      lines: [5, 6]
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "names", sub: "source: 5 strings", col: 0, row: 0, tone: blue, state: active }
+          - { id: filter, label: "filter", sub: "length > 2", col: 1, row: 0, tone: violet }
+          - { id: map, label: "map", sub: "toUpperCase", col: 2, row: 0, tone: violet }
+          - { id: limit, label: "limit", sub: "at most 2", col: 3, row: 0, tone: violet }
+          - { id: term, label: "toList", sub: "terminal operation", col: 4, row: 0, tone: green }
+          - { id: res, label: "result", sub: "not computed yet", col: 5, row: 0 }
+        edges:
+          - { from: src, to: filter }
+          - { from: filter, to: map }
+          - { from: map, to: limit }
+          - { from: limit, to: term }
+          - { from: term, to: res }
+        groups:
+          - { label: "Intermediate operations", nodes: [filter, map, limit], tone: violet }
+    - title: "Building the pipeline runs nothing"
+      body: "`stream()`, `filter`, `map` and `limit` each return a new `Stream` object straight away. They only record what is to be done. At this point no name has been tested and no string has been upper-cased."
+      lines: [6, 7, 8, 9]
+      callout: { kind: insight, text: "Intermediate operations are lazy. A pipeline without a terminal operation does no work at all." }
+      metrics:
+        - { label: "filter calls", value: "0" }
+        - { label: "map calls", value: "0" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "names", sub: "source: 5 strings", col: 0, row: 0, tone: blue, state: done }
+          - { id: filter, label: "filter", sub: "length > 2", col: 1, row: 0, tone: violet, state: active }
+          - { id: map, label: "map", sub: "toUpperCase", col: 2, row: 0, tone: violet, state: active }
+          - { id: limit, label: "limit", sub: "at most 2", col: 3, row: 0, tone: violet, state: active }
+          - { id: term, label: "toList", sub: "terminal operation", col: 4, row: 0, tone: green }
+          - { id: res, label: "result", sub: "not computed yet", col: 5, row: 0 }
+        edges:
+          - { from: src, to: filter }
+          - { from: filter, to: map }
+          - { from: map, to: limit }
+          - { from: limit, to: term }
+          - { from: term, to: res }
+        groups:
+          - { label: "Intermediate operations", nodes: [filter, map, limit], tone: violet }
+    - title: "The terminal operation starts the flow"
+      body: "`toList()` needs real elements, so it starts pulling them from the source through the stages. Only now do the lambdas begin to run."
+      lines: [10]
+      metrics:
+        - { label: "filter calls", value: "0" }
+        - { label: "map calls", value: "0" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "names", sub: "source: 5 strings", col: 0, row: 0, tone: blue, state: done }
+          - { id: filter, label: "filter", sub: "length > 2", col: 1, row: 0, tone: violet, state: done }
+          - { id: map, label: "map", sub: "toUpperCase", col: 2, row: 0, tone: violet, state: done }
+          - { id: limit, label: "limit", sub: "at most 2", col: 3, row: 0, tone: violet, state: done }
+          - { id: term, label: "toList", sub: "terminal operation", col: 4, row: 0, tone: green, state: active }
+          - { id: res, label: "result", sub: "not computed yet", col: 5, row: 0 }
+        edges:
+          - { from: src, to: filter, state: flow }
+          - { from: filter, to: map, state: flow }
+          - { from: map, to: limit, state: flow }
+          - { from: limit, to: term, state: flow }
+          - { from: term, to: res }
+        groups:
+          - { label: "Intermediate operations", nodes: [filter, map, limit], tone: violet }
+    - title: "The first element goes in alone"
+      body: "The source hands over a single element, `\"Asha\"`. `filter` runs its lambda on it: the length is 4, which is greater than 2."
+      lines: [7]
+      metrics:
+        - { label: "filter calls", value: "1", tone: amber }
+        - { label: "map calls", value: "0" }
+      scene:
+        kind: cells
+        rows:
+          - label: "names (the source)"
+            cells:
+              - { v: "Asha", state: active }
+              - "Bo"
+              - "Chen"
+              - "Dev"
+              - "Esi"
+            pointers: [{ at: 0, label: "pulled" }]
+          - label: "filter: length > 2"
+            indices: false
+            cells:
+              - { v: "Asha", state: compare }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+          - label: "map: toUpperCase"
+            indices: false
+            cells:
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+          - label: "toList, after limit(2)"
+            cells:
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+    - title: "Asha travels the whole pipeline"
+      body: "Having passed the filter, the same element carries straight on: `map` turns it into `\"ASHA\"`, `limit` counts it as 1 of 2, and `toList` stores it. `\"Bo\"` has not been looked at yet."
+      lines: [8, 9, 10]
+      callout: { kind: insight, text: "Elements go through one at a time, each as far as it can get. The stream does not filter everything first and map everything afterwards." }
+      metrics:
+        - { label: "filter calls", value: "1" }
+        - { label: "map calls", value: "1", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "names (the source)"
+            cells:
+              - { v: "Asha", state: active }
+              - "Bo"
+              - "Chen"
+              - "Dev"
+              - "Esi"
+            pointers: [{ at: 0, label: "pulled" }]
+          - label: "filter: length > 2"
+            indices: false
+            cells:
+              - { v: "Asha", state: found, sub: "passes" }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+          - label: "map: toUpperCase"
+            indices: false
+            cells:
+              - { v: "ASHA", state: new }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+          - label: "toList, after limit(2)"
+            cells:
+              - { v: "ASHA", state: new }
+              - { v: "", state: empty }
+    - title: "Bo is stopped at the filter"
+      body: "The second element fails the test: `\"Bo\".length()` is 2. Its journey ends here. `map` and `limit` never see it, so no work is spent on an element that was going to be thrown away."
+      lines: [7]
+      metrics:
+        - { label: "filter calls", value: "2", tone: amber }
+        - { label: "map calls", value: "1" }
+      scene:
+        kind: cells
+        rows:
+          - label: "names (the source)"
+            cells:
+              - "Asha"
+              - { v: "Bo", state: active }
+              - "Chen"
+              - "Dev"
+              - "Esi"
+            pointers: [{ at: 1, label: "pulled" }]
+          - label: "filter: length > 2"
+            indices: false
+            cells:
+              - { v: "Asha", state: filled, sub: "passes" }
+              - { v: "Bo", state: removed, sub: "rejected" }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+          - label: "map: toUpperCase"
+            indices: false
+            cells:
+              - { v: "ASHA", state: filled }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+          - label: "toList, after limit(2)"
+            cells:
+              - { v: "ASHA", state: filled }
+              - { v: "", state: empty }
+    - title: "Chen passes and fills the limit"
+      body: "`\"Chen\"` passes the filter, becomes `\"CHEN\"` in `map`, and is the second element that `limit(2)` lets through to the list."
+      lines: [7, 8, 9]
+      metrics:
+        - { label: "filter calls", value: "3", tone: amber }
+        - { label: "map calls", value: "2", tone: amber }
+      scene:
+        kind: cells
+        rows:
+          - label: "names (the source)"
+            cells:
+              - "Asha"
+              - "Bo"
+              - { v: "Chen", state: active }
+              - "Dev"
+              - "Esi"
+            pointers: [{ at: 2, label: "pulled" }]
+          - label: "filter: length > 2"
+            indices: false
+            cells:
+              - { v: "Asha", state: filled, sub: "passes" }
+              - { v: "Bo", state: removed, sub: "rejected" }
+              - { v: "Chen", state: found, sub: "passes" }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+          - label: "map: toUpperCase"
+            indices: false
+            cells:
+              - { v: "ASHA", state: filled }
+              - { v: "", state: empty }
+              - { v: "CHEN", state: new }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+          - label: "toList, after limit(2)"
+            cells:
+              - { v: "ASHA", state: filled }
+              - { v: "CHEN", state: new }
+    - title: "limit(2) ends the stream early"
+      body: "`limit` has let two elements through and signals that it wants no more. The source is not asked again: `\"Dev\"` and `\"Esi\"` are never filtered and never mapped. This is **short-circuiting**."
+      lines: [9]
+      callout: { kind: tip, text: "Short-circuiting is what makes an infinite source usable: `Stream.iterate(1, n -> n + 1).limit(5)` finishes after five elements." }
+      metrics:
+        - { label: "filter calls", value: "3" }
+        - { label: "map calls", value: "2" }
+        - { label: "never pulled", value: "2", tone: cyan }
+      scene:
+        kind: cells
+        rows:
+          - label: "names (the source)"
+            cells:
+              - "Asha"
+              - "Bo"
+              - "Chen"
+              - { v: "Dev", state: dim }
+              - { v: "Esi", state: dim }
+            caption: "Dev and Esi are never pulled from the source"
+          - label: "filter: length > 2"
+            indices: false
+            cells:
+              - { v: "Asha", state: filled, sub: "passes" }
+              - { v: "Bo", state: removed, sub: "rejected" }
+              - { v: "Chen", state: filled, sub: "passes" }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+          - label: "map: toUpperCase"
+            indices: false
+            cells:
+              - { v: "ASHA", state: filled }
+              - { v: "", state: empty }
+              - { v: "CHEN", state: filled }
+              - { v: "", state: empty }
+              - { v: "", state: empty }
+          - label: "toList, after limit(2)"
+            cells:
+              - { v: "ASHA", state: filled }
+              - { v: "CHEN", state: filled }
+            pointers: [{ at: 2, label: "limit reached", tone: amber }]
+    - title: "toList returns the result"
+      body: "The terminal operation returns a new, unmodifiable list. The source list `names` is unchanged. The stream itself is now used up: calling another operation on it would throw `IllegalStateException`."
+      lines: [10, 11]
+      output: "[ASHA, CHEN]"
+      metrics:
+        - { label: "elements pulled", value: "3 of 5", tone: green }
+        - { label: "filter calls", value: "3" }
+        - { label: "map calls", value: "2" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: src, label: "names", sub: "source: 5 strings", col: 0, row: 0, tone: blue, state: done }
+          - { id: filter, label: "filter", sub: "ran 3 times", col: 1, row: 0, tone: violet, state: done }
+          - { id: map, label: "map", sub: "ran 2 times", col: 2, row: 0, tone: violet, state: done }
+          - { id: limit, label: "limit", sub: "stopped the flow", col: 3, row: 0, tone: violet, state: done }
+          - { id: term, label: "toList", sub: "terminal operation", col: 4, row: 0, tone: green, state: done }
+          - { id: res, label: "result", sub: "[ASHA, CHEN]", col: 5, row: 0, tone: green, state: active }
+        edges:
+          - { from: src, to: filter, state: done }
+          - { from: filter, to: map, state: done }
+          - { from: map, to: limit, state: done }
+          - { from: limit, to: term, state: done }
+          - { from: term, to: res, state: flow }
+        groups:
+          - { label: "Intermediate operations", nodes: [filter, map, limit], tone: violet }
+
+examples:
+  - title: "Proving the order with peek"
+    runnable: true
+    code: |
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> names = List.of("Asha", "Bo", "Chen", "Dev", "Esi");
+
+              List<String> result = names.stream()
+                      .peek(n -> System.out.println("filter sees " + n))
+                      .filter(n -> n.length() > 2)
+                      .peek(n -> System.out.println("   map sees " + n))
+                      .map(String::toUpperCase)
+                      .limit(2)
+                      .toList();
+
+              System.out.println(result);
+          }
+      }
+    notes:
+      - { lines: "8", text: "`peek` passes every element on unchanged and runs an action on the way. Placed before `filter`, it prints each element that reaches the filter." }
+      - { lines: "10", text: "A second `peek`, placed after the filter, prints only the elements that got through." }
+      - { lines: "12", text: "After the second element reaches `limit`, the pipeline stops. `Dev` and `Esi` never appear in the output." }
+      - { lines: "15", text: "Read the output top to bottom: `Asha` is filtered **and** mapped before `Bo` is filtered. If the stream worked stage by stage, all the `filter sees` lines would come first." }
+    output: |
+      filter sees Asha
+         map sees Asha
+      filter sees Bo
+      filter sees Chen
+         map sees Chen
+      [ASHA, CHEN]
+  - title: "Nothing runs until the terminal operation"
+    runnable: true
+    code: |
+      import java.util.List;
+      import java.util.stream.Stream;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<Integer> numbers = List.of(4, 9, 16);
+
+              Stream<Integer> pipeline = numbers.stream()
+                      .filter(n -> {
+                          System.out.println("testing " + n);
+                          return n > 5;
+                      });
+              System.out.println("pipeline built, nothing tested yet");
+
+              List<Integer> big = pipeline.toList();
+              System.out.println(big);
+          }
+      }
+    notes:
+      - { lines: "8-12", text: "The pipeline is stored in a variable. `filter` has been called, but its lambda has not." }
+      - { lines: "13", text: "This line prints first. If `filter` were eager, three `testing` lines would have come before it." }
+      - { lines: "15", text: "The terminal operation `toList()` is what makes the lambda run, once per element." }
+    output: |
+      pipeline built, nothing tested yet
+      testing 4
+      testing 9
+      testing 16
+      [9, 16]
+  - title: "findFirst stops at the first match"
+    runnable: true
+    code: |
+      import java.util.Optional;
+      import java.util.stream.Stream;
+
+      public class Main {
+          public static void main(String[] args) {
+              Optional<String> firstLong = Stream.of("fig", "pear", "apple", "kiwi")
+                      .peek(s -> System.out.println("checking " + s))
+                      .filter(s -> s.length() > 3)
+                      .findFirst();
+              System.out.println(firstLong.orElse("none"));
+          }
+      }
+    notes:
+      - { lines: "6", text: "`Stream.of` builds a stream directly from values. `findFirst` returns an `Optional`, because a stream may turn out to have no matching element." }
+      - { lines: "9", text: "`findFirst` is a short-circuiting terminal operation. As soon as `pear` passes the filter it has its answer; `apple` and `kiwi` are never checked." }
+    output: |
+      checking fig
+      checking pear
+      pear
+  - title: "sorted has to see everything first"
+    runnable: true
+    code: |
+      import java.util.List;
+      import java.util.stream.Stream;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> sorted = Stream.of("pear", "fig", "apple")
+                      .peek(s -> System.out.println("in  " + s))
+                      .sorted()
+                      .peek(s -> System.out.println("out " + s))
+                      .toList();
+              System.out.println(sorted);
+          }
+      }
+    notes:
+      - { lines: "8", text: "`sorted` is a stateful operation. It cannot know which element is smallest until it has received them all, so it collects every element before passing the first one on." }
+      - { lines: "9", text: "This is why all three `in` lines come before any `out` line — the one place where a pipeline does behave stage by stage." }
+    output: |
+      in  pear
+      in  fig
+      in  apple
+      out apple
+      out fig
+      out pear
+      [apple, fig, pear]
+
+useCases:
+  - "Turning a collection into a result in one readable expression: the active users, the total of the open orders, the names in upper case."
+  - "Searching for the first match in a large or expensive source without processing the rest."
+  - "Processing a file line by line with `Files.lines`, where laziness means the whole file is never held in memory."
+  - "Reading a slow pipeline in a profiler: knowing that the per-element order is depth-first tells you which lambda the time belongs to."
+
+mistakes:
+  - title: "Forgetting the terminal operation"
+    detail: "`orders.stream().filter(Order::isOpen).peek(this::audit);` compiles and does nothing. Without a terminal operation no element is ever pulled, so `audit` is never called."
+    fix: "Every pipeline ends with a terminal operation. To perform an action for each element, that operation is `forEach`."
+  - title: "Reusing a stream"
+    detail: "A stream held in a variable can be traversed once. A second terminal operation throws `IllegalStateException: stream has already been operated upon or closed`."
+    fix: "Keep the source, not the stream, and call `stream()` again. If the pipeline is expensive, collect its result to a list and reuse that."
+  - title: "Assuming the filter runs on everything first"
+    detail: "People expect every `filter` call to happen before the first `map` call, and are then puzzled by interleaved log lines or by a `limit` that seemed to skip work."
+    fix: "Elements are processed one at a time through the whole pipeline. Only stateful operations such as `sorted` gather elements before continuing."
+  - title: "Putting program logic in peek"
+    detail: "`peek` runs only for elements that are actually pulled, and since Java 9 a terminal operation such as `count()` may skip the pipeline altogether when it can compute its answer from the source."
+    fix: "Use `peek` for debugging only. Put real effects in the terminal operation."
+  - title: "Changing the source inside the pipeline"
+    detail: "`list.stream().forEach(x -> list.remove(x))` modifies the collection while the stream is traversing it, which throws `ConcurrentModificationException` or gives undefined results."
+    fix: "Build a new result with the stream, or use `removeIf` on the collection directly."
+  - title: "Placing limit after sorted on a huge source"
+    detail: "`sorted` must receive every element before `limit` sees the first, so the short-circuit saves nothing upstream; on an infinite stream the pipeline never ends."
+    fix: "Reduce the data before sorting when you can, and never sort an unbounded stream."
+
+bestPractices:
+  - "Write one operation per line, so the pipeline reads as a list of steps."
+  - "Put cheap, selective filters first: every element they remove is work the later stages never do."
+  - "Keep lambdas free of side effects and never modify the source from inside the pipeline."
+  - "Prefer `toList()` (Java 16) when an unmodifiable result is what you want."
+  - "Use `IntStream`, `LongStream` or `DoubleStream` for numeric work to avoid boxing."
+  - "When a pipeline becomes hard to read, extract a lambda into a named method and pass a method reference — or go back to a loop."
+
+performance: |
+  A stream traverses its source once, however many stateless stages it has, and a short-circuiting operation ends that traversal as early as possible. That is where laziness saves real work.
+
+  The pipeline itself is not free. Building it allocates a few objects, and each element passes through a chain of calls, so for a handful of elements a plain loop is faster. The difference shrinks once the JIT compiler has inlined a hot pipeline, and it rarely matters next to what the lambdas themselves do. Stateful operations are the exception to single-pass processing: `sorted` buffers the entire stream and `distinct` keeps a set of everything it has seen. `Stream<Integer>` pays for boxing on every element; the primitive streams do not.
+
+comparison:
+  title: "A collection and a stream"
+  columns: ["Aspect", "Collection", "Stream"]
+  rows:
+    - ["Purpose", "Holds elements", "Describes a computation over elements"]
+    - ["Stores data", "Yes", "No — it reads from a source"]
+    - ["When work happens", "When you call a method", "When the terminal operation runs"]
+    - ["Traversal", "As many times as you like", "Once; then the stream is consumed"]
+    - ["Size", "Always finite", "May be infinite, if a short-circuit ends it"]
+    - ["Effect on the data", "add and remove change it", "Never changes its source; produces a new result"]
+
+interview:
+  - q: "What is the difference between an intermediate and a terminal operation?"
+    a: "An intermediate operation returns another stream and is lazy: it only adds a stage to the pipeline. A terminal operation returns a non-stream result or performs a side effect, and it is what triggers the traversal. A pipeline has any number of intermediate operations and exactly one terminal operation."
+  - q: "What does it mean that streams are lazy?"
+    a: "No element is processed when the pipeline is built. Processing starts when the terminal operation is invoked, and only as many elements are pulled from the source as the terminal operation needs. Combined with short-circuiting this lets a pipeline stop early and work on infinite sources."
+  - q: "In what order do filter and map run for a stream of several elements?"
+    a: "Element by element. The first element goes through `filter` and, if it passes, through `map` and on to the terminal operation before the second element is pulled. The stages are fused into one pass over the source rather than run as separate passes."
+  - q: "Which operations are short-circuiting?"
+    a: "Intermediate: `limit` and `takeWhile`. Terminal: `findFirst`, `findAny`, `anyMatch`, `allMatch` and `noneMatch`. They can end the traversal before the source is exhausted."
+  - q: "Can a stream be reused?"
+    a: "No. A stream is consumed by its terminal operation, and any further operation throws `IllegalStateException`. You obtain a new stream from the source each time."
+  - q: "How does a stream differ from a collection?"
+    a: "A collection is a data structure that stores elements; a stream stores nothing and describes a computation on elements supplied by a source. A stream is lazy, can be traversed once, may be infinite, and does not modify its source."
+
+exercise:
+  title: "The first three high readings, doubled"
+  prompt: |
+    Replace the placeholder `List.of()` with a single stream pipeline over `readings` that
+
+    - keeps only the readings greater than 6,
+    - doubles each of them,
+    - stops after the first three,
+    - and collects the result into a list.
+
+    Before you run it, work out how many readings the filter will test. To check your answer, temporarily add a `peek` that prints each reading before the filter, then remove it again.
+  starter: |
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<Integer> readings = List.of(3, 8, 5, 12, 7, 20, 6);
+
+            List<Integer> result = List.of();
+
+            System.out.println(result);
+        }
+    }
+  expectedOutput: |
+    [16, 24, 14]
+  hints:
+    - "Start with `readings.stream()` and end with `.toList()`."
+    - "`filter(r -> r > 6)` keeps, `map(r -> r * 2)` transforms, `limit(3)` stops."
+    - "The third reading to pass the filter is 7. Nothing after it is tested."
+
+checkpoint:
+  - type: mcq
+    prompt: "A pipeline is built with `filter` and `map` over a list of 100 elements, but no terminal operation is ever called on it. How many times does the `filter` lambda run?"
+    options:
+      - "100"
+      - "1"
+      - "0"
+      - "It depends on how many elements pass"
+    answer: 2
+    explain: "Intermediate operations are lazy: they describe work without doing it. Only a terminal operation pulls elements through the pipeline, and here there is none."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.stream.Stream;
+
+      public class Main {
+          public static void main(String[] args) {
+              Stream.of(1, 2, 3, 4)
+                      .filter(n -> {
+                          System.out.print("f" + n + " ");
+                          return n % 2 == 0;
+                      })
+                      .map(n -> {
+                          System.out.print("m" + n + " ");
+                          return n * 10;
+                      })
+                      .findFirst();
+          }
+      }
+    options:
+      - "f1 f2 m2"
+      - "f1 f2 f3 f4 m2 m4"
+      - "f1 f2 f3 f4 m2"
+      - "Nothing"
+    answer: 0
+    explain: "Elements go through one at a time. 1 is filtered out. 2 passes, is mapped, and reaches `findFirst`, which now has its answer and stops the pipeline: 3 and 4 are never pulled. The second option is what stage-by-stage processing would print."
+  - type: predict
+    prompt: "What happens when this program runs?"
+    code: |
+      import java.util.List;
+      import java.util.stream.Stream;
+
+      public class Main {
+          public static void main(String[] args) {
+              Stream<String> words = List.of("a", "bb", "ccc").stream();
+              System.out.println(words.count());
+              System.out.println(words.count());
+          }
+      }
+    options:
+      - "It prints 3 twice"
+      - "It prints 3, then 0"
+      - "It prints 3, then throws IllegalStateException"
+      - "It does not compile"
+    answer: 2
+    explain: "The first `count()` is a terminal operation and consumes the stream. A stream cannot be traversed twice, so the second call throws `IllegalStateException`. It does not quietly return 0 — a consumed stream is an error, not an empty stream."
+  - type: mcq
+    prompt: "Which intermediate operation must receive every element before it can pass the first one downstream?"
+    options:
+      - "filter"
+      - "map"
+      - "sorted"
+      - "peek"
+    answer: 2
+    explain: "`sorted` cannot know which element comes first until it has seen them all, so it buffers the whole stream. `filter`, `map` and `peek` are stateless and handle each element as it arrives."
+
+related: [creating-streams, stream-intermediate-operations, stream-terminal-operations, stream-collectors, parallel-streams, lambda-expressions]
+references:
+  - { label: "java.util.stream — package documentation (stream operations and pipelines)", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/stream/package-summary.html" }
+  - { label: "Stream — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/stream/Stream.html" }
+  - { label: "The Stream API — dev.java", url: "https://dev.java/learn/api/streams/" }
+  - { label: "JEP 107 — Bulk Data Operations for Collections", url: "https://openjdk.org/jeps/107" }
+  - { label: "JEP 485 — Stream Gatherers", url: "https://openjdk.org/jeps/485" }

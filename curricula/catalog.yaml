@@ -1,0 +1,418 @@
+# The subject catalog. `active` subjects have a roadmap directory; `planned`
+# subjects are shown as upcoming and never presented as available courses.
+# Where each subject comes from is recorded in docs/catalog-coverage.md.
+version: 1
+domains:
+  - id: sdlc
+    title: "Software Development Life Cycle"
+    summary: "How software goes from an idea to something running, and stays healthy. The common ground under every role."
+    hue: teal
+    groups:
+      - id: the-life-cycle
+        title: "The Life Cycle"
+        summary: "The phases every project passes through, the models for ordering them, and who does what."
+        subjects:
+          - { id: sdlc-phases-and-models, title: "SDLC: Phases & Models", status: planned }
+          - { id: requirements-and-quality-attributes, title: "Requirements & Quality Attributes", status: planned }
+          - { id: engineering-roles-and-learning-paths, title: "Engineering Roles & Learning Paths", status: planned }
+      - id: project-delivery
+        title: "Project Delivery"
+        summary: "How a team plans work, tracks it and knows where it stands."
+        subjects:
+          - { id: agile-scrum-and-kanban, title: "Agile, Scrum & Kanban", status: planned }
+          - { id: effort-estimation-and-sprint-planning, title: "Effort Estimation & Sprint Planning", status: planned }
+          - { id: issue-tracking-with-jira, title: "Issue Tracking with Jira", status: planned }
+          - { id: project-tools-compared, title: "Project Tools Compared: Jira, Azure Boards, GitHub Projects, Trello & Linear", status: planned }
+      - id: working-on-code-together
+        title: "Working on Code Together"
+        summary: "Sharing one codebase without stepping on each other, and getting changes out safely."
+        subjects:
+          - { id: git, title: "Git & Version Control", status: planned }
+          - { id: code-review-and-pull-requests, title: "Code Review & Pull Requests", status: planned }
+          - { id: debugging-and-troubleshooting, title: "Debugging & Troubleshooting", status: planned }
+          - { id: clean-code-and-refactoring, title: "Clean Code & Refactoring", status: planned }
+          - { id: release-management-and-versioning, title: "Release Management & Versioning", status: planned }
+  - id: programming
+    title: "Programming & Computer Science"
+    summary: "Languages and the ideas underneath them: data, control flow, objects, functions and algorithms."
+    groups:
+      - id: programming-languages
+        title: "Programming Languages"
+        summary: "Learn a language from its first line to how its runtime works."
+        subjects:
+          - { id: java, title: "Java", status: active, roadmap: "programming-languages/java", tagline: "From Hello World to the JVM, Spring and production systems." }
+          - { id: python, title: "Python", status: planned }
+          - { id: javascript, title: "JavaScript", status: planned }
+          - { id: typescript, title: "TypeScript", status: planned }
+          - { id: c, title: "C", status: planned }
+          - { id: cpp, title: "C++", status: planned }
+          - { id: go, title: "Go", status: planned }
+          - { id: rust, title: "Rust", status: planned }
+          - { id: kotlin, title: "Kotlin", status: planned }
+          - { id: dart, title: "Dart", status: planned }
+          - { id: swift, title: "Swift", status: planned }
+          - { id: csharp, title: "C#", status: planned }
+          - { id: php, title: "PHP", status: planned }
+          - { id: language-runtimes-compared, title: "Language Runtimes Compared", status: planned }
+      - id: cs-foundations
+        title: "Computer Science Foundations"
+        subjects:
+          - { id: dsa, title: "Data Structures & Algorithms", status: planned }
+          - { id: oop, title: "Object-Oriented Programming", status: planned }
+          - { id: functional-programming, title: "Functional Programming", status: planned }
+          - { id: compiler-engineering, title: "Compiler Engineering", status: planned }
+          - { id: linux-and-operating-systems, title: "Linux & Operating Systems", status: planned }
+          - { id: shell-scripting-and-regex, title: "Shell Scripting & Regular Expressions", status: planned }
+          - { id: computer-networking, title: "Computer Networking", status: planned }
+  - id: backend
+    title: "Backend Engineering"
+    summary: "Services, APIs and the systems that sit behind them."
+    groups:
+      - id: backend-platforms
+        title: "Platforms & Frameworks"
+        subjects:
+          - { id: java-backend, title: "Java Backend", status: planned }
+          - { id: spring-framework, title: "Spring Framework", status: planned }
+          - { id: spring-boot, title: "Spring Boot", status: planned }
+          - { id: hibernate-and-jpa, title: "Hibernate & JPA", status: planned }
+          - { id: go-backend, title: "Go Backend", status: planned }
+          - { id: go-web-frameworks, title: "Go Web Frameworks: Gin, Echo & Fiber", status: planned }
+          - { id: rust-backend, title: "Rust Backend", status: planned }
+          - { id: rust-web-frameworks, title: "Rust Web Frameworks: Actix & Axum", status: planned }
+          - { id: python-backend, title: "Python Backend", status: planned }
+          - { id: django, title: "Django", status: planned }
+          - { id: fastapi, title: "FastAPI", status: planned }
+          - { id: nodejs, title: "Node.js", status: planned }
+          - { id: express-and-nestjs, title: "Express.js & NestJS", status: planned }
+          - { id: nodejs-orms, title: "ORMs for Node.js: Prisma & TypeORM", status: planned }
+          - { id: dotnet-backend, title: ".NET Backend: ASP.NET Core", status: planned }
+          - { id: laravel, title: "Laravel", status: planned }
+      - id: backend-engineering
+        title: "Backend Engineering Practice"
+        subjects:
+          - { id: api-engineering, title: "API Engineering", status: planned }
+          - { id: graphql, title: "GraphQL", status: planned }
+          - { id: websockets, title: "WebSockets & Real-Time APIs", status: planned }
+          - { id: authentication-and-identity, title: "Authentication & Identity: JWT, OAuth, OIDC", status: planned }
+          - { id: backend-security, title: "Backend Security", status: planned }
+          - { id: caching-engineering, title: "Caching Engineering", status: planned }
+          - { id: testing-and-quality, title: "Testing & Quality Engineering", status: planned }
+          - { id: performance-engineering, title: "Performance Engineering", status: planned }
+      - id: testing-tools
+        title: "Testing & Quality Tools"
+        summary: "The tools behind the testing subject: unit, integration, behaviour, end-to-end, load and static checks."
+        subjects:
+          - { id: junit-and-mockito, title: "JUnit & Mockito", status: planned }
+          - { id: testcontainers, title: "Testcontainers", status: planned }
+          - { id: cucumber-and-bdd, title: "Cucumber & Behaviour-Driven Development", status: planned }
+          - { id: end-to-end-testing-tools, title: "End-to-End Testing: Playwright, Cypress & Selenium", status: planned }
+          - { id: load-testing-tools, title: "Load Testing: k6, JMeter & Gatling", status: planned }
+          - { id: code-quality-and-static-analysis, title: "Code Quality: SonarQube & Static Analysis", status: planned }
+      - id: backend-architecture
+        title: "Architecture"
+        subjects:
+          - { id: monolith-architecture, title: "Monoliths & Modular Monoliths", status: planned }
+          - { id: microservices, title: "Microservices", status: planned }
+          - { id: distributed-systems, title: "Distributed Systems", status: planned }
+  - id: frontend
+    title: "Frontend & Mobile Engineering"
+    summary: "Everything the user sees, and the architecture that keeps it fast."
+    groups:
+      - id: product-design
+        title: "Design"
+        subjects:
+          - { id: ui-ux-design, title: "UI/UX Design", status: planned }
+          - { id: figma, title: "Figma", status: planned }
+      - id: web-platform
+        title: "The Web Platform"
+        subjects:
+          - { id: html, title: "HTML", status: planned }
+          - { id: css, title: "CSS", status: planned }
+          - { id: tailwind-and-css-frameworks, title: "Tailwind & CSS Frameworks", status: planned }
+          - { id: frontend-javascript, title: "JavaScript for the Browser", status: planned }
+          - { id: browser-internals, title: "Browser Internals", status: planned }
+          - { id: build-tooling, title: "Build Tooling: npm & Vite", status: planned }
+          - { id: web-accessibility, title: "Web Accessibility: WCAG & ARIA", status: planned }
+          - { id: internationalisation, title: "Internationalisation & Localisation", status: planned }
+          - { id: seo-for-web-applications, title: "SEO for Web Applications", status: planned }
+          - { id: progressive-web-apps, title: "Progressive Web Apps", status: planned }
+      - id: frontend-frameworks
+        title: "Frameworks & Architecture"
+        subjects:
+          - { id: react, title: "React", status: planned }
+          - { id: nextjs, title: "Next.js", status: planned }
+          - { id: angular, title: "Angular", status: planned }
+          - { id: rxjs, title: "RxJS", status: planned }
+          - { id: vue, title: "Vue", status: planned }
+          - { id: ui-architecture, title: "UI Architecture", status: planned }
+          - { id: micro-frontends, title: "Micro Frontends", status: planned }
+          - { id: state-management, title: "State Management", status: planned }
+          - { id: redux-and-zustand, title: "Redux & Zustand", status: planned }
+          - { id: frontend-system-design, title: "Frontend System Design", status: planned }
+          - { id: web-performance, title: "Web Performance", status: planned }
+      - id: mobile
+        title: "Mobile"
+        subjects:
+          - { id: flutter, title: "Flutter", status: planned }
+          - { id: react-native, title: "React Native", status: planned }
+          - { id: android-development, title: "Android Development", status: planned }
+          - { id: ios-development, title: "iOS Development", status: planned }
+  - id: data
+    title: "Data Engineering"
+    summary: "Storing, querying and moving data reliably."
+    groups:
+      - id: databases
+        title: "Databases"
+        subjects:
+          - { id: sql, title: "SQL", status: planned }
+          - { id: postgresql, title: "PostgreSQL", status: planned }
+          - { id: mysql, title: "MySQL", status: planned }
+          - { id: mongodb, title: "MongoDB", status: planned }
+          - { id: redis, title: "Redis", status: planned }
+          - { id: database-engineering, title: "Database Engineering & Internals", status: planned }
+          - { id: elasticsearch-and-opensearch, title: "Elasticsearch & OpenSearch", status: planned }
+          - { id: vector-databases, title: "Vector Databases", status: planned }
+          - { id: data-warehouses, title: "Data Warehouses: Snowflake, BigQuery, Redshift & ClickHouse", status: planned }
+      - id: data-practice
+        title: "Modelling, Analysis & Governance"
+        summary: "Deciding what the data is and who may do what with it, before choosing where to keep it."
+        subjects:
+          - { id: data-modelling, title: "Data Modelling", status: planned }
+          - { id: data-governance, title: "Data Governance & Compliance", status: planned }
+          - { id: data-analysis-with-pandas, title: "Data Analysis with pandas & Notebooks", status: planned }
+      - id: data-movement
+        title: "Messaging, Streaming & Pipelines"
+        subjects:
+          - { id: kafka, title: "Kafka", status: planned }
+          - { id: messaging-and-event-streaming, title: "Messaging & Event Streaming", status: planned }
+          - { id: rabbitmq, title: "RabbitMQ", status: planned }
+          - { id: apache-pulsar, title: "Apache Pulsar", status: planned }
+          - { id: nats, title: "NATS", status: planned }
+          - { id: activemq, title: "ActiveMQ & JMS", status: planned }
+          - { id: cloud-messaging-services, title: "Cloud Messaging: SQS, SNS, Service Bus & Pub/Sub", status: planned }
+          - { id: message-brokers-compared, title: "Message Brokers Compared", status: planned }
+          - { id: data-pipelines, title: "Data Pipelines", status: planned }
+          - { id: change-data-capture, title: "Change Data Capture & Debezium", status: planned }
+          - { id: stream-processing, title: "Stream Processing: Kafka Streams & Flink", status: planned }
+          - { id: apache-spark, title: "Apache Spark", status: planned }
+          - { id: airflow-and-dbt, title: "Data Orchestration & Transformation: Airflow & dbt", status: planned }
+          - { id: workflow-engines, title: "Workflow Engines: Temporal & Camunda", status: planned }
+  - id: architecture
+    title: "Software Architecture & Design Patterns"
+    summary: "The recurring shapes of good software, from one class to a whole platform."
+    groups:
+      - id: design-patterns-group
+        title: "Design Patterns"
+        subjects:
+          - { id: design-patterns, title: "Design Patterns (Gang of Four)", status: planned }
+          - { id: enterprise-application-patterns, title: "Enterprise Application Patterns", status: planned }
+          - { id: enterprise-integration-patterns, title: "Enterprise Integration Patterns", status: planned }
+          - { id: concurrency-patterns, title: "Concurrency & Parallelism Patterns", status: planned }
+      - id: architecture-styles-group
+        title: "Architecture"
+        subjects:
+          - { id: architecture-styles, title: "Architecture Styles & Topologies", status: planned }
+          - { id: domain-driven-design, title: "Domain-Driven Design", status: planned }
+          - { id: event-driven-architecture, title: "Event-Driven Architecture", status: planned }
+          - { id: cloud-native-patterns, title: "Cloud-Native Architecture Patterns", status: planned }
+          - { id: data-architecture-patterns, title: "Data Architecture Patterns", status: planned }
+          - { id: security-architecture-patterns, title: "Security Architecture Patterns", status: planned }
+          - { id: multi-tenant-saas-architecture, title: "Multi-Tenant & SaaS Architecture", status: planned }
+          - { id: ai-system-architecture, title: "AI & Agentic System Architecture", status: planned }
+          - { id: architecture-decisions, title: "Architecture Decisions & Anti-Patterns", status: planned }
+      - id: combined-approaches
+        title: "Combined Approaches"
+        summary: "Technologies and patterns used together: what each one adds, what it costs, and when the pairing is worth it."
+        subjects:
+          - { id: kafka-with-transactional-outbox, title: "Kafka + Transactional Outbox", status: active, roadmap: "architecture/kafka-with-transactional-outbox", tagline: "Save a change and announce it, without losing or inventing an event." }
+          - { id: microservices-with-micro-frontends, title: "Microservices + Micro Frontends", status: planned }
+          - { id: hybrid-microservice-patterns, title: "Hybrid Microservice Patterns: Saga, CQRS, Event Sourcing & Outbox", status: planned }
+          - { id: monolith-vs-microservices, title: "Monolith vs Modular Monolith vs Microservices", status: planned }
+          - { id: api-gateway-bff-service-mesh, title: "API Gateway + BFF + Service Mesh", status: planned }
+          - { id: rest-vs-grpc-vs-messaging, title: "REST vs gRPC vs Messaging", status: planned }
+      - id: documentation
+        title: "Documentation"
+        summary: "Writing down how a system works so the next person can use it, change it and run it."
+        subjects:
+          - { id: api-documentation, title: "API Documentation: OpenAPI, Swagger & AsyncAPI", status: planned }
+          - { id: code-documentation, title: "Code Documentation: Javadoc, JSDoc & Sphinx", status: planned }
+          - { id: architecture-documentation, title: "Architecture Documentation: C4, ADRs & Diagrams as Code", status: planned }
+          - { id: docs-as-code, title: "Docs as Code: Markdown, MkDocs & Docusaurus", status: planned }
+          - { id: runbooks-and-developer-portals, title: "Runbooks & Developer Portals", status: planned }
+          - { id: documentation-tools-compared, title: "Documentation Tools Compared", status: planned }
+  - id: cloud-devops
+    title: "Cloud & DevOps"
+    summary: "Building, shipping and running software at scale."
+    groups:
+      - id: cloud-providers
+        title: "Cloud Platforms"
+        subjects:
+          - { id: cloud-fundamentals, title: "Cloud Fundamentals", status: planned }
+          - { id: aws, title: "AWS", status: planned }
+          - { id: azure, title: "Azure", status: planned }
+          - { id: gcp, title: "GCP", status: planned }
+          - { id: serverless, title: "Serverless", status: planned }
+          - { id: multi-cloud-architecture, title: "Multi-Cloud & Hybrid Architecture", status: planned }
+          - { id: cloud-migration-strategy, title: "Cloud Migration Strategy", status: planned }
+      - id: traffic-and-edge
+        title: "Traffic & Edge"
+        summary: "What stands between a user and your servers."
+        subjects:
+          - { id: load-balancers-and-reverse-proxies, title: "Load Balancers & Reverse Proxies: Nginx, HAProxy & Envoy", status: planned }
+          - { id: content-delivery-networks, title: "Content Delivery Networks", status: planned }
+      - id: delivery
+        title: "Containers & Delivery"
+        subjects:
+          - { id: docker, title: "Docker", status: planned }
+          - { id: kubernetes, title: "Kubernetes", status: planned }
+          - { id: helm, title: "Helm", status: planned }
+          - { id: cicd, title: "CI/CD", status: planned }
+          - { id: gitops, title: "GitOps", status: planned }
+          - { id: terraform, title: "Terraform", status: planned }
+          - { id: pulumi-and-cloudformation, title: "Pulumi, CloudFormation & Bicep", status: planned }
+          - { id: on-premises-and-air-gapped-deployment, title: "On-Premises & Air-Gapped Deployment", status: planned }
+          - { id: ansible, title: "Ansible", status: planned }
+          - { id: platform-engineering, title: "Platform Engineering", status: planned }
+          - { id: devsecops, title: "DevSecOps", status: planned }
+      - id: cicd-and-build-tools
+        title: "CI/CD & Build Tools"
+        summary: "The tools that turn a commit into something running: what builds it, what runs the pipeline, and where the result is kept."
+        subjects:
+          - { id: jenkins, title: "Jenkins", status: planned }
+          - { id: github-actions, title: "GitHub Actions", status: planned }
+          - { id: gitlab-cicd, title: "GitLab CI/CD", status: planned }
+          - { id: azure-devops-pipelines, title: "Azure DevOps Pipelines", status: planned }
+          - { id: cicd-tools-compared, title: "CI/CD Tools Compared", status: planned }
+          - { id: maven-and-gradle, title: "Maven & Gradle", status: planned }
+          - { id: build-tools-across-languages, title: "Build Tools Across Languages: Cargo, Go, pip & Make", status: planned }
+          - { id: artifact-repositories, title: "Artifact Repositories: Nexus & Artifactory", status: planned }
+      - id: operations
+        title: "Operations & Reliability"
+        subjects:
+          - { id: monitoring, title: "Monitoring & Observability", status: planned }
+          - { id: prometheus-and-grafana, title: "Prometheus & Grafana", status: planned }
+          - { id: logging-and-tracing, title: "Logging & Distributed Tracing", status: planned }
+          - { id: opentelemetry, title: "OpenTelemetry", status: planned }
+          - { id: apm-platforms, title: "APM Platforms: Datadog, New Relic & Dynatrace", status: planned }
+          - { id: cloud-provider-monitoring, title: "Cloud Provider Monitoring: CloudWatch, Azure Monitor & Google Cloud", status: planned }
+          - { id: error-tracking-and-alerting, title: "Error Tracking & Alerting: Sentry, Alertmanager & PagerDuty", status: planned }
+          - { id: monitoring-tools-compared, title: "Monitoring Tools Compared", status: planned }
+          - { id: site-reliability-engineering, title: "Site Reliability Engineering", status: planned }
+          - { id: capacity-planning, title: "Capacity Planning", status: planned }
+          - { id: cloud-security, title: "Cloud Security", status: planned }
+          - { id: secrets-management, title: "Secrets Management: Vault & Cloud Secret Stores", status: planned }
+          - { id: finops, title: "FinOps", status: planned }
+  - id: ai
+    title: "Artificial Intelligence"
+    summary: "From the mathematics to models, retrieval and agents."
+    groups:
+      - id: ai-foundations
+        title: "Foundations"
+        subjects:
+          - { id: python-for-ai, title: "Python for AI", status: planned }
+          - { id: math-for-ai, title: "Mathematics for AI", status: planned }
+          - { id: probability-and-statistics, title: "Probability & Statistics", status: planned }
+          - { id: classical-ai, title: "Classical AI: Search & Reasoning", status: planned }
+          - { id: machine-learning, title: "Machine Learning", status: planned }
+          - { id: deep-learning, title: "Deep Learning", status: planned }
+          - { id: pytorch-and-tensorflow, title: "PyTorch & TensorFlow", status: planned }
+          - { id: computer-vision, title: "Computer Vision", status: planned }
+          - { id: nlp, title: "NLP", status: planned }
+          - { id: reinforcement-learning, title: "Reinforcement Learning", status: planned }
+      - id: ai-engineering
+        title: "LLM Engineering"
+        subjects:
+          - { id: transformers, title: "Transformers", status: planned }
+          - { id: llm-engineering, title: "LLM Engineering", status: planned }
+          - { id: llm-fine-tuning, title: "Fine-Tuning & Alignment", status: planned }
+          - { id: prompt-engineering, title: "Prompt & Context Engineering", status: planned }
+          - { id: rag, title: "RAG", status: planned }
+          - { id: ai-agents, title: "AI Agents", status: planned }
+          - { id: generative-and-multimodal-ai, title: "Generative & Multimodal AI", status: planned }
+          - { id: model-evaluation, title: "Model Evaluation", status: planned }
+      - id: ai-production
+        title: "Production AI"
+        subjects:
+          - { id: mlops, title: "MLOps & LLMOps", status: planned }
+          - { id: model-optimization, title: "Model Optimization & Inference", status: planned }
+          - { id: responsible-ai, title: "Responsible AI, Security & Governance", status: planned }
+      - id: ai-specialised
+        title: "Specialised AI"
+        summary: "Fields of AI with their own methods: recommendation, forecasting, graphs, causality and more."
+        subjects:
+          - { id: recommender-systems, title: "Recommender Systems", status: planned }
+          - { id: time-series-forecasting, title: "Time-Series & Forecasting", status: planned }
+          - { id: graph-machine-learning, title: "Graph Machine Learning", status: planned }
+          - { id: causal-ai, title: "Causal AI & Decision Intelligence", status: planned }
+          - { id: explainable-ai, title: "Explainable & Interpretable AI", status: planned }
+          - { id: privacy-preserving-ai, title: "Privacy-Preserving & Federated AI", status: planned }
+          - { id: ai-simulation-and-digital-twins, title: "AI Simulation & Digital Twins", status: planned }
+          - { id: ai-for-software-development, title: "AI for Software Development", status: planned }
+      - id: ai-tools
+        title: "AI Tools & Assistants"
+        summary: "The assistants and toolkits engineers work with every day, and how to get real work out of them."
+        subjects:
+          - { id: claude-master-class, title: "Claude Master Class", status: planned }
+          - { id: claude-code, title: "Claude Code & Agentic Coding", status: planned }
+          - { id: building-with-claude, title: "Building with Claude: API, Agent SDK & Managed Agents", status: planned }
+          - { id: model-context-protocol, title: "Model Context Protocol (MCP)", status: planned }
+          - { id: chatgpt-and-openai-platform, title: "ChatGPT & the OpenAI Platform", status: planned }
+          - { id: gemini-and-google-ai-studio, title: "Gemini & Google AI Studio", status: planned }
+          - { id: github-copilot, title: "GitHub Copilot", status: planned }
+          - { id: cursor-and-ai-code-editors, title: "Cursor & AI Code Editors", status: planned }
+          - { id: langchain-and-llamaindex, title: "LangChain, LangGraph & LlamaIndex", status: planned }
+          - { id: hugging-face, title: "Hugging Face", status: planned }
+          - { id: ai-tools-compared, title: "AI Tools Compared", status: planned }
+  - id: system-design
+    title: "System Design"
+    summary: "Designing software that stays correct and fast as it grows."
+    groups:
+      - id: design-levels
+        title: "Design"
+        subjects:
+          - { id: low-level-design, title: "Low-Level Design", status: planned }
+          - { id: high-level-design, title: "High-Level Design", status: planned }
+          - { id: distributed-architecture, title: "Distributed Architecture", status: planned }
+          - { id: system-design-case-studies, title: "System Design Case Studies", status: planned }
+      - id: design-qualities
+        title: "Qualities"
+        subjects:
+          - { id: scalability, title: "Scalability", status: planned }
+          - { id: reliability, title: "Reliability", status: planned }
+          - { id: security, title: "Security", status: planned }
+  - id: leadership-and-practice
+    title: "Engineering Leadership & Practice"
+    summary: "The work around the code: deciding what to build, carrying others with you, and working with the people it is for."
+    groups:
+      - id: technical-leadership
+        title: "Technical Leadership"
+        summary: "Leading through judgement and writing, without managing anyone."
+        subjects:
+          - { id: technical-strategy, title: "Technical Strategy & Vision", status: planned }
+          - { id: design-documents-and-reviews, title: "Design Documents, RFCs & Technical Reviews", status: planned }
+          - { id: build-vs-buy-and-vendor-selection, title: "Build vs Buy & Vendor Selection", status: planned }
+          - { id: managing-technical-debt, title: "Managing Technical Debt", status: planned }
+          - { id: legacy-migration-and-modernisation, title: "Legacy Migration & Modernisation", status: planned }
+          - { id: mentoring, title: "Mentoring & Growing Engineers", status: planned }
+          - { id: influence-without-authority, title: "Influence Without Authority", status: planned }
+          - { id: team-topologies-and-organisation-design, title: "Team Topologies & Organisation Design", status: planned }
+          - { id: engineering-metrics, title: "Engineering Metrics: DORA & Delivery Health", status: planned }
+          - { id: risk-and-engineering-ethics, title: "Risk & Engineering Ethics", status: planned }
+      - id: architecture-practice
+        title: "Architecture Practice"
+        summary: "Turning what an organisation needs into a design it can afford and agree to."
+        subjects:
+          - { id: cost-estimation-and-tco, title: "Cost Estimation & Total Cost of Ownership", status: planned }
+          - { id: enterprise-architecture-frameworks, title: "Enterprise Architecture Frameworks: TOGAF, Zachman & ArchiMate", status: planned }
+          - { id: pre-sales-proposals-and-rfps, title: "Pre-Sales, Proposals & RFPs", status: planned }
+          - { id: enterprise-systems-integration, title: "Enterprise Systems Integration: SAP & Salesforce", status: planned }
+          - { id: slas-and-service-contracts, title: "SLAs & Service Contracts", status: planned }
+      - id: customer-facing-engineering
+        title: "Customer-Facing Engineering"
+        summary: "Building for a customer you sit beside: finding the real problem and proving the answer quickly."
+        subjects:
+          - { id: customer-discovery-and-scoping, title: "Customer Discovery & Problem Scoping", status: planned }
+          - { id: understanding-a-business-domain, title: "Understanding a Business Domain", status: planned }
+          - { id: technical-communication, title: "Technical Communication", status: planned }
+          - { id: prototypes-and-proofs-of-concept, title: "Prototypes, Proofs of Concept & Demos", status: planned }
+          - { id: product-sense-and-user-research, title: "Product Sense & User Research", status: planned }

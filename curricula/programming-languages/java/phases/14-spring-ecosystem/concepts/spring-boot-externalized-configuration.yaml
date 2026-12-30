@@ -1,0 +1,17 @@
+id: "spring-boot-externalized-configuration"
+title: "Externalized configuration and profiles"
+summary: "The same jar must run on a laptop and in production. Settings come from `application.yml`, environment variables and command-line arguments in a defined order of precedence; profiles group them per environment and `@ConfigurationProperties` binds them to typed, validated objects."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Predict which value wins when a property is set in several sources."
+  - "Bind a group of properties to a record with `@ConfigurationProperties` and validate it at startup."
+  - "Organise profile-specific settings and activate a profile."
+  - "Keep secrets out of the packaged configuration."
+prerequisites:
+  - "spring-boot-auto-configuration"
+covers:
+  - "r14.configuration"
+  - "r14.spring-boot"

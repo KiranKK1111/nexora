@@ -1,0 +1,16 @@
+id: "shenandoah"
+title: "Shenandoah"
+summary: "Compare the other low-pause collector in OpenJDK: concurrent compaction through forwarding pointers and barriers, production-ready since Java 15, with a generational mode that became a product feature in Java 25. Not every JDK distribution includes it."
+classification: "advanced"
+difficulty: "advanced"
+minutes: 25
+status: "outline"
+objectives:
+  - "Describe how Shenandoah evacuates objects concurrently and how that differs from ZGC's approach."
+  - "State its status by release: production in Java 15, generational mode experimental in Java 24 and a product feature in Java 25."
+  - "Enable it with `-XX:+UseShenandoahGC` and check whether a given JDK build contains it."
+  - "Choose between G1, ZGC and Shenandoah for a latency-sensitive service."
+prerequisites:
+  - "g1-collector"
+covers:
+  - "r10.shenandoah"

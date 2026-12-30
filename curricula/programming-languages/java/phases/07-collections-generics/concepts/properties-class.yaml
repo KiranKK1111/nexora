@@ -1,0 +1,16 @@
+id: "properties-class"
+title: "Properties and .properties files"
+summary: "Keep configuration outside the code. `Properties` loads `key=value` text files, hands the values out as strings with defaults, and writes them back — which is why it is still everywhere, even though it is built on Hashtable."
+classification: "core"
+difficulty: "beginner"
+minutes: 20
+status: "outline"
+objectives:
+  - "Load a properties file with `load` and read values with `getProperty(key, default)`."
+  - "Write properties back with `store`, and list keys with `stringPropertyNames`."
+  - "Explain why changing a properties file needs no recompilation."
+  - "Avoid the inherited `put` and `get`, which let non-string keys and values in."
+prerequisites:
+  - "hashtable"
+covers:
+  - "n15.properties"

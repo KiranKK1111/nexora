@@ -1,0 +1,17 @@
+id: "java-14-release"
+title: "Java 14: switch expressions final, records previewed"
+summary: "Survey the March 2020 release: switch expressions became a standard feature; records and pattern matching for `instanceof` appeared as first previews and text blocks as a second preview; helpful NullPointerException messages arrived behind a flag; and the CMS collector was removed."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Separate what was final in Java 14 (switch expressions) from what was preview (records, instanceof patterns, text blocks)."
+  - "Read a helpful NullPointerException message and state that it became the default in Java 15."
+  - "Name the removals and deprecations that affect upgrades, including CMS."
+prerequisites:
+  - "java-12-13-releases"
+  - "records-in-depth"
+  - "pattern-matching"
+covers:
+  - "r11.java-14-records-and-switch-evolution"

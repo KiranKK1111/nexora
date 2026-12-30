@@ -1,0 +1,18 @@
+id: "servlet-fundamentals"
+title: "Servlet fundamentals"
+summary: "A servlet is a class the container calls for each matching request. Write an `HttpServlet`, map it to a URL, read parameters and write a response, and follow the lifecycle from `init` through many concurrent `service` calls to `destroy`."
+classification: "core"
+difficulty: "intermediate"
+minutes: 40
+status: "outline"
+objectives:
+  - "Implement `doGet` and `doPost` and map the servlet with `@WebServlet`."
+  - "Describe the servlet lifecycle and what the container does at each stage."
+  - "Explain why one servlet instance serves many threads and what that means for instance fields."
+  - "Use `HttpServletRequest` and `HttpServletResponse` to read input and set status, headers and body."
+prerequisites:
+  - "http-request-response-lifecycle"
+  - "jar-war-ear-archives"
+covers:
+  - "r13.servlet-fundamentals"
+  - "r13.http-request-and-response-lifecycle"

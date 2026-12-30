@@ -1,0 +1,17 @@
+id: "structured-concurrency"
+title: "Structured concurrency (preview)"
+summary: "Treat a group of subtasks running in different threads as one unit of work: start them in a scope, wait for them at its end, and if one fails the others are cancelled. No thread outlives the block that started it. This is still a preview API as of Java 25 and 26 — its details have changed between releases and it must be enabled with `--enable-preview`."
+classification: "specialized"
+difficulty: "advanced"
+minutes: 30
+status: "outline"
+objectives:
+  - "Explain the problem it addresses: subtasks that leak or keep running after their parent has failed."
+  - "Describe the shape of a `StructuredTaskScope`: fork subtasks, join, then read the results."
+  - "Explain how failure and cancellation propagate inside a scope."
+  - "State what a preview API is, how it is enabled, and why it does not belong in production code yet."
+prerequisites:
+  - "virtual-threads"
+  - "completable-future"
+covers:
+  - "r09.structured-concurrency"

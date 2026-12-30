@@ -1,0 +1,14 @@
+id: "virtual-machine-types"
+title: "Virtual machines: system and process VMs"
+summary: "Separate the two things called a virtual machine: a system VM such as KVM or VMware that imitates a whole computer, and a process VM such as the JVM or the .NET CLR that runs one program on an invented instruction set."
+classification: "core"
+difficulty: "beginner"
+minutes: 8
+status: "outline"
+objectives:
+  - "Define a virtual machine as software that behaves like a machine."
+  - "Distinguish a hardware-level (system) VM from an application-level (process) VM, with two examples of each."
+  - "Explain what a process VM buys a language: portability, safety checks and run-time optimisation."
+prerequisites: []
+covers:
+  - "n22.virtual-machine-types"

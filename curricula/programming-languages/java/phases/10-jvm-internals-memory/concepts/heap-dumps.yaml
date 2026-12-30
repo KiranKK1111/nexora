@@ -1,0 +1,16 @@
+id: "heap-dumps"
+title: "Heap dumps"
+summary: "Capture a snapshot of every object on the heap — on demand with `jcmd` or automatically on `OutOfMemoryError` — and analyse it with a tool such as Eclipse MAT: dominator tree, retained size and the path to a GC root."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Take a heap dump with `jcmd <pid> GC.heap_dump` and with `-XX:+HeapDumpOnOutOfMemoryError`."
+  - "Distinguish shallow size from retained size."
+  - "Use a dominator tree and a path-to-GC-roots query to find what keeps objects alive."
+  - "Handle a dump safely: it contains every string in memory, passwords included."
+prerequisites:
+  - "memory-leaks"
+covers:
+  - "r10.heap-dumps"

@@ -1,0 +1,16 @@
+id: "result-sets"
+title: "ResultSet"
+summary: "A `ResultSet` is a cursor positioned before the first row. Step through it with `next()`, read columns by label with the right getter, deal with SQL `NULL`, and understand fetch size, scrollable and updatable result sets and metadata."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Iterate a result set and map each row to an object or record."
+  - "Detect SQL `NULL` in a primitive column with `wasNull` or `getObject`."
+  - "Explain how fetch size controls the number of network round trips for a large result."
+  - "Distinguish forward-only, scrollable and updatable result sets and inspect columns with `ResultSetMetaData`."
+prerequisites:
+  - "prepared-statements"
+covers:
+  - "r13.resultset"

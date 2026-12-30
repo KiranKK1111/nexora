@@ -1,0 +1,16 @@
+id: "owasp-top-ten"
+title: "OWASP Top 10"
+summary: "The OWASP Top 10 is a regularly revised ranking of the most serious web application risks, among them broken access control, injection, cryptographic failures and security misconfiguration. For each category see a vulnerable Java example and the fix."
+classification: "core"
+difficulty: "intermediate"
+minutes: 50
+status: "outline"
+objectives:
+  - "Explain each category of the current Top 10 with a concrete example."
+  - "Find and fix a broken access control flaw where a user reads another user's record by changing an id."
+  - "Prevent injection, unsafe deserialization and server-side request forgery in Java code."
+  - "Use the OWASP verification standard and cheat sheets as a review checklist."
+prerequisites:
+  - "tls-for-java-services"
+covers:
+  - "r15.owasp"

@@ -1,0 +1,47 @@
+# The hard ceiling on everything learner code can consume, added up across the
+# whole namespace. Whatever the gateway asks for and however many requests
+# arrive, the sandbox cannot take more than this from the cluster - so the
+# website keeps serving while code execution is saturated.
+#
+# How it behaves when full: the Job is accepted but its pod is refused
+# ("exceeded quota"); the Job controller retries with back-off. The gateway's
+# own limits (MAX_CONCURRENT, MAX_QUEUE) are set so that this line is normally
+# not reached - the quota is the backstop, not the scheduler.
+#
+# Sizing (defaults fit ONE 8 vCPU / 32 GB node shared with the website):
+#   pods              = gateway HPA maxReplicas x MAX_CONCURRENT   (4 x 3 = 12)
+#   requests.cpu      = CPU guaranteed to the sandbox; leave ~2 vCPU of the
+#                       node for k3s, Traefik, web and gateway
+#   limits.cpu        = pods x per-run CPU limit (may exceed the node: limits
+#                       are a cap, not a reservation - runs just get slower)
+#   *.memory          = pods x per-run memory (requests must fit the node)
+# With a dedicated sandbox node pool, raise these in the overlay to the pool's
+# allocatable capacity. docs/architecture/scaling.md has the arithmetic.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: sandbox-compute
+  namespace: nexora-sandbox
+  labels:
+    app.kubernetes.io/name: nexora-sandbox
+    app.kubernetes.io/component: sandbox-guardrails
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  hard:
+    # Running or pending pods. Finished pods do not count.
+    pods: "12"
+    requests.cpu: "6"
+    limits.cpu: "12"
+    requests.memory: 6Gi
+    limits.memory: 8Gi
+    requests.ephemeral-storage: 3Gi
+    limits.ephemeral-storage: 6Gi
+    # Object counts. Finished Jobs count until they are deleted, so these are
+    # generous: they exist to stop an unbounded leak (which would also bloat
+    # the cluster datastore), not to limit concurrency.
+    count/jobs.batch: "200"
+    configmaps: "250"
+    # Nothing in this namespace is ever exposed or given storage.
+    services: "0"
+    persistentvolumeclaims: "0"

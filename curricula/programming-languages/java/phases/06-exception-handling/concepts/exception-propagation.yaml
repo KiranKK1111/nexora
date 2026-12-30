@@ -1,0 +1,501 @@
+id: exception-propagation
+title: "Exception propagation"
+summary: "An exception that is not caught where it happens travels up the call stack, discarding one frame at a time, until a matching handler is found. Watch the frames go."
+classification: core
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Trace an exception from the method that throws it to the method that catches it."
+  - "Explain what happens to the frames, local variables and unfinished statements in between."
+  - "State where execution continues after a handler has run."
+  - "Choose the level of the call stack at which an exception should be handled."
+prerequisites: [throws-clause]
+covers:
+  - r06.exception-propagation
+  - n07.exception-propagation
+
+why: |
+  The method that discovers a problem is rarely the one that knows what to do about it. A method that validates a weight knows the weight is wrong; it does not know whether the program is a batch job that should skip the parcel, a web request that should answer with an error page, or a test that should fail. That knowledge sits several calls higher.
+
+  Propagation is the mechanism that connects the two. The low-level method throws and is done. The exception passes through every method in between without those methods writing a line of code for it, and arrives at the first one that has declared, with a `catch`, that it can deal with this kind of failure. Without it, every method would have to check the result of every call and pass error codes upwards by hand, which is exactly how error handling works in languages that lack exceptions.
+
+analogy: |
+  A shop assistant is asked for a refund above their limit. They do not decide and they do not ignore the customer: they pass the case to the shift supervisor. The supervisor has no authority either and passes it to the store manager, who does, and settles it. The assistant and the supervisor are finished with the case the moment they pass it up; neither of them gets it back.
+
+  The assistant is the method that throws, each level of management is a caller further up the stack, authority to decide is a matching `catch`, and "neither gets it back" is the rule that execution never returns to the point of the `throw`.
+
+explain:
+  beginner: |
+    When a method throws an exception and does not catch it, the method stops and the exception goes to its **caller**. For the caller it is as if the line that made the call had thrown the exception itself. If the caller does not catch it either, the caller stops too and the exception goes to *its* caller. This is **propagation**.
+
+    It continues until one of two things happens:
+
+    - Some method on the way made the call inside a `try` with a `catch` of a matching type. That handler runs, and the program carries on from there.
+    - Nobody catches it, all the way to `main`. The JVM prints the stack trace and the program ends.
+
+    Every method that is passed on the way is abandoned at the line where it was waiting. The statements after that line do not run, and the method returns no value.
+  intermediate: |
+    The search goes frame by frame, from the top of the stack downwards. For each frame the JVM asks one question: is the instruction this method is currently executing — the `throw`, or the call it is waiting on — inside a `try` block that has a `catch` for this exception's type or one of its superclasses?
+
+    - **Yes:** the search ends. Control jumps to that `catch` block, innermost `try` first if several are nested.
+    - **No:** the frame is discarded. Its local variables and parameters cease to exist, any `finally` blocks around the current instruction run first, and the same question is put to the caller.
+
+    A `try` around the call is not enough; the type has to match. A method that wraps a call in `try { ... } catch (ArithmeticException e)` is passed straight through by an `IllegalStateException`, and the code after its `try` statement is skipped like everything else.
+
+    Once a handler has run, execution continues with the statement after that whole `try` statement, in the method that caught. It never goes back down. The methods that were discarded are not resumed, and the statement that was half done in the catching method — an assignment waiting for the call's result, for instance — is not completed.
+
+    Propagation discards frames, not effects. Whatever the abandoned methods had already done to objects on the heap, to files or to a database stays done. Only their local variables vanish.
+
+    For a **checked** exception the compiler makes the route visible: every method the exception passes through must declare it with `throws`. An **unchecked** exception takes the same route with nothing in the source to show it.
+  advanced: |
+    Each compiled method carries an **exception table**: rows of (start, end, handler address, exception type) over its bytecode. On a throw the JVM scans the current method's table for the first row whose range contains the current instruction and whose type is assignable from the thrown object. If none is found the frame is popped — releasing the monitor first if the method is `synchronized` — and the scan repeats in the caller, at the instruction that made the call. A `finally` block is compiled as a catch-all row whose handler runs the cleanup code and rethrows, which is how it gets its turn during unwinding.
+
+    The stack trace is not affected by any of this. It was captured when the exception object was constructed, so it still lists the frames that have since been destroyed. That is why a handler in `main` can print the line number of a failure five calls deeper.
+
+    Propagation stops at the bottom of the **thread's** stack. An exception that escapes `run()` of a thread does not travel into the thread that started it. It goes to the thread's `UncaughtExceptionHandler`, or else to the default handler, which prints the trace; that thread ends and the others carry on. When the last frame of the main thread is unwound this way the launcher exits with status 1 once no other non-daemon thread is alive. Tasks passed to `ExecutorService.submit` behave differently again: the exception is caught by the framework, stored in the `Future`, and rethrown wrapped in an `ExecutionException` when `get()` is called. A task whose `Future` nobody reads fails without a trace.
+
+    Unwinding is not free, but its cost is proportional to the number of frames discarded and is small next to the cost of creating the exception. What matters more in practice is that unwinding is abrupt: any invariant a discarded method was in the middle of restoring is left broken unless a `finally` block or a try-with-resources restores it.
+
+walkthrough:
+  title: "Up the stack to the first matching handler"
+  intro: "Two parcels are shipped. The first weighs 4 kg and has already been costed at 20. The second weighs -2 kg, and `check` is about to refuse it."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            int total = shipAll(4, -2);
+            System.out.println("Total: " + total);
+        }
+
+        static int shipAll(int first, int second) {
+            int sum = 0;
+            try {
+                sum += cost(first);
+                sum += cost(second);
+                System.out.println("Both shipped");
+            } catch (IllegalArgumentException e) {
+                System.out.println("Skipped: " + e.getMessage());
+            }
+            return sum;
+        }
+
+        static int cost(int kilos) {
+            int checked = check(kilos);
+            return checked * 5;
+        }
+
+        static int check(int kilos) {
+            if (kilos <= 0) {
+                throw new IllegalArgumentException("weight " + kilos);
+            }
+            return kilos;
+        }
+    }
+  steps:
+    - title: "Four frames deep"
+      body: "`main` called `shipAll`, which is on line 11 waiting for `cost(-2)`, which is on line 20 waiting for `check(-2)`. Each call pushed a frame; each frame holds that method's parameters and local variables."
+      lines: [3, 11, 20, 24]
+      metrics:
+        - { label: "Frames", value: "4" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: total, type: int, value: "not set", state: dim }
+          - frame: "shipAll(4, -2)"
+            vars:
+              - { name: first, type: int, value: "4" }
+              - { name: second, type: int, value: "-2" }
+              - { name: sum, type: int, value: "20" }
+          - frame: "cost(-2)"
+            vars:
+              - { name: kilos, type: int, value: "-2" }
+              - { name: checked, type: int, value: "not set", state: dim }
+          - frame: "check(-2)"
+            state: active
+            vars:
+              - { name: kilos, type: int, value: "-2", state: active }
+    - title: "check creates an exception object"
+      body: "The weight is not positive, so line 26 runs. `new IllegalArgumentException(...)` creates an ordinary object on the heap. As it is constructed it records the stack as it is right now: four frames."
+      lines: [25, 26]
+      callout: { kind: insight, text: "The stack trace is a snapshot taken at creation. It survives even though the frames it describes are about to disappear." }
+      metrics:
+        - { label: "Frames", value: "4" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: total, type: int, value: "not set", state: dim }
+          - frame: "shipAll(4, -2)"
+            vars:
+              - { name: first, type: int, value: "4" }
+              - { name: second, type: int, value: "-2" }
+              - { name: sum, type: int, value: "20" }
+          - frame: "cost(-2)"
+            vars:
+              - { name: kilos, type: int, value: "-2" }
+              - { name: checked, type: int, value: "not set", state: dim }
+          - frame: "check(-2)"
+            state: active
+            vars:
+              - { name: kilos, type: int, value: "-2" }
+        heap:
+          - id: ex1
+            type: IllegalArgumentException
+            state: new
+            fields:
+              - { name: message, value: "\"weight -2\"" }
+              - { name: stackTrace, value: "4 frames" }
+    - title: "No handler in check: its frame goes"
+      body: "`throw` hands the object to the JVM. The `throw` on line 26 is not inside any `try` in `check`, so `check` cannot handle it. Its frame is discarded and line 28 never runs. The exception now surfaces in `cost`, at the call on line 20."
+      lines: [20]
+      metrics:
+        - { label: "Frames", value: "3", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: total, type: int, value: "not set", state: dim }
+          - frame: "shipAll(4, -2)"
+            vars:
+              - { name: first, type: int, value: "4" }
+              - { name: second, type: int, value: "-2" }
+              - { name: sum, type: int, value: "20" }
+          - frame: "cost(-2)"
+            state: active
+            vars:
+              - { name: kilos, type: int, value: "-2" }
+              - { name: checked, type: int, value: "not set", state: dim }
+        heap:
+          - id: ex1
+            type: IllegalArgumentException
+            state: active
+            fields:
+              - { name: message, value: "\"weight -2\"" }
+              - { name: stackTrace, value: "4 frames" }
+    - title: "No handler in cost either"
+      body: "Line 20 is not inside a `try`. `cost` is abandoned in the middle of that statement: `checked` never receives a value, line 21 never runs and nothing is returned. The frame is discarded and the exception surfaces in `shipAll`, at the call on line 11."
+      lines: [11]
+      callout: { kind: warn, text: "`cost` did nothing wrong and wrote no code for this case, yet it was cut short. Any method can be ended this way by a call it makes." }
+      metrics:
+        - { label: "Frames", value: "2", tone: amber }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: total, type: int, value: "not set", state: dim }
+          - frame: "shipAll(4, -2)"
+            state: active
+            vars:
+              - { name: first, type: int, value: "4" }
+              - { name: second, type: int, value: "-2" }
+              - { name: sum, type: int, value: "20" }
+        heap:
+          - id: ex1
+            type: IllegalArgumentException
+            state: active
+            fields:
+              - { name: message, value: "\"weight -2\"" }
+              - { name: stackTrace, value: "4 frames" }
+    - title: "shipAll has a matching handler"
+      body: "Line 11 is inside the `try` that starts on line 9, and its `catch` on line 13 names `IllegalArgumentException`. The type matches, so the search stops here. The frame stays, and the parameter `e` is bound to the exception object."
+      lines: [9, 11, 13]
+      metrics:
+        - { label: "Frames", value: "2", tone: green }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: total, type: int, value: "not set", state: dim }
+          - frame: "shipAll(4, -2)"
+            state: active
+            vars:
+              - { name: first, type: int, value: "4" }
+              - { name: second, type: int, value: "-2" }
+              - { name: sum, type: int, value: "20" }
+              - { name: e, ref: ex1, state: new }
+        heap:
+          - id: ex1
+            type: IllegalArgumentException
+            state: active
+            fields:
+              - { name: message, value: "\"weight -2\"" }
+              - { name: stackTrace, value: "4 frames" }
+    - title: "The handler runs"
+      body: "Line 14 prints the message. Look at `sum`: it is still 20. The `sum +=` on line 11 was waiting for a value that never came, so it did not happen, and line 12 was skipped."
+      lines: [14]
+      output: "Skipped: weight -2"
+      callout: { kind: insight, text: "Control does not go back to line 11 or into `cost`. After a `catch`, execution only moves forward." }
+      metrics:
+        - { label: "Frames", value: "2" }
+        - { label: "sum", value: "20" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: total, type: int, value: "not set", state: dim }
+          - frame: "shipAll(4, -2)"
+            state: active
+            vars:
+              - { name: first, type: int, value: "4" }
+              - { name: second, type: int, value: "-2" }
+              - { name: sum, type: int, value: "20", state: active }
+              - { name: e, ref: ex1 }
+        heap:
+          - id: ex1
+            type: IllegalArgumentException
+            fields:
+              - { name: message, value: "\"weight -2\"" }
+              - { name: stackTrace, value: "4 frames" }
+    - title: "Normal flow resumes"
+      body: "After the `try` statement, line 16 returns 20 in the ordinary way. `main` stores it and prints the total. It never learns that anything went wrong two calls below. The exception object is no longer referenced and becomes garbage."
+      lines: [16, 3, 4]
+      output: "Skipped: weight -2\nTotal: 20"
+      metrics:
+        - { label: "Frames", value: "1" }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: total, type: int, value: "20", state: new }
+        heap:
+          - id: ex1
+            type: IllegalArgumentException
+            state: garbage
+            fields:
+              - { name: message, value: "\"weight -2\"" }
+              - { name: stackTrace, value: "4 frames" }
+    - title: "If nobody had a handler"
+      body: "Remove the `try` from `shipAll` and the search would not stop there. `shipAll` would be discarded, then `main`. With the stack empty, the JVM's default handler prints the exception with its stack trace to the error stream and the thread ends. Neither `Skipped` nor `Total` would be printed."
+      output: "Skipped: weight -2\nTotal: 20"
+      callout: { kind: warn, text: "A `try` whose `catch` names a different type does not stop the search either. Only a matching type does." }
+
+examples:
+  - title: "A checked exception passes through, and finally gets its turn"
+    runnable: true
+    code: |
+      import java.io.IOException;
+
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  importFile("sales.csv");
+              } catch (IOException e) {
+                  System.out.println("main caught: " + e.getMessage());
+              }
+          }
+
+          static void importFile(String name) throws IOException {
+              System.out.println("import start");
+              try {
+                  parse(name);
+                  System.out.println("import finished");
+              } finally {
+                  System.out.println("import cleanup");
+              }
+          }
+
+          static void parse(String name) throws IOException {
+              System.out.println("parse start");
+              readHeader(name);
+              System.out.println("parse finished");
+          }
+
+          static void readHeader(String name) throws IOException {
+              throw new IOException(name + " has no header");
+          }
+      }
+    notes:
+      - { lines: "12", text: "`IOException` is checked, so each method on the route declares it. The `throws` clauses trace the path the exception will take." }
+      - { lines: "24-25", text: "`parse` has no `try`. It is abandoned on line 24, and `parse finished` is never printed." }
+      - { lines: "14-19", text: "`importFile` has a `try` but no `catch`, so it cannot stop the exception. Its `finally` block still runs before the frame is discarded." }
+      - { lines: "7-8", text: "The first matching handler on the route. By the time it runs, the three frames below `main` are gone." }
+    output: |
+      import start
+      parse start
+      import cleanup
+      main caught: sales.csv has no header
+  - title: "A handler of the wrong type is passed by"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  middle();
+              } catch (IllegalStateException e) {
+                  System.out.println("main handles: " + e.getMessage());
+              }
+              System.out.println("main continues");
+          }
+
+          static void middle() {
+              try {
+                  bottom();
+              } catch (ArithmeticException e) {
+                  System.out.println("middle handles: " + e.getMessage());
+              }
+              System.out.println("middle continues");
+          }
+
+          static void bottom() {
+              throw new IllegalStateException("not ready");
+          }
+      }
+    notes:
+      - { lines: "12-16", text: "The call is inside a `try`, but the only handler is for `ArithmeticException`. An `IllegalStateException` is not one, so `middle` cannot catch it." }
+      - { lines: "17", text: "Never printed. `middle` is discarded like a method with no `try` at all." }
+      - { lines: "5-8", text: "The type matches here. After the handler, `main` continues with line 8." }
+    output: |
+      main handles: not ready
+      main continues
+
+useCases:
+  - "A web framework catches every exception that propagates out of a request handler and turns it into an error response, so individual handlers do not have to."
+  - "A batch job catches at the level of one record: a bad record is logged and skipped, and the loop goes on."
+  - "Validation deep inside a library reports a problem to application code many calls above it."
+  - "Reading a stack trace: the list of frames is the route the exception took, or would have taken, on its way up."
+
+mistakes:
+  - title: "Catching too low"
+    detail: "A method deep in the call chain catches the exception because it happened there, has no sensible reaction, and returns 0, `null` or an empty list. The callers carry on with a value that looks valid, and the program produces a wrong result instead of an error."
+    fix: "Let the exception propagate to a level that knows what the operation was for. Catch only where you can recover, report or translate."
+  - title: "Relying on code after the call to clean up"
+    detail: "`lock(); work(); unlock();` — when `work()` throws, the method is abandoned and `unlock()` never runs, even though the exception is caught correctly three levels up."
+    fix: "Put cleanup that must happen in a `finally` block or use try-with-resources; both run while the frame is being discarded."
+  - title: "Assuming the work done so far is undone"
+    detail: "Propagation removes frames, not effects. If a method added two of five items to a list before the third call threw, the list still holds those two items when the handler runs."
+    fix: "Validate before changing anything, build the new state in local variables and assign it at the end, or undo explicitly in the handler."
+  - title: "Expecting the program to continue where it failed"
+    detail: "After the handler runs, execution goes on after the `try` statement in the catching method. The abandoned methods are not resumed and the failed call is not retried."
+    fix: "If the operation should be tried again, the handler must call it again, usually from a loop with a limit."
+
+bestPractices:
+  - "Throw where the problem is detected; catch where a decision about it can be made. Leave the methods in between alone."
+  - "Keep one handler of last resort at the top of each thread, request or job, so that nothing fails without a report."
+  - "Protect resources and invariants in every method an exception might pass through with `finally` or try-with-resources."
+  - "Catch the narrowest type that you can actually handle, so that unrelated failures keep propagating."
+  - "Do not catch an exception only to return a default value unless that default is a correct answer for the caller."
+  - "When work is handed to another thread or an executor, decide explicitly how its exceptions are reported; they do not propagate to the submitting thread on their own."
+
+performance: |
+  Unwinding costs time in proportion to the number of frames discarded, and each frame adds a lookup in an exception table. Against the cost of constructing the exception, which records the stack, this is minor. Code that never throws pays nothing for being called inside a `try` or for having `throws` clauses.
+
+interview:
+  - q: "What is exception propagation?"
+    a: "When an exception is not caught in the method where it is thrown, that method completes abruptly and the exception is rethrown, in effect, at the point of the call in its caller. This repeats frame by frame up the call stack until a `try` statement with a matching `catch` encloses the current point, or the stack is exhausted and the thread's uncaught-exception handler takes over."
+  - q: "What happens to the methods between the throw and the catch?"
+    a: "Each is terminated at the call it was waiting on. Its remaining statements do not run and it returns no value; its frame, with all local variables, is discarded. `finally` blocks around the call run first, and a `synchronized` method or block releases its monitor. Changes those methods had already made to shared objects are not undone."
+  - q: "Where does execution continue after an exception is caught?"
+    a: "At the first statement after the `try` statement whose `catch` handled it, in the method that contains that `try`. Java has no way to resume at the point of the throw."
+  - q: "Do checked and unchecked exceptions propagate differently?"
+    a: "At run time, no; the mechanism is identical. The difference is at compile time: a checked exception may only pass through methods that declare it in their `throws` clause, while an unchecked one needs no declaration."
+
+exercise:
+  title: "Catch at the level that knows what to say"
+  prompt: |
+    `score` catches a bad number and quietly returns 0. Run the program: it prints `Average: 4`, a wrong answer that looks perfectly reasonable.
+
+    Change the program so that the `NumberFormatException` is not caught in `score`. Let it propagate through `average` to `main`, and catch it there, printing `Cannot compute average: ` followed by the exception's message. `average` should not need any change.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("Average: " + average("8,6,x"));
+        }
+
+        static int average(String csv) {
+            String[] parts = csv.split(",");
+            int sum = 0;
+            for (String part : parts) {
+                sum += score(part);
+            }
+            return sum / parts.length;
+        }
+
+        static int score(String text) {
+            try {
+                return Integer.parseInt(text);
+            } catch (NumberFormatException e) {
+                return 0;
+            }
+        }
+    }
+  expectedOutput: |
+    Cannot compute average: For input string: "x"
+  hints:
+    - "With the `try` removed, `score` is one line: `return Integer.parseInt(text);`."
+    - "`NumberFormatException` is unchecked, so neither `score` nor `average` needs a `throws` clause."
+    - "In `main`, put the `println` that calls `average` inside a `try` and print the other message in the `catch`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  first();
+                  System.out.println("A");
+              } catch (RuntimeException e) {
+                  System.out.println("B");
+              }
+              System.out.println("C");
+          }
+
+          static void first() {
+              second();
+              System.out.println("D");
+          }
+
+          static void second() {
+              System.out.println("E");
+              throw new UnsupportedOperationException("no");
+          }
+      }
+    options:
+      - "E, B, C"
+      - "E, D, A, C"
+      - "E, D, B, C"
+      - "E, B"
+    answer: 0
+    explain: "`second` prints E and throws. `first` has no handler, so it is abandoned before D. In `main` the call was inside the `try`, so A is skipped and the handler prints B: `UnsupportedOperationException` is a `RuntimeException`. Execution then continues after the `try` statement with C."
+  - type: mcq
+    prompt: "`a()` calls `b()` inside a `try`/`catch`, `b()` calls `c()`, and `c()` throws an exception that the `catch` in `a()` handles. Where does execution continue after the handler finishes?"
+    options:
+      - "In `c()`, at the statement after the `throw`"
+      - "In `b()`, at the statement after the call to `c()`"
+      - "In `a()`, at the statement after the call to `b()` inside the `try`"
+      - "In `a()`, at the statement after the whole `try` statement"
+    answer: 3
+    explain: "`c` and `b` were discarded during propagation and cannot be re-entered. Inside `a`, the rest of the `try` block is skipped as well; execution moves on after the `try` statement."
+  - type: mcq
+    prompt: "A method added two entries to a shared list and then called a method that threw. The exception is caught three frames higher. What is true when the handler runs?"
+    options:
+      - "The list is back to its state before the method started"
+      - "The list still contains the two entries; only the method's local variables are gone"
+      - "The list is `null`"
+      - "The two entries are removed when the handler finishes"
+    answer: 1
+    explain: "Propagation discards stack frames and nothing else. Objects on the heap keep every change made before the exception was thrown; if that leaves them inconsistent, the code has to prevent or repair it."
+  - type: mcq
+    prompt: "An exception is thrown and no method on the thread's stack has a matching handler. What happens?"
+    options:
+      - "The exception is discarded and the program continues after the `throw`"
+      - "The compiler reports an error"
+      - "Every frame is discarded, the exception and its stack trace are printed, and the thread ends"
+      - "The JVM restarts `main`"
+    answer: 2
+    explain: "With no handler anywhere, unwinding empties the stack and the uncaught-exception handler reports the failure. The compiler only prevents this for checked exceptions that are neither caught nor declared; unchecked ones can always reach the bottom."
+
+related: [what-is-an-exception, reading-stack-traces, throws-clause, finally-block, rethrowing-and-chaining, exception-handling-design]
+references:
+  - { label: "Run-time handling of an exception — Java Language Specification §11.3", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html#jls-11.3" }
+  - { label: "Exceptions — Java Virtual Machine Specification §2.10", url: "https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-2.html#jvms-2.10" }
+  - { label: "Thread.UncaughtExceptionHandler — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Thread.UncaughtExceptionHandler.html" }

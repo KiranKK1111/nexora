@@ -1,0 +1,573 @@
+id: optional
+title: "Optional"
+summary: "A box that holds either one value or nothing, returned by methods that may have no answer. Follow a full box and an empty box through the same `map` and `orElse` chain, and learn where Optional belongs — and where it does not."
+classification: modern
+difficulty: intermediate
+minutes: 25
+status: interactive
+objectives:
+  - "Create an Optional with `of`, `ofNullable` and `empty` and say when each is right."
+  - "Get a value out safely with `orElse`, `orElseGet`, `orElseThrow` and `ifPresent`."
+  - "Transform and filter the content with `map`, `flatMap` and `filter` without unwrapping."
+  - "List the places where Optional should not be used."
+prerequisites: [objects-utility, autoboxing-and-unboxing]
+covers:
+  - r04.optional
+
+why: |
+  A method that looks something up — a user by id, a setting by name, the first match in a list — sometimes has nothing to return. The traditional answer was to return `null`. But nothing in the signature `User findUser(String id)` says that it may, so callers forget to check, and the program dies with a `NullPointerException` at some later line.
+
+  `Optional<T>` (Java 8) puts the possibility into the **type**. `Optional<User> findUser(String id)` tells every caller, and the compiler, that there may be no user. You cannot reach the value without deciding what happens when it is missing.
+
+analogy: |
+  A method that returns a plain object is like being handed a parcel that might turn out to be thin air — you only find out when you try to use what is inside. An `Optional` is a clearly labelled box: there is always a box, and it is either full or empty. You can ask it "are you empty?", say "give me the contents, or this spare if you are empty", or say "whatever is inside, paint it red" — an instruction that an empty box simply ignores.
+
+explain:
+  beginner: |
+    An `Optional<T>` is a container that holds **one value of type `T`, or nothing**.
+
+    Creating one:
+
+    - `Optional.of(value)` — a full box. The value must not be `null`.
+    - `Optional.empty()` — an empty box.
+    - `Optional.ofNullable(value)` — full if the value is not `null`, empty if it is.
+
+    Getting the value out:
+
+    - `box.orElse("default")` — the value, or the default when the box is empty.
+    - `box.orElseThrow()` — the value, or an exception when the box is empty.
+    - `box.ifPresent(v -> ...)` — run some code with the value, only if there is one.
+    - `box.isPresent()` and `box.isEmpty()` — ask without taking.
+
+    The `v -> ...` form is a **lambda**: a small piece of code passed as an argument. Lambdas are covered fully later; here, read `name -> name.length()` as "given `name`, produce `name.length()`".
+  intermediate: |
+    The real value of `Optional` is that you can work on the content without opening the box.
+
+    - `map(f)` — if full, apply `f` to the value and return a new Optional with the result; if empty, stay empty. `f` is not called for an empty box.
+    - `filter(test)` — keep the value only if it passes the test; otherwise become empty.
+    - `flatMap(f)` — like `map`, for a function that itself returns an Optional, so that you do not end up with an Optional inside an Optional.
+    - `or(supplier)` (Java 9) — if empty, try another Optional.
+
+    A chain such as `findUser(id).map(User::email).filter(e -> e.endsWith(".dev")).orElse("none")` replaces a ladder of nested null checks, and it reads in the order things happen.
+
+    **Three ways out, three costs.** `orElse(x)` evaluates `x` always, even when the box is full — fine for a constant, wasteful or wrong for a method call with side effects. `orElseGet(supplier)` runs the supplier only when the box is empty. `orElseThrow(supplier)` throws the exception you choose.
+
+    `get()` returns the value or throws `NoSuchElementException`. Its name hides that risk, so since Java 10 the preferred spelling is `orElseThrow()` with no argument, which does the same thing and says so.
+
+    **Where it belongs.** `Optional` was designed as a **return type** for methods that may have no result. It is not meant for fields, method parameters or collection elements, and a method declared to return an `Optional` must never return `null`.
+  advanced: |
+    `Optional` is a final, immutable, value-based class with a single field. `Optional.empty()` is one shared instance; a full Optional is a small allocation that the JIT's escape analysis can frequently remove when the Optional is created and consumed in the same compiled method. In very hot code or huge data sets that cost is still worth knowing about.
+
+    It deliberately does not implement `Serializable`, which is one concrete reason not to use it as a field of an entity or a data-transfer object; frameworks that map objects to JSON or database rows handle nullable fields more naturally. For an optional field, keep a nullable private field and expose `Optional<T>` from the getter.
+
+    As a parameter, `Optional` makes callers wrap arguments and still leaves three states to handle — full, empty and a `null` Optional. Overloads or a nullable parameter are simpler. For collections, the "nothing" value already exists: return an empty list, never `Optional<List<T>>`.
+
+    For primitives there are `OptionalInt`, `OptionalLong` and `OptionalDouble`, which avoid boxing but have no `map` or `filter`. `Optional.stream()` (Java 9) turns the box into a stream of zero or one element, which lets a stream of Optionals be flattened with `flatMap(Optional::stream)`.
+
+    `equals` compares contents: two Optionals are equal if both are empty or their values are `equals`. Being value-based, an Optional must not be compared with `==` or used as a lock.
+
+    Optional does not abolish null — any reference, including one of type `Optional`, can still be null. It is a convention with compiler-visible types, and it works when a codebase applies it consistently at API boundaries.
+
+walkthrough:
+  title: "A full box and an empty box, same pipeline"
+  code: |
+    import java.util.Map;
+    import java.util.Optional;
+
+    public class Main {
+        static final Map<String, String> EMAILS = Map.of("asha", "asha@nexora.dev");
+
+        static Optional<String> findEmail(String user) {
+            return Optional.ofNullable(EMAILS.get(user));
+        }
+
+        public static void main(String[] args) {
+            String a = findEmail("asha").map(String::toUpperCase).orElse("no email");
+            String b = findEmail("ben").map(String::toUpperCase).orElse("no email");
+            System.out.println(a);
+            System.out.println(b);
+        }
+    }
+  steps:
+    - title: "A lookup that may find nothing"
+      body: "`findEmail` looks the user up in a map. `Map.get` returns `null` for an unknown key, so the method wraps the result with `Optional.ofNullable`. Its return type warns every caller that there may be no e-mail."
+      lines: [7, 8, 12]
+      scene:
+        kind: flow
+        nodes:
+          - { id: find, label: "findEmail", sub: "user = asha", col: 0, row: 1, tone: blue, state: active }
+          - { id: box1, label: "Optional", sub: "?", col: 1, row: 1 }
+          - { id: map, label: "map", sub: "toUpperCase", col: 2, row: 1 }
+          - { id: box2, label: "Optional", sub: "?", col: 3, row: 1 }
+          - { id: orelse, label: "orElse", sub: "\"no email\"", col: 4, row: 1 }
+          - { id: result, label: "result", sub: "?", col: 5, row: 1 }
+        edges:
+          - { from: find, to: box1 }
+          - { from: box1, to: map }
+          - { from: map, to: box2 }
+          - { from: box2, to: orelse }
+          - { from: orelse, to: result }
+    - title: "Found: a full box"
+      body: "The map has an entry for `asha`, so `ofNullable` returns an Optional **containing** the address. The value is inside the box; the caller holds the box."
+      lines: [8, 12]
+      scene:
+        kind: flow
+        nodes:
+          - { id: find, label: "findEmail", sub: "user = asha", col: 0, row: 1, tone: blue, state: done }
+          - { id: box1, label: "Optional", sub: "asha@nexora.dev", col: 1, row: 1, tone: green, state: active }
+          - { id: map, label: "map", sub: "toUpperCase", col: 2, row: 1 }
+          - { id: box2, label: "Optional", sub: "?", col: 3, row: 1 }
+          - { id: orelse, label: "orElse", sub: "\"no email\"", col: 4, row: 1 }
+          - { id: result, label: "result", sub: "?", col: 5, row: 1 }
+        edges:
+          - { from: find, to: box1, state: flow }
+          - { from: box1, to: map }
+          - { from: map, to: box2 }
+          - { from: box2, to: orelse }
+          - { from: orelse, to: result }
+    - title: "map transforms what is inside"
+      body: "`map` takes the value out, applies `toUpperCase` to it and puts the result into a **new** Optional. The original box is unchanged — Optionals are immutable."
+      lines: [12]
+      scene:
+        kind: flow
+        nodes:
+          - { id: find, label: "findEmail", sub: "user = asha", col: 0, row: 1, tone: blue, state: done }
+          - { id: box1, label: "Optional", sub: "asha@nexora.dev", col: 1, row: 1, tone: green, state: done }
+          - { id: map, label: "map", sub: "toUpperCase", col: 2, row: 1, tone: amber, state: active }
+          - { id: box2, label: "Optional", sub: "ASHA@NEXORA.DEV", col: 3, row: 1, tone: green, state: active }
+          - { id: orelse, label: "orElse", sub: "\"no email\"", col: 4, row: 1 }
+          - { id: result, label: "result", sub: "?", col: 5, row: 1 }
+        edges:
+          - { from: find, to: box1, state: done }
+          - { from: box1, to: map, state: flow }
+          - { from: map, to: box2, state: flow }
+          - { from: box2, to: orelse }
+          - { from: orelse, to: result }
+    - title: "orElse opens a full box"
+      body: "The box is full, so `orElse` returns its content and the default is not used. `a` is an ordinary String."
+      lines: [12]
+      scene:
+        kind: flow
+        nodes:
+          - { id: find, label: "findEmail", sub: "user = asha", col: 0, row: 1, tone: blue, state: done }
+          - { id: box1, label: "Optional", sub: "asha@nexora.dev", col: 1, row: 1, tone: green, state: done }
+          - { id: map, label: "map", sub: "toUpperCase", col: 2, row: 1, tone: amber, state: done }
+          - { id: box2, label: "Optional", sub: "ASHA@NEXORA.DEV", col: 3, row: 1, tone: green, state: done }
+          - { id: orelse, label: "orElse", sub: "default not needed", col: 4, row: 1, state: active }
+          - { id: result, label: "a", sub: "ASHA@NEXORA.DEV", col: 5, row: 1, tone: green, state: active }
+        edges:
+          - { from: find, to: box1, state: done }
+          - { from: box1, to: map, state: done }
+          - { from: map, to: box2, state: done }
+          - { from: box2, to: orelse, state: flow }
+          - { from: orelse, to: result, state: flow }
+    - title: "Second call: an unknown user"
+      body: "The same pipeline runs for `ben`, who is not in the map. `EMAILS.get(\"ben\")` returns `null`."
+      lines: [8, 13]
+      scene:
+        kind: flow
+        nodes:
+          - { id: find, label: "findEmail", sub: "user = ben", col: 0, row: 1, tone: blue, state: active }
+          - { id: box1, label: "Optional", sub: "?", col: 1, row: 1 }
+          - { id: map, label: "map", sub: "toUpperCase", col: 2, row: 1 }
+          - { id: box2, label: "Optional", sub: "?", col: 3, row: 1 }
+          - { id: orelse, label: "orElse", sub: "\"no email\"", col: 4, row: 1 }
+          - { id: result, label: "result", sub: "?", col: 5, row: 1 }
+        edges:
+          - { from: find, to: box1 }
+          - { from: box1, to: map }
+          - { from: map, to: box2 }
+          - { from: box2, to: orelse }
+          - { from: orelse, to: result }
+    - title: "Not found: an empty box, not null"
+      body: "`ofNullable(null)` returns the empty Optional. The caller still receives a real object it can call methods on. The absence has become a value."
+      lines: [8, 13]
+      callout: { kind: insight, text: "The null was caught once, at the edge, and turned into something that cannot cause a NullPointerException." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: find, label: "findEmail", sub: "user = ben", col: 0, row: 1, tone: blue, state: done }
+          - { id: box1, label: "Optional", sub: "empty", col: 1, row: 1, tone: rose, state: active }
+          - { id: map, label: "map", sub: "toUpperCase", col: 2, row: 1 }
+          - { id: box2, label: "Optional", sub: "?", col: 3, row: 1 }
+          - { id: orelse, label: "orElse", sub: "\"no email\"", col: 4, row: 1 }
+          - { id: result, label: "result", sub: "?", col: 5, row: 1 }
+        edges:
+          - { from: find, to: box1, state: flow }
+          - { from: box1, to: map }
+          - { from: map, to: box2 }
+          - { from: box2, to: orelse }
+          - { from: orelse, to: result }
+    - title: "map does nothing to an empty box"
+      body: "There is no value to transform, so `toUpperCase` is never called and `map` returns an empty Optional. With a plain null reference this is exactly where the program would have crashed."
+      lines: [13]
+      scene:
+        kind: flow
+        nodes:
+          - { id: find, label: "findEmail", sub: "user = ben", col: 0, row: 1, tone: blue, state: done }
+          - { id: box1, label: "Optional", sub: "empty", col: 1, row: 1, tone: rose, state: done }
+          - { id: map, label: "map", sub: "skipped", col: 2, row: 1, state: dim }
+          - { id: box2, label: "Optional", sub: "empty", col: 3, row: 1, tone: rose, state: active }
+          - { id: orelse, label: "orElse", sub: "\"no email\"", col: 4, row: 1 }
+          - { id: result, label: "result", sub: "?", col: 5, row: 1 }
+        edges:
+          - { from: find, to: box1, state: done }
+          - { from: box1, to: map, state: done }
+          - { from: map, to: box2, state: flow }
+          - { from: box2, to: orelse }
+          - { from: orelse, to: result }
+    - title: "orElse supplies the default"
+      body: "The box is empty, so `orElse` returns its argument. `b` is `\"no email\"` — a decision the caller was forced to make, in plain sight."
+      lines: [13]
+      scene:
+        kind: flow
+        nodes:
+          - { id: find, label: "findEmail", sub: "user = ben", col: 0, row: 1, tone: blue, state: done }
+          - { id: box1, label: "Optional", sub: "empty", col: 1, row: 1, tone: rose, state: done }
+          - { id: map, label: "map", sub: "skipped", col: 2, row: 1, state: dim }
+          - { id: box2, label: "Optional", sub: "empty", col: 3, row: 1, tone: rose, state: done }
+          - { id: orelse, label: "orElse", sub: "uses \"no email\"", col: 4, row: 1, tone: amber, state: active }
+          - { id: result, label: "b", sub: "no email", col: 5, row: 1, tone: amber, state: active }
+        edges:
+          - { from: find, to: box1, state: done }
+          - { from: box1, to: map, state: done }
+          - { from: map, to: box2, state: done }
+          - { from: box2, to: orelse, state: flow }
+          - { from: orelse, to: result, state: flow }
+    - title: "Two calls, two outcomes, no null check"
+      body: "Both results print. The code that handled the found and the not-found case is the same single line, and neither path could throw."
+      lines: [14, 15]
+      output: "ASHA@NEXORA.DEV\nno email"
+      scene:
+        kind: flow
+        nodes:
+          - { id: find, label: "findEmail", sub: "user = ben", col: 0, row: 1, tone: blue, state: done }
+          - { id: box1, label: "Optional", sub: "empty", col: 1, row: 1, tone: rose, state: done }
+          - { id: map, label: "map", sub: "skipped", col: 2, row: 1, state: dim }
+          - { id: box2, label: "Optional", sub: "empty", col: 3, row: 1, tone: rose, state: done }
+          - { id: orelse, label: "orElse", sub: "uses \"no email\"", col: 4, row: 1, tone: amber, state: done }
+          - { id: result, label: "b", sub: "no email", col: 5, row: 1, tone: amber, state: done }
+        edges:
+          - { from: find, to: box1, state: done }
+          - { from: box1, to: map, state: done }
+          - { from: map, to: box2, state: done }
+          - { from: box2, to: orelse, state: done }
+          - { from: orelse, to: result, state: done }
+
+examples:
+  - title: "Creating, inspecting and unwrapping"
+    runnable: true
+    code: |
+      import java.util.Optional;
+
+      public class Main {
+          public static void main(String[] args) {
+              Optional<String> full = Optional.of("Asha");
+              Optional<String> empty = Optional.empty();
+              Optional<String> maybe = Optional.ofNullable(null);
+
+              System.out.println(full);
+              System.out.println(empty);
+              System.out.println(full.isPresent() + " " + empty.isEmpty() + " " + maybe.isEmpty());
+              System.out.println(full.orElse("nobody") + " " + empty.orElse("nobody"));
+              System.out.println(full.map(String::length).orElse(0));
+
+              full.ifPresent(name -> System.out.println("Hello, " + name));
+              empty.ifPresentOrElse(
+                      name -> System.out.println("Hello, " + name),
+                      () -> System.out.println("nothing there"));
+          }
+      }
+    notes:
+      - { lines: "5-7", text: "`of` for a value you know exists, `empty` for none, `ofNullable` when you do not know." }
+      - { lines: "9-10", text: "An Optional prints as `Optional[value]` or `Optional.empty`." }
+      - { lines: "13", text: "`map` turns an `Optional<String>` into an `Optional<Integer>`; `orElse` then unwraps it." }
+      - { lines: "15", text: "`ifPresent` runs the code only for a full box. `name -> ...` is the code to run, with `name` standing for the value." }
+      - { lines: "16-18", text: "`ifPresentOrElse` (Java 9) takes a second block for the empty case." }
+    output: |
+      Optional[Asha]
+      Optional.empty
+      true true true
+      Asha nobody
+      4
+      Hello, Asha
+      nothing there
+  - title: "A chain in place of nested null checks"
+    runnable: true
+    code: |
+      import java.util.Optional;
+
+      public class Main {
+          record Address(String city) {
+          }
+
+          record User(String name, Address address) {
+              Optional<Address> findAddress() {
+                  return Optional.ofNullable(address);
+              }
+          }
+
+          static String cityOf(User user) {
+              return user.findAddress()
+                      .map(Address::city)
+                      .filter(city -> !city.isBlank())
+                      .orElse("unknown");
+          }
+
+          public static void main(String[] args) {
+              System.out.println(cityOf(new User("Asha", new Address("Pune"))));
+              System.out.println(cityOf(new User("Ben", null)));
+              System.out.println(cityOf(new User("Chen", new Address("  "))));
+          }
+      }
+    notes:
+      - { lines: "7-10", text: "The record stores a nullable `address` but exposes it as an `Optional`: storage stays simple, the API stays honest." }
+      - { lines: "15", text: "From `Optional<Address>` to `Optional<String>`; skipped when there is no address." }
+      - { lines: "16", text: "A blank city is treated as missing: `filter` empties the box." }
+      - { lines: "17", text: "One fallback covers every way the city can be absent." }
+    output: |
+      Pune
+      unknown
+      unknown
+  - title: "orElse is eager, orElseGet is lazy"
+    runnable: true
+    code: |
+      import java.util.NoSuchElementException;
+      import java.util.Optional;
+
+      public class Main {
+          static String expensiveDefault() {
+              System.out.println("computing default");
+              return "default";
+          }
+
+          public static void main(String[] args) {
+              Optional<String> present = Optional.of("value");
+              Optional<String> empty = Optional.empty();
+
+              System.out.println(present.orElse(expensiveDefault()));
+              System.out.println(present.orElseGet(Main::expensiveDefault));
+
+              try {
+                  empty.orElseThrow();
+              } catch (NoSuchElementException e) {
+                  System.out.println(e.getMessage());
+              }
+              try {
+                  empty.orElseThrow(() -> new IllegalStateException("user not found"));
+              } catch (IllegalStateException e) {
+                  System.out.println(e.getMessage());
+              }
+          }
+      }
+    notes:
+      - { lines: "14", text: "Arguments are evaluated before a method is called, so `expensiveDefault()` runs even though the Optional is full and the result is thrown away." }
+      - { lines: "15", text: "`orElseGet` receives the method itself and calls it only for an empty Optional — here, never." }
+      - { lines: "18", text: "No value and no fallback: `NoSuchElementException`." }
+      - { lines: "23", text: "The same, with an exception that says what went wrong in domain terms." }
+    output: |
+      computing default
+      value
+      value
+      No value present
+      user not found
+  - title: "What not to do with Optional"
+    runnable: false
+    code: |
+      // 1. Not as a field or a parameter
+      class Order {
+          private Optional<String> coupon;
+      }
+
+      void send(Optional<String> subject) {
+      }
+
+      // 2. Not isPresent() followed by get()
+      if (email.isPresent()) {
+          notify(email.get());
+      }
+
+      // 3. Never null where an Optional is promised
+      Optional<User> find(String id) {
+          return null;
+      }
+
+      // 4. Not around a collection
+      Optional<List<Order>> ordersOf(User user);
+
+      // 5. Not Optional.of for a value that may be null
+      Optional<String> name = Optional.of(row.getName());
+    notes:
+      - { lines: "2-7", text: "Fields: keep a nullable field and return an Optional from the getter. Parameters: use overloads, or accept a nullable argument." }
+      - { lines: "10-12", text: "This is a null check in disguise. Write `email.ifPresent(this::notify)`." }
+      - { lines: "15-17", text: "It reintroduces exactly the bug Optional exists to prevent. Return `Optional.empty()`." }
+      - { lines: "20", text: "An empty list already means \"none\". Return `List<Order>`." }
+      - { lines: "23", text: "`Optional.of(null)` throws `NullPointerException`. Use `ofNullable`." }
+
+useCases:
+  - "Return types of lookups: find by id, first match, value for a key, parsed result."
+  - "Chaining through values that may each be missing, such as user → address → city."
+  - "Stream terminal operations: `findFirst`, `findAny`, `max`, `min` and `reduce` return Optionals."
+  - "Repository and service APIs, to force callers to decide what \"not found\" means."
+
+mistakes:
+  - title: "Calling get() without checking"
+    detail: "`findUser(id).get()` throws `NoSuchElementException` when nothing was found — a `NullPointerException` under another name."
+    fix: "Decide explicitly: `orElse`, `orElseGet`, `orElseThrow(() -> new UserNotFoundException(id))`, or `ifPresent`."
+  - title: "Wrapping isPresent and get in an if"
+    detail: "`if (o.isPresent()) { use(o.get()); } else { useDefault(); }` is the old null check with more characters."
+    fix: "`o.ifPresentOrElse(this::use, this::useDefault)`, or `map(...).orElse(...)`."
+  - title: "Putting side effects or cost in orElse"
+    detail: "`opt.orElse(createDefaultUser())` creates the user every time, even when `opt` is full, because the argument is evaluated first."
+    fix: "`opt.orElseGet(() -> createDefaultUser())`."
+  - title: "Optional.of with a possibly null value"
+    detail: "`Optional.of(map.get(key))` throws `NullPointerException` for a missing key."
+    fix: "`Optional.ofNullable(map.get(key))`."
+  - title: "Returning null from a method that returns Optional"
+    detail: "The caller trusts the type and calls `.map(...)` on the result, which then throws."
+    fix: "Return `Optional.empty()`."
+  - title: "Using Optional for fields, parameters and collections"
+    detail: "It adds an allocation and a wrapper to every access, is not serialisable, and leaves a third state — a null Optional — to worry about."
+    fix: "Reserve Optional for return values; use nullable fields with Optional getters, overloads for parameters and empty collections for \"none\"."
+
+bestPractices:
+  - "Return `Optional<T>` from methods whose result may legitimately be absent; return `T` when it never is."
+  - "Never return `null` from a method declared to return an Optional."
+  - "Prefer `map`, `filter`, `flatMap`, `orElse…` and `ifPresent…` to `isPresent()` plus `get()`."
+  - "Use `orElseGet` when the default is computed, `orElse` when it is a constant."
+  - "Use `orElseThrow()` instead of `get()`."
+  - "Use `OptionalInt`, `OptionalLong` and `OptionalDouble` for primitives."
+  - "Return an empty collection, not an Optional of a collection."
+
+performance: |
+  A full Optional is one small object; the empty Optional is a shared constant. In ordinary application code this is negligible, and the JIT often removes the allocation entirely. In tight loops over millions of elements the wrappers and the lambdas passed to `map` and `filter` add up, and a plain null check or a primitive Optional is the better tool.
+
+comparison:
+  title: "Getting a value out of an Optional"
+  columns: ["Method", "When full", "When empty", "Use it when"]
+  rows:
+    - ["`orElse(x)`", "The value (but `x` was still evaluated)", "`x`", "The default is a constant or already at hand"]
+    - ["`orElseGet(supplier)`", "The value", "The supplier's result", "The default must be computed"]
+    - ["`orElseThrow()`", "The value", "Throws `NoSuchElementException`", "Absence is a bug at this point"]
+    - ["`orElseThrow(supplier)`", "The value", "Throws your exception", "Absence is an error you want to name"]
+    - ["`ifPresent(action)`", "Runs the action", "Does nothing", "You only act when there is a value"]
+
+interview:
+  - q: "What problem does Optional solve?"
+    a: "It makes the possible absence of a result part of a method's return type, instead of an undocumented `null`. Callers see from the signature that there may be no value and must choose how to handle it, which removes a large class of accidental `NullPointerException`s."
+  - q: "What is the difference between Optional.of and Optional.ofNullable?"
+    a: "`of` requires a non-null argument and throws `NullPointerException` otherwise. `ofNullable` returns an Optional containing the value, or the empty Optional if the argument is null."
+  - q: "What is the difference between orElse and orElseGet?"
+    a: "`orElse` takes a value, which is evaluated whether or not the Optional is empty. `orElseGet` takes a `Supplier`, invoked only when the Optional is empty. The difference matters when computing the default is expensive or has side effects."
+  - q: "What is the difference between map and flatMap on an Optional?"
+    a: "`map` applies a function that returns a plain value and wraps the result in an Optional. `flatMap` applies a function that already returns an Optional and does not wrap it again, avoiding `Optional<Optional<T>>`."
+  - q: "Why should Optional not be used for fields or method parameters?"
+    a: "It was designed as a return type. As a field it costs an extra object per instance and is not serialisable; as a parameter it forces callers to wrap arguments and still allows a null Optional. A nullable field with an Optional-returning getter, method overloads and empty collections express the same intent more simply."
+  - q: "Why is orElseThrow() preferred to get()?"
+    a: "They behave identically — both throw `NoSuchElementException` on an empty Optional — but `get()` looks like a harmless accessor. `orElseThrow()` (Java 10) states that the call can throw, so the risk is visible to the reader."
+
+exercise:
+  title: "Describe the stock level"
+  prompt: |
+    `stockOf` returns the quantity for a listed item and an empty Optional for an item that is not listed.
+
+    Complete `describe` so that it returns `<n> in stock` for a positive quantity, `sold out` for zero, and `unknown item` for an item that is not listed. Use `map` and `orElse`; do not call `isPresent` or `get`.
+  starter: |
+    import java.util.Map;
+    import java.util.Optional;
+
+    public class Main {
+        static final Map<String, Integer> STOCK = Map.of("tea", 12, "milk", 0);
+
+        static Optional<Integer> stockOf(String item) {
+            return Optional.ofNullable(STOCK.get(item));
+        }
+
+        static String describe(String item) {
+            return "";
+        }
+
+        public static void main(String[] args) {
+            System.out.println(describe("tea"));
+            System.out.println(describe("milk"));
+            System.out.println(describe("soap"));
+        }
+    }
+  expectedOutput: |
+    12 in stock
+    sold out
+    unknown item
+  hints:
+    - "Start with `stockOf(item).map(n -> ...)`; the lambda turns a quantity into text."
+    - "Inside the lambda: `n > 0 ? n + \" in stock\" : \"sold out\"`."
+    - "Finish the chain with `.orElse(\"unknown item\")`."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.Optional;
+
+      public class Main {
+          public static void main(String[] args) {
+              String raw = null;
+              String result = Optional.ofNullable(raw)
+                      .map(String::trim)
+                      .map(String::toUpperCase)
+                      .orElse("EMPTY");
+              System.out.println(result);
+          }
+      }
+    options:
+      - "null"
+      - "EMPTY"
+      - "It throws NullPointerException"
+      - "Optional.empty"
+    answer: 1
+    explain: "`ofNullable(null)` is the empty Optional. Both `map` calls are skipped, so `trim` is never invoked on null, and `orElse` returns the default."
+  - type: mcq
+    prompt: "What does `Optional.of(null)` do?"
+    options:
+      - "Returns `Optional.empty()`"
+      - "Returns an Optional containing null"
+      - "Throws NullPointerException"
+      - "Does not compile"
+    answer: 2
+    explain: "`of` is for values known to be non-null and fails fast otherwise. `ofNullable` is the method that maps null to the empty Optional. An Optional can never contain null."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.Optional;
+
+      public class Main {
+          static String fallback() {
+              System.out.print("F ");
+              return "x";
+          }
+
+          public static void main(String[] args) {
+              Optional<String> opt = Optional.of("a");
+              System.out.println(opt.orElse(fallback()) + opt.orElseGet(Main::fallback));
+          }
+      }
+    options:
+      - "aa"
+      - "F aa"
+      - "F F aa"
+      - "F xx"
+    answer: 1
+    explain: "`orElse(fallback())` evaluates its argument first, printing `F `, then returns `a` because the Optional is full. `orElseGet` never calls the supplier for a full Optional. The line then prints `aa`."
+  - type: mcq
+    prompt: "Which signature is a good use of Optional?"
+    options:
+      - "`void setNickname(Optional<String> nickname)`"
+      - "`Optional<List<Order>> findOrders(String customerId)`"
+      - "`Optional<Customer> findById(String id)`"
+      - "`private Optional<String> middleName;` as a field"
+    answer: 2
+    explain: "A lookup that may find nothing is exactly what Optional is for. A parameter should be an overload or nullable, a collection should be returned empty, and a field should be nullable with an Optional getter."
+
+related: [objects-utility, autoboxing-and-unboxing, string-comparison]
+references:
+  - { label: "Optional — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Optional.html" }
+  - { label: "Using Optionals — dev.java", url: "https://dev.java/learn/api/streams/optionals/" }

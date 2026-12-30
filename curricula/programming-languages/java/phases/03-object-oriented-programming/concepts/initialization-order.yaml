@@ -1,0 +1,605 @@
+id: initialization-order
+title: "Initialization order across a class hierarchy"
+summary: "Trace exactly which static blocks, field initializers, instance blocks and constructors run, and in what order, when you create an object of a subclass."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "State the six stages that run for the first `new Child()` and the four that run for every later one."
+  - "Trace the output of a program that mixes static blocks, instance blocks and constructors in a parent and a child."
+  - "Explain why a method called from a parent constructor can see a child field at its default value."
+  - "Identify which events cause a class to be initialised."
+prerequisites: [static-blocks, object-creation, super-keyword]
+covers:
+  - n06.static-control-flow-inheritance
+  - n06.instance-control-flow-inheritance
+
+why: |
+  You already know the order inside one class: static initialisation once, then for each object the field initializers and instance blocks, then the constructor body. With inheritance there are two classes' worth of each, and the order in which they interleave decides whether a field has its real value or still holds `0` or `null` when some code reads it.
+
+  Bugs from getting this wrong are hard to spot because the code looks fine: a field that "obviously" equals 12 prints as 0. Knowing the order turns those from mysteries into something you can read off the source.
+
+analogy: |
+  A restaurant chain opens a new branch. Two things happen once: head office sets up the brand, then the branch sets up its kitchen. After that, every single order follows the same routine: the standard base is prepared to head office's recipe first, and only then does the branch add its local topping.
+
+  One-time set-up is **static initialisation**, parent before child. Each order is one **object**, built parent layer first, child layer second, every time.
+
+explain:
+  beginner: |
+    Two rules cover everything.
+
+    **Rule 1 — static before instance, and only once.** The first time a class is used, its static field initializers and static blocks run. They never run again, however many objects you create.
+
+    **Rule 2 — parent before child.** At both levels the parent goes first.
+
+    Put together, the first `new Child()` runs six stages:
+
+    - parent's static initialisation
+    - child's static initialisation
+    - parent's instance field initializers and instance blocks
+    - parent's constructor body
+    - child's instance field initializers and instance blocks
+    - child's constructor body
+
+    A second `new Child()` runs only the last four.
+  intermediate: |
+    Within one stage, items run **in the order they appear in the source**, top to bottom. A static field initializer written above a static block runs before it; the same holds for instance field initializers and instance blocks. Where the *constructor* is written in the file makes no difference: its body always runs after that class's instance initializers.
+
+    The mechanism behind the per-object order is the constructor chain from the previous lesson:
+
+    - `new Child()` allocates the object with every field, parent's and child's, at its default value (`0`, `false`, `null`).
+    - `Child`'s constructor is entered and immediately calls `super(...)`.
+    - The parent constructor calls *its* parent, up to `Object`.
+    - On return, the parent's instance initializers run, then the parent's constructor body.
+    - Back in `Child`: its instance initializers run, then the rest of its constructor body.
+
+    The consequence to remember: **while the parent's constructor is running, the child's field initializers have not run yet.** If the parent constructor calls a method that the child has replaced with its own version, the child's version runs and reads child fields that still hold their defaults.
+
+    Static initialisation of the parent comes first because initialising a class requires its superclass to be initialised already.
+  advanced: |
+    The compiler gathers a class's static field initializers and static blocks, in textual order, into one method named `<clinit>`. Each constructor becomes a method named `<init>`, and the instance field initializers and instance blocks are **copied into every constructor** immediately after its `super(...)` call. A constructor that starts with `this(...)` does not get a copy, since the constructor it delegates to already has one. That is why instance initializers run exactly once per object however the constructors chain.
+
+    A class is initialised lazily, at the first of these events (JLS §12.4.1): an instance is created, a static method is called, a static field that is not a compile-time constant is read or assigned, a subclass is initialised, it is the main class, or reflection asks for it. Three consequences:
+
+    - Reading `Child.x` where `x` is a static field **declared in the parent** initialises only the parent. The class that declares the field is the one that is initialised.
+    - A `static final` field with a constant value (`static final int MAX = 10;`) is copied into the classes that use it at compile time, so reading it initialises nothing.
+    - Declaring a variable of a type, or creating an array of it, does not initialise the class.
+
+    The JVM runs `<clinit>` under a per-class lock, so it executes exactly once even with many threads; lazy, thread-safe singleton holders rely on this. If a static initializer throws, the class becomes unusable and later uses fail with `NoClassDefFoundError`.
+
+    Since Java 25, a constructor may assign its own class's fields (those without an initializer) before calling `super(...)`. A value assigned there is already in place when the parent constructor runs, which removes the default-value trap for that field.
+
+walkthrough:
+  title: "Six stages, then four"
+  intro: "Each stage prints one line, so the output is the order of execution."
+  code: |
+    class Parent {
+        static {
+            System.out.println("Parent static");
+        }
+
+        {
+            System.out.println("Parent instance block");
+        }
+
+        Parent() {
+            System.out.println("Parent constructor");
+        }
+    }
+
+    class Child extends Parent {
+        static {
+            System.out.println("Child static");
+        }
+
+        {
+            System.out.println("Child instance block");
+        }
+
+        Child() {
+            System.out.println("Child constructor");
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            System.out.println("main starts");
+            new Child();
+            System.out.println("---");
+            new Child();
+        }
+    }
+  steps:
+    - title: "main runs; Parent and Child are untouched"
+      body: "Starting the program initialises only `Main`. The other two classes have not been used yet, so none of their static blocks has run."
+      lines: [31]
+      output: "main starts"
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "main()", sub: "new Child()", col: 0, row: 0.5, tone: blue, state: active }
+          - { id: pstatic, label: "Parent static", sub: "fields + blocks", col: 1, row: 0, tone: violet }
+          - { id: cstatic, label: "Child static", sub: "fields + blocks", col: 1, row: 1, tone: violet }
+          - { id: pinst, label: "Parent instance", sub: "fields + blocks", col: 2, row: 0, tone: amber }
+          - { id: pctor, label: "Parent constructor", sub: "body", col: 3, row: 0, tone: amber }
+          - { id: cinst, label: "Child instance", sub: "fields + blocks", col: 2, row: 1, tone: green }
+          - { id: cctor, label: "Child constructor", sub: "body", col: 3, row: 1, tone: green }
+        edges:
+          - { from: main, to: pstatic }
+          - { from: pstatic, to: cstatic }
+          - { from: cstatic, to: pinst }
+          - { from: pinst, to: pctor }
+          - { from: pctor, to: cinst }
+          - { from: cinst, to: cctor }
+        groups:
+          - { label: "Once per class", nodes: [pstatic, cstatic], tone: violet }
+          - { label: "Once per object", nodes: [pinst, pctor, cinst, cctor], tone: amber }
+    - title: "First use of Child: Parent's statics"
+      body: "`new Child()` is the first use of `Child`, so the class must be initialised. A class cannot be initialised before its superclass, so `Parent`'s static block runs first."
+      lines: [32, 2, 3, 4]
+      output: "main starts\nParent static"
+      metrics:
+        - { label: "static stages run", value: "1 of 2", tone: violet }
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "main()", sub: "new Child()", col: 0, row: 0.5, tone: blue, state: done }
+          - { id: pstatic, label: "Parent static", sub: "fields + blocks", col: 1, row: 0, tone: violet, state: active }
+          - { id: cstatic, label: "Child static", sub: "fields + blocks", col: 1, row: 1, tone: violet }
+          - { id: pinst, label: "Parent instance", sub: "fields + blocks", col: 2, row: 0, tone: amber }
+          - { id: pctor, label: "Parent constructor", sub: "body", col: 3, row: 0, tone: amber }
+          - { id: cinst, label: "Child instance", sub: "fields + blocks", col: 2, row: 1, tone: green }
+          - { id: cctor, label: "Child constructor", sub: "body", col: 3, row: 1, tone: green }
+        edges:
+          - { from: main, to: pstatic, state: flow }
+          - { from: pstatic, to: cstatic }
+          - { from: cstatic, to: pinst }
+          - { from: pinst, to: pctor }
+          - { from: pctor, to: cinst }
+          - { from: cinst, to: cctor }
+        groups:
+          - { label: "Once per class", nodes: [pstatic, cstatic], tone: violet }
+          - { label: "Once per object", nodes: [pinst, pctor, cinst, cctor], tone: amber }
+    - title: "Then Child's statics"
+      body: "With its superclass ready, `Child` runs its own static block. Both classes are now initialised, and no object exists yet."
+      lines: [16, 17, 18]
+      output: "main starts\nParent static\nChild static"
+      metrics:
+        - { label: "static stages run", value: "2 of 2", tone: violet }
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "main()", sub: "new Child()", col: 0, row: 0.5, tone: blue, state: done }
+          - { id: pstatic, label: "Parent static", sub: "fields + blocks", col: 1, row: 0, tone: violet, state: done }
+          - { id: cstatic, label: "Child static", sub: "fields + blocks", col: 1, row: 1, tone: violet, state: active }
+          - { id: pinst, label: "Parent instance", sub: "fields + blocks", col: 2, row: 0, tone: amber }
+          - { id: pctor, label: "Parent constructor", sub: "body", col: 3, row: 0, tone: amber }
+          - { id: cinst, label: "Child instance", sub: "fields + blocks", col: 2, row: 1, tone: green }
+          - { id: cctor, label: "Child constructor", sub: "body", col: 3, row: 1, tone: green }
+        edges:
+          - { from: main, to: pstatic, state: done }
+          - { from: pstatic, to: cstatic, state: flow }
+          - { from: cstatic, to: pinst }
+          - { from: pinst, to: pctor }
+          - { from: pctor, to: cinst }
+          - { from: cinst, to: cctor }
+        groups:
+          - { label: "Once per class", nodes: [pstatic, cstatic], tone: violet }
+          - { label: "Once per object", nodes: [pinst, pctor, cinst, cctor], tone: amber }
+    - title: "The object's parent layer: initializers"
+      body: "Now the object is allocated and `Child()` is entered. Its hidden first statement is `super()`, so control goes to `Parent` before a single `Child` statement runs. `Parent`'s instance block runs first."
+      lines: [6, 7, 8]
+      output: "main starts\nParent static\nChild static\nParent instance block"
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "main()", sub: "new Child()", col: 0, row: 0.5, tone: blue, state: done }
+          - { id: pstatic, label: "Parent static", sub: "fields + blocks", col: 1, row: 0, tone: violet, state: done }
+          - { id: cstatic, label: "Child static", sub: "fields + blocks", col: 1, row: 1, tone: violet, state: done }
+          - { id: pinst, label: "Parent instance", sub: "fields + blocks", col: 2, row: 0, tone: amber, state: active }
+          - { id: pctor, label: "Parent constructor", sub: "body", col: 3, row: 0, tone: amber }
+          - { id: cinst, label: "Child instance", sub: "fields + blocks", col: 2, row: 1, tone: green }
+          - { id: cctor, label: "Child constructor", sub: "body", col: 3, row: 1, tone: green }
+        edges:
+          - { from: main, to: pstatic, state: done }
+          - { from: pstatic, to: cstatic, state: done }
+          - { from: cstatic, to: pinst, state: flow }
+          - { from: pinst, to: pctor }
+          - { from: pctor, to: cinst }
+          - { from: cinst, to: cctor }
+        groups:
+          - { label: "Once per class", nodes: [pstatic, cstatic], tone: violet }
+          - { label: "Once per object", nodes: [pinst, pctor, cinst, cctor], tone: amber }
+    - title: "Parent's constructor body"
+      body: "A class's instance initializers always finish before its constructor body starts. After this line the parent's layer of the object is complete."
+      lines: [10, 11, 12]
+      output: "main starts\nParent static\nChild static\nParent instance block\nParent constructor"
+      callout: { kind: warn, text: "At this moment no Child initializer has run. Any Child field still holds 0, false or null." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "main()", sub: "new Child()", col: 0, row: 0.5, tone: blue, state: done }
+          - { id: pstatic, label: "Parent static", sub: "fields + blocks", col: 1, row: 0, tone: violet, state: done }
+          - { id: cstatic, label: "Child static", sub: "fields + blocks", col: 1, row: 1, tone: violet, state: done }
+          - { id: pinst, label: "Parent instance", sub: "fields + blocks", col: 2, row: 0, tone: amber, state: done }
+          - { id: pctor, label: "Parent constructor", sub: "body", col: 3, row: 0, tone: amber, state: active }
+          - { id: cinst, label: "Child instance", sub: "fields + blocks", col: 2, row: 1, tone: green }
+          - { id: cctor, label: "Child constructor", sub: "body", col: 3, row: 1, tone: green }
+        edges:
+          - { from: main, to: pstatic, state: done }
+          - { from: pstatic, to: cstatic, state: done }
+          - { from: cstatic, to: pinst, state: done }
+          - { from: pinst, to: pctor, state: flow }
+          - { from: pctor, to: cinst }
+          - { from: cinst, to: cctor }
+        groups:
+          - { label: "Once per class", nodes: [pstatic, cstatic], tone: violet }
+          - { label: "Once per object", nodes: [pinst, pctor, cinst, cctor], tone: amber }
+    - title: "The child layer: initializers"
+      body: "`super()` has returned into `Child()`. Before the visible statements of that constructor, `Child`'s instance block runs."
+      lines: [20, 21, 22]
+      output: "main starts\nParent static\nChild static\nParent instance block\nParent constructor\nChild instance block"
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "main()", sub: "new Child()", col: 0, row: 0.5, tone: blue, state: done }
+          - { id: pstatic, label: "Parent static", sub: "fields + blocks", col: 1, row: 0, tone: violet, state: done }
+          - { id: cstatic, label: "Child static", sub: "fields + blocks", col: 1, row: 1, tone: violet, state: done }
+          - { id: pinst, label: "Parent instance", sub: "fields + blocks", col: 2, row: 0, tone: amber, state: done }
+          - { id: pctor, label: "Parent constructor", sub: "body", col: 3, row: 0, tone: amber, state: done }
+          - { id: cinst, label: "Child instance", sub: "fields + blocks", col: 2, row: 1, tone: green, state: active }
+          - { id: cctor, label: "Child constructor", sub: "body", col: 3, row: 1, tone: green }
+        edges:
+          - { from: main, to: pstatic, state: done }
+          - { from: pstatic, to: cstatic, state: done }
+          - { from: cstatic, to: pinst, state: done }
+          - { from: pinst, to: pctor, state: done }
+          - { from: pctor, to: cinst, state: flow }
+          - { from: cinst, to: cctor }
+        groups:
+          - { label: "Once per class", nodes: [pstatic, cstatic], tone: violet }
+          - { label: "Once per object", nodes: [pinst, pctor, cinst, cctor], tone: amber }
+    - title: "Child's constructor body, last of all"
+      body: "The body of the constructor you actually called is the final stage. The first object is finished: six stages, parent first at both levels."
+      lines: [24, 25, 26]
+      output: "main starts\nParent static\nChild static\nParent instance block\nParent constructor\nChild instance block\nChild constructor"
+      metrics:
+        - { label: "objects created", value: "1", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "main()", sub: "new Child()", col: 0, row: 0.5, tone: blue, state: done }
+          - { id: pstatic, label: "Parent static", sub: "fields + blocks", col: 1, row: 0, tone: violet, state: done }
+          - { id: cstatic, label: "Child static", sub: "fields + blocks", col: 1, row: 1, tone: violet, state: done }
+          - { id: pinst, label: "Parent instance", sub: "fields + blocks", col: 2, row: 0, tone: amber, state: done }
+          - { id: pctor, label: "Parent constructor", sub: "body", col: 3, row: 0, tone: amber, state: done }
+          - { id: cinst, label: "Child instance", sub: "fields + blocks", col: 2, row: 1, tone: green, state: done }
+          - { id: cctor, label: "Child constructor", sub: "body", col: 3, row: 1, tone: green, state: active }
+        edges:
+          - { from: main, to: pstatic, state: done }
+          - { from: pstatic, to: cstatic, state: done }
+          - { from: cstatic, to: pinst, state: done }
+          - { from: pinst, to: pctor, state: done }
+          - { from: pctor, to: cinst, state: done }
+          - { from: cinst, to: cctor, state: flow }
+        groups:
+          - { label: "Once per class", nodes: [pstatic, cstatic], tone: violet }
+          - { label: "Once per object", nodes: [pinst, pctor, cinst, cctor], tone: amber }
+    - title: "Second object: statics do not repeat"
+      body: "Both classes are already initialised, so the second `new Child()` goes straight to the per-object stages. The same four lines print again, in the same order."
+      lines: [33, 34]
+      output: "main starts\nParent static\nChild static\nParent instance block\nParent constructor\nChild instance block\nChild constructor\n---\nParent instance block\nParent constructor\nChild instance block\nChild constructor"
+      callout: { kind: insight, text: "Static: once per class, parent then child. Instance: once per object, parent then child. Everything else follows from those two lines." }
+      metrics:
+        - { label: "objects created", value: "2", tone: green }
+        - { label: "times each static block ran", value: "1", tone: violet }
+      scene:
+        kind: flow
+        nodes:
+          - { id: main, label: "main()", sub: "second new Child()", col: 0, row: 0.5, tone: blue, state: done }
+          - { id: pstatic, label: "Parent static", sub: "already done", col: 1, row: 0, tone: violet, state: dim }
+          - { id: cstatic, label: "Child static", sub: "already done", col: 1, row: 1, tone: violet, state: dim }
+          - { id: pinst, label: "Parent instance", sub: "fields + blocks", col: 2, row: 0, tone: amber, state: active }
+          - { id: pctor, label: "Parent constructor", sub: "body", col: 3, row: 0, tone: amber, state: active }
+          - { id: cinst, label: "Child instance", sub: "fields + blocks", col: 2, row: 1, tone: green, state: active }
+          - { id: cctor, label: "Child constructor", sub: "body", col: 3, row: 1, tone: green, state: active }
+        edges:
+          - { from: main, to: pstatic }
+          - { from: pstatic, to: cstatic }
+          - { from: cstatic, to: pinst }
+          - { from: pinst, to: pctor, state: flow }
+          - { from: pctor, to: cinst, state: flow }
+          - { from: cinst, to: cctor, state: flow }
+        groups:
+          - { label: "Once per class", nodes: [pstatic, cstatic], tone: violet }
+          - { label: "Once per object", nodes: [pinst, pctor, cinst, cctor], tone: amber }
+
+examples:
+  - title: "Field initializers take part too, in source order"
+    runnable: true
+    code: |
+      class Base {
+          static int baseCount = announce("Base static field");
+          int baseValue = announce("Base instance field");
+
+          static {
+              announce("Base static block");
+          }
+
+          Base() {
+              announce("Base constructor");
+          }
+
+          static int announce(String stage) {
+              System.out.println(stage);
+              return 1;
+          }
+      }
+
+      class Derived extends Base {
+          int derivedValue = announce("Derived instance field");
+          static int derivedCount = announce("Derived static field");
+
+          Derived() {
+              announce("Derived constructor");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              new Derived();
+          }
+      }
+    notes:
+      - { lines: "2-7", text: "Two static items in `Base`. They run in the order written: the field initializer on line 2, then the block." }
+      - { lines: "3", text: "An instance initializer written between the two static items. Its position among them is irrelevant: it waits until an object is being created." }
+      - { lines: "20-21", text: "`Derived` writes its instance field first and its static field second, yet the static one runs earlier. Being static or not decides the stage; source order only matters inside a stage." }
+    output: |
+      Base static field
+      Base static block
+      Derived static field
+      Base instance field
+      Base constructor
+      Derived instance field
+      Derived constructor
+  - title: "The trap: a parent constructor calls a method the child replaced"
+    runnable: true
+    code: |
+      class Report {
+          Report() {
+              System.out.println("Report constructor");
+              print();
+          }
+
+          void print() {
+              System.out.println("plain report");
+          }
+      }
+
+      class PagedReport extends Report {
+          int pages = 12;
+
+          PagedReport() {
+              System.out.println("PagedReport constructor");
+              print();
+          }
+
+          void print() {
+              System.out.println("pages = " + pages);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              new PagedReport();
+          }
+      }
+    notes:
+      - { lines: "20-22", text: "`PagedReport` declares its own `print()` with the same signature. For a `PagedReport` object this version runs wherever `print()` is called — including inside `Report`'s constructor. (Overriding is the subject of a lesson coming up.)" }
+      - { lines: "4", text: "The object is a `PagedReport`, so the child's `print()` runs. `pages = 12` on line 13 has not executed yet, because child initializers come after the parent constructor. It prints 0." }
+      - { lines: "17", text: "By now the initializer has run, and the same call prints 12." }
+    output: |
+      Report constructor
+      pages = 0
+      PagedReport constructor
+      pages = 12
+  - title: "Only the class that declares the static field is initialised"
+    runnable: true
+    code: |
+      class Config {
+          static int timeout = 30;
+
+          static {
+              System.out.println("Config initialised");
+          }
+      }
+
+      class TestConfig extends Config {
+          static {
+              System.out.println("TestConfig initialised");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(TestConfig.timeout);
+          }
+      }
+    notes:
+      - { lines: "17", text: "`timeout` is written as `TestConfig.timeout` but declared in `Config`. Reading it initialises `Config` only; `TestConfig`'s static block never runs in this program." }
+    output: |
+      Config initialised
+      30
+
+useCases:
+  - "Reading a start-up log to work out why a value was not yet set when some code used it."
+  - "Deciding where one-time set-up belongs (a static block) and where per-object set-up belongs (a constructor)."
+  - "Reviewing a base class: does its constructor call anything a subclass could replace?"
+  - "Understanding lazily created singletons, which depend on a class being initialised only at first use."
+
+mistakes:
+  - title: "Calling a replaceable method from a constructor"
+    detail: "The parent constructor calls a method, a subclass supplies its own version, and that version reads a subclass field. The field's initializer has not run, so the method sees `0` or `null`, and a `NullPointerException` often follows far from the cause."
+    fix: "From constructors, call only `private`, `static` or `final` methods. Pass values the parent needs up through `super(...)` instead of having the parent ask for them."
+  - title: "Expecting a static block to run for each object"
+    detail: "A counter increment or a log line placed in a static block happens once per class, so creating ten objects still counts one."
+    fix: "Per-object work goes in an instance block or, more commonly, the constructor."
+  - title: "Thinking child statics run before parent statics"
+    detail: "The `new Child()` expression names `Child`, so it is tempting to read the child's static block first. A class cannot be initialised until its superclass is."
+    fix: "Apply parent-first at both levels: statics of the whole chain top-down, then instance stages top-down."
+  - title: "Assuming a constructor written first runs first"
+    detail: "A constructor placed at the top of the class, above the field initializers, still runs after them. Only initializers and blocks follow source order among themselves."
+    fix: "Read field initializers and instance blocks as if they were pasted at the top of every constructor, right after the `super(...)` call."
+
+bestPractices:
+  - "Keep constructors to assigning and validating; do not call methods that subclasses can replace."
+  - "Prefer field initializers and constructors to instance blocks; a class with several kinds of initializer is harder to trace."
+  - "Keep static initializers short and free of failure points; an exception there disables the whole class."
+  - "Do not let a static initializer depend on another class whose static initializer depends back on it."
+  - "When debugging order, print one line per stage, as in this lesson, before reasoning about it."
+
+interview:
+  - q: "What is the full order of execution for `new Child()` when Child extends Parent and neither class has been used yet?"
+    a: "Parent's static field initializers and static blocks in source order, then Child's; then for the object: Parent's instance field initializers and instance blocks in source order, Parent's constructor body, Child's instance initializers and blocks, Child's constructor body. Later objects repeat only the four instance stages."
+  - q: "A parent constructor calls an overridden method. What does the child's method see?"
+    a: "The child's override runs, because dispatch depends on the object's class, but the child's field initializers and constructor body have not run yet. Its fields hold default values: 0, false or null."
+  - q: "When is a class initialised?"
+    a: "At first active use: creating an instance, calling a static method, reading or writing a static field that is not a compile-time constant, initialising a subclass, being the main class, or via reflection. Declaring a variable of the type or reading a constant does not trigger it."
+  - q: "Does accessing `Child.field` always initialise Child?"
+    a: "No. If the static field is declared in the parent, only the parent is initialised, even though the access is written through the child's name."
+  - q: "How do instance initializer blocks end up running before the constructor body?"
+    a: "The compiler copies the instance field initializers and instance blocks, in source order, into each constructor directly after its `super(...)` call. Constructors that begin with `this(...)` are skipped, so the code runs once per object."
+
+exercise:
+  title: "Number the tickets"
+  prompt: |
+    Complete the three numbered tasks in the starter so that the program prints the expected output.
+
+    Before you run it, write down the five lines you expect. Pay attention to which line appears once and to the number the VIP ticket receives.
+  starter: |
+    class Ticket {
+        static int nextNumber;
+        int number;
+
+        // 1. Add a static block that sets nextNumber to 100
+        //    and prints "Ticket office open".
+
+        // 2. Add an instance block that copies nextNumber into number
+        //    and then increases nextNumber by one.
+
+        Ticket() {
+            System.out.println("Ticket " + number);
+        }
+    }
+
+    class VipTicket extends Ticket {
+        // 3. Add a constructor that prints "VIP lounge access for "
+        //    followed by number.
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            new Ticket();
+            new VipTicket();
+            new Ticket();
+        }
+    }
+  expectedOutput: |
+    Ticket office open
+    Ticket 100
+    Ticket 101
+    VIP lounge access for 101
+    Ticket 102
+  hints:
+    - "A static block is `static { ... }`; an instance block is just `{ ... }` inside the class."
+    - "The instance block runs before the constructor body, so `number` is already set when the constructor prints it."
+    - "`VipTicket`'s constructor needs no explicit `super()`; the compiler inserts it."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class A {
+          static { System.out.print("a "); }
+          { System.out.print("b "); }
+          A() { System.out.print("c "); }
+      }
+
+      class B extends A {
+          static { System.out.print("d "); }
+          { System.out.print("e "); }
+          B() { System.out.print("f "); }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              new B();
+              new B();
+          }
+      }
+    options:
+      - "a b c d e f a b c d e f"
+      - "a d b c e f b c e f"
+      - "d a e b f c e b f c"
+      - "a d b e c f b e c f"
+    answer: 1
+    explain: "Statics run once, parent then child: `a d`. Each object then runs the parent's block and constructor (`b c`) followed by the child's (`e f`). The last option wrongly runs both instance blocks before both constructors; a class's block and constructor stay together."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Base {
+          Base() {
+              show();
+          }
+
+          void show() {
+              System.out.println("Base");
+          }
+      }
+
+      class Derived extends Base {
+          int size = 5;
+
+          void show() {
+              System.out.println("size " + size);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              new Derived();
+          }
+      }
+    options:
+      - "Base"
+      - "size 5"
+      - "size 0"
+      - "It does not compile"
+    answer: 2
+    explain: "The object is a `Derived`, so its `show()` runs even though the call is in `Base`'s constructor. `size = 5` is a `Derived` initializer, which runs only after `Base()` returns, so the field still holds the default 0."
+  - type: mcq
+    prompt: "A class has a static block. The program creates three objects of it and calls one of its static methods twice. How many times does the static block run?"
+    options:
+      - "Once"
+      - "Three times"
+      - "Five times"
+      - "Never, unless it is called explicitly"
+    answer: 0
+    explain: "A static block is part of class initialisation, which happens a single time at the first use of the class. It cannot be called, and nothing repeats it."
+  - type: mcq
+    prompt: "Inside one class, an instance block is written below the constructor. For `new Thing()`, which runs first?"
+    options:
+      - "The constructor body, because it appears first in the file"
+      - "The instance block, because instance initializers always run before the constructor body"
+      - "Whichever the JVM schedules first"
+      - "The instance block runs only if the constructor calls it"
+    answer: 1
+    explain: "Source order matters only among initializers and blocks of the same kind. A class's instance initializers are executed right after the `super(...)` call and before the rest of the constructor body, wherever the constructor is written."
+
+related: [static-blocks, object-creation, super-keyword, constructor-chaining, method-overriding, singleton-pattern]
+references:
+  - { label: "JLS §12.4 — Initialization of classes and interfaces", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.4" }
+  - { label: "JLS §12.5 — Creation of new class instances", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.5" }
+  - { label: "JLS §8.6 and §8.7 — Instance and static initializers", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.6" }
+  - { label: "JEP 513: Flexible Constructor Bodies", url: "https://openjdk.org/jeps/513" }

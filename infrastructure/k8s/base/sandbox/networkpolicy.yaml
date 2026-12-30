@@ -1,0 +1,35 @@
+# Sandbox pods get NO network. None in, none out - not the internet, not other
+# pods, not the Kubernetes API, not even DNS.
+#
+# Why this is enough for them to work: the source code arrives as a mounted
+# ConfigMap and the output leaves as container logs, both handled by the
+# kubelet on the node, not over the pod network.
+#
+# How it works: the empty podSelector selects every pod in the namespace;
+# listing both policyTypes with no `ingress`/`egress` rules means "nothing is
+# allowed". Policies are additive, so NEVER add another NetworkPolicy to this
+# namespace - anything it allows would punch a hole in this one.
+#
+# ENFORCEMENT IS NOT AUTOMATIC. A NetworkPolicy is only a request; something on
+# the node has to implement it:
+#   - k3s: flannel (the default CNI) does not, but k3s ships an embedded
+#     network-policy controller (kube-router) that does - unless the server was
+#     started with `--disable-network-policy`.
+#   - Other clusters: needs a CNI that enforces policies (Calico, Cilium, ...).
+# Always verify with a test pod after installing or upgrading the cluster:
+# docs/deployment.md, "Verify that sandbox pods have no network".
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: nexora-sandbox
+  labels:
+    app.kubernetes.io/name: nexora-sandbox
+    app.kubernetes.io/component: sandbox-guardrails
+    app.kubernetes.io/part-of: nexora
+    app.kubernetes.io/managed-by: kustomize
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress

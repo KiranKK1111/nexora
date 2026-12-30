@@ -1,0 +1,586 @@
+id: equals-and-hashcode
+title: "equals and hashCode"
+summary: "Decide what makes two objects equal, and watch a hash set lose an object when `equals` is overridden without `hashCode`."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Tell reference comparison with `==` from logical comparison with `equals`."
+  - "Write an `equals` method that satisfies its contract, including for `null` and for objects of another class."
+  - "Explain what a hash code is used for and why it is not a memory address."
+  - "State the contract between `equals` and `hashCode` and trace the bug that breaking it causes."
+prerequisites: [object-class-methods, object-references, object-type-casting]
+covers:
+  - r03.equals-hashcode-tostring
+  - n11.equals-method
+  - n11.equals-vs-double-equals
+  - n11.hashcode-method
+  - n11.equals-hashcode-contract
+
+why: |
+  Create two `Point` objects with the same coordinates and ask Java whether they are equal. With `==` the answer is no, because they are two separate objects. Usually that is not the question you meant: a point at (2, 3) is the same point wherever it is stored.
+
+  Only the author of a class knows what "the same" means for it — the same coordinates, the same account number, the same ISBN. `equals` is where you write that rule down. And because the fastest collections in Java find objects by a number computed from them, the rule has a partner, `hashCode`, that must agree with it. Get the pair wrong and a set will tell you it does not contain an object you put into it a moment ago.
+
+analogy: |
+  A library shelves books by the first letter of the author's surname. To find a book you go to one shelf and compare titles there; you never search the whole building.
+
+  The shelf letter is the **hash code**: quick to work out, and many books share it. Comparing titles on that shelf is **equals**. The system works only if two copies of the same book always get the same letter. If each copy were shelved by the colour of its cover instead, you would walk to the right shelf for your copy, not find the other one, and conclude the library does not own the book.
+
+explain:
+  beginner: |
+    There are two ways to compare objects.
+
+    - `a == b` asks: **do these two variables point at the very same object?**
+    - `a.equals(b)` asks: **should these two objects be treated as equal?**
+
+    Every class inherits an `equals` method from `Object`, but that inherited version just does `==`. So until you override it, two separate objects are never equal, even when all their fields match.
+
+    To change that, override `equals` in your class and compare the fields that matter. Whenever you do, override `hashCode` too, using the same fields. The rule to remember is short: **equal objects must have equal hash codes.**
+  intermediate: |
+    **The two comparisons.** For primitives `==` compares values. For references it compares identity: is it one object or two. The compiler also rejects `==` between reference types that can never be the same object, such as a `String` and an `Integer` — "incomparable types". `equals` takes any `Object`, so `point.equals("hello")` compiles and must simply answer false.
+
+    **Writing equals.** A good implementation does three things in order:
+
+    - `if (this == o) return true;` — the same object is always equal to itself, and this is cheap.
+    - Check the type. `o instanceof Point p` is false for `null` and for any object that is not a `Point`, and gives you `p` already cast when it is true.
+    - Compare the significant fields: `==` for primitives, `Objects.equals(a, b)` for fields that are objects, because it copes with null on either side.
+
+    **The equals contract.** For non-null references `x`, `y`, `z`: `x.equals(x)` is true (reflexive); `x.equals(y)` and `y.equals(x)` give the same answer (symmetric); if `x` equals `y` and `y` equals `z` then `x` equals `z` (transitive); repeated calls give the same answer while the objects do not change (consistent); and `x.equals(null)` is false.
+
+    **hashCode.** `hashCode()` returns an `int` that summarises the object. Hash-based collections — `HashSet`, a set that refuses duplicates, and `HashMap`, a table of keys and values; both are covered in a later phase — use it to choose a **bucket**, then call `equals` only on the few objects in that bucket.
+
+    **The contract between them.**
+
+    - If `a.equals(b)` is true, `a.hashCode() == b.hashCode()` must be true.
+    - If they are not equal, their hash codes may still be the same. That is a collision: legal, just slower.
+    - The hash code of an object must not change while the fields used by `equals` stay the same.
+
+    The inherited `hashCode` gives each object its own number, unrelated to its fields. So overriding `equals` alone breaks the first rule. Compute the hash from the **same fields** `equals` compares: `Objects.hash(x, y)`.
+  advanced: |
+    **instanceof or getClass.** `o instanceof Point p` accepts subclasses; `getClass() != o.getClass()` accepts only the exact class. With `instanceof`, a subclass that adds a field to the comparison breaks symmetry: `point.equals(colorPoint)` ignores the colour and says true, `colorPoint.equals(point)` says false. There is no way to extend an instantiable class with a new value component and keep the contract. The practical answers are to make value classes `final`, to compare with `getClass()`, or to use composition instead of inheritance.
+
+    **Mutable keys.** A hash set stores an object in the bucket chosen by its hash code at the moment of insertion. If a field used by `hashCode` changes afterwards, the object sits in the wrong bucket: `contains` cannot find it and `remove` cannot delete it. Use immutable objects as set elements and map keys.
+
+    **The identity hash code.** `Object.hashCode()` is not the object's address — the garbage collector moves objects, and the value must stay stable. HotSpot generates a number the first time it is requested and remembers it in the object header. `System.identityHashCode(obj)` returns that value even when the class overrides `hashCode`.
+
+    **Quality and cost.** `Objects.hash(a, b)` allocates a varargs array and boxes primitives on every call; in hot code combine fields by hand with `31 * h + field`, or cache the hash of an immutable object as `String` does. Returning a constant is legal but puts every object in one bucket. Compare `double` and `float` fields with `Double.compare`/`Float.compare` so that `NaN` and `-0.0` behave consistently with the hash, and array fields with `Arrays.equals` and `Arrays.hashCode`.
+
+    Records and enums take the whole problem away: a record generates `equals` and `hashCode` from its components, and an enum constant is equal only to itself.
+
+walkthrough:
+  title: "Why a hash set needs both methods"
+  intro: "The class below overrides both methods. Some steps ask what would happen if one of them were missing. The bucket numbers for inherited hash codes are illustrative; the real values differ on every run."
+  code: |
+    import java.util.HashSet;
+    import java.util.Objects;
+    import java.util.Set;
+
+    class Point {
+        final int x;
+        final int y;
+
+        Point(int x, int y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            return o instanceof Point p && x == p.x && y == p.y;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(x, y);
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Point a = new Point(2, 3);
+            Point b = new Point(2, 3);
+            System.out.println(a == b);
+            System.out.println(a.equals(b));
+
+            Set<Point> seen = new HashSet<>();
+            seen.add(a);
+            System.out.println(seen.contains(b));
+        }
+    }
+  steps:
+    - title: "Two objects with the same values"
+      body: "Each `new` allocates a separate object. `a` and `b` hold different references, although the fields inside the two objects are identical."
+      lines: [28, 29]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Point, ref: p1, state: new }
+              - { name: b, type: Point, ref: p2, state: new }
+        heap:
+          - id: p1
+            type: Point
+            fields:
+              - { name: x, value: "2" }
+              - { name: y, value: "3" }
+          - id: p2
+            type: Point
+            fields:
+              - { name: x, value: "2" }
+              - { name: y, value: "3" }
+    - title: "== compares the arrows"
+      body: "`a == b` checks whether both variables point at one object. They point at two, so the result is false. The fields are never looked at."
+      lines: [30]
+      output: "false"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Point, ref: p1, state: active }
+              - { name: b, type: Point, ref: p2, state: active }
+        heap:
+          - id: p1
+            type: Point
+            fields:
+              - { name: x, value: "2" }
+              - { name: y, value: "3" }
+          - id: p2
+            type: Point
+            fields:
+              - { name: x, value: "2" }
+              - { name: y, value: "3" }
+    - title: "The inherited equals does the same"
+      body: "Without lines 14 to 18, `a.equals(b)` would run the version inherited from `Object`, whose whole body is `return this == obj;`. It would also answer false."
+      lines: [14, 15, 16, 17, 18]
+      output: "false"
+      callout: { kind: insight, text: "Until a class overrides `equals`, `equals` and `==` mean the same thing for its objects." }
+    - title: "The override compares the fields"
+      body: "The overriding method runs with `this` pointing at the first object and `o` at the second. They are not the same object, `o` is a `Point`, and both coordinates match, so it returns true."
+      lines: [15, 16, 17, 31]
+      output: "false\ntrue"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: a, type: Point, ref: p1 }
+              - { name: b, type: Point, ref: p2 }
+          - frame: "equals(o)"
+            state: active
+            vars:
+              - { name: this, type: Point, ref: p1 }
+              - { name: o, type: Object, ref: p2 }
+              - { name: p, type: Point, ref: p2, state: new }
+        heap:
+          - id: p1
+            type: Point
+            state: active
+            fields:
+              - { name: x, value: "2", state: active }
+              - { name: y, value: "3", state: active }
+          - id: p2
+            type: Point
+            state: active
+            fields:
+              - { name: x, value: "2", state: active }
+              - { name: y, value: "3", state: active }
+    - title: "A hash set files objects in buckets"
+      body: "A `HashSet` keeps its elements in numbered buckets and uses `hashCode()` to pick one. Suppose `Point` did **not** override `hashCode`. `seen.add(a)` would use the inherited hash code of `a`, an arbitrary number that leads, say, to bucket 5."
+      lines: [33, 34]
+      output: "false\ntrue"
+      metrics:
+        - { label: "hashCode overridden", value: "no", tone: rose }
+        - { label: "bucket for a", value: "5 (example)" }
+      scene:
+        kind: buckets
+        caption: "bucket = hash code reduced to 0..7"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { state: active, entries: [{ k: "a (2, 3)", state: new }] }
+          - { entries: [] }
+          - { entries: [] }
+    - title: "The equal object looks in another bucket"
+      body: "`seen.contains(b)` asks `b` for its hash code. Still inherited, it is a different arbitrary number — bucket 1 here. The set searches only that bucket, finds it empty and answers false. `equals` is never called."
+      lines: [35]
+      output: "false\ntrue"
+      callout: { kind: warn, text: "Overriding `equals` without `hashCode` makes equal objects invisible to every hash-based collection." }
+      metrics:
+        - { label: "hashCode overridden", value: "no", tone: rose }
+        - { label: "bucket for b", value: "1 (example)", tone: rose }
+        - { label: "contains(b)", value: "false", tone: rose }
+      scene:
+        kind: buckets
+        caption: "bucket = hash code reduced to 0..7"
+        buckets:
+          - { entries: [] }
+          - { state: active, entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { state: dim, entries: [{ k: "a (2, 3)", state: dim }] }
+          - { entries: [] }
+          - { entries: [] }
+    - title: "hashCode from the same fields"
+      body: "Now use the class as written. `Objects.hash(2, 3)` is 1026 for **any** point with these coordinates, and 1026 leads to bucket 2. `a` is filed there."
+      lines: [20, 21, 22, 34]
+      output: "false\ntrue"
+      metrics:
+        - { label: "hashCode overridden", value: "yes", tone: green }
+        - { label: "a.hashCode()", value: "1026" }
+        - { label: "bucket for a", value: "2" }
+      scene:
+        kind: buckets
+        caption: "bucket = hash code reduced to 0..7"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { state: active, entries: [{ k: "a (2, 3)", state: new }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+    - title: "Same bucket, then equals decides"
+      body: "`b.hashCode()` is also 1026, so `contains(b)` goes to bucket 2. It finds an entry there, calls `equals` on it, gets true and reports that the set contains `b`."
+      lines: [35]
+      output: "false\ntrue\ntrue"
+      callout: { kind: insight, text: "`hashCode` finds the bucket. `equals` confirms the match. A collection needs both to agree." }
+      metrics:
+        - { label: "b.hashCode()", value: "1026", tone: green }
+        - { label: "bucket for b", value: "2", tone: green }
+        - { label: "contains(b)", value: "true", tone: green }
+      scene:
+        kind: buckets
+        caption: "bucket = hash code reduced to 0..7"
+        buckets:
+          - { entries: [] }
+          - { entries: [] }
+          - { state: active, entries: [{ k: "a (2, 3)", state: found }] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+          - { entries: [] }
+
+examples:
+  - title: "== and equals, before and after overriding"
+    runnable: true
+    code: |
+      class Tag {
+          final String label;
+
+          Tag(String label) {
+              this.label = label;
+          }
+      }
+
+      class Coin {
+          final int cents;
+
+          Coin(int cents) {
+              this.cents = cents;
+          }
+
+          @Override
+          public boolean equals(Object o) {
+              if (this == o) return true;
+              return o instanceof Coin c && cents == c.cents;
+          }
+
+          @Override
+          public int hashCode() {
+              return Integer.hashCode(cents);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Tag t1 = new Tag("sale");
+              Tag t2 = new Tag("sale");
+              Tag t3 = t1;
+              System.out.println(t1 == t2);
+              System.out.println(t1.equals(t2));
+              System.out.println(t1.equals(t3));
+
+              Coin c1 = new Coin(50);
+              Coin c2 = new Coin(50);
+              System.out.println(c1 == c2);
+              System.out.println(c1.equals(c2));
+              System.out.println(c1.equals(null));
+              System.out.println(c1.equals("50"));
+              System.out.println(c1.hashCode() == c2.hashCode());
+          }
+      }
+    notes:
+      - { lines: "1-7", text: "`Tag` overrides nothing, so it compares by identity." }
+      - { lines: "33-34", text: "Two separate `Tag` objects: false with `==` and false with the inherited `equals`." }
+      - { lines: "35", text: "`t3` is a second reference to the first object, and an object always equals itself." }
+      - { lines: "19", text: "`instanceof` with a pattern variable tests the type, rejects null and casts in one step." }
+      - { lines: "39-40", text: "Still two objects, but `Coin` now defines equality by value." }
+      - { lines: "41-42", text: "`equals` must answer false — not throw — for null and for an object of another class." }
+      - { lines: "43", text: "Equal objects, equal hash codes: the contract holds." }
+    output: |
+      false
+      false
+      true
+      false
+      true
+      false
+      false
+      true
+  - title: "A value class that works in a HashSet"
+    runnable: true
+    code: |
+      import java.util.HashSet;
+      import java.util.Objects;
+      import java.util.Set;
+
+      class Email {
+          private final String address;
+
+          Email(String address) {
+              this.address = address;
+          }
+
+          @Override
+          public boolean equals(Object o) {
+              return o instanceof Email e && Objects.equals(address, e.address);
+          }
+
+          @Override
+          public int hashCode() {
+              return Objects.hash(address);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Set<Email> invited = new HashSet<>();
+              invited.add(new Email("asha@example.com"));
+              invited.add(new Email("asha@example.com"));
+              System.out.println(invited.size());
+              System.out.println(invited.contains(new Email("asha@example.com")));
+              System.out.println(invited.contains(new Email("ben@example.com")));
+          }
+      }
+    notes:
+      - { lines: "14", text: "`Objects.equals` compares two possibly-null references safely; calling `address.equals(...)` directly would throw if `address` were null." }
+      - { lines: "19", text: "The hash is computed from the one field `equals` compares." }
+      - { lines: "27", text: "The second `add` finds an equal element in the same bucket and changes nothing: a set holds no duplicates." }
+      - { lines: "29", text: "A brand-new object is found because it is equal to the stored one and hashes to the same bucket." }
+    output: |
+      1
+      true
+      false
+  - title: "The classic bug: equals without hashCode"
+    runnable: false
+    code: |
+      class Email {
+          private final String address;
+
+          Email(String address) {
+              this.address = address;
+          }
+
+          @Override
+          public boolean equals(Object o) {
+              return o instanceof Email e && address.equals(e.address);
+          }
+
+          // no hashCode(): the inherited identity hash code is still in use
+      }
+
+      // Set<Email> invited = new HashSet<>();
+      // invited.add(new Email("asha@example.com"));
+      // invited.add(new Email("asha@example.com"));
+      // invited.size()                                      -> 2, a "duplicate" got in
+      // invited.contains(new Email("asha@example.com"))     -> false
+    notes:
+      - { lines: "13", text: "Each object keeps its own unrelated hash code, so equal emails land in different buckets and are never compared. In the rare case that two of them share a bucket the set would behave correctly, which makes the bug intermittent as well." }
+
+useCases:
+  - "Value types — money, coordinates, date ranges, identifiers — where two objects with the same content are interchangeable."
+  - "Any class used as a key in a `HashMap` or an element of a `HashSet`."
+  - "Tests: `assertEquals(expected, actual)` calls `equals`, so value classes without it fail comparisons that look obviously true."
+  - "Searching lists: `list.contains(x)`, `indexOf` and `remove(Object)` all rely on `equals`."
+
+mistakes:
+  - title: "Overriding equals but not hashCode"
+    detail: "Equal objects get different hash codes, so `HashSet.contains` and `HashMap.get` look in the wrong bucket and report that the object is missing."
+    fix: "Always override the two together, from the same fields."
+  - title: "Overloading instead of overriding"
+    detail: "`public boolean equals(Point other)` is a new method with a different parameter type. Collections call `equals(Object)`, which is still the inherited identity comparison."
+    fix: "Declare `public boolean equals(Object o)` and add `@Override` so the compiler checks it."
+  - title: "Comparing objects with =="
+    detail: "`==` on references is true only for one and the same object. Two equal `Point` objects, or two equal strings built at run time, compare as different."
+    fix: "Use `equals` for content, and `==` only for primitives, enum constants and deliberate identity checks."
+  - title: "Casting without checking the type"
+    detail: "`Point p = (Point) o;` throws `ClassCastException` when someone calls `point.equals(\"hello\")`, and `NullPointerException` follows on the next line when `o` is null."
+    fix: "Test with `o instanceof Point p` first; it is false for null and for foreign types."
+  - title: "Using mutable fields in a hash key"
+    detail: "If a field used by `hashCode` changes after the object was added to a `HashSet`, the object sits in the bucket of its old hash and can no longer be found or removed."
+    fix: "Make the fields used for equality `final`, or never modify an object while it is in a hash-based collection."
+
+bestPractices:
+  - "Override `equals` and `hashCode` together, using exactly the same fields in both."
+  - "Mark both with `@Override`."
+  - "Start `equals` with `if (this == o) return true;` and test the type with an `instanceof` pattern."
+  - "Use `Objects.equals` for nullable object fields and `Objects.hash` to combine fields."
+  - "Make value classes `final` and their equality fields `final`."
+  - "Reach for a record when a class exists only to carry values; it writes both methods for you."
+  - "Do not override `equals` for classes whose objects are entities with their own identity, such as a running `Thread` or a service object."
+
+performance: |
+  A hash lookup is fast because `hashCode` narrows the search to one bucket: `contains` and `get` take roughly constant time when hash codes are well spread. A poor hash — few distinct values, or a constant — crowds objects into the same buckets and every lookup degrades towards comparing against all of them.
+
+  `equals` and `hashCode` are called very often by collections, so keep them cheap: compare the fields most likely to differ first, and for an immutable object with an expensive hash, compute it once and store it in a field.
+
+comparison:
+  title: "== and equals"
+  columns: ["Aspect", "==", "equals()"]
+  rows:
+    - ["Compares", "Primitive values, or whether two references point at one object", "Whatever the class defines; identity unless overridden"]
+    - ["Can a class change it", "No, it is an operator", "Yes, by overriding"]
+    - ["null operands", "Allowed on either side", "Argument may be null (false); calling it on null throws NullPointerException"]
+    - ["Unrelated types", "Compile error: incomparable types", "Compiles and returns false"]
+    - ["Use it for", "Primitives, enum constants, identity checks", "Content of objects"]
+
+interview:
+  - q: "What is the contract between equals() and hashCode()?"
+    a: "If two objects are equal according to `equals`, they must return the same hash code. Unequal objects may share a hash code. And an object's hash code must stay the same as long as the fields used in `equals` do not change."
+  - q: "What happens if you override equals() but not hashCode()?"
+    a: "Two equal objects keep their different inherited hash codes. A `HashSet` accepts both as distinct elements, and `contains` or `HashMap.get` with an equal object looks in a different bucket and finds nothing."
+  - q: "Can two unequal objects have the same hash code?"
+    a: "Yes. There are only 2^32 `int` values, so collisions are unavoidable. They cost performance, not correctness, because `equals` is used to tell the objects in a bucket apart."
+  - q: "Is hashCode() the memory address of the object?"
+    a: "No. The default is an identity hash code generated by the JVM and stored in the object header. It stays the same for the object's lifetime even though the garbage collector may move the object to a different address."
+  - q: "Should equals() use instanceof or getClass()?"
+    a: "`instanceof` lets a subclass instance equal a superclass instance, which suits hierarchies where subclasses add no state to the comparison. `getClass()` requires the exact same class and keeps symmetry when subclasses add fields. Making the class final removes the question."
+  - q: "Why are mutable objects dangerous as HashMap keys?"
+    a: "The entry is stored in the bucket chosen by the key's hash code at insertion. Changing a field that feeds `hashCode` changes the bucket a lookup would use, so the entry is still in the map but can no longer be found."
+
+exercise:
+  title: "Make Version a proper value"
+  prompt: |
+    `Version` has two fields but no `equals` or `hashCode`, so two versions with the same numbers are treated as different.
+
+    Override both methods so that two `Version` objects are equal exactly when `major` and `minor` both match. Do not change `main`.
+  starter: |
+    import java.util.HashSet;
+    import java.util.Set;
+
+    class Version {
+        private final int major;
+        private final int minor;
+
+        Version(int major, int minor) {
+            this.major = major;
+            this.minor = minor;
+        }
+
+        // Override equals(Object) and hashCode() here.
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Version a = new Version(2, 1);
+            Version b = new Version(2, 1);
+            Version c = new Version(2, 5);
+
+            Set<Version> released = new HashSet<>();
+            released.add(a);
+
+            System.out.println(a.equals(b));
+            System.out.println(a.equals(c));
+            System.out.println(a.hashCode() == b.hashCode());
+            System.out.println(released.contains(b));
+        }
+    }
+  expectedOutput: |
+    true
+    false
+    true
+    true
+  hints:
+    - "The parameter type of `equals` must be `Object`, not `Version`."
+    - "`o instanceof Version v && major == v.major && minor == v.minor` does the type check and the comparison."
+    - "Add `import java.util.Objects;` and return `Objects.hash(major, minor)` from `hashCode`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which statement does the equals–hashCode contract require?"
+    options:
+      - "Objects with the same hash code must be equal"
+      - "Objects that are equal must have the same hash code"
+      - "Objects that are not equal must have different hash codes"
+      - "A hash code must be unique for every object in the JVM"
+    answer: 1
+    explain: "The contract runs in one direction only: equal implies same hash code. Unequal objects are allowed to collide, and with only 2^32 possible values uniqueness is impossible anyway."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Point {
+          final int x;
+
+          Point(int x) {
+              this.x = x;
+          }
+
+          public boolean equals(Point other) {
+              return x == other.x;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Point a = new Point(1);
+              Object b = new Point(1);
+              System.out.println(a.equals(b));
+          }
+      }
+    options:
+      - "true"
+      - "false"
+      - "It does not compile"
+      - "It throws ClassCastException"
+    answer: 1
+    explain: "`equals(Point)` is an overload, not an override. The argument `b` has the declared type `Object`, so the compiler picks the inherited `equals(Object)`, which compares references: two objects, false. `@Override` on the method would have turned this into a compile error."
+  - type: mcq
+    prompt: "A class overrides `hashCode` as `return 42;` and has a correct `equals`. What is true?"
+    options:
+      - "It violates the contract, because different objects share a hash code"
+      - "It is legal, but every object lands in one bucket and hash collections become slow"
+      - "It does not compile"
+      - "`HashSet.contains` will return wrong answers"
+    answer: 1
+    explain: "Equal objects still have equal hash codes, so the contract holds and results stay correct. But a hash that never varies gives the collection nothing to narrow the search with, so each lookup compares against every stored object."
+  - type: predict
+    prompt: "`Book` overrides `equals` to compare the `isbn` field, and does not override `hashCode`. What is the most likely output?"
+    code: |
+      Set<Book> shelf = new HashSet<>();
+      shelf.add(new Book("978-0"));
+      shelf.add(new Book("978-0"));
+      System.out.println(shelf.size());
+    options:
+      - "1"
+      - "2"
+      - "0"
+      - "It throws an exception"
+    answer: 1
+    explain: "The two books are equal by `equals`, but each has its own inherited hash code, so they almost certainly go to different buckets and are never compared. The set keeps both. With `hashCode` overridden from `isbn` the answer would be 1."
+
+related: [object-class-methods, immutable-objects, records, object-references, object-type-casting]
+references:
+  - { label: "Object.equals — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html#equals(java.lang.Object)" }
+  - { label: "Object.hashCode — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html#hashCode()" }
+  - { label: "Objects — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Objects.html" }
+  - { label: "JLS §15.21.3 — Reference equality operators", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.21.3" }

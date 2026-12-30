@@ -1,0 +1,15 @@
+id: "interface-segregation"
+title: "Interface Segregation Principle"
+summary: "No client should be forced to depend on methods it does not use. Break one wide interface into small role interfaces and see implementations stop throwing `UnsupportedOperationException`."
+classification: "core"
+difficulty: "intermediate"
+minutes: 15
+status: "outline"
+objectives:
+  - "Recognise a fat interface by the empty or throwing methods in its implementations."
+  - "Split an interface by the roles its clients actually need."
+  - "Explain how narrow interfaces reduce recompilation, mocking effort and accidental coupling."
+prerequisites:
+  - "liskov-substitution"
+covers:
+  - "r12.solid-principles"

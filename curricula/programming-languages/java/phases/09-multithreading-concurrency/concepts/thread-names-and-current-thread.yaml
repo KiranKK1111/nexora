@@ -1,0 +1,16 @@
+id: "thread-names-and-current-thread"
+title: "Thread names and Thread.currentThread()"
+summary: "Every thread has a name — `main`, `Thread-0`, or one you choose — and any code can ask which thread is executing it. Naming threads well is the cheapest debugging aid there is: the name appears in every log line and thread dump."
+classification: "core"
+difficulty: "beginner"
+minutes: 10
+status: "outline"
+objectives:
+  - "Get the executing thread with `Thread.currentThread()` and read its name and id."
+  - "Name a thread through the constructor or `setName`, and predict the default names."
+  - "Explain why the same method reports different thread names depending on who called it."
+  - "Use `Thread.ofPlatform().name(...)` (Java 21) to build named threads."
+prerequisites:
+  - "runnable"
+covers:
+  - "n08.thread-names"

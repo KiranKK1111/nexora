@@ -1,0 +1,328 @@
+id: object-class-methods
+title: "The Object class and toString"
+summary: "Every class you write quietly extends `java.lang.Object`. Meet the eleven methods each object inherits from it, and give your own classes a readable `toString`."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Explain why every object has `toString`, `equals`, `hashCode` and `getClass` even when its class declares none of them."
+  - "Group the methods of `Object` by purpose and say which ones you override."
+  - "Override `toString` and predict when Java calls it for you."
+  - "Use `getClass()` to find the run-time class of an object and tell it apart from the declared type of the variable."
+prerequisites: [inheritance, method-overriding]
+covers:
+  - r03.object-class-methods
+  - r03.equals-hashcode-tostring
+  - n11.object-class
+  - n11.tostring-method
+  - n11.tostring-vs-hashcode
+  - n11.getclass-method
+  - n11.object-finalize-wait-notify
+
+why: |
+  Some operations make sense for any object at all: turn it into text for a log line, ask whether it is equal to another object, ask what class it really is. If every class had to invent these separately, no general-purpose code could be written — `System.out.println` would not know how to print your `Invoice`, and a collection would not know how to search for it.
+
+  Java solves this once. A single class, `java.lang.Object`, sits at the top of every inheritance chain and declares the handful of methods that all objects share. Your classes inherit working defaults and override the ones whose default is not good enough. The default you will replace most often is `toString`.
+
+analogy: |
+  Every product in a shop, whatever it is, carries the same small label: a name, a barcode, a "made by" line. The shop's tills and stock system rely on that label and nothing else, so they work for a loaf of bread and a laptop alike.
+
+  `Object` is that standard label. `toString` is the printed name, `hashCode` is the barcode, `getClass` is the "made by" line. A manufacturer may print a better name on the label, but can never leave the label off.
+
+explain:
+  beginner: |
+    A class that does not say `extends` anything extends `Object` automatically. `class Book { }` means `class Book extends Object { }`. A class that extends another class reaches `Object` through its parent, so **every** object is an `Object`.
+
+    That is why this compiles for any class you write:
+
+    - `book.toString()` — a text description of the object
+    - `book.equals(other)` — is it equal to another object?
+    - `book.hashCode()` — a number that summarises the object
+    - `book.getClass()` — the class the object was created from
+
+    `toString` is the one you meet first, because Java calls it for you. `System.out.println(book)` and `"Reading: " + book` both call `book.toString()` behind the scenes.
+
+    The inherited version is not very helpful: it prints the class name, an `@` sign and a hexadecimal number, something like `Book@1b6d3586`. Override `toString` in your class to return text that actually describes the object.
+  intermediate: |
+    `Object` declares eleven methods. They fall into four groups.
+
+    - **Description and identity:** `toString()`, `equals(Object)`, `hashCode()`, `getClass()`.
+    - **Copying:** `clone()` — covered in the lesson on copying objects.
+    - **Thread coordination:** `wait()`, `wait(long)`, `wait(long, int)`, `notify()`, `notifyAll()`. They let one thread pause until another signals it. All five are `final`; a later phase on concurrency covers them.
+    - **Clean-up (legacy):** `finalize()`, which the garbage collector used to call before reclaiming an object.
+
+    The default `toString` returns `getClass().getName() + "@" + Integer.toHexString(hashCode())`. So the number after the `@` is the object's hash code in hexadecimal, not a memory address. Two consequences follow: overriding `hashCode` changes what the default `toString` prints, and overriding `toString` makes the hash code disappear from the printed text altogether.
+
+    Java calls `toString` implicitly in three places: `print`/`println` with an object argument, string concatenation with `+`, and `String.valueOf(obj)`. All three print the text `null` for a null reference instead of failing. Calling `ref.toString()` yourself on a null reference throws `NullPointerException`.
+
+    `getClass()` returns the **run-time class** — the class named after `new` when the object was created — no matter what type the variable has. `Animal pet = new Dog();` gives `pet.getClass().getSimpleName()` the value `Dog`. The method is `final`, so no class can lie about what it is.
+
+    `String`, the wrapper classes such as `Integer`, and the collection classes already override `toString` to print their content. Arrays do not: printing an `int[]` gives something like `[I@6d06d69c`. Use `java.util.Arrays.toString(array)` for arrays.
+  advanced: |
+    `Object` is the only class with no superclass, and its methods are available through every reference type — including interface types, because the language specification gives every interface implicit abstract declarations matching the public methods of `Object`. That is why `myList.toString()` compiles when `myList` is declared as an interface type.
+
+    `getClass()` has a special compile-time type: for an expression of static type `T` it is `Class<? extends |T|>`. The `Class` object it returns is the same one you get from the class literal `Dog.class`, so `pet.getClass() == Dog.class` is an exact-class test, while `pet instanceof Dog` also accepts subclasses of `Dog`.
+
+    String concatenation has not compiled to explicit `toString()` calls since Java 9. `javac` emits an `invokedynamic` instruction bound to `StringConcatFactory`, which converts each operand with the same rules as `String.valueOf`. The observable behaviour — `toString` is called, `null` becomes `"null"` — is unchanged.
+
+    `finalize()` has been deprecated since Java 9 and **deprecated for removal** since Java 18 (JEP 421). It ran at an unpredictable time or never, could resurrect objects, slowed garbage collection and was a source of security bugs. Release resources deterministically with `try`-with-resources on an `AutoCloseable`, and use `java.lang.ref.Cleaner` only as a safety net. Do not write new `finalize` methods.
+
+    Treat `toString` output as text for humans. Its format is not a contract unless the class documents it, so parsing another class's `toString` is fragile. Records and enums generate a sensible `toString` for you; for hand-written classes, include the fields that identify the object and leave out secrets, because `toString` output ends up in logs.
+
+examples:
+  - title: "Overriding toString"
+    runnable: true
+    code: |
+      class Book {
+          private final String title;
+          private final int pages;
+
+          Book(String title, int pages) {
+              this.title = title;
+              this.pages = pages;
+          }
+
+          @Override
+          public String toString() {
+              return "Book[title=" + title + ", pages=" + pages + "]";
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Book book = new Book("Dune", 612);
+              Book missing = null;
+              System.out.println(book);
+              System.out.println("Reading: " + book);
+              System.out.println("Missing: " + missing);
+          }
+      }
+    notes:
+      - { lines: "10", text: "`@Override` asks the compiler to check that this really replaces an inherited method. A typo such as `tostring` then becomes a compile error instead of a silent second method." }
+      - { lines: "11", text: "The method must be `public`, because it is public in `Object` and an override may not reduce visibility." }
+      - { lines: "20", text: "`println` receives an object and calls its `toString`." }
+      - { lines: "21", text: "Concatenation with a string converts the object with `toString` as well." }
+      - { lines: "22", text: "A null reference is converted to the text `null`; no method is called on it, so nothing fails." }
+    output: |
+      Book[title=Dune, pages=612]
+      Reading: Book[title=Dune, pages=612]
+      Missing: null
+  - title: "getClass reports the real class"
+    runnable: true
+    code: |
+      class Animal { }
+
+      class Dog extends Animal { }
+
+      public class Main {
+          public static void main(String[] args) {
+              Animal pet = new Dog();
+              Object thing = "hello";
+              System.out.println(pet.getClass().getSimpleName());
+              System.out.println(thing.getClass().getName());
+              System.out.println(pet.getClass() == Dog.class);
+              System.out.println(pet.getClass() == Animal.class);
+              System.out.println(pet instanceof Animal);
+          }
+      }
+    notes:
+      - { lines: "7", text: "The variable's declared type is `Animal`; the object it points at was created as a `Dog`." }
+      - { lines: "9", text: "`getClass()` looks at the object, not at the variable, so the answer is `Dog`." }
+      - { lines: "10", text: "`getName()` includes the package: a string literal is a `java.lang.String`." }
+      - { lines: "11-12", text: "Comparing with a class literal is an exact match: the object is a `Dog`, and it is not exactly an `Animal`." }
+      - { lines: "13", text: "`instanceof` asks a wider question — is it an `Animal` or any subclass of it — so it is true." }
+    output: |
+      Dog
+      java.lang.String
+      true
+      false
+      true
+  - title: "What the default toString is made of"
+    runnable: false
+    code: |
+      class Ticket {
+          int number = 7;
+      }
+
+      // Ticket t = new Ticket();
+      // System.out.println(t);
+      //
+      // prints something like:  Ticket@4e25154f
+      //                         ^      ^
+      //                         |      hashCode() written in hexadecimal
+      //                         getClass().getName()
+    notes:
+      - { lines: "8", text: "The digits differ from run to run and from machine to machine, which is why no lesson shows them as expected output. They are a hash code, not a memory address." }
+
+useCases:
+  - "Log lines and error messages: `log.info(\"Saved \" + order)` is only useful when `Order` has a meaningful `toString`."
+  - "Debugging: debuggers and IDE variable views display objects through `toString`."
+  - "Diagnostics on polymorphic code: `getClass().getSimpleName()` tells you which implementation you were actually handed."
+  - "Any general-purpose library code that accepts `Object` and still needs to print, compare or hash what it receives."
+
+mistakes:
+  - title: "Printing an object and getting Book@1b6d3586"
+    detail: "The class does not override `toString`, so the inherited version runs and prints the class name and the hash code in hexadecimal."
+    fix: "Override `toString` and return the fields that identify the object."
+  - title: "Writing a new method instead of overriding"
+    detail: "`public String tostring()` or `public String toString(String prefix)` compiles, but it is a different method. `println` still calls the inherited `toString()`."
+    fix: "Always put `@Override` on the method; the compiler then rejects anything that does not match."
+  - title: "Calling toString() on a reference that may be null"
+    detail: "`customer.toString()` throws `NullPointerException` when `customer` is null, although `\"\" + customer` and `String.valueOf(customer)` would have produced the text `null`."
+    fix: "Use `String.valueOf(ref)` or `Objects.toString(ref, \"none\")` when null is possible."
+  - title: "Printing an array directly"
+    detail: "Arrays inherit `Object`'s `toString`, so `System.out.println(scores)` prints something like `[I@6d06d69c`."
+    fix: "Use `Arrays.toString(scores)`, or `Arrays.deepToString` for arrays of arrays."
+  - title: "Putting secrets in toString"
+    detail: "`toString` output is written to logs, exception messages and debugger views. A password or card number included there leaks."
+    fix: "Leave sensitive fields out, or print a masked form."
+
+bestPractices:
+  - "Override `toString` in every class whose objects you might log or debug, and mark it `@Override`."
+  - "Include the class name and the identifying fields: `Book[title=Dune, pages=612]`."
+  - "Keep `toString` cheap and free of side effects; debuggers call it at unpredictable moments."
+  - "Do not parse the result of `toString`; offer proper accessor methods for data other code needs."
+  - "Use `instanceof` for type checks in ordinary code and reserve `getClass()` comparisons for when you need the exact class."
+  - "Never override `finalize`; close resources explicitly."
+
+comparison:
+  title: "The methods every object inherits from Object"
+  columns: ["Method", "What it is for", "Do you override it?"]
+  rows:
+    - ["toString()", "A text description for people", "Almost always"]
+    - ["equals(Object)", "Logical equality with another object", "For value-like classes, together with hashCode"]
+    - ["hashCode()", "An int summary used by hash-based collections", "Whenever you override equals"]
+    - ["getClass()", "The run-time class of the object", "Cannot — it is final"]
+    - ["clone()", "A field-by-field copy", "Rarely; copy constructors are usually better"]
+    - ["wait() — three overloads", "Pause this thread until another notifies", "Cannot — final"]
+    - ["notify(), notifyAll()", "Wake threads waiting on this object", "Cannot — final"]
+    - ["finalize()", "Legacy clean-up hook called by the garbage collector", "Never — deprecated for removal"]
+
+interview:
+  - q: "What does the default toString() return?"
+    a: "The fully qualified class name, an `@` sign and the object's hash code in hexadecimal: `getClass().getName() + \"@\" + Integer.toHexString(hashCode())`. It is not a memory address."
+  - q: "When is toString() called implicitly?"
+    a: "When an object is passed to `print`/`println`, when it is concatenated with a string using `+`, and by `String.valueOf(Object)`. In all three a null reference yields the text `null` instead of an exception."
+  - q: "What is the difference between getClass() and instanceof?"
+    a: "`getClass()` returns the exact run-time class, so `a.getClass() == Dog.class` is true only for a `Dog` itself. `a instanceof Dog` is true for a `Dog` and for any subclass, and is false for null."
+  - q: "Which methods of Object are final, and why?"
+    a: "`getClass`, `wait` (three overloads), `notify` and `notifyAll`. They are wired into the JVM — the class of an object and its monitor — so allowing a subclass to redefine them would break the guarantees the runtime depends on."
+  - q: "Why should you not use finalize()?"
+    a: "It runs at an unpredictable time or not at all, delays garbage collection, can resurrect objects and has been deprecated for removal since Java 18. Use `try`-with-resources with `AutoCloseable` for deterministic clean-up, and `Cleaner` as a fallback."
+
+exercise:
+  title: "Give Point a readable toString"
+  prompt: |
+    `Point` has no `toString`, so the program prints a class name and a hexadecimal number.
+
+    Override `toString` in `Point` so that a point prints as its two coordinates in parentheses, for example `(3, 4)`. Do not change `main`.
+  starter: |
+    class Point {
+        private final int x;
+        private final int y;
+
+        Point(int x, int y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        // Override toString here.
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Point p = new Point(3, 4);
+            System.out.println(p);
+            System.out.println("Moved to " + new Point(5, 12));
+        }
+    }
+  expectedOutput: |
+    (3, 4)
+    Moved to (5, 12)
+  hints:
+    - "The signature is `public String toString()`. Put `@Override` above it."
+    - "Build the text with concatenation: an opening parenthesis, `x`, a comma and a space, `y`, a closing parenthesis."
+
+checkpoint:
+  - type: mcq
+    prompt: "A class `Ticket` declares no methods at all. Which statement about `new Ticket().toString()` is true?"
+    options:
+      - "It does not compile, because `Ticket` has no `toString` method"
+      - "It compiles and returns an empty string"
+      - "It compiles and returns the class name, `@` and the hash code in hexadecimal"
+      - "It compiles and returns the values of all fields"
+    answer: 2
+    explain: "`Ticket` extends `Object` implicitly and inherits its `toString`, which builds the text from the class name and the hash code. Java never prints fields automatically for an ordinary class — that is what your override is for."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Shape {
+          String name() {
+              return "generic";
+          }
+
+          @Override
+          public String toString() {
+              return "Shape:" + name();
+          }
+      }
+
+      class Circle extends Shape {
+          @Override
+          String name() {
+              return "circle";
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Object o = new Circle();
+              System.out.println(o);
+          }
+      }
+    options:
+      - "Shape:generic"
+      - "Shape:circle"
+      - "Circle:circle"
+      - "A class name followed by @ and a hexadecimal number"
+    answer: 1
+    explain: "`println` calls `toString` on the object. `Circle` inherits `Shape`'s `toString`, and inside it the call to `name()` is dispatched on the real object, a `Circle`. The variable being declared as `Object` changes nothing about which methods run."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Vehicle { }
+
+      class Car extends Vehicle { }
+
+      public class Main {
+          public static void main(String[] args) {
+              Vehicle v = new Car();
+              System.out.println(v.getClass().getSimpleName()
+                      + " " + (v.getClass() == Vehicle.class)
+                      + " " + (v instanceof Vehicle));
+          }
+      }
+    options:
+      - "Vehicle true true"
+      - "Car true true"
+      - "Car false true"
+      - "Car false false"
+    answer: 2
+    explain: "`getClass()` reports the class the object was created from, `Car`, so the exact comparison with `Vehicle.class` is false. `instanceof` accepts subclasses, and a `Car` is a `Vehicle`, so the last value is true."
+  - type: mcq
+    prompt: "`Order pending = null;` Which line throws a NullPointerException?"
+    options:
+      - "`System.out.println(pending);`"
+      - "`String s = \"Order: \" + pending;`"
+      - "`String s = String.valueOf(pending);`"
+      - "`String s = pending.toString();`"
+    answer: 3
+    explain: "Only the last line calls a method on the null reference. `println`, concatenation and `String.valueOf` check for null first and produce the text `null`."
+
+related: [equals-and-hashcode, object-cloning, method-overriding, runtime-polymorphism, records]
+references:
+  - { label: "Object — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html" }
+  - { label: "JLS §4.3.2 — The Class Object", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html#jls-4.3.2" }
+  - { label: "JEP 421 — Deprecate Finalization for Removal", url: "https://openjdk.org/jeps/421" }
+  - { label: "Object as a superclass — dev.java", url: "https://dev.java/learn/inheritance/objects/" }

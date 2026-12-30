@@ -1,0 +1,16 @@
+id: "maven-pom"
+title: "Maven and the POM"
+summary: "A Maven project is described, not scripted. Read a `pom.xml` top to bottom: coordinates, packaging, properties, dependencies, build plugins, parent inheritance and modules, and see the effective POM that Maven actually runs."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Identify an artifact by `groupId`, `artifactId` and `version`."
+  - "Explain what a project inherits from its parent POM and from the super POM."
+  - "Set the Java release level and source encoding in a POM."
+  - "Organise a multi-module build with a parent and an aggregator."
+prerequisites:
+  - "build-lifecycle"
+covers:
+  - "r12.maven"

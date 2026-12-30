@@ -1,0 +1,16 @@
+id: "observer-pattern"
+title: "Observer pattern"
+summary: "Let one object announce that something happened and let any number of listeners react, without the announcer knowing who they are. The basis of UI listeners, event buses and reactive streams."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Implement a subject that registers, removes and notifies listeners."
+  - "Explain the memory leak caused by a listener that is never unregistered."
+  - "Decide what to do when a listener throws or modifies the listener list during notification."
+  - "Say why `java.util.Observable` was deprecated and what is used in its place."
+prerequisites:
+  - "strategy-pattern"
+covers:
+  - "r12.observer"

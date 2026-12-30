@@ -1,0 +1,18 @@
+id: "priorityqueue"
+title: "PriorityQueue"
+summary: "A queue that always hands out its smallest element first, whatever order the elements arrived in. Watch the binary heap stored in its array sift elements up on `offer` and down on `poll`, and see why iterating it does not give sorted output."
+classification: "core"
+difficulty: "intermediate"
+minutes: 30
+status: "outline"
+objectives:
+  - "Trace sift-up and sift-down in the array that represents the heap."
+  - "Use a Comparator to turn the default min-heap into a max-heap or a custom priority order."
+  - "Explain why `peek` is O(1), `offer` and `poll` are O(log n), and `contains` and `remove(Object)` are O(n)."
+  - "Explain why the iterator and `toString` do not show the elements in priority order."
+prerequisites:
+  - "queue-interface"
+  - "comparator"
+covers:
+  - "r07.priorityqueue"
+  - "n15.priorityqueue"

@@ -1,0 +1,16 @@
+id: "prepared-statements"
+title: "Statement and PreparedStatement"
+summary: "Concatenating user input into SQL lets the user rewrite your query. See an injection attack succeed against a `Statement`, then fail against a `PreparedStatement` whose `?` parameters are sent as data, never as SQL. Also covers batch execution and generated keys."
+classification: "core"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Demonstrate SQL injection against string-built SQL and explain why bound parameters prevent it."
+  - "Bind parameters with the typed setters, including `null` and date-time values."
+  - "Insert many rows efficiently with `addBatch` and `executeBatch`."
+  - "Retrieve database-generated keys after an insert."
+prerequisites:
+  - "jdbc-connections"
+covers:
+  - "r13.preparedstatement"

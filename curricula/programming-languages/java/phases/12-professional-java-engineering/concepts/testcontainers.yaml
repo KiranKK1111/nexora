@@ -1,0 +1,16 @@
+id: "testcontainers"
+title: "Testcontainers"
+summary: "Start a real PostgreSQL, Kafka or Redis in a throwaway container from inside the test, connect to its mapped port, and let it be removed when the test ends. No shared test server and no in-memory substitute that behaves differently from production."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Declare a container with `@Testcontainers` and `@Container` and obtain its connection details."
+  - "Explain why ports are mapped randomly and why a wait strategy is needed."
+  - "Share one container across test classes to keep the suite fast."
+  - "State what the approach requires on developer machines and CI agents: a Docker-compatible runtime."
+prerequisites:
+  - "integration-testing"
+covers:
+  - "r12.testcontainers"

@@ -1,0 +1,16 @@
+id: "application-profiling"
+title: "Profiling an application"
+summary: "Measure where time and memory actually go before optimising anything. Record a run with JDK Flight Recorder, read a flame graph, and tell a CPU hotspot from an allocation problem and from threads waiting on a lock."
+classification: "advanced"
+difficulty: "intermediate"
+minutes: 35
+status: "outline"
+objectives:
+  - "Contrast sampling with instrumentation and explain the overhead and bias of each."
+  - "Capture and open a Flight Recorder recording in JDK Mission Control."
+  - "Read a flame graph: width is time, height is stack depth."
+  - "Form a hypothesis from a profile and confirm it with a second measurement."
+prerequisites:
+  - "debugging"
+covers:
+  - "r12.profiling"

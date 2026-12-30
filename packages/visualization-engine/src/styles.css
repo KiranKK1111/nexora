@@ -1,0 +1,248 @@
+/*
+ * @nexora/visualization-engine — styles.
+ *
+ * Everything is driven by the host's design tokens (--nx-*), with fallbacks so
+ * the engine also works on a bare page. Motion uses transform, opacity and
+ * colour only, and is switched off under prefers-reduced-motion.
+ */
+.nxv-stage,
+.nxv-controls,
+.nxv-code,
+.nxv-output,
+.nxv-playground {
+  --nxv-bg: var(--nx-stage, #0a0f1a);
+  --nxv-surface: var(--nx-surface-2, #121a2a);
+  --nxv-line: var(--nx-line, #1f2a3d);
+  --nxv-line-strong: var(--nx-line-strong, #2f3d58);
+  --nxv-text: var(--nx-text, #e8edf7);
+  --nxv-text-2: var(--nx-text-2, #b4bfd3);
+  --nxv-muted: var(--nx-muted, #7f8ba3);
+  --nxv-accent: var(--nx-accent, #5b8cff);
+  --nxv-mono: var(--nx-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  --nxv-sans: var(--nx-font-sans, system-ui, sans-serif);
+  --nxv-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --nxv-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* The hard offset shadow under a node: flat shapes that still sit on the page. */
+  --nxv-drop: var(--nx-drop, rgb(0 0 0 / 0.42));
+  --tone: var(--nx-neutral, #8b97ad);
+}
+
+.nxv-tone-neutral { --tone: var(--nx-neutral, #8b97ad); }
+.nxv-tone-blue { --tone: var(--nx-blue, #5b8cff); }
+.nxv-tone-cyan { --tone: var(--nx-cyan, #37d6e6); }
+.nxv-tone-green { --tone: var(--nx-green, #4ade9c); }
+.nxv-tone-amber { --tone: var(--nx-amber, #f5b545); }
+.nxv-tone-rose { --tone: var(--nx-rose, #ff6b81); }
+.nxv-tone-orange { --tone: var(--nx-orange, #ff9658); }
+.nxv-tone-pink { --tone: var(--nx-pink, #f27fcb); }
+.nxv-tone-violet { --tone: var(--nx-violet, #a78bfa); }
+
+/* ── stage ── */
+.nxv-stage {
+  position: relative;
+  border: 1px solid var(--nxv-line);
+  border-radius: 16px;
+  background: var(--nxv-bg);
+  overflow: hidden;
+}
+.nxv-canvas {
+  display: flex;
+  justify-content: safe center;
+  padding: 22px 18px;
+  overflow-x: auto;
+  animation: nxv-fade 0.28s var(--nxv-ease);
+}
+.nxv-svg { display: block; width: 100%; height: auto; font-family: var(--nxv-sans); }
+
+.nxv-hud { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 14px 0; }
+.nxv-chip {
+  display: flex; flex-direction: column; gap: 1px; min-width: 76px;
+  padding: 6px 11px 7px;
+  border: 1px solid color-mix(in oklab, var(--tone) 34%, var(--nxv-line));
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--tone) 9%, var(--nxv-surface));
+  transition: border-color 0.25s, background 0.25s;
+}
+.nxv-chip-label { font: 500 12px/1.2 var(--nxv-sans); color: var(--nxv-muted); }
+.nxv-chip-value { font: 600 14px/1.25 var(--nxv-mono); color: color-mix(in oklab, var(--tone) 55%, var(--nxv-text)); font-variant-numeric: tabular-nums; }
+.nxv-caption { margin: 0; padding: 12px 16px 14px; border-top: 1px solid var(--nxv-line); font: 400 14px/1.55 var(--nxv-sans); color: var(--nxv-text-2); background: color-mix(in oklab, var(--nxv-surface) 70%, transparent); min-height: 3.1em; }
+
+/* ── flow ── */
+.nxv-group path { fill: color-mix(in oklab, var(--tone) 9%, transparent); stroke: color-mix(in oklab, var(--tone) 46%, var(--nxv-line)); stroke-width: 1.5; stroke-dasharray: 6 6; stroke-linejoin: round; animation: nxv-fade 0.5s var(--nxv-ease); }
+.nxv-group text { font-size: 12px; font-weight: 600; fill: color-mix(in oklab, var(--tone) 60%, var(--nxv-muted)); }
+
+.nxv-edge.is-dashed .nxv-edge-line { stroke-dasharray: 5 5; }
+
+/* ── controls ── */
+.nxv-controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.nxv-transport { display: flex; gap: 6px; }
+.nxv-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 38px; padding: 0 14px;
+  border: 1px solid var(--nxv-line-strong); border-radius: 11px;
+  background: var(--nxv-surface); color: var(--nxv-text);
+  font: 600 13px var(--nxv-sans); cursor: pointer; white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s, opacity 0.15s;
+}
+.nxv-btn:hover:not(:disabled) { border-color: color-mix(in oklab, var(--nxv-accent) 60%, var(--nxv-line-strong)); background: color-mix(in oklab, var(--nxv-accent) 10%, var(--nxv-surface)); }
+.nxv-btn:active:not(:disabled) { transform: scale(0.97); }
+.nxv-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.nxv-btn:focus-visible, .nxv-field input:focus-visible { outline: 2px solid var(--nxv-accent); outline-offset: 2px; }
+.nxv-btn.is-primary { border-color: transparent; background: var(--nxv-accent); color: var(--nx-on-accent, #fff); }
+.nxv-btn.is-primary:hover:not(:disabled) { background: color-mix(in oklab, var(--nxv-accent) 86%, #fff); border-color: transparent; }
+.nxv-btn.is-ghost { border-color: transparent; background: transparent; color: var(--nxv-text-2); font-family: var(--nxv-mono); }
+.nxv-btn.is-icon { width: 38px; padding: 0; }
+.nxv-track { display: flex; align-items: center; gap: 4px; flex: 1 1 160px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.nxv-track li { flex: 1 1 0; min-width: 6px; }
+/* The button is the touch target; the bar inside it is what you see. */
+.nxv-seg { position: relative; display: block; width: 100%; height: 28px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.nxv-seg::before, .nxv-seg-fill { content: ''; position: absolute; left: 0; top: 11px; height: 6px; border-radius: 999px; }
+.nxv-seg::before { right: 0; background: var(--nxv-line-strong); transition: background 0.2s; }
+.nxv-seg:hover::before { background: color-mix(in oklab, var(--nxv-accent) 45%, var(--nxv-line-strong)); }
+.nxv-seg-fill { width: 0; background: var(--nxv-accent); }
+.nxv-seg.is-done .nxv-seg-fill { width: 100%; background: color-mix(in oklab, var(--nxv-accent) 62%, var(--nxv-line-strong)); }
+.nxv-seg.is-current .nxv-seg-fill { width: 100%; }
+.nxv-track[data-playing] .nxv-seg.is-current .nxv-seg-fill { animation: nxv-playhead var(--nxv-dwell, 3600ms) linear both; }
+.nxv-seg:focus-visible { outline: 2px solid var(--nxv-accent); outline-offset: 0; border-radius: 6px; }
+.nxv-meta { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.nxv-count { font: 500 12.5px var(--nxv-mono); color: var(--nxv-muted); font-variant-numeric: tabular-nums; }
+
+/* ── code ── */
+.nxv-code { border: 1px solid var(--nxv-line); border-radius: 14px; background: var(--nxv-bg); overflow: hidden; min-width: 0; }
+.nxv-code-title, .nxv-output-title { padding: 9px 14px; border-bottom: 1px solid var(--nxv-line); font: 600 13px var(--nxv-sans); color: var(--nxv-muted); }
+.nxv-code-body { margin: 0; padding: 10px 0; overflow-x: auto; font: 400 13px/1.7 var(--nxv-mono); color: var(--nxv-text); tab-size: 4; }
+.nxv-code-body:focus-visible { outline: 2px solid var(--nxv-accent); outline-offset: -2px; }
+.nxv-code-body code { display: block; min-width: max-content; font: inherit; }
+.nxv-line { display: flex; padding-right: 16px; border-left: 3px solid transparent; transition: background 0.3s, opacity 0.3s, border-color 0.3s; }
+.nxv-line-no { flex: none; width: 40px; padding-right: 12px; text-align: right; color: color-mix(in oklab, var(--nxv-muted) 65%, transparent); user-select: none; }
+.nxv-line-text { white-space: pre; }
+.nxv-code[data-dim] .nxv-line:not(.is-active) { opacity: 0.45; }
+.nxv-line.is-active { background: color-mix(in oklab, var(--nx-amber, #f5b545) 14%, transparent); border-left-color: var(--nx-amber, #f5b545); }
+.nxv-line.is-active .nxv-line-no { color: var(--nx-amber, #f5b545); font-weight: 700; }
+.nxv-code-body { position: relative; }
+.nxv-tok-keyword { color: var(--nx-code-keyword, #c4a7ff); }
+.nxv-tok-string { color: var(--nx-code-string, #8fe0a6); }
+.nxv-tok-number { color: var(--nx-code-number, #f7c06a); }
+.nxv-tok-comment { color: var(--nx-code-comment, #6f7c95); font-style: italic; }
+.nxv-tok-type { color: var(--nx-code-type, #7cc7ff); }
+.nxv-tok-annotation { color: var(--nx-code-annotation, #f0a3c0); }
+
+.nxv-output { border: 1px solid var(--nxv-line); border-radius: 14px; background: var(--nxv-bg); overflow: hidden; }
+.nxv-output-body { margin: 0; padding: 11px 14px; min-height: 44px; max-height: 220px; overflow: auto; font: 400 13px/1.6 var(--nxv-mono); color: var(--nxv-text); white-space: pre-wrap; word-break: break-word; }
+.nxv-output-empty { color: var(--nxv-muted); }
+
+/* ── playground ── */
+.nxv-playground { display: flex; flex-direction: column; gap: 12px; }
+.nxv-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.nxv-field { display: flex; flex-direction: column; gap: 4px; font: 600 12px var(--nxv-sans); color: var(--nxv-muted); }
+.nxv-field input { width: 124px; height: 36px; padding: 0 10px; border: 1px solid var(--nxv-line-strong); border-radius: 10px; background: var(--nxv-bg); color: var(--nxv-text); font: 500 13px var(--nxv-mono); text-transform: none; letter-spacing: 0; }
+.nxv-field.is-narrow input { width: 62px; }
+.nxv-field input::placeholder { color: color-mix(in oklab, var(--nxv-muted) 70%, transparent); }
+.nxv-form .nxv-btn { font-family: var(--nxv-mono); font-size: 12.5px; }
+.nxv-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 10px; font: 600 12.5px var(--nxv-mono); color: var(--nxv-text-2); cursor: pointer; }
+.nxv-toggle input { appearance: none; position: relative; flex: none; width: 36px; height: 20px; margin: 0; border-radius: 999px; background: var(--nxv-line-strong); cursor: pointer; transition: background 0.18s; }
+.nxv-toggle input::before { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--nxv-text); transition: transform 0.18s var(--nxv-ease); }
+.nxv-toggle input:checked { background: var(--nx-green, #4ade9c); }
+.nxv-toggle input:checked::before { transform: translateX(16px); background: #06140d; }
+.nxv-toggle input:focus-visible { outline: 2px solid var(--nxv-accent); outline-offset: 2px; }
+
+@keyframes nxv-playhead { from { width: 0; } to { width: 100%; } }
+@keyframes nxv-fade { from { opacity: 0; } }
+
+@media (max-width: 640px) {
+  .nxv-canvas { padding: 16px 12px; justify-content: flex-start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nxv-stage *, .nxv-controls *, .nxv-code *, .nxv-playground * { animation: none !important; transition: none !important; }
+}
+
+/* ── motion: wires, packets, bursts ── */
+
+/* Every solid wire draws itself from its start when it first appears. */
+.nxv-edge:not(.is-dashed) .nxv-edge-line { stroke-dasharray: 1; stroke-dashoffset: 0; animation: nxv-wire 0.6s var(--nxv-ease) backwards; }
+.nxv-edge.is-error .nxv-packet { fill: var(--nx-rose, #ff6b81); }
+
+/* A value that just changed flashes its chip once. */
+.nxv-chip-flash { position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; animation: nxv-flash 1.5s ease-out; }
+
+
+@keyframes nxv-wire { from { stroke-dashoffset: 1; } }
+@keyframes nxv-flash { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--tone) 65%, transparent); } 15% { box-shadow: 0 0 0 4px color-mix(in oklab, var(--tone) 45%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .nxv-packets, .nxv-chip-flash { display: none; }
+}
+
+/* A wire's label: a pill on top of everything, so it is readable wherever the wire runs. */
+.nxv-edge-pill { animation: nxv-fade 0.4s 0.3s backwards; }
+
+/* The title bar of the code panel can carry a control on the right. */
+.nxv-code-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+/* The line a step is about arrives: it slides in from the gutter once, then rests. */
+.nxv-line.is-active { animation: nxv-line-in 0.5s var(--nxv-ease); }
+@keyframes nxv-line-in { from { opacity: 0.35; transform: translateX(-10px); } }
+
+/* ── nodes: rounded isometric solids with a name plate ── */
+.nxv-node { --shape: var(--nx-surface-2, #2a2b30); --shape-line: color-mix(in oklab, var(--tone) 52%, var(--nxv-text)); transition: transform 0.5s var(--nxv-ease), opacity 0.35s; }
+/* Lit from above: the top is the lightest, the sides the base colour, the right side in shade. */
+.nxv-face-side { fill: color-mix(in oklab, var(--tone) 34%, var(--shape)); transition: fill 0.3s; }
+.nxv-face-top { fill: color-mix(in oklab, var(--tone) 56%, var(--shape)); transition: fill 0.3s; }
+.nxv-face-shade { fill: #000; opacity: 0.16; }
+.nxv-face-glint { fill: #fff; opacity: 0.13; }
+/* The edge where the top meets the front, and the one outline. Neither pulses, glows nor changes width. */
+.nxv-shape-edge { fill: none; stroke: var(--shape-line); stroke-width: 1.5; stroke-linecap: round; opacity: 0.55; }
+.nxv-shape-line { fill: none; stroke: var(--shape-line); stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; }
+.nxv-shape-shadow { fill: #000; opacity: 0.3; transform-box: fill-box; transform-origin: center; transition: transform 0.4s var(--nxv-ease), opacity 0.4s; }
+/* The name plate under the shape. */
+.nxv-node-plate { animation: nxv-fade 0.45s 0.2s backwards; }
+.nxv-node-label { font-size: 16.5px; font-weight: 700; fill: var(--nxv-text); }
+.nxv-node-sub { font-size: 13.5px; font-weight: 500; fill: var(--nxv-text-2); }
+
+/* A node that has just been reached drops into place; it is on screen from then on. */
+.nxv-node-body { transform-box: fill-box; transform-origin: 50% 100%; animation: nxv-born 0.6s var(--nxv-spring) both; transition: transform 0.4s var(--nxv-ease); }
+@keyframes nxv-born { 0% { opacity: 0; transform: translateY(-24px) scale(0.5); } 55% { opacity: 1; } }
+
+/* The node the step is about: brighter, and lifted off its shadow. */
+.nxv-node.is-active .nxv-node-body { transform: translateY(-7px); }
+.nxv-node.is-active .nxv-shape-shadow { transform: translateY(7px) scale(0.84); opacity: 0.2; }
+.nxv-node.is-active .nxv-face-side { fill: color-mix(in oklab, var(--tone) 62%, var(--shape)); }
+.nxv-node.is-active .nxv-face-top { fill: color-mix(in oklab, var(--tone) 88%, #fff); }
+.nxv-node.is-dim { opacity: 0.34; }
+.nxv-node.is-error { --tone: var(--nx-rose, #ff7189); }
+[data-theme='light'] .nxv-node { --shape: #ffffff; --shape-line: color-mix(in oklab, var(--tone) 35%, #17181c); }
+[data-theme='light'] .nxv-shape-shadow { opacity: 0.15; }
+[data-theme='light'] .nxv-face-shade { opacity: 0.08; }
+[data-theme='light'] .nxv-face-glint { opacity: 0.35; }
+@media (prefers-reduced-motion: reduce) { .nxv-node-body { animation: none; } }
+
+/* ── wires: ink lines with bold arrowheads, as drawn with a pen ── */
+.nxv-flow { --wire: color-mix(in oklab, var(--nxv-text) 82%, transparent); --wire-quiet: color-mix(in oklab, var(--nxv-text) 42%, transparent); }
+.nxv-edge-line { fill: none; stroke: var(--wire-quiet); stroke-width: 2; stroke-linecap: round; transition: stroke 0.35s, opacity 0.35s; }
+.nxv-edge.is-active .nxv-edge-line, .nxv-edge.is-flow .nxv-edge-line, .nxv-edge.is-done .nxv-edge-line { stroke: var(--wire); }
+.nxv-edge.is-error .nxv-edge-line { stroke: var(--nx-rose, #ff7189); }
+.nxv-arrowhead { fill: var(--wire-quiet); stroke: var(--wire-quiet); stroke-width: 1; stroke-linejoin: round; }
+.nxv-arrowhead.is-on { fill: var(--wire); stroke: var(--wire); }
+.nxv-arrowhead.is-error { fill: var(--nx-rose, #ff7189); stroke: var(--nx-rose, #ff7189); }
+/* What travels along a wire: a filled dot with an ink ring. */
+.nxv-packet { fill: var(--nx-amber, #f8bb55); stroke: var(--nxv-bg); stroke-width: 2; r: 5.5px; }
+
+/* ── pills: a wire's label and a shape's name; a rounded tag with a hard edge under it ── */
+.nxv-pill-drop { fill: color-mix(in oklab, var(--nxv-text) 55%, transparent); stroke: none; }
+.nxv-edge-pill rect:not(.nxv-pill-drop), .nxv-node-plate rect:not(.nxv-pill-drop) { fill: var(--nxv-surface); stroke: color-mix(in oklab, var(--nxv-text) 70%, transparent); stroke-width: 1.5; }
+.nxv-edge-pill text { font: 600 13px var(--nxv-mono); fill: var(--nxv-text); }
+.nxv-pill-arrow { fill: none; stroke: var(--nx-amber, #f8bb55); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nxv-node.is-active .nxv-node-plate rect:not(.nxv-pill-drop) { fill: color-mix(in oklab, var(--tone) 24%, var(--nxv-surface)); stroke: var(--tone); }
+.nxv-node.is-active .nxv-pill-drop { fill: var(--tone); }
+/* The icon on a shape: flat on its top face, in the outline's ink. */
+.nxv-shape-icon { fill: none; stroke: color-mix(in oklab, var(--tone) 18%, #0d0e11); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; opacity: 0.86; }
+[data-theme='light'] .nxv-pill-drop { fill: #17181c; }
+
+/* A value held in a tile, written on its top face. */
+.nxv-shape-face { font: 700 17px/1 var(--nxv-mono); fill: color-mix(in oklab, var(--tone) 14%, #0d0e11); }
+.nxv-node.is-dim .nxv-shape-face { fill: var(--nxv-text); }
+.nxv-node:not(.is-active) .nxv-shape-face { fill: var(--nxv-text); }
+
+/* A stage the learner can move: drag to pan, wheel to zoom. */
+.nxv-flow[data-movable] { cursor: grab; touch-action: none; user-select: none; }
+.nxv-flow[data-movable]:active { cursor: grabbing; }

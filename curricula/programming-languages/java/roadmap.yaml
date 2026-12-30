@@ -1,0 +1,34 @@
+version: 1
+id: java
+title: "Java"
+tagline: "From your first line of code to the JVM, Spring and production systems."
+summary: "A complete path through Java in fifteen phases. It starts with how a program is compiled and run, builds up the language and its object model, goes inside collections, threads and the JVM, and ends with the engineering practice, frameworks and architecture used to run Java in production."
+level: "Beginner to production"
+runtime: java
+entryFile: "Main.java"
+outcomes:
+  - "Read and write idiomatic modern Java, and explain what each line does at run time."
+  - "Reason about memory: what lives on the stack, what lives on the heap and when it is collected."
+  - "Choose the right collection and predict its cost."
+  - "Write concurrent code that is correct, and explain why it is."
+  - "Diagnose a running JVM using its tools, logs and dumps."
+  - "Build, test and ship a Spring application with a clear architecture."
+prerequisites:
+  - "No programming experience is needed for phases 1–3."
+  - "A computer where you can install a JDK, or just a browser to use the Coding Lab."
+phases:
+  - 01-java-foundations
+  - 02-language-fundamentals
+  - 03-object-oriented-programming
+  - 04-strings-wrappers-core-apis
+  - 05-packages-application-structure
+  - 06-exception-handling
+  - 07-collections-generics
+  - 08-file-io-serialization
+  - 09-multithreading-concurrency
+  - 10-jvm-internals-memory
+  - 11-modern-java-evolution
+  - 12-professional-java-engineering
+  - 13-enterprise-java
+  - 14-spring-ecosystem
+  - 15-production-cloud-native

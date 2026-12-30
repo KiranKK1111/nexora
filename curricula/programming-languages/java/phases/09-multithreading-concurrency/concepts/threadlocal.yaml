@@ -1,0 +1,20 @@
+id: "threadlocal"
+title: "ThreadLocal and InheritableThreadLocal"
+summary: "A `ThreadLocal` gives every thread its own copy of a variable: the same `get()` returns a different object depending on who calls it. It carries per-request context such as a user or transaction id — and it leaks memory when a pooled thread is never cleaned up."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Create a thread-local with `ThreadLocal.withInitial` and use `get`, `set` and `remove`."
+  - "Explain where the values live: in a map that belongs to each thread."
+  - "Pass a value from a parent thread to the threads it creates with `InheritableThreadLocal` and customise it with `childValue`."
+  - "Explain the stale-value and memory-leak problems on pooled threads and why `remove()` belongs in a `finally` block."
+  - "Name `ScopedValue` as the modern alternative for passing immutable context."
+prerequisites:
+  - "thread-safety-strategies"
+covers:
+  - "r09.threadlocal"
+  - "n09.thread-local"
+  - "n09.inheritable-thread-local"
+  - "n08.thread-group-and-thread-local-intro"

@@ -1,0 +1,15 @@
+id: "orm-fundamentals"
+title: "Object-relational mapping"
+summary: "Objects have references, inheritance and identity; tables have rows, foreign keys and primary keys. See where the two models disagree, what an ORM automates and what it cannot hide."
+classification: "core"
+difficulty: "intermediate"
+minutes: 20
+status: "outline"
+objectives:
+  - "Describe the object-relational impedance mismatch with examples of identity, associations and inheritance."
+  - "List what an ORM generates for you and what you still have to understand about the SQL."
+  - "Judge when plain SQL or a SQL mapper is a better fit than an ORM."
+prerequisites:
+  - "dao-pattern"
+covers:
+  - "r13.orm"

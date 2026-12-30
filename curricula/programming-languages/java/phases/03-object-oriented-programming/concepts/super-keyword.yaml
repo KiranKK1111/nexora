@@ -1,0 +1,585 @@
+id: super-keyword
+title: "The super keyword"
+summary: "Reach the parent class's constructor, methods and fields from a subclass. Watch one object being initialised layer by layer as constructors chain upwards."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Call a superclass constructor with `super(...)` and state where the call may appear."
+  - "Trace the order in which constructors run when a subclass object is created."
+  - "Explain when the compiler inserts `super()` and why that sometimes fails to compile."
+  - "Use `super.method()` and `super.field` to reach the parent's version of a member."
+  - "Tell the constructor calls `this(...)` and `super(...)` from the keywords `this` and `super`."
+prerequisites: [inheritance, constructor-chaining, this-keyword]
+covers:
+  - r03.super-keyword
+  - n06.super-and-this-calls
+
+why: |
+  A `Manager` object contains the fields of `Employee`, and `Employee` already has a constructor that knows how to set them up and check them. Constructors are not inherited, so `Manager` needs a way to say "run my parent's set-up for this object first". Without it, every subclass would have to repeat the parent's initialisation, and could not do so at all for the parent's private fields.
+
+  The same need appears with methods. A subclass often wants the parent's behaviour *plus something*, not a complete replacement. `super` is how a subclass refers to the layer above it.
+
+analogy: |
+  A house is built from the foundation up. The crew for the first floor does not pour its own foundation; it calls in the foundation crew, waits until they are done, and then builds on top.
+
+  The house is the one object. Each crew is a constructor. `super(...)` is the call to the crew below, and it has to come before the crew's own work because nothing can be built on a foundation that is not there yet.
+
+explain:
+  beginner: |
+    `super` means "the parent class's part of this object". It is used in two ways.
+
+    **Calling the parent's constructor.** Inside a constructor, `super(name, salary);` runs the matching constructor of the parent class. It goes at the top of the constructor, so the parent's fields are ready before the subclass sets its own.
+
+    **Reaching the parent's version of a member.** When a subclass has its own method with the same name as one it inherits, a plain call runs the subclass's version. `super.send(message)` runs the parent's version instead. `super.label` reads the parent's field in the same way.
+
+    If you write no `super(...)` at all, Java calls the parent's no-argument constructor for you. A parent constructor always runs, whether you ask for it or not.
+  intermediate: |
+    The rules for the constructor call:
+
+    - Every constructor begins by calling another constructor: either `this(...)` (same class) or `super(...)` (parent class). **One or the other, never both.**
+    - If a constructor has neither, the compiler inserts `super();` as its first statement.
+    - That inserted call needs a no-argument constructor in the parent. If the parent declares only constructors with parameters, the subclass does not compile until it calls one of them explicitly.
+    - `this(...)` and `super(...)` are allowed only inside constructors, not in methods.
+
+    Because each constructor first hands control upwards, the calls travel all the way to `Object()` and the **bodies run top-down**: `Object`, then the parent, then the child. A chain through `this(...)` still ends in a constructor that calls `super(...)`.
+
+    The keyword forms `super.method()` and `super.field` may be used in any instance method or constructor. They always mean the nearest version found by looking upwards from the parent; there is no `super.super`.
+
+    Neither `this` nor `super` can be used in a **static** method or static block. Static code runs without an object, so there is no "current object" and no parent part of it.
+
+    Do not mix up the two families: `this(...)` and `super(...)` with parentheses are *constructor calls*; `this` and `super` without them are *references* used to reach members.
+  advanced: |
+    Through Java 24 the explicit constructor call had to be the **first statement** of the constructor body, and its arguments could not refer to the instance being created (no instance fields, no instance methods, no `this`). Since Java 25, *flexible constructor bodies* (JEP 513) allow statements **before** `super(...)` or `this(...)` as long as they do not use the object under construction. That makes room for validating or transforming arguments before the parent constructor runs. The one permitted touch of the new object in that opening section is assigning a field declared in the same class that has no initializer. Code that must also compile on Java 21 keeps the call first.
+
+    In bytecode a constructor is a method named `<init>`, and `super(...)` compiles to `invokespecial` of the parent's `<init>`. The verifier rejects any constructor that could return without having called another `<init>`, which is how the JVM guarantees that no layer of an object is skipped.
+
+    `super.method()` also compiles to `invokespecial`: it is bound to the parent's implementation and is not dispatched on the object's class, unlike an ordinary call. A method called through `super` that itself calls another overridable method still dispatches that inner call normally.
+
+    If the parent constructor declares a checked exception, every subclass constructor that calls it must declare it too; a constructor cannot catch an exception thrown by its own `super(...)` call.
+
+walkthrough:
+  title: "One object, three constructors"
+  code: |
+    class Employee {
+        String name;
+        int salary;
+
+        Employee(String name, int salary) {
+            this.name = name;
+            this.salary = salary;
+        }
+    }
+
+    class Manager extends Employee {
+        int teamSize;
+
+        Manager(String name, int salary, int teamSize) {
+            super(name, salary);
+            this.teamSize = teamSize;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Manager m = new Manager("Asha", 9000, 4);
+            System.out.println(m.name + " " + m.salary + " " + m.teamSize);
+        }
+    }
+  steps:
+    - title: "new allocates the whole object"
+      body: "Before any constructor runs, `new Manager(...)` reserves one object with space for all three fields, parent's and child's alike, and fills them with default values."
+      lines: [22]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars: []
+        heap:
+          - id: mgr
+            type: Manager
+            state: new
+            fields:
+              - { name: name, type: String, value: "null" }
+              - { name: salary, type: int, value: "0" }
+              - { name: teamSize, type: int, value: "0" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "Manager's constructor is entered"
+      body: "The arguments are copied into the constructor's parameters and `this` points at the new object. None of the constructor's own statements has run yet."
+      lines: [14]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Manager(name, salary, teamSize)"
+            state: active
+            vars:
+              - { name: this, type: Manager, ref: mgr }
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+              - { name: teamSize, type: int, value: "4" }
+        heap:
+          - id: mgr
+            type: Manager
+            fields:
+              - { name: name, type: String, value: "null" }
+              - { name: salary, type: int, value: "0" }
+              - { name: teamSize, type: int, value: "0" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "super(...) hands control to Employee"
+      body: "The first statement calls the parent's two-argument constructor. A new frame is pushed; its `this` is the **same** object. `Manager`'s constructor is paused on line 15."
+      lines: [15, 5]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Manager(name, salary, teamSize)"
+            vars:
+              - { name: this, type: Manager, ref: mgr }
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+              - { name: teamSize, type: int, value: "4" }
+          - frame: "Employee(name, salary)"
+            state: active
+            vars:
+              - { name: this, type: Employee, ref: mgr, state: new }
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+        heap:
+          - id: mgr
+            type: Manager
+            fields:
+              - { name: name, type: String, value: "null" }
+              - { name: salary, type: int, value: "0" }
+              - { name: teamSize, type: int, value: "0" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "Employee calls Object() first"
+      body: "`Employee`'s constructor contains no `super(...)` or `this(...)`, so the compiler placed `super();` at its top. The chain reaches the root class. `Object()` does nothing visible and returns."
+      lines: [5]
+      callout: { kind: insight, text: "The calls go up the chain before any constructor body runs. The bodies then run on the way back down." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Manager(name, salary, teamSize)"
+            vars:
+              - { name: this, type: Manager, ref: mgr }
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+              - { name: teamSize, type: int, value: "4" }
+          - frame: "Employee(name, salary)"
+            vars:
+              - { name: this, type: Employee, ref: mgr }
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+          - frame: "Object()"
+            state: active
+            vars:
+              - { name: this, type: Object, ref: mgr, state: new }
+        heap:
+          - id: mgr
+            type: Manager
+            fields:
+              - { name: name, type: String, value: "null" }
+              - { name: salary, type: int, value: "0" }
+              - { name: teamSize, type: int, value: "0" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "Employee fills the parent's fields"
+      body: "With `Object()` finished, `Employee`'s body runs and sets `name` and `salary`. The parent's layer of the object is now complete; `teamSize` is still 0."
+      lines: [6, 7]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Manager(name, salary, teamSize)"
+            vars:
+              - { name: this, type: Manager, ref: mgr }
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+              - { name: teamSize, type: int, value: "4" }
+          - frame: "Employee(name, salary)"
+            state: active
+            vars:
+              - { name: this, type: Employee, ref: mgr }
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+        heap:
+          - id: mgr
+            type: Manager
+            state: changed
+            fields:
+              - { name: name, type: String, ref: s1, state: changed }
+              - { name: salary, type: int, value: "9000", state: changed }
+              - { name: teamSize, type: int, value: "0" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "Back in Manager: its own field"
+      body: "`Employee`'s frame is popped and `Manager`'s constructor resumes after the `super(...)` call. It can rely on the parent's fields being ready, and adds its own."
+      lines: [16]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars: []
+          - frame: "Manager(name, salary, teamSize)"
+            state: active
+            vars:
+              - { name: this, type: Manager, ref: mgr }
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+              - { name: teamSize, type: int, value: "4" }
+        heap:
+          - id: mgr
+            type: Manager
+            state: changed
+            fields:
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+              - { name: teamSize, type: int, value: "4", state: changed }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "The finished object reaches main"
+      body: "Only now does the `new` expression produce its value. `m` receives a reference to an object whose every layer has been initialised by the constructor that owns it."
+      lines: [22]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: m, type: Manager, ref: mgr, state: new }
+        heap:
+          - id: mgr
+            type: Manager
+            fields:
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+              - { name: teamSize, type: int, value: "4" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+    - title: "All three fields are set"
+      body: "Two were set by `Employee`'s constructor and one by `Manager`'s, yet they sit in a single object and are read through a single reference."
+      lines: [23]
+      output: "Asha 9000 4"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            state: active
+            vars:
+              - { name: m, type: Manager, ref: mgr }
+        heap:
+          - id: mgr
+            type: Manager
+            state: active
+            fields:
+              - { name: name, type: String, ref: s1 }
+              - { name: salary, type: int, value: "9000" }
+              - { name: teamSize, type: int, value: "4" }
+          - { id: s1, type: String, value: "\"Asha\"", region: pool }
+
+examples:
+  - title: "Extending a method with super.method()"
+    runnable: true
+    code: |
+      class Notifier {
+          void send(String message) {
+              System.out.println("Sending: " + message);
+          }
+      }
+
+      class CountingNotifier extends Notifier {
+          int sent;
+
+          void send(String message) {
+              sent++;
+              System.out.println("Message #" + sent);
+              super.send(message);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              CountingNotifier notifier = new CountingNotifier();
+              notifier.send("Build passed");
+              notifier.send("Deploy done");
+          }
+      }
+    notes:
+      - { lines: "10", text: "A method with the same name and parameters as the inherited one. For a `CountingNotifier` object this version is the one that runs (overriding, two lessons ahead)." }
+      - { lines: "13", text: "`super.send(message)` runs the parent's version. Writing `send(message)` here would call this same method again, without end." }
+    output: |
+      Message #1
+      Sending: Build passed
+      Message #2
+      Sending: Deploy done
+  - title: "this(...) and the invisible super()"
+    runnable: true
+    code: |
+      class Base {
+          Base() {
+              System.out.println("Base()");
+          }
+      }
+
+      class Derived extends Base {
+          Derived() {
+              this(7);
+              System.out.println("Derived()");
+          }
+
+          Derived(int value) {
+              System.out.println("Derived(int) " + value);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              new Derived();
+          }
+      }
+    notes:
+      - { lines: "9", text: "This constructor starts with `this(7)`, so the compiler adds no `super()` here. The job is passed to the other constructor." }
+      - { lines: "13", text: "No explicit constructor call, so the compiler inserts `super();` as the first statement. That is why `Base()` prints first." }
+    output: |
+      Base()
+      Derived(int) 7
+      Derived()
+  - title: "The parent has no no-argument constructor"
+    runnable: false
+    code: |
+      class Employee {
+          String name;
+
+          Employee(String name) {
+              this.name = name;
+          }
+      }
+
+      class Manager extends Employee {
+          int teamSize;
+
+          Manager(int teamSize) {
+              this.teamSize = teamSize;
+          }
+      }
+
+      class Intern extends Employee {
+      }
+    notes:
+      - { lines: "4", text: "Declaring any constructor stops the compiler from generating the default no-argument one for `Employee`." }
+      - { lines: "12", text: "The compiler inserts `super();` here, but `Employee()` does not exist: `constructor Employee in class Employee cannot be applied to given types`. Fix: call `super(someName)` explicitly." }
+      - { lines: "17-18", text: "`Intern` has no constructor, so it gets a default one containing only `super();` — the same error for the same reason." }
+  - title: "Statements before super(...) — Java 25 and later only"
+    runnable: false
+    code: |
+      class Manager extends Employee {
+          int teamSize;
+
+          Manager(String name, int teamSize) {
+              if (teamSize < 0) {
+                  throw new IllegalArgumentException("teamSize must not be negative");
+              }
+              super(name.trim());
+              this.teamSize = teamSize;
+          }
+      }
+    notes:
+      - { lines: "5-7", text: "Checks that use only the parameters may come before the constructor call since Java 25 (JEP 513). On Java 21 to 24 this is a compile error: the call must be the first statement." }
+      - { lines: "8", text: "The code before this line may not read fields or call instance methods of the object being built. The portable alternative is a static helper method used inside the argument: `super(check(name))`." }
+
+useCases:
+  - "Passing constructor arguments up to a base class that owns and validates those fields."
+  - "Adding behaviour around an inherited method: log, count or check, then call `super.method()`."
+  - "Custom exception types, which pass their message to the parent with `super(message)`."
+  - "Reaching a parent's field or method that the subclass has given a new meaning under the same name."
+
+mistakes:
+  - title: "Relying on a parent constructor that does not exist"
+    detail: "The subclass constructor has no explicit call, the compiler inserts `super()`, and the parent declares only constructors with parameters. The error message points at the subclass and mentions the parent's constructor, which confuses people who never wrote that call."
+    fix: "Call the parent constructor you need explicitly: `super(name)`. Or give the parent a no-argument constructor if that makes sense for it."
+  - title: "Calling the method itself instead of the parent's"
+    detail: "Inside a subclass's `send`, writing `send(message)` calls the same method again. The program recurses until the stack overflows."
+    fix: "Write `super.send(message)` to run the inherited version."
+  - title: "Trying to use both this(...) and super(...)"
+    detail: "Each constructor may contain one explicit constructor call. Writing both is a compile error, because the parent would be initialised twice."
+    fix: "Let the constructors chain with `this(...)` towards one main constructor, and put the single `super(...)` there."
+  - title: "Using super in a static method"
+    detail: "`super` and `this` refer to the current object. A static method has none, so `super.describe()` inside `main` does not compile."
+    fix: "Create an object and call the method on it, or move the code into an instance method."
+  - title: "Re-initialising the parent's fields in the child"
+    detail: "A subclass constructor that sets `this.name = name` itself duplicates the parent's logic, skips any checks the parent constructor makes, and stops compiling the day the parent makes the field private."
+    fix: "Pass the value up with `super(name)` and let the class that declares the field initialise it."
+
+bestPractices:
+  - "Let each class initialise only the fields it declares; send everything else up with `super(...)`."
+  - "Write the `super(...)` call explicitly whenever the parent constructor takes arguments, and keep it as the first statement unless the project targets Java 25 or later only."
+  - "Use `super.method()` to extend inherited behaviour, not to copy it."
+  - "Keep constructors simple: assign and validate. Avoid calling methods a subclass can replace."
+  - "Avoid giving a subclass a field with the same name as a parent field, so that `super.field` is never needed."
+
+comparison:
+  title: "Constructor calls and keywords"
+  columns: ["Form", "Meaning", "Where it is allowed"]
+  rows:
+    - ["`this(...)`", "Run another constructor of the same class", "Constructors only; one explicit constructor call per constructor"]
+    - ["`super(...)`", "Run a constructor of the parent class", "Constructors only; inserted as `super()` when no call is written"]
+    - ["`this`", "Reference to the current object", "Instance methods, constructors, instance initializers"]
+    - ["`super`", "The current object, viewed as its parent class", "Instance methods, constructors, instance initializers"]
+    - ["Any of the four", "—", "Never in a static method or static block"]
+
+interview:
+  - q: "What happens if a constructor contains neither this(...) nor super(...)?"
+    a: "The compiler inserts `super();` as its first statement, calling the parent's no-argument constructor. If the parent has no accessible no-argument constructor, the subclass fails to compile."
+  - q: "In what order do constructors run when you create a subclass object?"
+    a: "Each constructor first calls a constructor of its parent, so the calls go up to `Object` and the bodies execute from the top down: `Object`, then each superclass in turn, the subclass last. The object is therefore initialised parent-first."
+  - q: "Can a constructor use both this(...) and super(...)?"
+    a: "No. A constructor contains at most one explicit constructor call. A chain of `this(...)` calls must end at a constructor that calls `super(...)` explicitly or implicitly, so the parent is initialised exactly once."
+  - q: "Must super(...) be the first statement of a constructor?"
+    a: "Through Java 24, yes. Since Java 25, flexible constructor bodies allow statements before it provided they do not use the instance under construction, apart from assigning the class's own fields that have no initializer."
+  - q: "What is the difference between super and super()?"
+    a: "`super(...)` is a constructor call, legal only inside a constructor. `super` followed by a dot is a reference to the current object's parent part, used to reach the parent's version of a method or field from any instance code."
+  - q: "Why can't super be used in a static method?"
+    a: "Static methods belong to the class and run without an instance. `super`, like `this`, refers to the current object, and in a static context there is none."
+
+exercise:
+  title: "Build a Bus on a Vehicle"
+  prompt: |
+    `Vehicle` is complete. Finish `Bus`:
+
+    - its constructor must pass the real plate to `Vehicle`'s constructor, store `seats`, and then print `Bus ready: <seats> seats`
+    - its `describe()` must first run `Vehicle`'s `describe()` and then print `Seats <seats>`
+
+    Do not assign `plate` inside `Bus`.
+  starter: |
+    class Vehicle {
+        String plate;
+
+        Vehicle(String plate) {
+            this.plate = plate;
+            System.out.println("Vehicle ready: " + plate);
+        }
+
+        void describe() {
+            System.out.println("Plate " + plate);
+        }
+    }
+
+    class Bus extends Vehicle {
+        int seats;
+
+        Bus(String plate, int seats) {
+            super("?");
+            // Store seats and print the "Bus ready" line.
+        }
+
+        void describe() {
+            // Run Vehicle's describe() first, then print the seats line.
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Bus bus = new Bus("TN-07", 40);
+            bus.describe();
+        }
+    }
+  expectedOutput: |
+    Vehicle ready: TN-07
+    Bus ready: 40 seats
+    Plate TN-07
+    Seats 40
+  hints:
+    - "Replace the `\"?\"` argument with the constructor's own `plate` parameter."
+    - "`this.seats = seats;` stores the value; it must come after the `super(...)` call."
+    - "`super.describe();` runs the parent's version of the method."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class A {
+          A() {
+              System.out.print("A ");
+          }
+      }
+
+      class B extends A {
+          B() {
+              System.out.print("B ");
+          }
+      }
+
+      class C extends B {
+          C() {
+              System.out.print("C ");
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              new C();
+          }
+      }
+    options:
+      - "C B A"
+      - "A B C"
+      - "C"
+      - "It does not compile: no constructor calls super()"
+    answer: 1
+    explain: "The compiler inserts `super()` at the top of each constructor, so `C()` calls `B()`, which calls `A()`, before any of them prints. The bodies then run from the top of the hierarchy down."
+  - type: mcq
+    prompt: "`Shape` declares only the constructor `Shape(String name)`. Which `Circle extends Shape` constructor compiles?"
+    options:
+      - "`Circle() { }`"
+      - "`Circle(String name) { this.name = name; }`"
+      - "`Circle(String name) { super(name); }`"
+      - "`Circle(String name) { System.out.println(name); super(); }`"
+    answer: 2
+    explain: "The first two receive a compiler-inserted `super()`, and `Shape()` does not exist. The last one calls `super()` explicitly, with the same problem. Only an explicit call to the constructor that exists compiles."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Shape {
+          String label = "shape";
+      }
+
+      class Circle extends Shape {
+          String label = "circle";
+
+          void show() {
+              System.out.println(super.label + " / " + label);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              new Circle().show();
+          }
+      }
+    options:
+      - "circle / circle"
+      - "shape / shape"
+      - "shape / circle"
+      - "It does not compile: label is declared twice"
+    answer: 2
+    explain: "A `Circle` object holds two fields named `label`, one per class. Inside `Circle` the plain name means its own field; `super.label` reaches the one declared in `Shape`. Declaring the same field name twice is legal, though rarely a good idea."
+  - type: mcq
+    prompt: "Where may `super.describe()` be written?"
+    options:
+      - "Only as the first statement of a constructor"
+      - "In any instance method or constructor of a subclass"
+      - "In any method, including static ones"
+      - "Only inside a method that is itself named `describe`"
+    answer: 1
+    explain: "The first-statement rule belongs to the constructor call `super(...)`. The reference form `super.member` works anywhere there is a current object, which excludes static methods and static blocks."
+
+related: [inheritance, constructor-chaining, this-keyword, initialization-order, method-overriding, method-and-variable-hiding]
+references:
+  - { label: "JLS §8.8.7 — Constructor body and explicit constructor invocations", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.8.7" }
+  - { label: "JLS §15.11.2 — Accessing superclass members using super", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-15.html#jls-15.11.2" }
+  - { label: "JLS §12.5 — Creation of new class instances", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-12.html#jls-12.5" }
+  - { label: "JEP 513: Flexible Constructor Bodies", url: "https://openjdk.org/jeps/513" }

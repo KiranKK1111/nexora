@@ -1,0 +1,471 @@
+id: multiple-catch-blocks
+title: "Multiple catch blocks and their order"
+summary: "Give one `try` several handlers and watch the JVM test them from top to bottom until one matches — which is why a subclass handler must come before its superclass."
+classification: core
+difficulty: beginner
+minutes: 20
+status: interactive
+objectives:
+  - "Write a `try` with several `catch` blocks that respond differently to different failures."
+  - "Explain how one handler is chosen: the first whose type matches, tested top to bottom."
+  - "Order handlers from most specific to most general and explain the compile error for the wrong order."
+prerequisites: [try-catch]
+covers:
+  - r06.catch
+  - n07.multiple-catch-blocks
+
+why: |
+  A few lines of code can fail in several unrelated ways. Reading two numbers from text and dividing them can meet text that is not a number, a divisor of zero, or a missing value. Each failure calls for a different response: ask for a number, explain that zero is not allowed, ask for the missing value.
+
+  One handler cannot give three different answers without examining the exception by hand. Java lets a single `try` carry several `catch` blocks, one per kind of failure, and chooses among them for you. The choice follows one simple rule, and that rule dictates the order in which you must write them.
+
+analogy: |
+  A company's phone menu is read out from the top: "for billing press 1, for a broken device press 2, for anything else stay on the line". Your call goes to the first option that fits. If "for anything else" were read first, every caller would take it and the specialists behind options 1 and 2 would never get a call.
+
+  The options are the `catch` blocks, your problem is the thrown exception, and "anything else" is a handler for a general type such as `RuntimeException`. The general option must be last.
+
+explain:
+  beginner: |
+    You can write more than one `catch` block after a `try`. Each names a different exception type and holds the response to that kind of problem.
+
+    When a statement in the `try` block fails, Java looks at the `catch` blocks in the order you wrote them, from the top. The **first one whose type fits** the exception runs. The others are skipped, and the program continues after the last `catch` block.
+
+    Only one handler ever runs for one exception. If none fits, the exception leaves the method, as it does with a single handler that does not match.
+  intermediate: |
+    A handler fits when the thrown object is an instance of the handler's type, so a handler for a superclass also fits every subclass. `NumberFormatException` extends `IllegalArgumentException`, which extends `RuntimeException`: a handler for any of the three catches a `NumberFormatException`.
+
+    Combine that with "first match wins" and the ordering rule follows.
+
+    - **Subclass before superclass.** A handler for `RuntimeException` placed above one for `ArithmeticException` would take every `ArithmeticException` first. The lower handler could never run, and the compiler refuses it: `exception ArithmeticException has already been caught`.
+    - **The same type twice** is rejected for the same reason.
+    - **Unrelated types** — `ArithmeticException` and `NumberFormatException` are siblings, neither extends the other — may appear in any order. At most one of them can match a given exception.
+
+    So the working pattern is: specific handlers first, then, if you want one, a general handler at the bottom for whatever is left.
+
+    Each `catch` block has its own parameter, visible only inside that block, so every handler may call it `e`. An exception thrown *inside* a handler is not offered to the handlers below it; they guard the `try` block, not each other.
+  advanced: |
+    The choice depends on the **run-time class** of the thrown object, not on the declared type of any variable or expression. That is the difference from method overloading, which the compiler resolves from static types and by "most specific" fit. Handlers are never ranked; the JVM takes the first entry in the method's exception table that covers the failing instruction and whose type is assignable from the thrown class, and `javac` writes the entries in source order.
+
+    The ordering rule is in the language specification's section on exception checking: it is a compile-time error if a `catch` clause can catch a class that an earlier clause of the same `try` already catches, itself or through a superclass. The rule is purely about the declared handler types, so it applies to unchecked exceptions too.
+
+    A general handler at the bottom is a deliberate design decision, not a safety net to add by habit. `catch (RuntimeException e)` also receives `NullPointerException`, `ClassCastException` and every other symptom of a programming error in the block, and treats them like the failure you expected. It belongs at the outer edge of a unit of work — one request, one job, one record of a batch — where the right response to anything unexpected really is the same: report it with its stack trace and move on to the next unit.
+
+walkthrough:
+  title: "Testing the handlers top to bottom"
+  intro: "`compute` parses two entries of an array and divides them. Three calls fail in three different ways."
+  code: |
+    public class Main {
+        public static void main(String[] args) {
+            String[] parts = {"10", "0", "x"};
+            compute(parts, 0, 1);
+            compute(parts, 0, 2);
+            compute(parts, 0, 5);
+        }
+
+        static void compute(String[] parts, int a, int b) {
+            try {
+                int x = Integer.parseInt(parts[a]);
+                int y = Integer.parseInt(parts[b]);
+                System.out.println(x / y);
+            } catch (NumberFormatException e) {
+                System.out.println("not a number");
+            } catch (ArithmeticException e) {
+                System.out.println("cannot divide");
+            } catch (RuntimeException e) {
+                System.out.println("something else: " + e.getMessage());
+            }
+        }
+    }
+  steps:
+    - title: "One try block, three handlers"
+      body: "The `try` block on lines 11–13 is followed by three `catch` blocks. Two name specific exceptions; the third names `RuntimeException`, the superclass of both."
+      lines: [10, 14, 16, 18]
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-13", col: 0, row: 1, tone: blue, state: active }
+          - { id: thrown, label: "Thrown object", sub: "nothing yet", col: 1.25, row: 1 }
+          - { id: c1, label: "catch #1", sub: "NumberFormatException", col: 2.75, row: 0 }
+          - { id: c2, label: "catch #2", sub: "ArithmeticException", col: 2.75, row: 1 }
+          - { id: c3, label: "catch #3", sub: "RuntimeException", col: 2.75, row: 2 }
+          - { id: after, label: "After the try", sub: "compute returns", col: 4.25, row: 1 }
+        edges:
+          - { from: tryb, to: thrown }
+          - { from: thrown, to: c1 }
+          - { from: c1, to: c2 }
+          - { from: c2, to: c3 }
+          - { from: c1, to: after }
+          - { from: c2, to: after }
+          - { from: c3, to: after }
+    - title: "First call: division by zero"
+      body: "`compute(parts, 0, 1)` parses `\"10\"` and `\"0\"` successfully. Line 13 divides 10 by 0 and the JVM throws an `ArithmeticException`. The `try` block is over."
+      lines: [4, 13]
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-13", col: 0, row: 1, tone: rose, state: error }
+          - { id: thrown, label: "Thrown object", sub: "ArithmeticException", col: 1.25, row: 1, tone: rose, state: active }
+          - { id: c1, label: "catch #1", sub: "NumberFormatException", col: 2.75, row: 0 }
+          - { id: c2, label: "catch #2", sub: "ArithmeticException", col: 2.75, row: 1 }
+          - { id: c3, label: "catch #3", sub: "RuntimeException", col: 2.75, row: 2 }
+          - { id: after, label: "After the try", sub: "compute returns", col: 4.25, row: 1 }
+        edges:
+          - { from: tryb, to: thrown, state: flow }
+          - { from: thrown, to: c1 }
+          - { from: c1, to: c2 }
+          - { from: c2, to: c3 }
+          - { from: c1, to: after }
+          - { from: c2, to: after }
+          - { from: c3, to: after }
+    - title: "Handler 1 is tested first"
+      body: "The search always starts at the top. Is an `ArithmeticException` a `NumberFormatException`? No — the two classes are siblings. Handler 1 is passed over."
+      lines: [14]
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-13", col: 0, row: 1, tone: rose, state: done }
+          - { id: thrown, label: "Thrown object", sub: "ArithmeticException", col: 1.25, row: 1, tone: rose, state: active }
+          - { id: c1, label: "catch #1", sub: "NumberFormatException", col: 2.75, row: 0, tone: amber, state: active }
+          - { id: c2, label: "catch #2", sub: "ArithmeticException", col: 2.75, row: 1 }
+          - { id: c3, label: "catch #3", sub: "RuntimeException", col: 2.75, row: 2 }
+          - { id: after, label: "After the try", sub: "compute returns", col: 4.25, row: 1 }
+        edges:
+          - { from: tryb, to: thrown, state: done }
+          - { from: thrown, to: c1, label: "test", state: flow }
+          - { from: c1, to: c2 }
+          - { from: c2, to: c3 }
+          - { from: c1, to: after }
+          - { from: c2, to: after }
+          - { from: c3, to: after }
+    - title: "Handler 2 matches and runs"
+      body: "The next handler names `ArithmeticException` — a match. Its body runs, and then control leaves the whole `try` statement. Handler 3 would also fit, but it is never tested: the search stops at the first match."
+      lines: [16, 17]
+      output: "cannot divide"
+      callout: { kind: insight, text: "First match, not best match. The JVM never compares handlers with one another." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-13", col: 0, row: 1, tone: rose, state: done }
+          - { id: thrown, label: "Thrown object", sub: "ArithmeticException", col: 1.25, row: 1, tone: rose, state: done }
+          - { id: c1, label: "catch #1", sub: "NumberFormatException", col: 2.75, row: 0, state: dim }
+          - { id: c2, label: "catch #2", sub: "ArithmeticException", col: 2.75, row: 1, tone: green, state: active }
+          - { id: c3, label: "catch #3", sub: "RuntimeException", col: 2.75, row: 2, state: dim }
+          - { id: after, label: "After the try", sub: "compute returns", col: 4.25, row: 1 }
+        edges:
+          - { from: tryb, to: thrown, state: done }
+          - { from: thrown, to: c1, state: done }
+          - { from: c1, to: c2, label: "no match", state: done }
+          - { from: c2, to: c3 }
+          - { from: c1, to: after }
+          - { from: c2, to: after, state: flow }
+          - { from: c3, to: after }
+    - title: "Second call: handler 1 matches at once"
+      body: "`compute(parts, 0, 2)` fails on line 12: `\"x\"` is not a number. The first handler tested is the one for `NumberFormatException`, so it runs and the search ends there."
+      lines: [5, 12, 14, 15]
+      output: "cannot divide\nnot a number"
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-13", col: 0, row: 1, tone: rose, state: done }
+          - { id: thrown, label: "Thrown object", sub: "NumberFormatException", col: 1.25, row: 1, tone: rose, state: done }
+          - { id: c1, label: "catch #1", sub: "NumberFormatException", col: 2.75, row: 0, tone: green, state: active }
+          - { id: c2, label: "catch #2", sub: "ArithmeticException", col: 2.75, row: 1, state: dim }
+          - { id: c3, label: "catch #3", sub: "RuntimeException", col: 2.75, row: 2, state: dim }
+          - { id: after, label: "After the try", sub: "compute returns", col: 4.25, row: 1 }
+        edges:
+          - { from: tryb, to: thrown, state: done }
+          - { from: thrown, to: c1, label: "test", state: done }
+          - { from: c1, to: c2 }
+          - { from: c2, to: c3 }
+          - { from: c1, to: after, state: flow }
+          - { from: c2, to: after }
+          - { from: c3, to: after }
+    - title: "Third call: an index that does not exist"
+      body: "`compute(parts, 0, 5)` reads `parts[5]` on line 12, and the JVM throws an `ArrayIndexOutOfBoundsException`. It is neither a `NumberFormatException` nor an `ArithmeticException`, so handlers 1 and 2 are both passed over."
+      lines: [6, 12, 14, 16]
+      output: "cannot divide\nnot a number"
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-13", col: 0, row: 1, tone: rose, state: done }
+          - { id: thrown, label: "Thrown object", sub: "ArrayIndexOutOfBounds…", col: 1.25, row: 1, tone: rose, state: active }
+          - { id: c1, label: "catch #1", sub: "NumberFormatException", col: 2.75, row: 0, state: dim }
+          - { id: c2, label: "catch #2", sub: "ArithmeticException", col: 2.75, row: 1, tone: amber, state: active }
+          - { id: c3, label: "catch #3", sub: "RuntimeException", col: 2.75, row: 2 }
+          - { id: after, label: "After the try", sub: "compute returns", col: 4.25, row: 1 }
+        edges:
+          - { from: tryb, to: thrown, state: done }
+          - { from: thrown, to: c1, state: done }
+          - { from: c1, to: c2, label: "no match", state: flow }
+          - { from: c2, to: c3 }
+          - { from: c1, to: after }
+          - { from: c2, to: after }
+          - { from: c3, to: after }
+    - title: "The general handler takes what is left"
+      body: "`ArrayIndexOutOfBoundsException` is a subclass of `RuntimeException`, so handler 3 matches. A general handler at the bottom receives every exception the specific handlers above it let through."
+      lines: [18, 19]
+      output: "cannot divide\nnot a number\nsomething else: Index 5 out of bounds for length 3"
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-13", col: 0, row: 1, tone: rose, state: done }
+          - { id: thrown, label: "Thrown object", sub: "ArrayIndexOutOfBounds…", col: 1.25, row: 1, tone: rose, state: done }
+          - { id: c1, label: "catch #1", sub: "NumberFormatException", col: 2.75, row: 0, state: dim }
+          - { id: c2, label: "catch #2", sub: "ArithmeticException", col: 2.75, row: 1, state: dim }
+          - { id: c3, label: "catch #3", sub: "RuntimeException", col: 2.75, row: 2, tone: green, state: active }
+          - { id: after, label: "After the try", sub: "compute returns", col: 4.25, row: 1 }
+        edges:
+          - { from: tryb, to: thrown, state: done }
+          - { from: thrown, to: c1, state: done }
+          - { from: c1, to: c2, label: "no match", state: done }
+          - { from: c2, to: c3, label: "no match", state: done }
+          - { from: c1, to: after }
+          - { from: c2, to: after }
+          - { from: c3, to: after, state: flow }
+    - title: "Why the general handler cannot be first"
+      body: "Move the `RuntimeException` handler to the top and it matches every exception this `try` can meet. The two handlers below it could never run. The compiler does not allow dead handlers: it reports `exception NumberFormatException has already been caught`."
+      output: "cannot divide\nnot a number\nsomething else: Index 5 out of bounds for length 3"
+      callout: { kind: warn, text: "Subclass handlers first, superclass handlers last. The compiler enforces it." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: tryb, label: "try block", sub: "lines 11-13", col: 0, row: 1, tone: blue, state: done }
+          - { id: thrown, label: "Thrown object", sub: "any RuntimeException", col: 1.25, row: 1, tone: rose, state: done }
+          - { id: c3, label: "catch #1", sub: "RuntimeException", col: 2.75, row: 0, tone: amber, state: active }
+          - { id: c1, label: "catch #2", sub: "unreachable", col: 2.75, row: 1, tone: rose, state: error }
+          - { id: c2, label: "catch #3", sub: "unreachable", col: 2.75, row: 2, tone: rose, state: error }
+          - { id: after, label: "After the try", sub: "compute returns", col: 4.25, row: 1 }
+        edges:
+          - { from: tryb, to: thrown, state: done }
+          - { from: thrown, to: c3, label: "always matches", state: active }
+          - { from: c3, to: c1, state: error }
+          - { from: c1, to: c2, state: error }
+          - { from: c3, to: after, state: active }
+          - { from: c1, to: after }
+          - { from: c2, to: after }
+
+examples:
+  - title: "A different answer for each failure"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              evaluate("8 / 2");
+              evaluate("8 / 0");
+              evaluate("8 / x");
+              evaluate("8");
+          }
+
+          static void evaluate(String expression) {
+              String[] parts = expression.split(" ");
+              try {
+                  int left = Integer.parseInt(parts[0]);
+                  int right = Integer.parseInt(parts[2]);
+                  System.out.println(expression + " = " + left / right);
+              } catch (NumberFormatException e) {
+                  System.out.println(expression + " -> bad number");
+              } catch (ArithmeticException e) {
+                  System.out.println(expression + " -> " + e.getMessage());
+              } catch (ArrayIndexOutOfBoundsException e) {
+                  System.out.println(expression + " -> incomplete");
+              }
+          }
+      }
+    notes:
+      - { lines: "13", text: "Two different failures can start on this line: `parts[2]` may not exist, and if it does, its text may not be a number." }
+      - { lines: "15-21", text: "The three types are unrelated — none is a subclass of another — so these handlers could be written in any order." }
+      - { lines: "18", text: "Each handler has its own `e`. Here it is an `ArithmeticException`, whose message is `/ by zero`." }
+    output: |
+      8 / 2 = 4
+      8 / 0 -> / by zero
+      8 / x -> bad number
+      8 -> incomplete
+  - title: "Specific first, general last"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Object[] values = {"7", "seven", null, 3};
+              for (Object value : values) {
+                  try {
+                      String text = (String) value;
+                      System.out.println("Parsed " + Integer.parseInt(text.trim()));
+                  } catch (NumberFormatException e) {
+                      System.out.println("Bad number");
+                  } catch (RuntimeException e) {
+                      System.out.println("Other: " + e.getClass().getSimpleName());
+                  }
+              }
+          }
+      }
+    notes:
+      - { lines: "8", text: "`NumberFormatException` is a `RuntimeException`, but this handler is tested first, so `\"seven\"` is answered here." }
+      - { lines: "10", text: "Everything else lands here: `null.trim()` raises `NullPointerException`, and casting the `Integer` 3 to `String` raises `ClassCastException`." }
+      - { lines: "11", text: "`getClass()` returns the run-time class of the exception object, which is how one general handler can still say what it received." }
+    output: |
+      Parsed 7
+      Bad number
+      Other: NullPointerException
+      Other: ClassCastException
+  - title: "The wrong order does not compile"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  System.out.println(Integer.parseInt("12") / 0);
+              } catch (RuntimeException e) {
+                  System.out.println("general");
+              } catch (ArithmeticException e) {
+                  System.out.println("specific");
+              }
+          }
+      }
+    notes:
+      - { lines: "5", text: "This handler matches every unchecked exception the block can raise, including `ArithmeticException`." }
+      - { lines: "7", text: "`javac` stops here with `error: exception ArithmeticException has already been caught`. Swap the two handlers and the program compiles and prints `specific`." }
+
+useCases:
+  - "Input handling where each kind of mistake deserves its own message."
+  - "Retrying one kind of failure (a timeout) while giving up immediately on another (a rejected password)."
+  - "A unit-of-work boundary: specific handlers for the failures you expect, then one general handler that reports anything unexpected and moves on to the next item."
+
+mistakes:
+  - title: "Writing the general handler first"
+    detail: "`catch (RuntimeException e)` followed by `catch (NumberFormatException e)` is a compile error, because the second handler could never be reached."
+    fix: "Order the handlers from the most specific class to the most general. When in doubt, check which class extends which."
+  - title: "Adding a catch-all at the end just in case"
+    detail: "A final `catch (RuntimeException e)` or `catch (Exception e)` that prints a vague message also receives `NullPointerException` and other signs of a bug, and makes them look like an expected input problem."
+    fix: "Add a general handler only where the right response to any failure is truly the same, and make it report the exception's type and stack trace."
+  - title: "Expecting the best match instead of the first match"
+    detail: "Unlike overloaded methods, handlers are not ranked by how closely they fit. With `catch (IllegalArgumentException e)` above `catch (RuntimeException e)`, a `NumberFormatException` goes to the upper handler even if the lower one was the handler you had in mind for it."
+    fix: "Read the handlers the way the JVM does: from the top, stopping at the first type the exception is an instance of."
+  - title: "Copying the same body into several handlers"
+    detail: "Three `catch` blocks with identical statements must all be changed together, and sooner or later one is forgotten."
+    fix: "Handle unrelated types that need the same response in a single multi-catch block, covered in the next lesson."
+
+bestPractices:
+  - "List handlers from most specific to most general."
+  - "Give each handler a response that differs from the others; if two responses are identical, merge the handlers."
+  - "Catch only the types this code can actually respond to; let the rest propagate."
+  - "In a general handler, always record which exception arrived."
+  - "Keep the number of handlers small. A `try` with five handlers usually means the block is doing too much."
+
+comparison:
+  title: "Which orders compile"
+  columns: ["Handlers, top to bottom", "Compiles?", "Reason"]
+  rows:
+    - ["`NumberFormatException`, then `RuntimeException`", "Yes", "Subclass first; the superclass takes what is left"]
+    - ["`RuntimeException`, then `NumberFormatException`", "No", "The second handler can never be reached"]
+    - ["`ArithmeticException`, then `NumberFormatException`", "Yes", "Unrelated classes: either order works"]
+    - ["`ArithmeticException`, then `ArithmeticException`", "No", "The same type is already caught"]
+    - ["`Exception`, then `RuntimeException`", "No", "`RuntimeException` is a subclass of `Exception`"]
+
+interview:
+  - q: "How does the JVM choose among several catch blocks?"
+    a: "It tests them in source order against the run-time class of the thrown object and runs the first one whose type is the same class or a superclass. No other handler of that `try` runs, and afterwards execution continues after the whole `try` statement. If none matches, the exception propagates to the caller."
+  - q: "Why must a catch block for a subclass come before one for its superclass?"
+    a: "Because the first matching handler wins, a superclass handler placed first would catch every instance of the subclass as well, and the subclass handler would be unreachable. The compiler rejects that with `exception X has already been caught`."
+  - q: "Can two catch blocks run for one exception?"
+    a: "No. At most one handler of a `try` statement runs for a thrown exception. If that handler itself throws, the new exception is not offered to its sibling handlers; it leaves the `try` statement and propagates."
+  - q: "Does the order matter for unrelated exception types?"
+    a: "Not for correctness. If neither type is a subclass of the other, no exception can match both, so any order behaves the same. Order them for readability, usually by how likely or how important each failure is."
+
+exercise:
+  title: "One message per failure"
+  prompt: |
+    `divide` parses two cells of a table and divides them. At the moment every failure prints the same word, `error`.
+
+    Change the handlers so that each kind of failure prints its own line, exactly as in the expected output:
+
+    - a divisor of zero prints `division by zero`
+    - a cell that is not a number prints `bad number: ` followed by the exception's message
+    - a cell index that does not exist prints `no such cell`
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            String[] table = {"40", "0", "ten"};
+            divide(table, 0, 1);
+            divide(table, 0, 2);
+            divide(table, 0, 3);
+            divide(table, 0, 0);
+        }
+
+        static void divide(String[] table, int i, int j) {
+            try {
+                int result = Integer.parseInt(table[i]) / Integer.parseInt(table[j]);
+                System.out.println("result " + result);
+            } catch (RuntimeException e) {
+                System.out.println("error");
+            }
+        }
+    }
+  expectedOutput: |
+    division by zero
+    bad number: For input string: "ten"
+    no such cell
+    result 1
+  hints:
+    - "The three exception types are `ArithmeticException`, `NumberFormatException` and `ArrayIndexOutOfBoundsException`."
+    - "`e.getMessage()` returns the text that `parseInt` stored in the exception."
+    - "If you keep the `RuntimeException` handler, it has to stay below the specific ones."
+
+checkpoint:
+  - type: mcq
+    prompt: "A `try` has two handlers in this order: `catch (ArithmeticException e)` and `catch (RuntimeException e)`. The block throws a `NumberFormatException`. What happens?"
+    options:
+      - "The first handler runs, because it is first"
+      - "The second handler runs"
+      - "Neither runs; the exception propagates"
+      - "Both run, one after the other"
+    answer: 1
+    explain: "A `NumberFormatException` is not an `ArithmeticException`, so the first handler is passed over. It is a `RuntimeException`, so the second handler matches. Being first matters only among handlers that match."
+  - type: mcq
+    prompt: "Which sequence of handlers is rejected by the compiler?"
+    options:
+      - "`NumberFormatException`, then `ArithmeticException`"
+      - "`ArithmeticException`, then `RuntimeException`"
+      - "`IllegalArgumentException`, then `NumberFormatException`"
+      - "`ArrayIndexOutOfBoundsException`, then `RuntimeException`"
+    answer: 2
+    explain: "`NumberFormatException` is a subclass of `IllegalArgumentException`, so the first handler already catches it and the second is unreachable. In the other sequences the earlier type is either unrelated to the later one or a subclass of it."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int[] numbers = {1, 2, 3};
+              try {
+                  System.out.print(numbers[3] / 0);
+              } catch (ArithmeticException e) {
+                  System.out.print("A");
+              } catch (ArrayIndexOutOfBoundsException e) {
+                  System.out.print("B");
+              } catch (RuntimeException e) {
+                  System.out.print("C");
+              }
+              System.out.println("D");
+          }
+      }
+    options:
+      - "AD"
+      - "BD"
+      - "BCD"
+      - "CD"
+    answer: 1
+    explain: "`numbers[3]` is evaluated before the division, and index 3 does not exist, so the exception is `ArrayIndexOutOfBoundsException`; the division never happens. The second handler is the first that matches and prints `B`. Only one handler runs, so `C` is not printed, and the program continues with `D`."
+  - type: mcq
+    prompt: "The first `catch` block of a `try` is running and its own code throws a `NullPointerException`. The same `try` has a later `catch (RuntimeException e)`. Does that later handler catch it?"
+    options:
+      - "Yes, because `NullPointerException` is a `RuntimeException`"
+      - "Yes, but only if it is the last handler"
+      - "No: handlers guard the `try` block, not one another"
+      - "No, because `NullPointerException` cannot be caught"
+    answer: 2
+    explain: "The handlers of a `try` statement apply only to exceptions thrown from its `try` block. An exception raised inside a handler leaves the whole statement and propagates outwards, where an enclosing `try` or the caller may catch it."
+
+related: [try-catch, multi-catch, throwable-hierarchy, finally-block]
+references:
+  - { label: "JLS §14.20.1 — Execution of try-catch", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-14.html#jls-14.20.1" }
+  - { label: "JLS §11.2.3 — Exception checking", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-11.html#jls-11.2.3" }
+  - { label: "Catching and handling exceptions — dev.java", url: "https://dev.java/learn/exceptions/catching-handling/" }

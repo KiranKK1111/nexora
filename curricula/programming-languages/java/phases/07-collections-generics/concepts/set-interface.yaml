@@ -1,0 +1,281 @@
+id: set-interface
+title: "The Set interface"
+summary: "A set holds each element at most once. It adds no methods to Collection — only a stricter promise — and `add` tells you through its return value whether the element was new. Use sets for membership tests and for union, intersection and difference."
+classification: core
+difficulty: beginner
+minutes: 15
+status: guide
+objectives:
+  - "Use the boolean result of `add` to detect a duplicate."
+  - "Compute union, intersection and difference with `addAll`, `retainAll` and `removeAll`."
+  - "Explain that “duplicate” is decided by `equals` (or by the comparator in a sorted set)."
+  - "Explain why changing an element after it was added can break a set."
+prerequisites:
+  - collection-interface
+covers:
+  - r07.set
+  - n15.set-interface
+
+why: |
+  Many questions are about membership, not position: has this user already voted, is this word on the blocked list, which tags appear in both articles. A list can answer them, but only by walking through its elements, and it will happily store the same value twice unless you check first.
+
+  A `Set` makes "each element at most once" a rule of the collection itself. You add without checking, the set refuses the duplicate, and it tells you that it did. The implementations are also built so that "is it in here?" is fast.
+
+analogy: |
+  A guest list at a door. The doorman does not care in which order people arrived and does not write a name twice: a second "Asha" is simply told "you are already on the list". What the list is good at is one question — is this person on it?
+
+  The list is the set, a name is an element, and the doorman's answer is the `boolean` that `add` returns.
+
+explain:
+  beginner: |
+    A `Set` is a collection with no duplicates. You already know its methods from `Collection`: `add`, `remove`, `contains`, `size`, `isEmpty`, and a for-each loop to visit the elements.
+
+    - `add(x)` returns `true` when `x` was added and `false` when an equal element was already there. Nothing is thrown and nothing changes in the second case.
+    - `contains(x)` answers the membership question.
+    - A set has no positions. There is no `get(0)`; you ask whether something is in the set, or you loop over all of it.
+
+    `Set` is an interface, so you create one of its implementations: `HashSet` (fastest, no particular order), `LinkedHashSet` (remembers the order of insertion) or `TreeSet` (keeps the elements sorted).
+  intermediate: |
+    `Set` declares no operations of its own beyond those of `Collection`. What changes is the **contract**: `add` and `addAll` must not create duplicates, and `equals` on two sets compares their contents and ignores order.
+
+    The bulk methods give you set algebra. Each one changes the set it is called on and returns `true` if that set changed:
+
+    - `a.addAll(b)` — **union**: everything in `a` or `b`.
+    - `a.retainAll(b)` — **intersection**: only what is in both.
+    - `a.removeAll(b)` — **difference**: what is in `a` but not in `b`.
+    - `a.containsAll(b)` — **subset test**: is every element of `b` in `a`?
+
+    Because they modify `a`, copy first when you want to keep the original: `new HashSet<>(a)`.
+
+    What counts as a duplicate depends on the implementation. `HashSet` and `LinkedHashSet` ask `equals` (after using `hashCode` to find the right bucket). `TreeSet` asks `compareTo` or its comparator: two elements that compare as 0 are the same element to it. In neither case is it "the same object in memory".
+
+    The interface itself promises nothing about iteration order. Whether there is an order, and which, is a property of the class you chose.
+  advanced: |
+    A set finds an element by a property computed from it — its hash code, or its place in the sort order. If that property changes while the element is in the set, the element is still stored where the *old* value put it. `contains` looks in the new place and reports `false`, `remove` cannot delete it, and an equal element can be added a second time. The `Set` documentation calls the behaviour unspecified. Keep elements immutable, or at least never change the fields that `equals`, `hashCode` or `compareTo` read.
+
+    `Set.equals` is defined across implementations: a `HashSet` and a `TreeSet` holding the same elements are equal, and `hashCode` is the sum of the elements' hash codes, so it does not depend on order either. A `Set` is never equal to a `List`, even with identical contents.
+
+    Null handling differs: `HashSet` and `LinkedHashSet` accept one `null`, `TreeSet` with natural ordering and the `Set.of` factories reject it. Since Java 9 the interface has the static factories `Set.of(...)`, and since Java 10 `Set.copyOf(...)`, which create unmodifiable sets; `Set.of` throws `IllegalArgumentException` when given duplicate arguments.
+
+    The standard sets are thin layers over maps — `HashSet` over `HashMap`, `TreeSet` over `TreeMap` — which is why their costs and requirements are exactly those of the map of the same family.
+
+examples:
+  - title: "add reports whether the element was new"
+    runnable: true
+    code: |
+      import java.util.HashSet;
+      import java.util.Set;
+
+      public class Main {
+          public static void main(String[] args) {
+              Set<String> voters = new HashSet<>();
+              System.out.println(voters.add("asha"));
+              System.out.println(voters.add("ben"));
+              System.out.println(voters.add("asha"));
+              System.out.println(voters.size());
+              System.out.println(voters.contains("ben"));
+              System.out.println(voters.remove("chen"));
+          }
+      }
+    notes:
+      - { lines: "9", text: "An equal string is already in the set, so `add` returns `false` and the set is left exactly as it was." }
+      - { lines: "10", text: "Three calls to `add`, two elements." }
+      - { lines: "12", text: "`remove` also reports what happened: `false` means there was nothing to remove." }
+    output: |
+      true
+      true
+      false
+      2
+      true
+      false
+  - title: "Union, intersection and difference"
+    runnable: true
+    code: |
+      import java.util.List;
+      import java.util.Set;
+      import java.util.TreeSet;
+
+      public class Main {
+          public static void main(String[] args) {
+              Set<Integer> a = new TreeSet<>(List.of(1, 2, 3, 4));
+              Set<Integer> b = new TreeSet<>(List.of(3, 4, 5));
+
+              Set<Integer> union = new TreeSet<>(a);
+              union.addAll(b);
+              Set<Integer> both = new TreeSet<>(a);
+              both.retainAll(b);
+              Set<Integer> onlyA = new TreeSet<>(a);
+              onlyA.removeAll(b);
+
+              System.out.println(union);
+              System.out.println(both);
+              System.out.println(onlyA);
+              System.out.println(a.containsAll(both));
+          }
+      }
+    notes:
+      - { lines: "7-8", text: "A `TreeSet` keeps its elements sorted, so the printed order is the same on every run. A `HashSet` would hold the same elements in an unspecified order." }
+      - { lines: "10-11", text: "Copy `a` first, then change the copy. `addAll` on `a` itself would destroy the original." }
+      - { lines: "20", text: "An intersection is always a subset of both inputs." }
+    output: |
+      [1, 2, 3, 4, 5]
+      [3, 4]
+      [1, 2]
+      true
+  - title: "An element that changes while it is in the set"
+    runnable: true
+    code: |
+      import java.util.ArrayList;
+      import java.util.HashSet;
+      import java.util.List;
+      import java.util.Set;
+
+      public class Main {
+          public static void main(String[] args) {
+              Set<List<String>> teams = new HashSet<>();
+              List<String> team = new ArrayList<>(List.of("Asha"));
+              teams.add(team);
+              System.out.println(teams.contains(team));
+
+              team.add("Ben");
+              System.out.println(teams.contains(team));
+              System.out.println(teams.size());
+          }
+      }
+    notes:
+      - { lines: "10", text: "The set files the list under the hash code it has right now." }
+      - { lines: "13", text: "Adding to the list changes its hash code. The set still has it filed under the old one." }
+      - { lines: "14", text: "The very object that is in the set can no longer be found in it." }
+      - { lines: "15", text: "It is still there and still counted. It is only unreachable by lookup." }
+    output: |
+      true
+      false
+      1
+
+useCases:
+  - "Remembering what has been seen: visited URLs, processed message ids, users who already voted."
+  - "Membership tests against a fixed group: allowed roles, blocked words, supported file extensions."
+  - "Comparing two groups: permissions a user lacks, tags two posts share, files present in one folder but not the other."
+  - "Removing duplicates from a list before further processing."
+
+mistakes:
+  - title: "Checking contains before every add"
+    detail: "`if (!set.contains(x)) set.add(x);` does the lookup twice and says nothing that `add` does not already say."
+    fix: "Call `add` and use its result: `if (set.add(x)) { /* first time */ }`."
+  - title: "Expecting a particular order"
+    detail: "The `Set` interface does not define an iteration order. Code that happens to work with one implementation, or with small inputs, prints differently with another."
+    fix: "Choose the class for the order you need: `LinkedHashSet` for insertion order, `TreeSet` for sorted order."
+  - title: "Using the bulk methods on a set you still need"
+    detail: "`a.retainAll(b)` does not return a new set; it removes elements from `a`. The original contents of `a` are gone."
+    fix: "Work on a copy: `Set<T> result = new HashSet<>(a); result.retainAll(b);`."
+  - title: "Storing objects without equals and hashCode"
+    detail: "A class that inherits `equals` and `hashCode` from `Object` is only equal to itself, so two objects with the same field values are both accepted by a `HashSet`."
+    fix: "Use a record, or override `equals` and `hashCode` together."
+  - title: "Changing an element that is in a set"
+    detail: "The element stays stored under its old hash code or its old sort position. Lookups miss it and it can no longer be removed."
+    fix: "Use immutable elements. If a value has to change, remove it, change it and add it again."
+
+bestPractices:
+  - "Declare variables and parameters as `Set<T>`; name the implementation only where you create it."
+  - "Use the return value of `add` instead of a separate `contains` check."
+  - "Copy before `addAll`, `retainAll` or `removeAll` when the original set must survive."
+  - "Keep set elements immutable: strings, wrapper types, enums and records are safe choices."
+  - "Use `Set.of(...)` for a small fixed set that never changes."
+
+comparison:
+  title: "List and Set"
+  columns: ["Aspect", "List", "Set"]
+  rows:
+    - ["Duplicates", "Allowed", "Never stored; `add` returns false"]
+    - ["Positions", "Every element has an index", "No index; no `get(i)`"]
+    - ["Order", "Always insertion order", "Depends on the implementation"]
+    - ["contains", "Walks the elements: O(n)", "O(1) for hash sets, O(log n) for TreeSet"]
+    - ["equals", "Same elements in the same order", "Same elements, order ignored"]
+
+interview:
+  - q: "What does Set add to Collection?"
+    a: "No new operations — it inherits every method from `Collection`. It adds a stricter contract: no two elements may be equal, `add` returns `false` instead of storing a duplicate, and `equals`/`hashCode` are defined by content regardless of order. The only extra members are the static factories `Set.of` and `Set.copyOf`."
+  - q: "How does a set decide that two elements are duplicates?"
+    a: "`HashSet` and `LinkedHashSet` use `hashCode` to find the bucket and `equals` to compare. `TreeSet` uses `compareTo` or its comparator and treats a result of 0 as the same element. Object identity is not the test in either case."
+  - q: "How do you compute the intersection of two sets without losing either of them?"
+    a: "Copy one and call `retainAll` with the other: `Set<T> both = new HashSet<>(a); both.retainAll(b);`. `retainAll` modifies the set it is called on, which is why the copy is needed."
+  - q: "What happens if you modify an object after adding it to a HashSet?"
+    a: "If the change alters its hash code, the object stays in the bucket chosen from the old hash. `contains` and `remove` look in a different bucket and fail, and an equal object can be added again. The behaviour is unspecified, so elements should be immutable in the fields used by `equals` and `hashCode`."
+
+exercise:
+  title: "Find the repeated names"
+  prompt: |
+    The array holds names in the order people signed up; some signed up twice. Fill `duplicates` with every name that appears more than once, in the order the repeat is found, and leave `seen` holding each distinct name.
+
+    Use the value that `add` returns. Do not call `contains`.
+  starter: |
+    import java.util.ArrayList;
+    import java.util.HashSet;
+    import java.util.List;
+    import java.util.Set;
+
+    public class Main {
+        public static void main(String[] args) {
+            String[] signups = {"Ravi", "Lena", "Omar", "Ravi", "Mia", "Lena"};
+            Set<String> seen = new HashSet<>();
+            List<String> duplicates = new ArrayList<>();
+
+            // Add each name to seen; when add reports a repeat, record the name.
+
+            System.out.println("Duplicates: " + duplicates);
+            System.out.println("Distinct: " + seen.size());
+        }
+    }
+  expectedOutput: |
+    Duplicates: [Ravi, Lena]
+    Distinct: 4
+  hints:
+    - "`seen.add(name)` returns `false` when the name is already in the set."
+    - "Loop over the array with a for-each loop and add to `duplicates` inside an `if`."
+
+checkpoint:
+  - type: mcq
+    prompt: "A set already contains `\"red\"`. What does `set.add(\"red\")` do?"
+    options:
+      - "Throws `IllegalArgumentException`"
+      - "Returns `false` and leaves the set unchanged"
+      - "Replaces the old element and returns `true`"
+      - "Stores a second copy"
+    answer: 1
+    explain: "A duplicate is not an error. `add` reports through its return value that nothing was added. `IllegalArgumentException` for duplicates belongs to the `Set.of(...)` factory, not to `add`."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.HashSet;
+      import java.util.List;
+      import java.util.Set;
+
+      public class Main {
+          public static void main(String[] args) {
+              Set<Integer> a = new HashSet<>(List.of(1, 2, 3));
+              boolean changed = a.addAll(List.of(2, 3));
+              a.removeAll(List.of(3, 4));
+              System.out.println(changed + " " + a.size());
+          }
+      }
+    options:
+      - "true 5"
+      - "true 2"
+      - "false 2"
+      - "false 3"
+    answer: 2
+    explain: "2 and 3 are already present, so `addAll` adds nothing and returns `false`. `removeAll` then removes 3 (4 was never there), leaving 1 and 2."
+  - type: mcq
+    prompt: "Which statement about `Set` is true?"
+    options:
+      - "Every set keeps its elements in insertion order"
+      - "Two sets are equal only if they are of the same class"
+      - "A `HashSet` and a `TreeSet` with the same elements are equal"
+      - "A set can be read by index with `get`"
+    answer: 2
+    explain: "`Set.equals` compares contents: same size and every element of one contained in the other, whatever the implementation or order. Order is a property of the chosen class, and sets have no index."
+
+related: [hashset, linkedhashset, treeset, equals-and-hashcode, unmodifiable-collections]
+references:
+  - { label: "Set — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Set.html" }
+  - { label: "The Collections Framework — dev.java", url: "https://dev.java/learn/api/collections-framework/" }

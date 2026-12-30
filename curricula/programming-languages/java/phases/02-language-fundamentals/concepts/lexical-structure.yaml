@@ -1,0 +1,419 @@
+id: lexical-structure
+title: "Lexical structure: how the compiler reads your code"
+summary: "Watch one line of Java being cut into tokens — keywords, identifiers, literals, operators and separators — and see why spaces, line breaks and comments never reach the rest of the compiler."
+classification: core
+difficulty: beginner
+minutes: 15
+status: interactive
+objectives:
+  - "Name the five kinds of token and classify every token in a line of code."
+  - "Explain what happens to whitespace and comments, and where a space is actually required."
+  - "Predict which layout changes are harmless and which change the meaning of a program."
+  - "Read common compiler messages such as `';' expected` and `cannot find symbol` as token-level problems."
+prerequisites: []
+covers:
+  - r02.java-lexical-structure
+  - n01.introduction
+
+why: |
+  You see a program as lines, indentation and words. The compiler sees none of that. Its first job is to cut the stream of characters in your file into small meaningful pieces called **tokens**, and everything it does afterwards — checking grammar, checking types, producing bytecode — works on tokens, not on characters.
+
+  Knowing where one token ends and the next begins explains a surprising number of everyday puzzles: why `Int` is not `int`, why a missing semicolon is reported on the *next* line, why you may break a long statement across three lines but not a string, and why an entire program squeezed onto one line still compiles. The rest of this phase — identifiers, keywords, literals, operators — is a closer look at each kind of token, so this lesson is the map.
+
+analogy: |
+  When you read the sentence "The cat sat." you do not read letters. Your eyes group the letters into words and a full stop, skip over the spaces, and only then do you work out what the sentence means.
+
+  The compiler reads the same way. Characters are the letters, tokens are the words and punctuation, whitespace is the gap between words, and a comment is a note pencilled in the margin: useful to the human reader, ignored when the sentence is understood.
+
+explain:
+  beginner: |
+    A Java source file is plain text. Before the compiler can understand it, it splits the text into **tokens** — the smallest pieces that mean something. There are five kinds.
+
+    - **Keywords** are words Java has reserved for itself, such as `int`, `class`, `public` and `if`.
+    - **Identifiers** are names you (or a library author) chose: `age`, `Main`, `println`.
+    - **Literals** are values written directly in the code: `30`, `3.5`, `"Hello"`, `true`.
+    - **Operators** are symbols that compute or assign: `=`, `+`, `*`, `<`.
+    - **Separators** are punctuation that gives the code its structure: `;` ends a statement, `{ }` group statements, `( )` surround arguments, `,` separates items and `.` reaches inside something.
+
+    Spaces, tabs and line breaks are called **whitespace**. Their only job is to keep tokens apart. Once the tokens are cut, whitespace is thrown away — and so are comments.
+
+    Two consequences matter from your first program onwards. Java is **case sensitive**: `Main`, `main` and `MAIN` are three different names, and `Int` is not the keyword `int`. And because line breaks are only whitespace, a statement ends at its **semicolon**, not at the end of the line.
+  intermediate: |
+    **Where whitespace is required.** Only where two tokens would otherwise run together into one. `int age` needs the space, because `intage` is a single identifier. `age = age + 1` does not need any: `age=age+1` produces exactly the same six tokens. Everywhere else, spaces and line breaks are for the reader.
+
+    **Free-form layout.** Because of that, one statement may be spread over several lines, and several statements may share a line. The compiler is equally happy with both; people are not, which is why teams use a formatter.
+
+    **The one thing a line break may not split** is a token. A name, a number and an ordinary string literal must each sit on one line. Breaking a string in the middle gives `unclosed string literal`; join two strings with `+`, or use a text block (`"""`, since Java 15) when the text really has several lines.
+
+    **Comments** are removed like whitespace: `//` to the end of the line, `/* ... */` across lines, and `/** ... */` for documentation (Phase 01 covers how to use them well).
+
+    **Separators.** The complete set is `( ) { } [ ] ; , . ... @ ::`. Braces and parentheses must balance; one missing `}` produces `reached end of file while parsing`, usually reported at the last line of the file rather than where the brace belongs.
+
+    **Reading error positions.** The compiler notices a missing token only when it meets the next one. Leave out a semicolon and the message `';' expected` points at the end of the unfinished statement, but a missing brace or parenthesis is often reported several lines later. Look at the reported line *and* the one before it.
+  advanced: |
+    The Java Language Specification describes three translation steps, applied in order.
+
+    - **Unicode escapes first.** Every `\uXXXX` in the file is replaced by the character it names, before anything else looks at the text. Escapes are therefore legal anywhere, not only in strings: `int \u0061ge = 30;` declares a variable called `age`.
+    - **Then lines.** The stream is divided at line terminators (CR, LF or CR LF).
+    - **Then tokens.** Whitespace and comments are discarded and the remaining characters are grouped into tokens.
+
+    The first step causes a classic trap. `\u000a` is the line-feed character, so it becomes a real line break *before* comments and literals are recognised. A `//` comment containing `\u000a` ends at that point and the rest of the line is compiled as code; `char c = '\u000a';` does not compile, because the literal now has a line break inside it. Use the escape sequence `'\n'` instead: escape sequences such as `\n` and `\t` are handled later, inside literals only.
+
+    **Longest match.** At each position the tokenizer takes the longest sequence of characters that forms a token, even if a shorter one would let the rest of the line make sense. `a+++b` is read as `a ++ + b`. `a+++++b` is read as `a ++ ++ + b`, which does not compile, although `a++ + ++b` would. The one deliberate exception is in generic types: in `List<List<String>>` the closing `>>` is treated as two `>` tokens rather than as the shift operator.
+
+    **Encoding.** `javac` has to turn the bytes of the file into characters before any of this happens. Since JDK 18 the default charset is UTF-8 on every platform (JEP 400), and that is what `javac` assumes when no `-encoding` option is given. Identifiers may contain letters from any script — `double π = 3.14159;` is legal — but a file saved in one encoding and compiled as another produces `unmappable character` warnings or silently wrong string contents, which is why projects fix the encoding in the build configuration.
+
+    Some words are tokens with a meaning that depends on position: `var`, `record`, `yield` and the other **contextual keywords** are ordinary identifiers to the tokenizer and become keywords only where the grammar expects them. The next lesson covers them.
+
+walkthrough:
+  title: "Cutting a line into tokens"
+  intro: "The symbol ␣ stands for a space character. The top row is what you typed; the bottom row is what the compiler keeps."
+  code: |
+    int age = 30; // years
+    age=age+1;
+  steps:
+    - title: "A line is only characters"
+      body: "To the compiler, line 1 starts as 22 characters in a row. Nothing says yet where a word begins or ends, or which characters matter."
+      lines: [1]
+      metrics:
+        - { label: "characters", value: "22" }
+        - { label: "tokens", value: "0" }
+      scene:
+        kind: cells
+        rows:
+          - label: "characters"
+            indices: false
+            cells: ["i", "n", "t", "␣", "a", "g", "e", "␣", "=", "␣", "3", "0", ";", "␣", "/", "/", "␣", "y", "e", "a", "r", "s"]
+          - label: "tokens"
+            indices: false
+            cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "The comment is thrown away"
+      body: "`//` starts a comment that runs to the end of the line. The compiler skips all of it. A comment can say anything, because it never becomes a token."
+      lines: [1]
+      scene:
+        kind: cells
+        rows:
+          - label: "characters"
+            indices: false
+            cells: ["i", "n", "t", "␣", "a", "g", "e", "␣", "=", "␣", "3", "0", ";", "␣", { v: "/", state: removed }, { v: "/", state: removed }, { v: "␣", state: removed }, { v: "y", state: removed }, { v: "e", state: removed }, { v: "a", state: removed }, { v: "r", state: removed }, { v: "s", state: removed }]
+            caption: "comment: ignored"
+          - label: "tokens"
+            indices: false
+            cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "Spaces only keep tokens apart"
+      body: "The four spaces mark where one token stops and the next may start. They carry no meaning of their own, so they are dropped as well. One space or ten, a space or a line break — the result is the same."
+      lines: [1]
+      scene:
+        kind: cells
+        rows:
+          - label: "characters"
+            indices: false
+            cells: ["i", "n", "t", { v: "␣", state: removed }, "a", "g", "e", { v: "␣", state: removed }, "=", { v: "␣", state: removed }, "3", "0", ";", { v: "␣", state: removed }, { v: "/", state: dim }, { v: "/", state: dim }, { v: "␣", state: dim }, { v: "y", state: dim }, { v: "e", state: dim }, { v: "a", state: dim }, { v: "r", state: dim }, { v: "s", state: dim }]
+            caption: "whitespace: separates, then disappears"
+          - label: "tokens"
+            indices: false
+            cells: [{ v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "First token: the keyword int"
+      body: "Reading from the left, the letters `i`, `n`, `t` belong together and the space ends them. `int` is on Java's list of reserved words, so this token is a **keyword**."
+      lines: [1]
+      metrics:
+        - { label: "tokens", value: "1" }
+      scene:
+        kind: cells
+        rows:
+          - label: "characters"
+            indices: false
+            cells: [{ v: "i", state: active }, { v: "n", state: active }, { v: "t", state: active }, { v: "␣", state: dim }, "a", "g", "e", { v: "␣", state: dim }, "=", { v: "␣", state: dim }, "3", "0", ";", { v: "␣", state: dim }, { v: "/", state: dim }, { v: "/", state: dim }, { v: "␣", state: dim }, { v: "y", state: dim }, { v: "e", state: dim }, { v: "a", state: dim }, { v: "r", state: dim }, { v: "s", state: dim }]
+            pointers: [{ at: 0, label: "reading" }]
+          - label: "tokens"
+            indices: false
+            cells: [{ v: "int", sub: "keyword", state: new }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "A name you chose: age"
+      body: "`age` is built from letters too, but it is not a reserved word. That makes it an **identifier**: a name chosen by the programmer. `Age` or `AGE` would be different identifiers, because case matters."
+      lines: [1]
+      metrics:
+        - { label: "tokens", value: "2" }
+      scene:
+        kind: cells
+        rows:
+          - label: "characters"
+            indices: false
+            cells: [{ v: "i", state: dim }, { v: "n", state: dim }, { v: "t", state: dim }, { v: "␣", state: dim }, { v: "a", state: active }, { v: "g", state: active }, { v: "e", state: active }, { v: "␣", state: dim }, "=", { v: "␣", state: dim }, "3", "0", ";", { v: "␣", state: dim }, { v: "/", state: dim }, { v: "/", state: dim }, { v: "␣", state: dim }, { v: "y", state: dim }, { v: "e", state: dim }, { v: "a", state: dim }, { v: "r", state: dim }, { v: "s", state: dim }]
+            pointers: [{ at: 4, label: "reading" }]
+          - label: "tokens"
+            indices: false
+            cells: [{ v: "int", sub: "keyword" }, { v: "age", sub: "identifier", state: new }, { v: "", state: empty }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "An operator: ="
+      body: "`=` is an **operator**: a symbol that does something with the values around it. This one stores the value on its right in the variable on its left."
+      lines: [1]
+      metrics:
+        - { label: "tokens", value: "3" }
+      scene:
+        kind: cells
+        rows:
+          - label: "characters"
+            indices: false
+            cells: [{ v: "i", state: dim }, { v: "n", state: dim }, { v: "t", state: dim }, { v: "␣", state: dim }, { v: "a", state: dim }, { v: "g", state: dim }, { v: "e", state: dim }, { v: "␣", state: dim }, { v: "=", state: active }, { v: "␣", state: dim }, "3", "0", ";", { v: "␣", state: dim }, { v: "/", state: dim }, { v: "/", state: dim }, { v: "␣", state: dim }, { v: "y", state: dim }, { v: "e", state: dim }, { v: "a", state: dim }, { v: "r", state: dim }, { v: "s", state: dim }]
+            pointers: [{ at: 8, label: "reading" }]
+          - label: "tokens"
+            indices: false
+            cells: [{ v: "int", sub: "keyword" }, { v: "age", sub: "identifier" }, { v: "=", sub: "operator", state: new }, { v: "", state: empty }, { v: "", state: empty }]
+    - title: "A value written out: 30"
+      body: "The digits `3` and `0` form one token, the number thirty. A value written directly in the source is a **literal**. The tokenizer keeps taking digits for as long as they continue the number."
+      lines: [1]
+      metrics:
+        - { label: "tokens", value: "4" }
+      scene:
+        kind: cells
+        rows:
+          - label: "characters"
+            indices: false
+            cells: [{ v: "i", state: dim }, { v: "n", state: dim }, { v: "t", state: dim }, { v: "␣", state: dim }, { v: "a", state: dim }, { v: "g", state: dim }, { v: "e", state: dim }, { v: "␣", state: dim }, { v: "=", state: dim }, { v: "␣", state: dim }, { v: "3", state: active }, { v: "0", state: active }, ";", { v: "␣", state: dim }, { v: "/", state: dim }, { v: "/", state: dim }, { v: "␣", state: dim }, { v: "y", state: dim }, { v: "e", state: dim }, { v: "a", state: dim }, { v: "r", state: dim }, { v: "s", state: dim }]
+            pointers: [{ at: 10, label: "reading" }]
+          - label: "tokens"
+            indices: false
+            cells: [{ v: "int", sub: "keyword" }, { v: "age", sub: "identifier" }, { v: "=", sub: "operator" }, { v: "30", sub: "literal", state: new }, { v: "", state: empty }]
+    - title: "The separator that ends it: ;"
+      body: "The semicolon is a **separator**. It tells the compiler that the statement is complete. No space was needed between `30` and `;` — a digit and a semicolon cannot be part of the same token, so the boundary is obvious."
+      lines: [1]
+      metrics:
+        - { label: "tokens", value: "5" }
+      scene:
+        kind: cells
+        rows:
+          - label: "characters"
+            indices: false
+            cells: [{ v: "i", state: dim }, { v: "n", state: dim }, { v: "t", state: dim }, { v: "␣", state: dim }, { v: "a", state: dim }, { v: "g", state: dim }, { v: "e", state: dim }, { v: "␣", state: dim }, { v: "=", state: dim }, { v: "␣", state: dim }, { v: "3", state: dim }, { v: "0", state: dim }, { v: ";", state: active }, { v: "␣", state: dim }, { v: "/", state: dim }, { v: "/", state: dim }, { v: "␣", state: dim }, { v: "y", state: dim }, { v: "e", state: dim }, { v: "a", state: dim }, { v: "r", state: dim }, { v: "s", state: dim }]
+            pointers: [{ at: 12, label: "reading" }]
+          - label: "tokens"
+            indices: false
+            cells: [{ v: "int", sub: "keyword" }, { v: "age", sub: "identifier" }, { v: "=", sub: "operator" }, { v: "30", sub: "literal" }, { v: ";", sub: "separator", state: new }]
+    - title: "Five tokens are all that is left"
+      body: "Twenty-two characters became five tokens. Every later stage of the compiler works on this short list. Your indentation, spacing and comments are gone."
+      lines: [1]
+      callout: { kind: insight, text: "Layout is for people. The compiler only ever sees the sequence of tokens." }
+      metrics:
+        - { label: "characters", value: "22" }
+        - { label: "tokens", value: "5", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "characters"
+            indices: false
+            dim: true
+            cells: [{ v: "i", state: dim }, { v: "n", state: dim }, { v: "t", state: dim }, { v: "␣", state: dim }, { v: "a", state: dim }, { v: "g", state: dim }, { v: "e", state: dim }, { v: "␣", state: dim }, { v: "=", state: dim }, { v: "␣", state: dim }, { v: "3", state: dim }, { v: "0", state: dim }, { v: ";", state: dim }, { v: "␣", state: dim }, { v: "/", state: dim }, { v: "/", state: dim }, { v: "␣", state: dim }, { v: "y", state: dim }, { v: "e", state: dim }, { v: "a", state: dim }, { v: "r", state: dim }, { v: "s", state: dim }]
+          - label: "tokens"
+            indices: false
+            cells: [{ v: "int", sub: "keyword", state: found }, { v: "age", sub: "identifier", state: found }, { v: "=", sub: "operator", state: found }, { v: "30", sub: "literal", state: found }, { v: ";", sub: "separator", state: found }]
+    - title: "No spaces at all still works"
+      body: "Line 2 has no whitespace, yet it splits cleanly into six tokens: a letter cannot continue `=`, and `+` cannot continue a name. `age = age + 1;` would give exactly the same six tokens."
+      lines: [2]
+      metrics:
+        - { label: "characters", value: "10" }
+        - { label: "tokens", value: "6", tone: green }
+      scene:
+        kind: cells
+        rows:
+          - label: "characters"
+            indices: false
+            cells: ["a", "g", "e", "=", "a", "g", "e", "+", "1", ";"]
+          - label: "tokens"
+            indices: false
+            cells: [{ v: "age", sub: "identifier", state: new }, { v: "=", sub: "operator", state: new }, { v: "age", sub: "identifier", state: new }, { v: "+", sub: "operator", state: new }, { v: "1", sub: "literal", state: new }, { v: ";", sub: "separator", state: new }]
+    - title: "Where a space is required"
+      body: "Remove the space from `int age` and the tokenizer keeps taking letters for as long as it can. The result is one identifier, `intage` — not a keyword followed by a name. A space is needed exactly where two tokens would otherwise merge."
+      callout: { kind: warn, text: "The tokenizer always takes the longest token it can. That rule, not your intention, decides where tokens end." }
+      scene:
+        kind: cells
+        rows:
+          - label: "characters"
+            indices: false
+            cells: [{ v: "i", state: active }, { v: "n", state: active }, { v: "t", state: active }, { v: "a", state: active }, { v: "g", state: active }, { v: "e", state: active }]
+          - label: "tokens"
+            indices: false
+            cells: [{ v: "intage", sub: "identifier", state: new }]
+
+examples:
+  - title: "The same tokens in an awkward layout"
+    runnable: true
+    code: |
+      public class Main { public static void main(String[] args) { int a = 4; int b = 6;
+      System.out
+          .println(a
+              + b); } }
+    notes:
+      - { lines: "1", text: "Several statements share one line. Each ends at its semicolon, not at the line break." }
+      - { lines: "2-4", text: "One statement is spread over three lines. Line breaks are whitespace, so they may go between any two tokens." }
+      - { lines: "4", text: "It compiles and runs, but nobody should have to read it. Formatting conventions exist for people, not for the compiler." }
+    output: |
+      10
+  - title: "Case changes the token"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              Int count = 3;
+              string name = "Asha";
+              system.out.println(count);
+          }
+      }
+    notes:
+      - lines: "3"
+        text: "`Int` is not the keyword `int`. The compiler takes it for the name of a class and reports `cannot find symbol ... class Int`."
+      - lines: "4"
+        text: "The class is called `String`, with a capital S. `string` is an unknown name."
+      - lines: "5"
+        text: "`system` is not `System`. The message is `package system does not exist`, because the compiler tries to make sense of the unknown lower-case name as a package."
+  - title: "Unicode escapes are replaced before tokens are cut"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int \u0061ge = 30;
+              System.out.println(age);
+              System.out.println("\u0048\u0069");
+          }
+      }
+    notes:
+      - lines: "3"
+        text: "`\\u0061` is the letter `a`. The escape is translated first, so the tokenizer sees `int age = 30;`."
+      - lines: "4"
+        text: "The variable really is called `age`."
+      - lines: "5"
+        text: "`\\u0048` is `H` and `\\u0069` is `i`. Inside a string the escape behaves as you would expect. Outside strings it is legal but only makes code harder to read."
+    output: |
+      30
+      Hi
+  - title: "Longest match decides what a+++b means"
+    runnable: true
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int a = 5;
+              int b = 2;
+              int c = a+++b;
+              System.out.println(c);
+              System.out.println(a);
+          }
+      }
+    notes:
+      - lines: "5"
+        text: "The tokenizer takes the longest operator first: `a`, `++`, `+`, `b`. So this is `(a++) + b`, not `a + (++b)`. `a++` gives the current value of `a` (5) and then adds one to `a`."
+      - lines: "6-7"
+        text: "5 + 2 is 7, and `a` is 6 afterwards. `b` was never changed. Writing `a++ + b` with spaces says the same thing without making the reader tokenize it by hand."
+    output: |
+      7
+      6
+
+useCases:
+  - "Reading compiler errors: `';' expected`, `illegal start of expression` and `reached end of file while parsing` are all complaints about the token sequence."
+  - "Understanding why code formatters are safe: they only add and remove whitespace between tokens, so the program cannot change."
+  - "Reviewing code pasted from documents or chat tools, where curly quotes or invisible characters are not the tokens they appear to be."
+
+mistakes:
+  - title: "Wrong upper or lower case"
+    detail: "`system.out.println` and `string name` both fail, with messages such as `package system does not exist` and `cannot find symbol`. To the compiler a name in different case is simply a different, unknown token."
+    fix: "Keywords are all lower case. Class names such as `String` and `System` start with a capital. Copy the exact spelling."
+  - title: "Looking only at the reported line for a missing semicolon or brace"
+    detail: "The compiler discovers a missing token only when the next token does not fit, so the error may be reported at the end of the line, on the following line or, for a missing `}`, at the very end of the file."
+    fix: "Check the reported position and the statement just before it. For brace errors, let the editor show you the matching brace."
+  - title: "Breaking a string literal across two lines"
+    detail: "A string literal is one token and a token cannot contain a line break. The compiler reports `unclosed string literal` on the first line."
+    fix: "Close the string and join the pieces with `+`, or use a text block (`\"\"\"`) for text that really spans lines."
+  - title: "Pasting curly quotes from a document"
+    detail: "Word processors turn `\"` into typographic quotes. Those are different characters, not string delimiters, and `javac` answers with `illegal character: '\\u201c'`."
+    fix: "Retype the quotes in your code editor so they are the plain `\"` character."
+  - title: "Leaving out a space that separates two words"
+    detail: "`publicclass Main` or `intage = 30` each become one long identifier under the longest-match rule, so the keyword you intended is not there at all."
+    fix: "Keep at least one whitespace character between two tokens that are both made of letters or digits."
+
+bestPractices:
+  - "Write one statement per line and indent with four spaces per level; let your editor's formatter do it for you."
+  - "Put spaces around binary operators (`a + b`, `x = 5`) so the reader never has to work out token boundaries."
+  - "Save source files as UTF-8 and set the encoding explicitly in the build, so every machine reads the same characters."
+  - "Use plain ASCII for identifiers in shared code, even though Java permits any Unicode letter."
+  - "Write `\\n`, `\\t` and other escape sequences inside literals; avoid `\\uXXXX` escapes for anything that has a readable form."
+
+interview:
+  - q: "What are tokens in Java, and what kinds are there?"
+    a: "Tokens are the smallest meaningful units the compiler cuts the source text into. There are five kinds: identifiers, keywords, literals, separators and operators. Whitespace and comments separate tokens but are not tokens themselves and are discarded."
+  - q: "Is whitespace significant in Java?"
+    a: "Only as a separator. It is required where two adjacent tokens would otherwise merge into one, such as between `int` and `age`, and it is not allowed inside a token. Otherwise any amount of whitespace, including line breaks, may appear between tokens without changing the program."
+  - q: "How does the compiler read `a+++b`?"
+    a: "As `a ++ + b`, that is `(a++) + b`. The tokenizer always takes the longest possible token at each position, so it forms `++` before considering `+`. For the same reason `a+++++b` does not compile: it becomes `a ++ ++ + b`."
+  - q: "Why does `char c = '\\u000a';` fail to compile?"
+    a: "Unicode escapes are translated before the source is split into lines and tokens. `\\u000a` is a line feed, so the compiler sees a character literal with a real line break in the middle, which is illegal. The escape sequence `'\\n'` is processed later, inside the literal, and works."
+
+exercise:
+  title: "Repair the tokens"
+  prompt: |
+    This program has four mistakes, and every one of them is a wrong or missing token. Fix them so that the program compiles and prints the expected output.
+
+    Read the compiler's first message each time, fix that one problem, and compile again.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            System.out.Println("Tokens matter");
+            Int count = 3 + 4
+            system.out.println(count);
+        }
+    }
+  expectedOutput: |
+    Tokens matter
+    7
+  hints:
+    - "Java is case sensitive: compare each name with the way it was spelled in the Hello World program."
+    - "Every statement ends with a separator. One of these does not."
+    - "Keywords are written entirely in lower case."
+
+checkpoint:
+  - type: mcq
+    prompt: "What happens to spaces, line breaks and comments when a Java file is compiled?"
+    options:
+      - "They are stored in the class file so the layout can be restored"
+      - "They separate tokens and are then discarded"
+      - "Line breaks end statements; spaces and comments are discarded"
+      - "Comments are discarded, but indentation decides which statements belong together"
+    answer: 1
+    explain: "Whitespace and comments only mark token boundaries. A statement ends at its semicolon, not at a line break, and grouping is done with braces, not indentation — that is a rule of some other languages, not of Java."
+  - type: mcq
+    prompt: "How many tokens are in `int x=x+1;`?"
+    options:
+      - "5"
+      - "6"
+      - "7"
+      - "10"
+    answer: 2
+    explain: "The tokens are `int`, `x`, `=`, `x`, `+`, `1` and `;`. Ten is the number of characters, and the missing spaces do not merge anything: a letter cannot be part of the `=` or `+` operator."
+  - type: predict
+    prompt: "What does this program do?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              int x = 3; int y = 4; System.out
+                  .println(x
+                  * y);
+          }
+      }
+    options:
+      - "It prints 12"
+      - "It does not compile: a statement must fit on one line"
+      - "It prints 34"
+      - "It does not compile: two declarations cannot share a line"
+    answer: 0
+    explain: "Line breaks are whitespace and may appear between any two tokens, and several statements may share a line because each ends at its own semicolon. The token sequence is the same as in a neatly formatted program, so it prints 3 * 4 = 12."
+  - type: mcq
+    prompt: "A program declares `String city` and later uses `City`. What does the compiler report?"
+    options:
+      - "Nothing: names are matched without regard to case"
+      - "A warning, and it uses `city`"
+      - "`cannot find symbol`, because `City` is a different identifier"
+      - "`';' expected`"
+    answer: 2
+    explain: "Java is case sensitive, so `city` and `City` are two unrelated identifiers. Nothing named `City` has been declared, and the compiler says it cannot find that symbol."
+
+related: [identifiers-and-keywords, literals, expressions-and-statements, operator-precedence]
+references:
+  - { label: "JLS Chapter 3 — Lexical Structure", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-3.html" }
+  - { label: "JEP 400 — UTF-8 by Default", url: "https://openjdk.org/jeps/400" }
+  - { label: "Expressions, statements and blocks — dev.java", url: "https://dev.java/learn/language-basics/expressions-statements-blocks/" }

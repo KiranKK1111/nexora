@@ -1,0 +1,15 @@
+id: "character-encodings"
+title: "Charsets: turning bytes into text"
+summary: "A file contains bytes; which characters they mean depends on the charset used to decode them. See how UTF-8 stores a character in one to four bytes, how `InputStreamReader` and `OutputStreamWriter` bridge the two stream families, and what changed when UTF-8 became Java's default charset in Java 18."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Encode and decode text explicitly with `StandardCharsets.UTF_8`."
+  - "Recognise the symptoms of a wrong charset: garbled letters and replacement characters."
+  - "Wrap a byte stream in an `InputStreamReader` or `OutputStreamWriter` with a named charset."
+  - "Explain why code that relied on the platform default charset behaved differently on different machines before Java 18."
+prerequisites:
+  - "character-streams"
+covers: []

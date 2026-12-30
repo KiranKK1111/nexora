@@ -1,0 +1,309 @@
+id: string-formatting
+title: "Formatting strings"
+summary: "Describe the shape of a line once — widths, alignment, decimal places — and let `String.format`, `formatted` and `printf` fill in the values."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Write format strings with `%s`, `%d`, `%f`, `%x`, `%c`, `%b`, `%n` and `%%`."
+  - "Control width, alignment, zero padding, precision and thousands separators."
+  - "Choose between `String.format`, `formatted` and `printf`."
+  - "Explain why formatted numbers depend on a locale and how to pin one."
+prerequisites: [string-concatenation]
+covers:
+  - n11.string-methods
+
+why: |
+  Concatenation answers "what goes next to what". It has no answer for "show this price with exactly two decimals", "pad this name to ten columns" or "print this id as five digits with leading zeros". Doing those by hand means rounding, counting characters and looping to add spaces.
+
+  A **format string** separates the layout from the data. You write the fixed text with placeholders that say how each value should look, then supply the values. The layout is visible in one place, and changing it does not disturb the logic around it.
+
+analogy: |
+  A format string is a printed form with blanks: "Name: ________ Amount: ____.__". The form fixes where each answer goes, how wide the blank is and how many decimal boxes there are. Filling in the form is a separate step, and the same form can be filled in a thousand times with different answers.
+
+explain:
+  beginner: |
+    A format string is ordinary text containing **format specifiers** that begin with `%`. Each specifier is replaced by the next argument.
+
+    - `%s` — any value as text
+    - `%d` — a whole number
+    - `%f` — a decimal number (six decimals unless you say otherwise)
+    - `%c` — a single character, `%b` — `true` or `false`
+    - `%n` — a line break, `%%` — a literal percent sign
+
+    Three ways to use one:
+
+    - `String.format("%s is %d", name, age)` returns the finished string.
+    - `"%s is %d".formatted(name, age)` does the same, called on the format string (Java 15).
+    - `System.out.printf("%s is %d%n", name, age)` formats and prints in one step.
+  intermediate: |
+    A specifier has the form `%[index$][flags][width][.precision]conversion`.
+
+    - **Width** is the minimum number of characters: `%8s` pads on the left with spaces to 8 columns, so the value is right-aligned.
+    - The flag `-` left-aligns: `%-8s`. The flag `0` pads numbers with zeros: `%05d`. The flag `,` adds grouping separators: `%,d`. The flag `+` always shows the sign.
+    - **Precision** means decimal places for `%f` (`%.2f`) and maximum length for `%s` (`%.3s`).
+    - `%x` and `%X` print an integer in hexadecimal, `%o` in octal, `%e` in scientific notation.
+    - An **argument index** picks an argument by position: `%2$s` is the second argument, which lets you reorder or reuse values.
+
+    Width never truncates. A value longer than its width is printed in full and pushes the rest of the line right.
+
+    Numbers are formatted for a **locale**. The decimal separator of `%.2f` is `.` in the United States and `,` in Germany, and `%,d` groups with `,` or `.` accordingly. `String.format(format, args)` and `formatted` use the JVM's default locale; `String.format(locale, format, args)` uses the one you pass. Output meant for a file format, a protocol or a test should pass `Locale.ROOT` or `Locale.US` explicitly.
+
+    The arguments are checked when the line **runs**, not when it compiles. A missing argument throws `MissingFormatArgumentException`; `%d` given a string throws `IllegalFormatConversionException`. Extra arguments are silently ignored.
+  advanced: |
+    All three entry points delegate to `java.util.Formatter`, which parses the format string on every call, boxes primitive arguments into an `Object[]`, and writes into an `Appendable`. That makes formatting noticeably slower than concatenation — fine for user-facing output, worth avoiding in a hot loop. A `Formatter` wrapped around a `StringBuilder` formats many lines into one buffer.
+
+    `%f` rounds with the *half-up* rule applied to the decimal expansion of the `double`. `%s` calls `String.valueOf` on its argument, or `formatTo` if the argument implements `Formattable`; with `null` it prints `null`. `%b` prints `true` for any non-null argument that is not a `Boolean` — a frequent source of confusion. `%h` prints the hash code in hex.
+
+    `%n` produces the platform line separator, whereas `\n` is always a line feed. Use `%n` for text a person reads on the local machine and `\n` for formats and protocols that define their own line ending.
+
+    The `%t` family formats dates and times (`%tY-%tm-%td`), but `DateTimeFormatter` is clearer and safer for that job. For other needs there are dedicated tools: `NumberFormat` and `DecimalFormat` for locale-aware numbers and currency, `MessageFormat` for translatable messages with reorderable arguments, and `HexFormat` (Java 17) for byte arrays.
+
+examples:
+  - title: "Three ways to format, and the effect of a locale"
+    runnable: true
+    code: |
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              String name = "Asha";
+              int age = 30;
+              double balance = 1234567.891;
+
+              System.out.println(String.format(Locale.ROOT, "%s is %d years old", name, age));
+              System.out.println("Hello, %s!".formatted(name));
+              System.out.println(String.format(Locale.US, "Balance: %,.2f", balance));
+              System.out.println(String.format(Locale.GERMANY, "Balance: %,.2f", balance));
+              System.out.println(String.format(Locale.US, "%.1f%% done", 87.456));
+          }
+      }
+    notes:
+      - { lines: "9", text: "`%s` takes the string, `%d` the int, in order. `Locale.ROOT` is a neutral locale: the result is the same on every machine." }
+      - { lines: "10", text: "`formatted` is called on the format string itself. It uses the default locale, which makes no difference for plain text." }
+      - { lines: "11", text: "`,` asks for grouping, `.2` for two decimals. In the US locale that means commas and a decimal point." }
+      - { lines: "12", text: "The same format and number for Germany: the two separators swap." }
+      - { lines: "13", text: "`%%` prints one percent sign. 87.456 rounded to one decimal is 87.5." }
+    output: |
+      Asha is 30 years old
+      Hello, Asha!
+      Balance: 1,234,567.89
+      Balance: 1.234.567,89
+      87.5% done
+  - title: "Width, alignment, padding and other conversions"
+    runnable: true
+    code: |
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(String.format(Locale.US, "|%8s|%-8s|", "right", "left"));
+              System.out.println(String.format(Locale.US, "|%5d|%-5d|%05d|", 42, 42, 42));
+              System.out.println(String.format(Locale.US, "|%8.3f|%+d|", 3.14159, 7));
+              System.out.println(String.format(Locale.US, "%x %X %o %c %b", 255, 255, 8, 'J', true));
+              System.out.println(String.format(Locale.US, "%2$s, %1$s", "Asha", "Rao"));
+              System.out.println(String.format(Locale.US, "%.3s|%e", "abcdef", 12345.678));
+          }
+      }
+    notes:
+      - { lines: "5", text: "Width 8: right-aligned by default, left-aligned with `-`. The bars make the padding visible." }
+      - { lines: "6", text: "The same number padded with spaces on the left, on the right, and with zeros." }
+      - { lines: "7", text: "Eight columns in total, three of them decimals; `+` forces a sign." }
+      - { lines: "8", text: "Hexadecimal in lower and upper case, octal, a character and a boolean." }
+      - { lines: "9", text: "`2$` and `1$` choose arguments by position, so the order in the output differs from the order of the arguments." }
+      - { lines: "10", text: "A precision on `%s` cuts the text to at most three characters. `%e` is scientific notation." }
+    output: |
+      |   right|left    |
+      |   42|42   |00042|
+      |   3.142|+7|
+      ff FF 10 J true
+      Rao, Asha
+      abc|1.234568e+04
+  - title: "Aligned columns for a receipt"
+    runnable: true
+    code: |
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              String[] items = {"Tea", "Sandwich", "Cake"};
+              double[] prices = {3.5, 12.25, 4.0};
+              String row = "%-10s%8.2f";
+
+              double total = 0;
+              for (int i = 0; i < items.length; i++) {
+                  System.out.println(String.format(Locale.US, row, items[i], prices[i]));
+                  total += prices[i];
+              }
+              System.out.println(String.format(Locale.US, row, "TOTAL", total));
+          }
+      }
+    notes:
+      - { lines: "7", text: "One format for every row: the name left-aligned in 10 columns, the price right-aligned in 8 with two decimals. Because the widths are fixed, the decimal points line up." }
+      - { lines: "11", text: "The layout lives in `row`; the loop only supplies values." }
+    output: |
+      Tea           3.50
+      Sandwich     12.25
+      Cake          4.00
+      TOTAL        19.75
+  - title: "Mistakes are found at run time"
+    runnable: true
+    code: |
+      import java.util.IllegalFormatException;
+
+      public class Main {
+          public static void main(String[] args) {
+              try {
+                  System.out.println(String.format("%d items", "three"));
+              } catch (IllegalFormatException e) {
+                  System.out.println(e.getClass().getSimpleName());
+              }
+
+              try {
+                  System.out.println(String.format("%s and %s", "one"));
+              } catch (IllegalFormatException e) {
+                  System.out.println(e.getClass().getSimpleName());
+              }
+
+              System.out.println(String.format("%s", "one", "ignored"));
+          }
+      }
+    notes:
+      - { lines: "6", text: "`%d` needs an integer type. A string argument compiles, then fails when the line executes." }
+      - { lines: "12", text: "Two specifiers, one argument." }
+      - { lines: "17", text: "Too many arguments is not an error; the extras are dropped without a word." }
+    output: |
+      IllegalFormatConversionException
+      MissingFormatArgumentException
+      one
+
+useCases:
+  - "Console tables, reports and receipts with aligned columns."
+  - "Showing money, percentages and measurements with a fixed number of decimals."
+  - "Zero-padded identifiers, invoice numbers and timestamps in file names."
+  - "Hexadecimal output for colours, bit masks and debugging."
+  - "Exception and log messages that combine several values readably."
+
+mistakes:
+  - title: "Using %d for a decimal or %f for an integer"
+    detail: "`String.format(\"%d\", 3.5)` and `String.format(\"%f\", 3)` both throw `IllegalFormatConversionException`. The conversion must match the argument's type; Java does not convert for you."
+    fix: "`%d` for `byte`, `short`, `int`, `long` and `BigInteger`; `%f` for `float`, `double` and `BigDecimal`; `%s` when you just want the default text."
+  - title: "Forgetting that the decimal separator depends on the locale"
+    detail: "`String.format(\"%.2f\", 3.5)` returns `3,50` on a machine whose default locale is German or French. Code that writes CSV or JSON this way, or a test that expects `3.50`, breaks on those machines."
+    fix: "Pass a locale explicitly for machine-readable output: `String.format(Locale.ROOT, \"%.2f\", value)`."
+  - title: "Expecting width to cut long values"
+    detail: "`%5s` with a ten-character string prints all ten characters and misaligns the column."
+    fix: "Add a precision to limit the length: `%-5.5s` pads short values and truncates long ones."
+  - title: "Writing a percent sign directly"
+    detail: "`String.format(\"Progress: 100%\")` throws `UnknownFormatConversionException`: every `%` starts a specifier, and this one has no conversion after it. Followed by other text, a stray `%` can even be read as a valid specifier that then lacks an argument."
+    fix: "Write `%%` for a literal percent sign."
+  - title: "Using user input as the format string"
+    detail: "`String.format(userText)` or `printf(userText)` throws as soon as the text contains a `%`, and lets the user decide how the arguments are displayed."
+    fix: "Keep the format constant and pass the text as an argument: `printf(\"%s%n\", userText)`."
+
+bestPractices:
+  - "Use formatting when layout matters; use `+` for simple joins."
+  - "Pass `Locale.ROOT` or a specific locale whenever the output is parsed by a program or compared in a test."
+  - "Keep format strings as named constants when they are reused."
+  - "Prefer `%n` to `\\n` for console text; use `\\n` where a format defines the line ending."
+  - "Do not use `%.2f` on a `double` to do money arithmetic — it only changes how the number is displayed. Calculate with `BigDecimal`."
+  - "Never build the format string from untrusted input."
+
+performance: |
+  Each call parses the format string and boxes its arguments, so `String.format` is typically several times slower than the equivalent concatenation. That is irrelevant for output a person reads and significant inside loops that run millions of times. There, concatenate, or append to a `StringBuilder`, and format only the values that genuinely need it.
+
+security: |
+  A format string is a small program. If an attacker controls it, they can make formatting throw (a denial of service for that request) or change which arguments are shown. Treat the format as code: a constant in your source. The same rule applies to logging frameworks — pass untrusted text as a parameter, never as the message pattern.
+
+comparison:
+  title: "Three entry points to the same formatter"
+  columns: ["Call", "Returns", "Locale", "Since"]
+  rows:
+    - ["`String.format(fmt, args)`", "The formatted String", "Default locale", "Java 5"]
+    - ["`String.format(locale, fmt, args)`", "The formatted String", "The locale you pass", "Java 5"]
+    - ["`fmt.formatted(args)`", "The formatted String", "Default locale", "Java 15"]
+    - ["`System.out.printf(fmt, args)`", "The stream; text is printed", "Default locale, or pass one first", "Java 5"]
+
+interview:
+  - q: "What is the difference between String.format and printf?"
+    a: "They use the same format syntax and the same `Formatter`. `String.format` returns the result as a string; `System.out.printf` writes it to the stream. `formatted` (Java 15) is `String.format` as an instance method on the format string."
+  - q: "How do you print a double with exactly two decimal places?"
+    a: "`String.format(Locale.ROOT, \"%.2f\", value)`. The `.2` precision rounds half-up to two decimals. The locale argument fixes the decimal separator; without it the default locale decides."
+  - q: "What happens if the arguments do not match the format specifiers?"
+    a: "It is detected at run time. Too few arguments throw `MissingFormatArgumentException`; an argument of the wrong type for the conversion throws `IllegalFormatConversionException`; surplus arguments are ignored. The compiler does not check format strings, though IDEs and static analysers do."
+  - q: "What is the difference between %n and \\n?"
+    a: "`%n` is replaced by the platform's line separator — `\\r\\n` on Windows, `\\n` elsewhere. `\\n` is always a single line feed. Use `%n` for local console and text-file output, `\\n` when the format you are writing specifies its line ending."
+
+exercise:
+  title: "One line of an invoice"
+  prompt: |
+    Print one invoice line using a single format string. The item name is left-aligned in 10 columns, the quantity right-aligned in 3 columns, and the line total (quantity × unit price) right-aligned in 8 columns with two decimals. Separate and end the columns with `|` exactly as in the expected output.
+
+    Use `Locale.US` so the decimal separator is a point.
+  starter: |
+    import java.util.Locale;
+
+    public class Main {
+        public static void main(String[] args) {
+            String item = "Widget";
+            int quantity = 3;
+            double unitPrice = 4.5;
+
+            // Print: name | quantity | line total
+        }
+    }
+  expectedOutput: |
+    Widget    |  3|   13.50|
+  hints:
+    - "Three specifiers: one `%s`, one `%d`, one `%f`."
+    - "Left-align with `-`: `%-10s`. Width 3 for the integer: `%3d`."
+    - "`String.format(Locale.US, \"%-10s|%3d|%8.2f|\", item, quantity, quantity * unitPrice)`"
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println(String.format(Locale.US, "%05.1f|%-4s|", 3.14159, "ab"));
+          }
+      }
+    options:
+      - "003.1|ab  |"
+      - "3.1|ab|"
+      - "00003.1|  ab|"
+      - "003.14|ab  |"
+    answer: 0
+    explain: "`%05.1f` means one decimal, at least five characters, padded with zeros: `3.1` becomes `003.1`. `%-4s` left-aligns `ab` in four columns, adding two spaces on the right."
+  - type: mcq
+    prompt: "A report is generated with `String.format(\"%.2f\", total)` and parsed by another program expecting `1234.50`. On a server configured for France it produces `1234,50`. What is the right fix?"
+    options:
+      - "Replace the comma with a point afterwards"
+      - "Pass an explicit locale such as `Locale.ROOT` to `String.format`"
+      - "Use `%d` instead of `%f`"
+      - "Use `formatted` instead of `String.format`"
+    answer: 1
+    explain: "The separator comes from the locale used for formatting. Passing `Locale.ROOT` pins it. `formatted` also uses the default locale, and `%d` cannot format a `double` at all."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              System.out.println("%2$s-%1$s-%2$s".formatted("a", "b"));
+          }
+      }
+    options:
+      - "a-b-a"
+      - "b-a-b"
+      - "a-b-b"
+      - "It throws MissingFormatArgumentException"
+    answer: 1
+    explain: "`2$` selects the second argument and `1$` the first, and an argument may be used more than once: `b-a-b`."
+
+related: [modern-string-methods, numberformat, bigdecimal]
+references:
+  - { label: "Formatter — format string syntax", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/Formatter.html" }
+  - { label: "String.format — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html#format(java.lang.String,java.lang.Object...)" }

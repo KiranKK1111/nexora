@@ -1,0 +1,16 @@
+id: "entity-relationships"
+title: "Entity relationships"
+summary: "Map foreign keys as object references with `@ManyToOne`, `@OneToMany`, `@OneToOne` and `@ManyToMany`. Learn which side owns the foreign key, what `mappedBy` means, and how cascading and orphan removal propagate operations to children."
+classification: "core"
+difficulty: "intermediate"
+minutes: 45
+status: "outline"
+objectives:
+  - "Map a bidirectional one-to-many association and keep both sides in sync."
+  - "Identify the owning side and explain why changes to the inverse side alone are not saved."
+  - "Choose cascade types deliberately and use `orphanRemoval` for dependent children."
+  - "Replace a `@ManyToMany` with an explicit join entity when the link carries data."
+prerequisites:
+  - "entity-lifecycle"
+covers:
+  - "r13.entity-relationships"

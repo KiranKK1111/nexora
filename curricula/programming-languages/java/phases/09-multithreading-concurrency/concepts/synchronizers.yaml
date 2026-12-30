@@ -1,0 +1,16 @@
+id: "synchronizers"
+title: "CountDownLatch, CyclicBarrier, Semaphore and Phaser"
+summary: "Ready-made answers to recurring coordination problems. A latch opens once when a count reaches zero, a barrier releases a group of threads when all have arrived, a semaphore hands out a limited number of permits, and a phaser coordinates work that proceeds in stages."
+classification: "core"
+difficulty: "advanced"
+minutes: 35
+status: "outline"
+objectives:
+  - "Wait for several workers to finish with a `CountDownLatch`, and start them together with another."
+  - "Limit concurrent access to a resource with a `Semaphore`."
+  - "Use a `CyclicBarrier` for threads that must meet at a common point, repeatedly."
+  - "Choose the right synchronizer from a description of the problem."
+  - "Use `Exchanger` to swap data between two threads."
+prerequisites:
+  - "lock-conditions"
+covers: []

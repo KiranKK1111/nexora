@@ -1,0 +1,363 @@
+id: numberformat
+title: "Locale-aware numbers with NumberFormat"
+summary: "Show a number, a price or a percentage the way each reader writes it — and read it back — with `java.text.NumberFormat`: the right separators, currency symbol, digit counts and rounding for a given `Locale`."
+classification: specialized
+difficulty: intermediate
+minutes: 20
+status: guide
+objectives:
+  - "Obtain number, currency, percent and compact formatters for a locale."
+  - "Control fraction digits, integer digits, grouping and rounding."
+  - "Parse localised text into a number and handle the failure cases."
+  - "Explain why `NumberFormat` instances must not be shared between threads."
+prerequisites: [locale, string-formatting]
+covers:
+  - n19.numberformat
+  - n19.numberformat-exercises
+  - n19.numberformat-digit-settings
+
+why: |
+  `System.out.println(1234567.891)` prints `1234567.891` everywhere: no grouping, a decimal point, no currency. That is the right form for a log file and the wrong form for a person. An American expects `1,234,567.891`, a German `1.234.567,891`. A price needs a currency symbol, in the right place, with the right number of decimals. A ratio of 0.256 should appear as `26%`.
+
+  Building these strings by hand means knowing every country's conventions. `NumberFormat` already knows them. You ask for a formatter for a locale and a purpose, and it formats — and parses — accordingly.
+
+explain:
+  beginner: |
+    `NumberFormat` is a class in `java.text`. You do not create one with `new`; you ask a **factory method** for the kind you need, for a given locale:
+
+    - `NumberFormat.getNumberInstance(locale)` — ordinary numbers
+    - `NumberFormat.getCurrencyInstance(locale)` — money, with the currency symbol
+    - `NumberFormat.getPercentInstance(locale)` — percentages
+    - `NumberFormat.getIntegerInstance(locale)` — whole numbers
+
+    Then call `format(value)` to get the text.
+
+    Every factory also has a version without a locale, which uses the JVM's default. Prefer the versions that take a `Locale`, so that the result does not depend on the machine.
+  intermediate: |
+    `NumberFormat` is abstract; the factories return a `DecimalFormat` configured from the locale's data. Its settings can be changed after creation:
+
+    - `setMinimumFractionDigits(n)` and `setMaximumFractionDigits(n)` — pad with zeros up to the minimum; round beyond the maximum. Setting both to 2 gives exactly two decimals.
+    - `setMinimumIntegerDigits(n)` — pad on the left with zeros. `setMaximumIntegerDigits(n)` — **drop** higher digits, which is rarely what you want.
+    - `setGroupingUsed(false)` — no thousands separators.
+    - `setRoundingMode(mode)` — the default is `HALF_EVEN`, so 0.5 rounds to 0 and 2.5 to 2.
+
+    The defaults differ by kind: a number formatter shows at most three decimals, a currency formatter uses the currency's own number (two for dollars and euros, none for yen), a percent formatter shows none and multiplies by 100.
+
+    **Parsing** is the reverse: `format.parse(text)` returns a `Number` — a `Long` if the value is a whole number that fits, otherwise a `Double` — and throws the checked `ParseException` if the text does not *start* with a number. It stops at the first character it cannot use, so `"12abc"` parses as 12. The same text means different numbers in different locales: `1.234` is one thousand two hundred thirty-four in Germany and just over one in the United States.
+
+    `NumberFormat.getCompactNumberInstance(locale, style)` (Java 12) produces short forms such as `1M` and `15K`.
+  advanced: |
+    `DecimalFormat` holds mutable state and is **not thread-safe**. A formatter shared through a static field must be guarded, cloned per use or kept in a `ThreadLocal`; the simplest policy is to create one where it is needed. Creation is not free — it loads locale data — so in hot paths cache per thread, not globally.
+
+    For a fixed layout independent of locale conventions, construct a `DecimalFormat` from a **pattern**: `0` is a required digit, `#` an optional one, `,` the grouping position and `.` the decimal position, as in `#,##0.00`. The separator *characters* still come from `DecimalFormatSymbols`, so pass the symbols of an explicit locale.
+
+    Locale data comes from CLDR and contains characters that look ordinary and are not. Many locales separate the number from the currency symbol with a **no-break space** (`U+00A0`); French uses a narrow no-break space (`U+202F`) for grouping. Formatted output compared with a string typed on a keyboard therefore fails, and parsing user input that contains a normal space can fail too. These details also change between JDK releases.
+
+    Formatting a `double` exposes its binary nature: a value such as 2.675 is stored slightly below that, so rounding to two places gives 2.67, not the 2.68 the decimal literal suggests. For money, hold the amount in a `BigDecimal` and pass that to `format`; `DecimalFormat` formats `BigDecimal` and `BigInteger` exactly, and `setParseBigDecimal(true)` makes `parse` return a `BigDecimal`.
+
+    A currency formatter takes its currency from the locale's country; `setCurrency(Currency.getInstance("EUR"))` overrides it, which is how you show euros with American separators. An amount should always travel with its ISO 4217 currency code — a formatter must never decide which currency an amount is in.
+
+examples:
+  - title: "Numbers, currency and percentages by locale"
+    runnable: true
+    code: |
+      import java.text.NumberFormat;
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              double value = 1234567.891;
+              System.out.println(NumberFormat.getNumberInstance(Locale.US).format(value));
+              System.out.println(NumberFormat.getNumberInstance(Locale.GERMANY).format(value));
+              System.out.println(NumberFormat.getNumberInstance(Locale.ITALY).format(value));
+
+              System.out.println(NumberFormat.getCurrencyInstance(Locale.US).format(1234.5));
+              System.out.println(NumberFormat.getCurrencyInstance(Locale.UK).format(1234.5));
+              System.out.println(NumberFormat.getCurrencyInstance(Locale.of("en", "IN")).format(1234.5));
+
+              System.out.println(NumberFormat.getPercentInstance(Locale.US).format(0.256));
+              System.out.println(NumberFormat.getIntegerInstance(Locale.US).format(1234.5));
+          }
+      }
+    notes:
+      - { lines: "7-9", text: "The same `double`, three locales. Germany and Italy use a full stop for grouping and a comma for decimals. Up to three decimals are shown by default." }
+      - { lines: "11-13", text: "The currency formatter adds the symbol of the locale's own currency and that currency's usual two decimals." }
+      - { lines: "15", text: "A percent formatter multiplies by 100, rounds to a whole number and appends the sign." }
+      - { lines: "16", text: "Rounded to a whole number with the default `HALF_EVEN` rule: the tie goes to the even neighbour, 1,234." }
+    output: |
+      1,234,567.891
+      1.234.567,891
+      1.234.567,891
+      $1,234.50
+      £1,234.50
+      ₹1,234.50
+      26%
+      1,234
+  - title: "Fraction digits, integer digits, grouping and rounding"
+    runnable: true
+    code: |
+      import java.math.RoundingMode;
+      import java.text.NumberFormat;
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              NumberFormat twoDecimals = NumberFormat.getNumberInstance(Locale.US);
+              twoDecimals.setMinimumFractionDigits(2);
+              twoDecimals.setMaximumFractionDigits(2);
+              System.out.println(twoDecimals.format(3.14159) + " " + twoDecimals.format(2) + " " + twoDecimals.format(1234.5));
+
+              twoDecimals.setGroupingUsed(false);
+              System.out.println(twoDecimals.format(1234.5));
+
+              NumberFormat padded = NumberFormat.getIntegerInstance(Locale.US);
+              padded.setMinimumIntegerDigits(3);
+              System.out.println(padded.format(7));
+
+              NumberFormat clipped = NumberFormat.getIntegerInstance(Locale.US);
+              clipped.setMaximumIntegerDigits(2);
+              System.out.println(clipped.format(12345));
+
+              NumberFormat whole = NumberFormat.getNumberInstance(Locale.US);
+              whole.setMaximumFractionDigits(0);
+              System.out.println(whole.format(0.5) + " " + whole.format(1.5) + " " + whole.format(2.5));
+              whole.setRoundingMode(RoundingMode.HALF_UP);
+              System.out.println(whole.format(0.5) + " " + whole.format(1.5) + " " + whole.format(2.5));
+          }
+      }
+    notes:
+      - { lines: "8-10", text: "Minimum 2 pads with zeros, maximum 2 rounds the rest away: always exactly two decimals." }
+      - { lines: "12-13", text: "The same formatter without thousands separators. The setters change the formatter itself." }
+      - { lines: "16-17", text: "A minimum of three integer digits pads with leading zeros." }
+      - { lines: "20-21", text: "A **maximum** of integer digits cuts off the high-order digits. 12345 is shown as 45 — almost never what anyone wants." }
+      - { lines: "25", text: "Default `HALF_EVEN`: 0.5 → 0, 1.5 → 2, 2.5 → 2." }
+      - { lines: "26-27", text: "Switched to `HALF_UP`: ties always go up." }
+    output: |
+      3.14 2.00 1,234.50
+      1234.50
+      007
+      45
+      0 2 2
+      1 2 3
+  - title: "Parsing localised text"
+    runnable: true
+    code: |
+      import java.text.NumberFormat;
+      import java.text.ParseException;
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) throws ParseException {
+              NumberFormat german = NumberFormat.getNumberInstance(Locale.GERMANY);
+              NumberFormat american = NumberFormat.getNumberInstance(Locale.US);
+
+              System.out.println(german.parse("1.234,5").doubleValue());
+              System.out.println(american.parse("1,234.5").doubleValue());
+              System.out.println(american.parse("1.234,5"));
+              System.out.println(american.parse("12abc"));
+
+              try {
+                  american.parse("abc");
+              } catch (ParseException e) {
+                  System.out.println("not a number, error at index " + e.getErrorOffset());
+              }
+          }
+      }
+    notes:
+      - { lines: "10-11", text: "Each formatter reads its own convention and both arrive at 1234.5." }
+      - { lines: "12", text: "German text given to an American formatter: the full stop is taken as the decimal point, and parsing stops at the comma. The result is 1.234 — a thousand times too small, and no error." }
+      - { lines: "13", text: "Parsing stops at the first unusable character and returns what it has. Trailing rubbish is not reported." }
+      - { lines: "16", text: "Only text that does not begin with a number throws `ParseException`." }
+    output: |
+      1234.5
+      1234.5
+      1.234
+      12
+      not a number, error at index 0
+  - title: "Compact numbers, fixed patterns and an invisible space"
+    runnable: true
+    code: |
+      import java.text.DecimalFormat;
+      import java.text.DecimalFormatSymbols;
+      import java.text.NumberFormat;
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              NumberFormat compact = NumberFormat.getCompactNumberInstance(Locale.US, NumberFormat.Style.SHORT);
+              System.out.println(compact.format(1_200_000) + " " + compact.format(15_300));
+
+              DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(Locale.US);
+              System.out.println(new DecimalFormat("#,##0.00", symbols).format(1234.5));
+              System.out.println(new DecimalFormat("000.#", symbols).format(7.25));
+
+              String euros = NumberFormat.getCurrencyInstance(Locale.GERMANY).format(1234.5);
+              System.out.println(euros.startsWith("1.234,50") + " " + euros.endsWith("€") + " " + euros.contains(" "));
+          }
+      }
+    notes:
+      - { lines: "8-9", text: "Compact formatting (Java 12) abbreviates large numbers and rounds to a whole number of units by default." }
+      - { lines: "12", text: "A pattern fixes the layout: grouping, at least one integer digit, exactly two decimals." }
+      - { lines: "13", text: "Three required integer digits and at most one decimal. 7.25 is a tie and rounds to the even digit: `007.2`." }
+      - { lines: "15-16", text: "The German amount ends with a euro sign after what looks like a space — but `contains(\" \")` is `false`. The separator is a no-break space, so a comparison with text typed on a keyboard fails." }
+    output: |
+      1M 15K
+      1,234.50
+      007.2
+      true true false
+
+useCases:
+  - "Displaying prices, totals, quantities and percentages in user interfaces and reports."
+  - "Reading numbers that users type in their own notation."
+  - "Dashboards and summaries that need compact figures such as `1.2M`."
+  - "Fixed-layout numeric output — padded ids, right-aligned columns — with `DecimalFormat` patterns."
+
+mistakes:
+  - title: "Sharing one NumberFormat between threads"
+    detail: "A `static final NumberFormat` used by concurrent requests produces wrong digits or exceptions, because formatting and parsing use internal mutable buffers."
+    fix: "Create the formatter where it is used, or keep one per thread."
+  - title: "Using the no-argument factories on a server"
+    detail: "`NumberFormat.getCurrencyInstance()` formats in the server's locale and the server country's currency, whoever the user is."
+    fix: "Pass the user's locale, and set the currency explicitly from the amount's currency code."
+  - title: "Parsing with the wrong locale"
+    detail: "`\"1.234\"` parsed with a US formatter is 1.234; with a German one it is 1234. Nothing fails; the value is simply wrong."
+    fix: "Parse with the locale the text was written in, and validate the result against what is plausible."
+  - title: "Assuming parse rejects trailing garbage"
+    detail: "`parse(\"12abc\")` returns 12. Input validation that relies on an exception lets malformed values through."
+    fix: "Use `parse(text, parsePosition)` and check that the position reached the end of the text."
+  - title: "Comparing formatted output with a hand-typed string"
+    detail: "Formatted currency often contains a no-break space, and some locales group with one. An assertion against `\"1.234,50 €\"` typed with a normal space fails."
+    fix: "Do not assert on full localised strings; or build the expected value with the same formatter, or use explicit Unicode escapes."
+  - title: "Formatting money held in a double"
+    detail: "The `double` may already be a hair below the intended value, so rounding to cents can go the wrong way."
+    fix: "Keep money in `BigDecimal` and pass that to `format`."
+
+bestPractices:
+  - "Always request a formatter for an explicit `Locale`."
+  - "Treat formatters as cheap, local, single-thread objects."
+  - "Set both minimum and maximum fraction digits when the number of decimals must be exact."
+  - "Choose the rounding mode deliberately; the default `HALF_EVEN` surprises people who expect `HALF_UP`."
+  - "Format `BigDecimal` values for money, and carry the currency code with the amount."
+  - "After parsing, check that the whole input was consumed."
+  - "Format at the edge, for display only; never store or compute with formatted text."
+
+performance: |
+  Obtaining a formatter loads locale data and builds a `DecimalFormat`; doing that inside a loop over thousands of values is wasteful. Create it once per method call or per thread and reuse it within that scope. Formatting itself is fast.
+
+security: |
+  Number parsing is input handling. A lenient parse that accepts `12abc`, or the wrong locale that reads `1.000` as one instead of one thousand, changes amounts silently. Parse strictly, check the consumed length, validate ranges and prefer `BigDecimal` parsing for monetary input.
+
+comparison:
+  title: "Ways to turn a number into text"
+  columns: ["Tool", "Locale-aware", "Thread-safe", "Best for"]
+  rows:
+    - ["`String.valueOf(x)` / `+`", "No", "Yes", "Logs, debugging, machine-readable output"]
+    - ["`String.format(locale, \"%,.2f\", x)`", "Yes", "Yes", "A formatted number inside a larger message"]
+    - ["`NumberFormat` factories", "Yes", "No", "Currency, percent and numbers in a user's conventions; parsing"]
+    - ["`DecimalFormat` with a pattern", "Symbols only", "No", "A fixed layout you define"]
+    - ["`BigDecimal.toPlainString()`", "No", "Yes", "Exact decimal values for storage and exchange"]
+
+interview:
+  - q: "How do you format a number as currency for a specific country?"
+    a: "`NumberFormat.getCurrencyInstance(locale).format(amount)`. The formatter applies that locale's symbol, symbol position, separators and the currency's standard number of decimal places. To show a currency other than the locale's own, call `setCurrency`."
+  - q: "Is NumberFormat thread-safe?"
+    a: "No. `NumberFormat` and `DecimalFormat` keep mutable state and must not be used concurrently by several threads. Create instances locally, synchronise externally, or use a `ThreadLocal`."
+  - q: "What do setMinimumFractionDigits and setMaximumFractionDigits do?"
+    a: "The minimum pads the fraction with trailing zeros up to that many digits; the maximum rounds away anything beyond it, using the formatter's rounding mode (by default `HALF_EVEN`). Setting both to the same value fixes the number of decimals."
+  - q: "What does NumberFormat.parse return, and when does it fail?"
+    a: "A `Number`: a `Long` when the value is integral and fits, otherwise a `Double` (or a `BigDecimal` if `setParseBigDecimal(true)` was called). It throws `ParseException` only if the beginning of the string cannot be parsed; it otherwise stops at the first invalid character and returns the number read so far."
+  - q: "Why might a unit test that compares a formatted currency string fail on another JDK version?"
+    a: "The exact characters come from CLDR locale data bundled with the JDK. Separators may be no-break or narrow no-break spaces, and the data is revised between releases. Tests should not hard-code full localised strings."
+
+exercise:
+  title: "Three views of the same figures"
+  prompt: |
+    Using formatters for `Locale.US`, print three lines: `amount` as a number with exactly one decimal, `ratio` as a percentage with one decimal, and `amount` as US dollars.
+  starter: |
+    import java.text.NumberFormat;
+    import java.util.Locale;
+
+    public class Main {
+        public static void main(String[] args) {
+            double amount = 98765.4321;
+            double ratio = 0.4567;
+
+            // 1. A number formatter limited to exactly one fraction digit.
+            // 2. A percent formatter that shows one fraction digit.
+            // 3. A currency formatter.
+        }
+    }
+  expectedOutput: |
+    98,765.4
+    45.7%
+    $98,765.43
+  hints:
+    - "`NumberFormat.getNumberInstance(Locale.US)`, then set both the minimum and maximum fraction digits to 1."
+    - "`NumberFormat.getPercentInstance(Locale.US)` shows no decimals until you call `setMaximumFractionDigits(1)`."
+    - "`NumberFormat.getCurrencyInstance(Locale.US)` needs no further settings."
+
+checkpoint:
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.text.NumberFormat;
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              NumberFormat format = NumberFormat.getNumberInstance(Locale.US);
+              format.setMaximumFractionDigits(0);
+              System.out.println(format.format(2.5) + " " + format.format(3.5) + " " + format.format(1234.4));
+          }
+      }
+    options:
+      - "3 4 1234"
+      - "2 4 1,234"
+      - "3 4 1,234"
+      - "2 3 1,234"
+    answer: 1
+    explain: "The default rounding mode is `HALF_EVEN`: 2.5 goes to the even 2 and 3.5 to the even 4. Grouping is on by default, so 1234.4 prints as `1,234`."
+  - type: mcq
+    prompt: "What does `NumberFormat.getNumberInstance(Locale.US).parse(\"42kg\")` do?"
+    options:
+      - "Throws ParseException"
+      - "Returns 42"
+      - "Returns null"
+      - "Returns 0"
+    answer: 1
+    explain: "Parsing reads as far as it can and stops at `k`. Because the text starts with a valid number, no exception is thrown. To reject such input, use a `ParsePosition` and check that the whole string was consumed."
+  - type: mcq
+    prompt: "Why should a `NumberFormat` not be stored in a static field and used by all request threads?"
+    options:
+      - "Static fields cannot hold abstract types"
+      - "It is not thread-safe; concurrent use corrupts its internal state"
+      - "It can only be used once"
+      - "It would always use the default locale"
+    answer: 1
+    explain: "`DecimalFormat`, the implementation behind the factories, mutates internal buffers while formatting and parsing. It can be reused many times — by one thread at a time."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.text.NumberFormat;
+      import java.util.Locale;
+
+      public class Main {
+          public static void main(String[] args) {
+              NumberFormat format = NumberFormat.getNumberInstance(Locale.GERMANY);
+              format.setMinimumFractionDigits(2);
+              System.out.println(format.format(1500));
+          }
+      }
+    options:
+      - "1,500.00"
+      - "1.500,00"
+      - "1500,00"
+      - "1.500"
+    answer: 1
+    explain: "German conventions group with a full stop and use a comma as the decimal mark. The minimum of two fraction digits pads the whole number with `,00`."
+
+related: [locale, bigdecimal, string-formatting]
+references:
+  - { label: "NumberFormat — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/text/NumberFormat.html" }
+  - { label: "DecimalFormat — patterns and rounding", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/text/DecimalFormat.html" }
+  - { label: "CompactNumberFormat — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/text/CompactNumberFormat.html" }

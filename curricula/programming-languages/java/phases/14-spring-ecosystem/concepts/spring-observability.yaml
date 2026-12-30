@@ -1,0 +1,15 @@
+id: "spring-observability"
+title: "Observability in Spring"
+summary: "Logs say what happened, metrics say how often and how fast, traces say where the time went across services. Spring instruments its own HTTP, database and messaging layers through one observation API that feeds all three."
+classification: "modern"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Explain what each signal (logs, metrics and traces) is good and bad at answering."
+  - "Describe how one observation produces a timer, a span and log correlation."
+  - "Wrap a piece of your own code in an observation."
+prerequisites:
+  - "spring-boot-auto-configuration"
+covers:
+  - "r14.observability"

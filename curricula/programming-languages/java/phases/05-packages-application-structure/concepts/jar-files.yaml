@@ -1,0 +1,460 @@
+id: jar-files
+title: "JAR files"
+summary: "Pack a tree of compiled classes into one archive with the `jar` tool, look inside it, read the manifest the tool adds and use the archive as a classpath entry."
+classification: core
+difficulty: beginner
+minutes: 25
+status: interactive
+objectives:
+  - "Create, list and extract a JAR with the `jar` tool, in both the long and the classic option style."
+  - "Describe what is inside a JAR, including `META-INF/MANIFEST.MF`."
+  - "Pack from the right root so that entry names match package names."
+  - "Use a JAR on the classpath to compile and run against a library."
+prerequisites: [classpath]
+covers:
+  - r05.jar-files
+  - n02.jar-files
+  - n02.jar-commands
+
+why: |
+  A compiled library is a tree of directories with hundreds or thousands of small class files. Handing that tree to someone else — or to a server — file by file is slow and easy to get wrong: one missing file and the program fails at some later moment with a class that cannot be found.
+
+  A **JAR** (Java archive) packs the whole tree into a single file. One file to copy, to version, to download, to put on the classpath. Every library you will ever use arrives as a JAR, and every program you ship leaves as one or more, so it is worth knowing exactly what the file contains.
+
+analogy: |
+  Moving house with loose items means a hundred trips and something always left behind. Packing them in one labelled box means one trip, and the packing list on the lid tells whoever receives it what is inside and how to handle it.
+
+  The class files are the items, the JAR is the box, and the manifest is the packing list. The box keeps the items in the same arrangement they had on the shelf — the package directories — so they can be found inside it without unpacking.
+
+explain:
+  beginner: |
+    A JAR file is a ZIP archive with a `.jar` ending that holds compiled classes in their package directories. The JDK's `jar` tool makes and inspects them. Three operations cover almost everything:
+
+    - **Create:** `jar --create --file text.jar -C out .` packs everything below `out` into `text.jar`.
+    - **List:** `jar --list --file text.jar` prints the names of the entries inside.
+    - **Extract:** `jar --extract --file text.jar` unpacks the entries into the current directory.
+
+    To use the classes, you do **not** unpack anything. You name the JAR file itself on the classpath, exactly where you would name a directory: `java -cp "app:text.jar" com.acme.app.App` (with `;` instead of `:` on Windows). The JVM reads the classes straight out of the archive.
+  intermediate: |
+    The part of the create command that matters most is `-C out .`. It means "change into `out`, then add everything there". Entry names therefore start at the package root: `com/acme/text/Slug.class`. That is the path the class loader will ask for. Pack from one level too high (`jar --create --file text.jar out`) and the entries are named `out/com/acme/text/Slug.class`, which matches no class name.
+
+    Every JAR made by the tool also gets one extra entry, **`META-INF/MANIFEST.MF`**: a small text file of `Name: value` lines that describes the archive. By default it holds only `Manifest-Version: 1.0` and a `Created-By` line naming the JDK. Other attributes switch on features — the next lesson uses `Main-Class` to make a JAR executable.
+
+    A JAR can hold anything the program needs at run time, not only classes: property files, images, SQL scripts. They are found through the classpath the same way classes are.
+
+    You will see two option styles. The long options above arrived in Java 9. The classic style packs single letters into the first argument: `c` create, `t` table of contents, `x` extract, `u` update, `v` verbose, `f` "the file name follows". So `jar cvf text.jar -C out .`, `jar tvf text.jar` and `jar xvf text.jar` do the same three jobs with progress output. Both styles work on every current JDK.
+  advanced: |
+    The format is ZIP with conventions. Everything special lives under `META-INF`:
+
+    - **The manifest.** Main attributes include `Main-Class`, `Class-Path`, `Implementation-Title` and `Implementation-Version`, `Automatic-Module-Name` and `Multi-Release`. Lines are limited to 72 bytes (longer values continue on a line that starts with a space) and the file must end with a line break, or the last line is ignored.
+    - **Service registrations** in `META-INF/services`, read by `java.util.ServiceLoader`.
+    - **Signatures.** `jarsigner` adds signature files that let a consumer verify who built the archive and that no entry was changed. A manifest can also mark a package as sealed (`Sealed: true`), so that all of its classes must come from this one JAR.
+    - **Multi-release JARs** (Java 9). With `Multi-Release: true`, classes under `META-INF/versions/21/` replace the base versions when the JAR runs on Java 21 or later, so one library file can serve several Java versions.
+
+    A JAR whose root contains a `module-info.class` is a **modular JAR**; on the module path it is treated as a named module, on the classpath that descriptor is ignored.
+
+    Class loading from a JAR does not unpack it. The loader reads the archive's central directory once, then inflates individual entries on demand. A JAR nested inside another JAR is just an opaque entry to the standard class loader, which is why "fat" JARs need either repackaging or a custom loader. In code, `java.util.jar.JarFile` and `JarInputStream` read archives and `JarOutputStream` writes them.
+
+walkthrough:
+  title: "From a class tree to a classpath entry"
+  intro: "A small library with two classes in `com.acme.text` has been compiled into `out`."
+  code: |
+    // Compiled library classes:
+    //   out/com/acme/text/Slug.class
+    //   out/com/acme/text/Words.class
+    //
+    // jar --create --file text.jar -C out .
+    // jar --list --file text.jar
+    // jar --extract --file text.jar
+    // java -cp "app:text.jar" com.acme.app.App
+  steps:
+    - title: "A tree of class files"
+      body: "The compiler left two class files in `out`, in directories that mirror their package. To give this library to anyone you would have to copy the whole tree and keep its shape intact."
+      lines: [2, 3]
+      scene:
+        kind: flow
+        nodes:
+          - { id: c1, label: "Slug.class", sub: "out/com/acme/text", col: 0, row: 0, tone: cyan, state: active }
+          - { id: c2, label: "Words.class", sub: "out/com/acme/text", col: 0, row: 2, tone: cyan, state: active }
+          - { id: tool, label: "jar --create", sub: "--file text.jar", col: 1.5, row: 1 }
+          - { id: mf, label: "MANIFEST.MF", sub: "META-INF/", col: 3, row: 0 }
+          - { id: ent, label: "Class entries", sub: "nothing packed yet", col: 3, row: 2 }
+          - { id: insp, label: "jar --list", sub: "inspect", col: 4.5, row: 0 }
+          - { id: use, label: "java -cp", sub: "app:text.jar", col: 4.5, row: 2 }
+        edges:
+          - { from: c1, to: tool }
+          - { from: c2, to: tool }
+          - { from: tool, to: mf }
+          - { from: tool, to: ent }
+          - { from: mf, to: insp }
+          - { from: ent, to: use }
+        groups:
+          - { label: "text.jar", nodes: [mf, ent], tone: violet }
+    - title: "jar --create packs from the root"
+      body: "`-C out .` tells the tool to step into `out` and add everything it finds there. The tool walks the tree and writes each file into one new archive, `text.jar`."
+      lines: [5]
+      callout: { kind: warn, text: "Leave out `-C` and write `out` instead, and every entry name starts with `out/`. No class name matches such a path." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: c1, label: "Slug.class", sub: "out/com/acme/text", col: 0, row: 0, tone: cyan, state: done }
+          - { id: c2, label: "Words.class", sub: "out/com/acme/text", col: 0, row: 2, tone: cyan, state: done }
+          - { id: tool, label: "jar --create", sub: "--file text.jar", col: 1.5, row: 1, tone: amber, state: active }
+          - { id: mf, label: "MANIFEST.MF", sub: "META-INF/", col: 3, row: 0 }
+          - { id: ent, label: "Class entries", sub: "nothing packed yet", col: 3, row: 2 }
+          - { id: insp, label: "jar --list", sub: "inspect", col: 4.5, row: 0 }
+          - { id: use, label: "java -cp", sub: "app:text.jar", col: 4.5, row: 2 }
+        edges:
+          - { from: c1, to: tool, state: flow }
+          - { from: c2, to: tool, state: flow }
+          - { from: tool, to: mf }
+          - { from: tool, to: ent }
+          - { from: mf, to: insp }
+          - { from: ent, to: use }
+        groups:
+          - { label: "text.jar", nodes: [mf, ent], tone: violet }
+    - title: "Entries keep their package paths"
+      body: "Inside the archive the two classes are entries named `com/acme/text/Slug.class` and `com/acme/text/Words.class`. Those names are exactly the paths a class loader derives from the class names."
+      lines: [5]
+      metrics:
+        - { label: "Class entries", value: "2" }
+      scene:
+        kind: flow
+        nodes:
+          - { id: c1, label: "Slug.class", sub: "out/com/acme/text", col: 0, row: 0, tone: cyan, state: dim }
+          - { id: c2, label: "Words.class", sub: "out/com/acme/text", col: 0, row: 2, tone: cyan, state: dim }
+          - { id: tool, label: "jar --create", sub: "--file text.jar", col: 1.5, row: 1, tone: amber, state: done }
+          - { id: mf, label: "MANIFEST.MF", sub: "META-INF/", col: 3, row: 0 }
+          - { id: ent, label: "Class entries", sub: "com/acme/text/ x 2", col: 3, row: 2, tone: cyan, state: active }
+          - { id: insp, label: "jar --list", sub: "inspect", col: 4.5, row: 0 }
+          - { id: use, label: "java -cp", sub: "app:text.jar", col: 4.5, row: 2 }
+        edges:
+          - { from: c1, to: tool, state: done }
+          - { from: c2, to: tool, state: done }
+          - { from: tool, to: mf }
+          - { from: tool, to: ent, state: flow }
+          - { from: mf, to: insp }
+          - { from: ent, to: use }
+        groups:
+          - { label: "text.jar", nodes: [mf, ent], tone: violet }
+    - title: "The tool adds a manifest"
+      body: "You did not write it, but the archive has one more entry: `META-INF/MANIFEST.MF`. It is a short text file. Right now it says only `Manifest-Version: 1.0` and which JDK created the archive."
+      callout: { kind: insight, text: "A JAR is a ZIP file plus this one conventional entry. Any ZIP tool can open it." }
+      metrics:
+        - { label: "Class entries", value: "2" }
+        - { label: "Manifest", value: "added by the tool", tone: green }
+      scene:
+        kind: flow
+        nodes:
+          - { id: c1, label: "Slug.class", sub: "out/com/acme/text", col: 0, row: 0, tone: cyan, state: dim }
+          - { id: c2, label: "Words.class", sub: "out/com/acme/text", col: 0, row: 2, tone: cyan, state: dim }
+          - { id: tool, label: "jar --create", sub: "--file text.jar", col: 1.5, row: 1, tone: amber, state: done }
+          - { id: mf, label: "MANIFEST.MF", sub: "Manifest-Version: 1.0", col: 3, row: 0, tone: violet, state: active }
+          - { id: ent, label: "Class entries", sub: "com/acme/text/ x 2", col: 3, row: 2, tone: cyan, state: done }
+          - { id: insp, label: "jar --list", sub: "inspect", col: 4.5, row: 0 }
+          - { id: use, label: "java -cp", sub: "app:text.jar", col: 4.5, row: 2 }
+        edges:
+          - { from: c1, to: tool, state: done }
+          - { from: c2, to: tool, state: done }
+          - { from: tool, to: mf, state: flow }
+          - { from: tool, to: ent, state: done }
+          - { from: mf, to: insp }
+          - { from: ent, to: use }
+        groups:
+          - { label: "text.jar", nodes: [mf, ent], tone: violet }
+    - title: "List the contents without unpacking"
+      body: "`jar --list --file text.jar` prints one line per entry: `META-INF/MANIFEST.MF`, the directories, then `com/acme/text/Slug.class` and `com/acme/text/Words.class`. This is the first thing to check when a class from a JAR is not found."
+      lines: [6]
+      scene:
+        kind: flow
+        nodes:
+          - { id: c1, label: "Slug.class", sub: "out/com/acme/text", col: 0, row: 0, tone: cyan, state: dim }
+          - { id: c2, label: "Words.class", sub: "out/com/acme/text", col: 0, row: 2, tone: cyan, state: dim }
+          - { id: tool, label: "jar --create", sub: "--file text.jar", col: 1.5, row: 1, tone: amber, state: dim }
+          - { id: mf, label: "MANIFEST.MF", sub: "Manifest-Version: 1.0", col: 3, row: 0, tone: violet, state: done }
+          - { id: ent, label: "Class entries", sub: "com/acme/text/ x 2", col: 3, row: 2, tone: cyan, state: done }
+          - { id: insp, label: "jar --list", sub: "prints entry names", col: 4.5, row: 0, tone: amber, state: active }
+          - { id: use, label: "java -cp", sub: "app:text.jar", col: 4.5, row: 2 }
+        edges:
+          - { from: c1, to: tool, state: done }
+          - { from: c2, to: tool, state: done }
+          - { from: tool, to: mf, state: done }
+          - { from: tool, to: ent, state: done }
+          - { from: mf, to: insp, state: flow }
+          - { from: ent, to: use }
+        groups:
+          - { label: "text.jar", nodes: [mf, ent], tone: violet }
+    - title: "Extract only when you need the files"
+      body: "`jar --extract --file text.jar` recreates `META-INF` and `com` in the current directory. It is useful for reading a manifest or a resource. Running the classes never requires it."
+      lines: [7]
+      scene:
+        kind: flow
+        nodes:
+          - { id: c1, label: "Slug.class", sub: "out/com/acme/text", col: 0, row: 0, tone: cyan, state: dim }
+          - { id: c2, label: "Words.class", sub: "out/com/acme/text", col: 0, row: 2, tone: cyan, state: dim }
+          - { id: tool, label: "jar --create", sub: "--file text.jar", col: 1.5, row: 1, tone: amber, state: dim }
+          - { id: mf, label: "MANIFEST.MF", sub: "Manifest-Version: 1.0", col: 3, row: 0, tone: violet, state: done }
+          - { id: ent, label: "Class entries", sub: "com/acme/text/ x 2", col: 3, row: 2, tone: cyan, state: done }
+          - { id: insp, label: "jar --extract", sub: "unpacks to files", col: 4.5, row: 0, tone: amber, state: active }
+          - { id: use, label: "java -cp", sub: "app:text.jar", col: 4.5, row: 2 }
+        edges:
+          - { from: c1, to: tool, state: done }
+          - { from: c2, to: tool, state: done }
+          - { from: tool, to: mf, state: done }
+          - { from: tool, to: ent, state: done }
+          - { from: mf, to: insp, state: flow }
+          - { from: ent, to: use }
+        groups:
+          - { label: "text.jar", nodes: [mf, ent], tone: violet }
+    - title: "The JAR goes on the classpath"
+      body: "An application that uses the library names the JAR file as a classpath entry. When it first needs `com.acme.text.Slug`, the JVM looks up the entry `com/acme/text/Slug.class` inside `text.jar` and loads the class from there."
+      lines: [8]
+      callout: { kind: tip, text: "Name the JAR file itself. Putting the directory that contains the JAR on the classpath finds nothing." }
+      scene:
+        kind: flow
+        nodes:
+          - { id: c1, label: "Slug.class", sub: "out/com/acme/text", col: 0, row: 0, tone: cyan, state: dim }
+          - { id: c2, label: "Words.class", sub: "out/com/acme/text", col: 0, row: 2, tone: cyan, state: dim }
+          - { id: tool, label: "jar --create", sub: "--file text.jar", col: 1.5, row: 1, tone: amber, state: dim }
+          - { id: mf, label: "MANIFEST.MF", sub: "Manifest-Version: 1.0", col: 3, row: 0, tone: violet, state: done }
+          - { id: ent, label: "Class entries", sub: "com/acme/text/ x 2", col: 3, row: 2, tone: cyan, state: active }
+          - { id: insp, label: "jar --extract", sub: "unpacks to files", col: 4.5, row: 0, state: dim }
+          - { id: use, label: "java -cp", sub: "app:text.jar", col: 4.5, row: 2, tone: green, state: active }
+        edges:
+          - { from: c1, to: tool, state: done }
+          - { from: c2, to: tool, state: done }
+          - { from: tool, to: mf, state: done }
+          - { from: tool, to: ent, state: done }
+          - { from: mf, to: insp, state: done }
+          - { from: ent, to: use, state: flow }
+        groups:
+          - { label: "text.jar", nodes: [mf, ent], tone: violet }
+
+examples:
+  - title: "Build a library JAR and use it"
+    runnable: false
+    code: |
+      // File: text/src/com/acme/text/Slug.java
+      package com.acme.text;
+
+      public class Slug {
+          public static String of(String title) {
+              return title.trim().toLowerCase().replace(' ', '-');
+          }
+      }
+
+      // File: app/src/com/acme/app/App.java
+      package com.acme.app;
+
+      import com.acme.text.Slug;
+
+      public class App {
+          public static void main(String[] args) {
+              System.out.println(Slug.of("JAR files in practice"));
+          }
+      }
+
+      // Commands (Linux, macOS; use ; instead of : on Windows):
+      //   javac -d text/out text/src/com/acme/text/Slug.java
+      //   jar --create --file lib/text.jar -C text/out .
+      //   jar --list --file lib/text.jar
+      //   javac -cp lib/text.jar -d app/out app/src/com/acme/app/App.java
+      //   java -cp "app/out:lib/text.jar" com.acme.app.App
+    notes:
+      - { lines: "22", text: "Compile the library into its own output directory." }
+      - { lines: "23", text: "Pack that directory. `-C text/out .` makes the entry `com/acme/text/Slug.class`, with no `text/out/` in front." }
+      - { lines: "24", text: "Check the result: the listing must show `com/acme/text/Slug.class` and `META-INF/MANIFEST.MF`." }
+      - { lines: "25", text: "The application compiles against the JAR. The compiler reads `Slug` from the archive; nothing is copied into `app/out`." }
+      - { lines: "26", text: "At run time the JAR must be on the classpath again. The program prints `jar-files-in-practice`." }
+  - title: "A JAR is a ZIP with a manifest"
+    runnable: true
+    code: |
+      import java.io.ByteArrayInputStream;
+      import java.io.ByteArrayOutputStream;
+      import java.io.IOException;
+      import java.util.jar.Attributes;
+      import java.util.jar.JarEntry;
+      import java.util.jar.JarInputStream;
+      import java.util.jar.JarOutputStream;
+      import java.util.jar.Manifest;
+
+      public class Main {
+          public static void main(String[] args) throws IOException {
+              Manifest manifest = new Manifest();
+              manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+
+              ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+              JarOutputStream jar = new JarOutputStream(bytes, manifest);
+              jar.putNextEntry(new JarEntry("com/acme/text/Slug.class"));
+              jar.write(new byte[] {1, 2, 3});
+              jar.closeEntry();
+              jar.putNextEntry(new JarEntry("messages.properties"));
+              jar.write("greeting=Hello".getBytes());
+              jar.closeEntry();
+              jar.close();
+
+              JarInputStream in = new JarInputStream(new ByteArrayInputStream(bytes.toByteArray()));
+              String version = in.getManifest().getMainAttributes().getValue("Manifest-Version");
+              System.out.println("Manifest-Version: " + version);
+              JarEntry entry = in.getNextJarEntry();
+              while (entry != null) {
+                  System.out.println(entry.getName());
+                  entry = in.getNextJarEntry();
+              }
+              in.close();
+          }
+      }
+    notes:
+      - { lines: "11", text: "Reading and writing archives can fail, so `main` declares `throws IOException`. The next phase explains that clause." }
+      - { lines: "15-16", text: "The archive is written into memory instead of a file. Passing a `Manifest` makes `JarOutputStream` write `META-INF/MANIFEST.MF` as the first entry — what the `jar` tool does for you." }
+      - { lines: "17-18", text: "An entry is a name plus bytes. The bytes here are placeholders, not a real class; the point is the name, which uses `/` and starts at the package root." }
+      - { lines: "20", text: "Resources sit in the same archive next to the classes." }
+      - { lines: "25-27", text: "`JarInputStream` reads the manifest when it is opened and offers it through `getManifest()`. It is not returned again as an ordinary entry." }
+    output: |
+      Manifest-Version: 1.0
+      com/acme/text/Slug.class
+      messages.properties
+
+useCases:
+  - "Distributing a library: one file that carries every class and resource it needs."
+  - "Using a third-party library: download its JAR (or let a build tool do it) and put it on the classpath."
+  - "Deploying an application as a small set of JARs instead of thousands of loose class files."
+  - "Inspecting a JAR to confirm that a class, a resource or a manifest attribute is really inside."
+
+mistakes:
+  - title: "Packing from the wrong directory"
+    detail: "`jar --create --file text.jar out` stores entries as `out/com/acme/text/Slug.class`. The JAR looks fine, but the JVM asks for `com/acme/text/Slug.class` and reports the class as missing."
+    fix: "Use `-C out .` so entry names begin at the top-level package. Confirm with `jar --list`."
+  - title: "Putting the JAR's directory on the classpath"
+    detail: "`java -cp lib com.acme.app.App` searches `lib` for loose class files. JAR files lying in that directory are not opened."
+    fix: "Name the file (`lib/text.jar`) or use the wildcard `lib/*`."
+  - title: "Leaving out the file option"
+    detail: "`jar cv -C out .` has no `f`, so the tool writes the archive to standard output and the terminal fills with binary noise."
+    fix: "Always give the archive name: `--file text.jar`, or the letter `f` followed by the name in the classic style."
+  - title: "Expecting a JAR inside a JAR to be searched"
+    detail: "Adding `gson.jar` as an entry of `app.jar` does not make its classes available. The standard class loader reads classes from the entries of a JAR, not from archives nested in it."
+    fix: "Ship the library JARs next to yours and put them on the classpath, or build a fat JAR with a tool that handles nesting. Both are covered later in this phase."
+
+bestPractices:
+  - "Build JARs from a clean output directory, so that stale classes from deleted sources are not shipped."
+  - "Run `jar --list` on a new JAR once and check that paths start with the top-level package."
+  - "Put a version in the file name (`text-1.4.0.jar`) and in the manifest's `Implementation-Version`."
+  - "Never edit a JAR you did not build; change the source and build it again."
+  - "Let a build tool create JARs for real projects. It runs these same steps and gets the manifest right every time."
+
+performance: |
+  Entries are compressed with the ZIP deflate method, so a JAR is noticeably smaller than the class tree it was made from. Loading a class costs one lookup in the archive's directory and one small decompression, and happens once per class. `jar --create --no-compress` (classic `0`) stores entries uncompressed, trading size for slightly cheaper reads; it rarely matters.
+
+security: |
+  A JAR is executable code. Putting one on the classpath gives its classes every right your program has, so take libraries only from sources you trust and let the build tool verify checksums. A signed JAR lets you check that its entries are unchanged since the publisher signed them.
+
+  When your own code extracts an archive, validate entry names first. An entry called `../../startup.sh` writes outside the target directory if you join paths naively — the attack known as zip slip.
+
+comparison:
+  title: "The jar tool: long options and the classic letters"
+  columns: ["Task", "Long form (Java 9+)", "Classic form"]
+  rows:
+    - ["Create", "`jar --create --file text.jar -C out .`", "`jar cf text.jar -C out .`"]
+    - ["Create, showing each file", "add `--verbose`", "`jar cvf text.jar -C out .`"]
+    - ["List the contents", "`jar --list --file text.jar`", "`jar tf text.jar` (`tvf` adds sizes and dates)"]
+    - ["Extract everything", "`jar --extract --file text.jar`", "`jar xf text.jar` (`xvf` names each file)"]
+    - ["Extract one entry", "`jar --extract --file text.jar META-INF/MANIFEST.MF`", "`jar xf text.jar META-INF/MANIFEST.MF`"]
+    - ["Replace or add files", "`jar --update --file text.jar -C out .`", "`jar uf text.jar -C out .`"]
+
+interview:
+  - q: "What is a JAR file?"
+    a: "A Java archive: a file in ZIP format that bundles compiled classes, resources and metadata under `META-INF`, most importantly the manifest `META-INF/MANIFEST.MF`. It is the unit in which Java libraries and applications are distributed, and it can be placed directly on the classpath or the module path."
+  - q: "How do you create a JAR, see what is in it and unpack it?"
+    a: "`jar --create --file name.jar -C classesDir .` creates it, `jar --list --file name.jar` lists the entries and `jar --extract --file name.jar` unpacks them. The classic equivalents are `jar cvf`, `jar tvf` and `jar xvf`."
+  - q: "What is the manifest, and what is in it by default?"
+    a: "`META-INF/MANIFEST.MF` is a text file of `Name: value` attributes describing the archive. A JAR made by the tool with no further options contains `Manifest-Version: 1.0` and a `Created-By` line. Common additional attributes are `Main-Class`, `Class-Path`, `Implementation-Version`, `Automatic-Module-Name` and `Multi-Release`."
+  - q: "Do classes have to be extracted from a JAR before they can be used?"
+    a: "No. The class loader reads entries directly from the archive: it looks up the path derived from the class name in the JAR's directory and inflates just that entry. The only requirement is that the JAR file itself is on the classpath or module path."
+
+exercise:
+  title: "Which classes are in the JAR?"
+  prompt: |
+    The list holds the lines that `jar --list` printed for an archive. Print the fully qualified name of every class in it, one per line.
+
+    Skip directory entries, everything under `META-INF/` and files that are not classes.
+  starter: |
+    import java.util.List;
+
+    public class Main {
+        public static void main(String[] args) {
+            List<String> entries = List.of(
+                    "META-INF/",
+                    "META-INF/MANIFEST.MF",
+                    "com/",
+                    "com/acme/",
+                    "com/acme/text/",
+                    "com/acme/text/Slug.class",
+                    "com/acme/text/Words.class",
+                    "com/acme/text/stopwords.txt");
+
+            for (String entry : entries) {
+                // Print the class name for class entries only.
+            }
+        }
+    }
+  expectedOutput: |
+    com.acme.text.Slug
+    com.acme.text.Words
+  hints:
+    - "A class entry ends with `.class`; `entry.endsWith(\".class\")` tests for it."
+    - "Cut off the last six characters with `entry.substring(0, entry.length() - 6)`."
+    - "Then turn the path into a name: `replace('/', '.')`."
+
+checkpoint:
+  - type: mcq
+    prompt: "`out` contains `com/acme/text/Slug.class`. Which command produces a JAR from which `com.acme.text.Slug` can be loaded?"
+    options:
+      - "`jar --create --file text.jar out`"
+      - "`jar --create --file text.jar -C out .`"
+      - "`jar --create --file text.jar out/com/acme/text/Slug.class`"
+      - "`jar --list --file text.jar -C out .`"
+    answer: 1
+    explain: "Only `-C out .` gives the entry the name `com/acme/text/Slug.class`. The first and third commands store it as `out/com/acme/text/Slug.class`, which no class name maps to. The fourth lists an existing archive; it creates nothing."
+  - type: mcq
+    prompt: "You create a JAR from a directory that holds only class files. What else is in the archive?"
+    options:
+      - "Nothing else"
+      - "A copy of the source files"
+      - "`META-INF/MANIFEST.MF`, written by the tool"
+      - "A `module-info.class`"
+    answer: 2
+    explain: "The `jar` tool always adds a manifest unless told not to. Sources are included only if you pack them, and a module descriptor exists only if you wrote and compiled one."
+  - type: mcq
+    prompt: "`lib/text.jar` contains `com/acme/text/Slug.class`. Which launch can load that class?"
+    options:
+      - "`java -cp \"app/out:lib\" com.acme.app.App`"
+      - "`java -cp \"app/out:lib/text.jar\" com.acme.app.App`"
+      - "`java -cp app/out com.acme.app.App`, after copying `text.jar` into `app/out`"
+      - "`java -cp \"app/out:lib/text.jar/com\" com.acme.app.App`"
+    answer: 1
+    explain: "The JAR file itself must be an entry. A directory entry such as `lib` or `app/out` is searched for loose class files only; a JAR lying inside it is ignored."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      public class Main {
+          public static void main(String[] args) {
+              String entry = "com/acme/text/Slug.class";
+              String name = entry.substring(0, entry.length() - 6).replace('/', '.');
+              System.out.println(name);
+              System.out.println(entry.startsWith("META-INF/"));
+          }
+      }
+    options:
+      - "com.acme.text.Slug then false"
+      - "com.acme.text.Slug.class then false"
+      - "com/acme/text/Slug then true"
+      - "com.acme.text.Slu then false"
+    answer: 0
+    explain: "`.class` is six characters, so the substring removes exactly the extension, and the slashes become dots. The entry is not under `META-INF/`. This is the reverse of the name-to-path rule a class loader applies."
+
+related: [classpath, executable-jars, jar-war-ear, java-modules]
+references:
+  - { label: "jar — the Java archive tool (JDK tool reference)", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/man/jar.html" }
+  - { label: "JAR File Specification", url: "https://docs.oracle.com/en/java/javase/25/docs/specs/jar/jar.html" }
+  - { label: "JEP 238: Multi-Release JAR Files", url: "https://openjdk.org/jeps/238" }
+  - { label: "java.util.jar — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/jar/package-summary.html" }

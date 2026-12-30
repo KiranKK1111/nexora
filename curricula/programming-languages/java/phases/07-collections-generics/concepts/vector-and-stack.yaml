@@ -1,0 +1,21 @@
+id: "vector-and-stack"
+title: "Vector and Stack"
+summary: "Vector is the growable array from Java 1.0 and Stack is a last-in-first-out class that extends it. Every method locks the whole object, which costs time and still does not make compound operations safe. Read them in old code; write `ArrayList` and `ArrayDeque` instead."
+classification: "legacy"
+difficulty: "beginner"
+minutes: 15
+status: "outline"
+objectives:
+  - "Recognise Vector's old methods (`addElement`, `elementAt`, `firstElement`, `removeAllElements`) and their List equivalents."
+  - "Compare Vector with ArrayList: synchronisation, growth (doubling or a fixed increment against half again) and age."
+  - "Use `push`, `pop`, `peek`, `empty` and `search`, and explain why inheriting from Vector lets callers break the stack discipline."
+  - "Replace Vector with ArrayList and Stack with ArrayDeque in existing code."
+prerequisites:
+  - "arraylist"
+  - "deque-and-arraydeque"
+covers:
+  - "r07.vector"
+  - "r07.stack"
+  - "n15.vector"
+  - "n15.stack"
+  - "n15.arraylist-vs-vector"

@@ -1,0 +1,16 @@
+id: "spring-bean-scopes"
+title: "Bean scopes"
+summary: "By default the container makes one instance of each bean and shares it with every thread. Compare singleton, prototype, request and session scope, and see what happens when a short-lived bean is injected into a long-lived one."
+classification: "core"
+difficulty: "intermediate"
+minutes: 25
+status: "outline"
+objectives:
+  - "Explain why a singleton bean must not hold per-request state in its fields."
+  - "Choose a scope for a bean from how long its state should live."
+  - "Solve the injection of a request-scoped bean into a singleton with a scoped proxy or an `ObjectProvider`."
+prerequisites:
+  - "spring-dependency-injection"
+covers:
+  - "r14.dependency-injection"
+  - "r14.bean-lifecycle"

@@ -1,0 +1,275 @@
+id: predefined-packages
+title: "The packages that come with the JDK"
+summary: "A guided tour of the standard library's main packages — what lives in `java.lang`, `java.util`, `java.io`, `java.time` and their neighbours — so you know where to look before you write something yourself."
+classification: core
+difficulty: beginner
+minutes: 20
+status: guide
+objectives:
+  - "Name the main packages of the standard library and the kind of class each one holds."
+  - "Explain why `String`, `Math` and `System` need no import while `List` and `LocalDate` do."
+  - "Take `System.out.println` apart into a class, a field and a method."
+  - "Tell supported API packages from JDK-internal ones."
+prerequisites: [packages]
+covers:
+  - r05.predefined-packages
+  - n05.system-out-println-explained
+
+why: |
+  The JDK ships with several thousand ready-made classes: text handling, collections, dates, files, networking, concurrency. They are tested by millions of programs and maintained by the people who build the JVM. Most of the code a beginner is tempted to write by hand — sorting a list, parsing a date, reading a file — is already there.
+
+  The classes are sorted into packages by subject. Once you know the dozen packages that matter, you can guess where a class lives, read an import line and know what kind of thing it brings in, and find what you need in the documentation in seconds instead of searching the web.
+
+analogy: |
+  The standard library is a large hardware shop. Nobody memorises every item, but everyone who works there knows the aisles: fasteners, paint, electrical, plumbing. Asked for a hinge, you walk to the right aisle and look along the shelf.
+
+  The aisles are the packages, the items are the classes. `java.lang` is the counter by the entrance where the things everybody needs are kept within reach — you do not even have to ask for them.
+
+explain:
+  beginner: |
+    A **predefined package** is one that is part of the JDK. You do not install it or download it; it is there on every machine that has Java.
+
+    - `java.lang` — the language's own basics: `String`, `Object`, `Math`, `System`, `Integer` and the other wrappers, `StringBuilder`.
+    - `java.util` — collections (`List`, `ArrayList`, `Map`, `HashMap`), `Scanner`, `Optional`, `Random`, `Objects`, `Arrays`.
+    - `java.time` — dates and times: `LocalDate`, `LocalDateTime`, `Duration`, `Instant`.
+    - `java.io` — reading and writing data: `File`, `InputStream`, `BufferedReader`, `PrintStream`.
+    - `java.nio.file` — the modern file API: `Path`, `Files`.
+    - `java.math` — exact arithmetic: `BigDecimal`, `BigInteger`.
+
+    `java.lang` is special: every source file imports it **automatically**. That is why you have been writing `String` and `System` since your first program without an import line. A class from any other package has to be imported, or written with its full name.
+  intermediate: |
+    A few more packages cover most professional code:
+
+    - `java.util.function` — the functional interfaces used by lambdas: `Function`, `Predicate`, `Supplier`.
+    - `java.util.stream` — the Stream API.
+    - `java.util.concurrent` — thread pools, concurrent collections, futures.
+    - `java.net` and `java.net.http` — URLs, sockets and the HTTP client (since Java 11).
+    - `java.text` — locale-aware formatting of numbers and messages.
+    - `java.sql` — the JDBC interfaces for talking to databases.
+    - `java.nio.charset` — character encodings such as `StandardCharsets.UTF_8`.
+
+    Only `java.lang` itself is imported for you. Its sub-packages are not: `java.lang.reflect.Method` and `java.lang.annotation.Retention` need an import like any other class.
+
+    The statement you have typed most often is a tour of two packages in one line. In `System.out.println("hi")`:
+
+    - `System` is a **class** in `java.lang`.
+    - `out` is a **public static final field** of `System`. Its type is `PrintStream`, a class in `java.io`.
+    - `println` is an **instance method** of `PrintStream`, called on the object that `out` refers to.
+
+    The prefix of a package name tells you who stands behind it. `java.*` is the core platform. `javax.*` holds standard extensions that were added later, such as `javax.sql` and `javax.crypto`. Both are public, documented API.
+  advanced: |
+    Since Java 9 the packages are grouped into **modules**. `java.base` contains `java.lang`, `java.util`, `java.io`, `java.nio`, `java.time`, `java.math`, `java.net` and more, and every program depends on it implicitly. Other modules are separate: `java.sql`, `java.net.http`, `java.logging`, `java.xml`, `java.desktop`. `java --list-modules` shows what a given runtime contains, and the API documentation is organised by module first, package second.
+
+    Packages starting with `jdk.internal.`, `sun.` or `com.sun.` (with a few documented exceptions such as `com.sun.net.httpserver`) are implementation details. They can change or vanish in any release, and since Java 17 the module system blocks access to most of them (JEP 403). Code that imports `sun.security.*` or `jdk.internal.*` classes is tied to one JDK version, and often to one vendor.
+
+    Several enterprise packages that old books treat as built in were removed from the JDK in Java 11 (JEP 320): `javax.xml.bind` (JAXB), `javax.xml.ws`, `javax.activation`, CORBA. They live on as separate libraries under the Jakarta names.
+
+    Java 25 adds two conveniences on top of the implicit `java.lang` import. A **module import declaration**, `import module java.base;`, makes every exported package of a module available on demand in one line (JEP 511). And a compact source file — one with no class declaration around `main` — imports `java.base` that way automatically (JEP 512), so `List` and `LocalDate` work there without an import. Ordinary classes still need their imports.
+
+examples:
+  - title: "Four packages in one small program"
+    runnable: true
+    code: |
+      import java.math.BigDecimal;
+      import java.time.LocalDate;
+      import java.time.Month;
+      import java.util.ArrayList;
+      import java.util.List;
+
+      public class Main {
+          public static void main(String[] args) {
+              List<String> items = new ArrayList<>();
+              items.add("keyboard");
+              items.add("mouse");
+
+              BigDecimal price = new BigDecimal("19.99");
+              BigDecimal total = price.multiply(BigDecimal.valueOf(items.size()));
+
+              LocalDate ordered = LocalDate.of(2025, Month.MARCH, 28);
+              LocalDate delivery = ordered.plusDays(5);
+
+              System.out.println(items);
+              System.out.println(total);
+              System.out.println(delivery);
+              System.out.println(Math.max(3, 7));
+          }
+      }
+    notes:
+      - { lines: "1", text: "`java.math` holds exact decimal arithmetic. `double` cannot represent 19.99 exactly; `BigDecimal` can." }
+      - { lines: "2-3", text: "`java.time` is the date and time API (since Java 8). Each class used is imported by name." }
+      - { lines: "4-5", text: "`java.util` supplies the collections." }
+      - { lines: "17", text: "Date arithmetic knows the calendar: five days after 28 March is 2 April." }
+      - { lines: "22", text: "`Math` and `System` come from `java.lang`. There is no import line for them and none is needed." }
+    output: |
+      [keyboard, mouse]
+      39.98
+      2025-04-02
+      7
+  - title: "System.out.println, one piece at a time"
+    runnable: true
+    code: |
+      import java.io.PrintStream;
+
+      public class Main {
+          public static void main(String[] args) {
+              PrintStream console = System.out;
+              console.println("Printed through a PrintStream variable");
+              System.out.println(console == System.out);
+          }
+      }
+    notes:
+      - { lines: "1", text: "`PrintStream` is in `java.io`, so naming the type needs an import. Using `System.out` directly does not, because you never write the type's name." }
+      - { lines: "5", text: "`System.out` is a static field. Reading it gives a reference to a `PrintStream` object that the JVM created at start-up and connected to the console." }
+      - { lines: "6", text: "`println` is an ordinary instance method called on that object." }
+      - { lines: "7", text: "Both names refer to the same object." }
+    output: |
+      Printed through a PrintStream variable
+      true
+  - title: "java.lang is imported, its sub-packages are not"
+    runnable: false
+    code: |
+      public class Main {
+          public static void main(String[] args) throws Exception {
+              String text = "nexora";
+              Method length = String.class.getMethod("length");
+              System.out.println(length.invoke(text));
+          }
+      }
+    notes:
+      - { lines: "3", text: "`String` is `java.lang.String`: available without an import." }
+      - { lines: "4", text: "Does not compile — `cannot find symbol: class Method`. `Method` is in `java.lang.reflect`, a different package. Add `import java.lang.reflect.Method;`." }
+
+useCases:
+  - "Reaching for `java.time` instead of doing calendar arithmetic by hand."
+  - "Using `java.util.Objects`, `Arrays` and `Collections` helpers instead of writing loops for null checks, sorting and searching."
+  - "Reading an unfamiliar class's import list to understand quickly what kind of work it does."
+  - "Checking the module and package of a class in the API documentation before using it."
+
+mistakes:
+  - title: "Rewriting what the library already has"
+    detail: "Hand-written code to reverse a string, find a maximum, pad a number or compare dates is longer, slower to write and more likely to be wrong than the library call."
+    fix: "Before writing a general-purpose helper, look in `java.lang`, `java.util` and `java.time`."
+  - title: "Assuming everything under java.lang is imported"
+    detail: "Only the package `java.lang` itself is implicit. `java.lang.reflect`, `java.lang.invoke` and `java.lang.annotation` are separate packages."
+    fix: "Import classes from sub-packages explicitly."
+  - title: "Using the old date classes in new code"
+    detail: "`java.util.Date` and `java.util.Calendar` are mutable, have months that start at 0 and mix up instants with calendar dates. They remain only for compatibility."
+    fix: "Use `java.time`: `LocalDate`, `LocalDateTime`, `Instant`, `Duration`."
+  - title: "Depending on internal packages"
+    detail: "Classes in `sun.*` or `jdk.internal.*` are not part of the API. Code that uses them fails to compile or throws an access error after a JDK upgrade."
+    fix: "Use only documented packages. `jdeps --jdk-internals` reports internal API usage in existing code."
+  - title: "Naming your own class after a java.lang class"
+    detail: "A class of your own called `String`, `Object` or `Integer` in your package takes precedence over the `java.lang` one inside that package. Even `main(String[] args)` then refers to the wrong class and the program no longer starts."
+    fix: "Never reuse the names of `java.lang` classes."
+
+bestPractices:
+  - "Learn the shape of `java.lang`, `java.util`, `java.time` and `java.nio.file` first; they cover most daily work."
+  - "Keep the API documentation for your Java version open and search it by class name."
+  - "Prefer `java.nio.file.Path` and `Files` to `java.io.File` in new code."
+  - "Prefer `java.time` to `java.util.Date`, and `java.net.http.HttpClient` to `HttpURLConnection`."
+  - "Treat any import that starts with `sun.`, `com.sun.` or `jdk.internal.` as a defect to remove."
+
+comparison:
+  title: "Where to look"
+  columns: ["Package", "What it is for", "Classes you will use first"]
+  rows:
+    - ["`java.lang`", "Language basics; imported automatically", "`String`, `Math`, `Integer`, `System`, `StringBuilder`"]
+    - ["`java.util`", "Collections and general utilities", "`List`, `ArrayList`, `Map`, `HashMap`, `Optional`, `Scanner`"]
+    - ["`java.time`", "Dates, times and durations", "`LocalDate`, `LocalDateTime`, `Duration`, `Instant`"]
+    - ["`java.io`", "Streams of bytes and characters", "`InputStream`, `BufferedReader`, `PrintStream`, `IOException`"]
+    - ["`java.nio.file`", "Files and directories", "`Path`, `Files`"]
+    - ["`java.math`", "Exact and very large numbers", "`BigDecimal`, `BigInteger`"]
+    - ["`java.util.concurrent`", "Threads and concurrent data", "`ExecutorService`, `ConcurrentHashMap`, `CompletableFuture`"]
+    - ["`java.net.http`", "HTTP calls (since Java 11)", "`HttpClient`, `HttpRequest`, `HttpResponse`"]
+
+interview:
+  - q: "Which package is imported by default, and why?"
+    a: "`java.lang`. It contains the classes the language itself depends on — `Object`, `String`, the wrapper classes, `System`, `Thread`, the basic exceptions — so every compilation unit imports it implicitly. Its sub-packages, such as `java.lang.reflect`, are not included."
+  - q: "Explain `System.out.println`."
+    a: "`System` is a final class in `java.lang`. `out` is a public static final field of `System` whose type is `java.io.PrintStream`; the JVM initialises it to a stream connected to standard output. `println` is an overloaded instance method of `PrintStream` that writes its argument followed by a line separator."
+  - q: "What is the difference between `java.util.Date` and `java.sql.Date`?"
+    a: "They are two different classes with the same simple name in two packages. `java.util.Date` is the original general-purpose timestamp class; `java.sql.Date` extends it to represent an SQL `DATE` value in JDBC. New code uses `java.time.LocalDate` and `Instant` instead and converts at the JDBC boundary."
+  - q: "What is `java.base`?"
+    a: "The fundamental module of the platform since Java 9. It contains the core packages — `java.lang`, `java.util`, `java.io`, `java.nio`, `java.time`, `java.math`, `java.net` and others — and every other module depends on it without having to say so."
+
+exercise:
+  title: "Add the missing imports"
+  prompt: |
+    The program below is correct except for one thing: it has no imports, so it does not compile. Add a single-type import for each class that needs one. Do not use `*`.
+
+    One of the classes is in a sub-package of `java.time`. The compiler error tells you which names it cannot find; the API documentation tells you their packages.
+  starter: |
+    public class Main {
+        public static void main(String[] args) {
+            List<String> fruit = new ArrayList<>(List.of("pear", "apple", "kiwi"));
+            Collections.sort(fruit);
+
+            LocalDate start = LocalDate.of(2025, 1, 1);
+            LocalDate end = LocalDate.of(2025, 1, 31);
+
+            System.out.println(fruit);
+            System.out.println("Days: " + ChronoUnit.DAYS.between(start, end));
+        }
+    }
+  expectedOutput: |
+    [apple, kiwi, pear]
+    Days: 30
+  hints:
+    - "Five imports are needed: three from `java.util`, one from `java.time` and one from `java.time.temporal`."
+    - "`String`, `System` and `Integer` never need an import."
+    - "`ChronoUnit` lives in `java.time.temporal`."
+
+checkpoint:
+  - type: mcq
+    prompt: "Which of these classes can be used by its simple name in a file that has no import statements?"
+    options:
+      - "`ArrayList`"
+      - "`LocalDate`"
+      - "`StringBuilder`"
+      - "`BigDecimal`"
+    answer: 2
+    explain: "`StringBuilder` is in `java.lang`, which is imported automatically. `ArrayList` is in `java.util`, `LocalDate` in `java.time` and `BigDecimal` in `java.math`; each needs an import or its full name."
+  - type: mcq
+    prompt: "In `System.out.println(\"x\")`, what is `out`?"
+    options:
+      - "A package inside `java.lang`"
+      - "A static method of `System`"
+      - "A static field of `System` that refers to a `PrintStream`"
+      - "A nested class of `System`"
+    answer: 2
+    explain: "`out` is a `public static final PrintStream` field. `println` is then an instance method called on the object it refers to. It cannot be a method: there are no parentheses after it."
+  - type: mcq
+    prompt: "A file uses `Method` from `java.lang.reflect` and has no imports. What happens?"
+    options:
+      - "It compiles, because everything under `java.lang` is imported automatically"
+      - "It fails to compile: only the package `java.lang` itself is implicit"
+      - "It compiles but fails when run"
+      - "It compiles only inside a class called `Main`"
+    answer: 1
+    explain: "`java.lang.reflect` is a separate package that merely shares a prefix with `java.lang`. Sub-packages are never included in an import, implicit or explicit."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      import java.time.LocalDate;
+
+      public class Main {
+          public static void main(String[] args) {
+              LocalDate day = LocalDate.of(2024, 2, 27);
+              System.out.println(day.plusDays(3));
+          }
+      }
+    options:
+      - "2024-02-30"
+      - "2024-03-01"
+      - "2024-03-02"
+      - "It throws an exception because February has no 30th day"
+    answer: 1
+    explain: "2024 is a leap year, so February has 29 days: the 27th plus three days is 28, 29, then 1 March. `java.time` does the calendar arithmetic, which is the reason to use the library instead of adding numbers by hand."
+
+related: [packages, imports, java-modules]
+references:
+  - { label: "Java SE API documentation, all modules and packages", url: "https://docs.oracle.com/en/java/javase/25/docs/api/index.html" }
+  - { label: "Module java.base — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/module-summary.html" }
+  - { label: "System — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/System.html" }
+  - { label: "JEP 403: Strongly Encapsulate JDK Internals", url: "https://openjdk.org/jeps/403" }
+  - { label: "JEP 511: Module Import Declarations", url: "https://openjdk.org/jeps/511" }

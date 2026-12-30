@@ -1,0 +1,587 @@
+id: object-cloning
+title: "Copying objects: clone, shallow and deep copies"
+summary: "Copy an object and see what the copy still shares with the original. Compare a shallow copy with a deep one in memory, then learn how `clone()` works and why copy constructors are usually the better tool."
+classification: core
+difficulty: intermediate
+minutes: 30
+status: interactive
+objectives:
+  - "Distinguish copying a reference, a shallow copy and a deep copy."
+  - "Trace which objects two copies share, and predict when a change through one is visible through the other."
+  - "Explain how `Object.clone()` and the `Cloneable` marker interface work together."
+  - "Write a copy constructor that makes a deep copy, and say when that is preferable to `clone()`."
+prerequisites: [object-references, marker-interfaces-and-adapter-classes, object-class-methods]
+covers:
+  - r03.shallow-and-deep-cloning
+  - n11.clone-method
+  - n11.shallow-vs-deep-cloning
+
+why: |
+  Assigning one object variable to another does not copy anything except the reference; both names now lead to one object. When you need a real, independent duplicate — an "undo" snapshot, a draft the user may discard, a safe copy of something another part of the program might change — you have to build a new object.
+
+  The difficulty is that objects contain references to other objects. Copy only the outer object and the two copies still share everything inside. Whether that is fine or a serious bug depends on whether the shared parts can change, so you need to be able to see exactly what a copy shares.
+
+analogy: |
+  You photocopy a page from your address book that says "spare key: in the red box at reception". You now have two pages, and you can scribble on one without affecting the other. But both pages point to the same red box. If someone using the copy takes the key out, it is gone for the holder of the original too.
+
+  The photocopied page is a **shallow copy**: a new outer object whose references still lead to the same things. A **deep copy** would also buy a second red box and put a duplicate key in it.
+
+explain:
+  beginner: |
+    There are three different things people call "copying".
+
+    - **Copying the reference:** `Playlist b = a;` creates no object. `a` and `b` are two names for one playlist.
+    - **Shallow copy:** a new object is created and each field receives the value of the same field in the original. Number fields get the same number. Reference fields get the same reference — so both objects point at the **same** inner objects.
+    - **Deep copy:** a new object is created, and the objects it refers to are copied as well, so the two copies share nothing that can change.
+
+    With a shallow copy, changing a simple field of the copy leaves the original alone, but changing something *inside* a shared inner object shows up in both. With a deep copy the two are fully independent.
+
+    The plainest way to copy an object in Java is a **copy constructor**: a constructor that takes another object of the same class and copies its fields.
+  intermediate: |
+    **Do you need deep?** Sharing is harmless when the shared object cannot change. A `String` field never needs copying, because strings are immutable; the same goes for any immutable class. Only mutable components — arrays, collections, mutable objects — have to be duplicated for the copies to be independent. "Deep" means "deep enough that no mutable object is shared".
+
+    **Copy constructors and copy methods.** `Customer(Customer other)` or `static Customer copyOf(Customer other)` are ordinary code: you decide field by field what is shared and what is copied, constructors and their checks run as usual, and nothing can fail unexpectedly.
+
+    **The clone() mechanism.** `Object` declares `protected Object clone() throws CloneNotSupportedException`. It creates a new object of the same run-time class and copies every field's value across — a shallow copy — **without running any constructor**. Three rules surround it:
+
+    - The class must implement the marker interface `Cloneable`. It has no methods; it is a flag that `Object.clone()` checks. If the flag is missing, `clone()` throws `CloneNotSupportedException`.
+    - `clone()` is `protected` in `Object`, so other classes cannot call it on your objects until you override it as `public`.
+    - The inherited method returns `Object`. An override may declare a more specific return type (a covariant return), so `public Basket clone()` saves callers the cast.
+
+    A correct override calls `super.clone()`, then replaces each reference to a mutable object in the copy with a copy of that object.
+
+    **Arrays** are the easy case: every array type has a public `clone()` that throws nothing and returns the right type. It is shallow — for an `int[]` that is a complete copy, for an array of objects the new array holds the same references.
+  advanced: |
+    `clone()` is widely regarded as a flawed design, and knowing why tells you when to avoid it.
+
+    - `Cloneable` does not declare `clone()`. An interface is supposed to say what an object can do; this one instead changes the behaviour of a protected method in a superclass. You cannot call `clone()` through a `Cloneable` reference.
+    - Objects are created without a constructor, so invariants a constructor establishes are bypassed, and the mechanism works only if every class up the hierarchy cooperates by calling `super.clone()`. A superclass that builds its result with `new` hands subclasses an object of the wrong class.
+    - Deep-copying requires assigning the copy's fields after `super.clone()`, which is impossible for `final` fields. `clone()` and immutable-style design do not mix.
+    - The checked `CloneNotSupportedException` must be handled even in classes where it can never occur.
+
+    The recommended practice is therefore: copy arrays with `clone()`; for your own classes provide a copy constructor or a static copy factory; and make classes immutable where you can, so that copying is unnecessary. Records and immutable objects are simply shared. The collection classes offer conversion constructors such as `new ArrayList<>(other)` — shallow copies of the collection — for the same reason.
+
+    Two other techniques exist for deep copies of whole object graphs: serialising and deserialising (slow, and it requires every class to be serialisable), and mapping libraries. Both are heavy tools for a job that a few explicit copy constructors usually do better. When a graph contains cycles or shared sub-objects, a hand-written deep copy must track what has already been copied so that the copy has the same shape as the original.
+
+walkthrough:
+  title: "Shallow copy, then deep copy"
+  code: |
+    class Playlist {
+        String name;
+        int[] ratings;
+
+        Playlist(String name, int[] ratings) {
+            this.name = name;
+            this.ratings = ratings;
+        }
+
+        Playlist shallowCopy() {
+            return new Playlist(name, ratings);
+        }
+
+        Playlist deepCopy() {
+            return new Playlist(name, ratings.clone());
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Playlist original = new Playlist("Focus", new int[] {5, 3, 4});
+
+            Playlist shallow = original.shallowCopy();
+            shallow.ratings[0] = 1;
+            System.out.println(original.ratings[0]);
+
+            Playlist deep = original.deepCopy();
+            deep.ratings[1] = 9;
+            System.out.println(original.ratings[1]);
+        }
+    }
+  steps:
+    - title: "The original refers to two objects"
+      body: "A `Playlist` object does not contain its name or its ratings. Its two fields hold references: one to a `String`, one to an `int[]` that lives separately on the heap."
+      lines: [21]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: original, type: Playlist, ref: p1, state: new }
+        heap:
+          - id: p1
+            type: Playlist
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr1 }
+          - { id: s1, type: String, value: "\"Focus\"", region: pool }
+          - { id: arr1, type: "int[]", cells: ["5", "3", "4"] }
+    - title: "A shallow copy: new outer object"
+      body: "`shallowCopy()` creates a second `Playlist` and gives it the **same two references**. There are now two playlists but still one array."
+      lines: [10, 11, 23]
+      callout: { kind: insight, text: "A shallow copy duplicates the fields. A field that holds a reference is duplicated as a reference — the object it points at is not." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: original, type: Playlist, ref: p1 }
+              - { name: shallow, type: Playlist, ref: p2, state: new }
+        heap:
+          - id: p1
+            type: Playlist
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr1 }
+          - id: p2
+            type: Playlist
+            state: new
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr1 }
+          - { id: s1, type: String, value: "\"Focus\"", region: pool }
+          - { id: arr1, type: "int[]", cells: ["5", "3", "4"] }
+    - title: "Write through the copy"
+      body: "`shallow.ratings[0] = 1` follows the copy's reference to the array and overwrites the first element. It is the only array there is."
+      lines: [24]
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: original, type: Playlist, ref: p1 }
+              - { name: shallow, type: Playlist, ref: p2, state: active }
+        heap:
+          - id: p1
+            type: Playlist
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr1 }
+          - id: p2
+            type: Playlist
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr1, state: active }
+          - { id: s1, type: String, value: "\"Focus\"", region: pool }
+          - { id: arr1, type: "int[]", state: changed, cells: [{ v: "1", state: changed }, "3", "4"] }
+    - title: "The original sees the change"
+      body: "`original.ratings[0]` follows the original's reference to that same array and reads 1. The original playlist was modified by code that only ever touched the copy."
+      lines: [25]
+      output: "1"
+      callout: { kind: warn, text: "Shallow copies of objects with mutable parts are not independent. This is one of the most common sources of \"my data changed by itself\" bugs." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: original, type: Playlist, ref: p1, state: active }
+              - { name: shallow, type: Playlist, ref: p2 }
+        heap:
+          - id: p1
+            type: Playlist
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr1, state: active }
+          - id: p2
+            type: Playlist
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr1 }
+          - { id: s1, type: String, value: "\"Focus\"", region: pool }
+          - { id: arr1, type: "int[]", cells: [{ v: "1", state: active }, "3", "4"] }
+    - title: "A deep copy duplicates the array too"
+      body: "`deepCopy()` calls `ratings.clone()`, which allocates a new array with the same elements, and gives the new playlist a reference to **that** array."
+      lines: [14, 15, 27]
+      output: "1"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: original, type: Playlist, ref: p1 }
+              - { name: shallow, type: Playlist, ref: p2 }
+              - { name: deep, type: Playlist, ref: p3, state: new }
+        heap:
+          - id: p1
+            type: Playlist
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr1 }
+          - id: p2
+            type: Playlist
+            state: dim
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr1 }
+          - id: p3
+            type: Playlist
+            state: new
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr2 }
+          - { id: s1, type: String, value: "\"Focus\"", region: pool }
+          - { id: arr1, type: "int[]", cells: ["1", "3", "4"] }
+          - { id: arr2, type: "int[]", state: new, cells: ["1", "3", "4"] }
+    - title: "Now a change stays private"
+      body: "`deep.ratings[1] = 9` writes into the deep copy's own array. No other object holds a reference to it."
+      lines: [28]
+      output: "1"
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: original, type: Playlist, ref: p1 }
+              - { name: shallow, type: Playlist, ref: p2 }
+              - { name: deep, type: Playlist, ref: p3, state: active }
+        heap:
+          - id: p1
+            type: Playlist
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr1 }
+          - id: p2
+            type: Playlist
+            state: dim
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr1 }
+          - id: p3
+            type: Playlist
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr2, state: active }
+          - { id: s1, type: String, value: "\"Focus\"", region: pool }
+          - { id: arr1, type: "int[]", cells: ["1", "3", "4"] }
+          - { id: arr2, type: "int[]", state: changed, cells: ["1", { v: "9", state: changed }, "4"] }
+    - title: "The original is untouched"
+      body: "The original's array still has 3 at index 1. Notice that all three playlists share one `String`, and that is fine: a string can never change, so sharing it is safe."
+      lines: [29]
+      output: "1\n3"
+      callout: { kind: insight, text: "Copy what can change. Share what cannot." }
+      scene:
+        kind: memory
+        stack:
+          - frame: "main()"
+            vars:
+              - { name: original, type: Playlist, ref: p1, state: active }
+              - { name: shallow, type: Playlist, ref: p2 }
+              - { name: deep, type: Playlist, ref: p3 }
+        heap:
+          - id: p1
+            type: Playlist
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr1, state: active }
+          - id: p2
+            type: Playlist
+            state: dim
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr1 }
+          - id: p3
+            type: Playlist
+            fields:
+              - { name: name, ref: s1 }
+              - { name: ratings, ref: arr2 }
+          - { id: s1, type: String, value: "\"Focus\"", region: pool }
+          - { id: arr1, type: "int[]", cells: ["1", { v: "3", state: active }, "4"] }
+          - { id: arr2, type: "int[]", cells: ["1", "9", "4"] }
+
+examples:
+  - title: "A deep copy with copy constructors"
+    runnable: true
+    code: |
+      class Address {
+          String city;
+
+          Address(String city) {
+              this.city = city;
+          }
+
+          Address(Address other) {
+              this.city = other.city;
+          }
+      }
+
+      class Customer {
+          String name;
+          Address address;
+
+          Customer(String name, Address address) {
+              this.name = name;
+              this.address = address;
+          }
+
+          Customer(Customer other) {
+              this.name = other.name;
+              this.address = new Address(other.address);
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Customer asha = new Customer("Asha", new Address("Pune"));
+              Customer twin = new Customer(asha);
+              twin.address.city = "Delhi";
+              System.out.println(asha.address.city);
+              System.out.println(twin.address.city);
+              System.out.println(asha.address == twin.address);
+          }
+      }
+    notes:
+      - { lines: "8-10", text: "A copy constructor: it takes an object of its own class and copies the fields." }
+      - { lines: "23", text: "The name is a `String`, which is immutable, so sharing the reference is safe." }
+      - { lines: "24", text: "`Address` is mutable, so the copy gets its own `Address`. Writing `this.address = other.address;` here would make the copy shallow." }
+      - { lines: "32-33", text: "Changing the twin's city leaves the original customer in Pune." }
+    output: |
+      Pune
+      Delhi
+      false
+  - title: "Array clone() is a shallow copy"
+    runnable: true
+    code: |
+      class Counter {
+          int value;
+
+          Counter(int value) {
+              this.value = value;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              int[] numbers = {1, 2, 3};
+              int[] copy = numbers.clone();
+              copy[0] = 99;
+              System.out.println(numbers[0]);
+
+              Counter[] counters = {new Counter(1), new Counter(2)};
+              Counter[] same = counters.clone();
+              same[0].value = 99;
+              System.out.println(counters[0].value);
+              System.out.println(counters == same);
+              System.out.println(counters[0] == same[0]);
+          }
+      }
+    notes:
+      - { lines: "12", text: "Arrays have a public `clone()` that needs no cast and throws nothing." }
+      - { lines: "13-14", text: "For an array of primitives the copy is completely independent: the elements are the values themselves." }
+      - { lines: "17-19", text: "For an array of objects the new array holds the same references, so both arrays lead to the same `Counter` objects." }
+      - { lines: "20-21", text: "Two different arrays, one shared first element." }
+    output: |
+      1
+      99
+      false
+      true
+  - title: "Overriding clone() with Cloneable"
+    runnable: true
+    code: |
+      class Basket implements Cloneable {
+          String owner;
+          int[] quantities;
+
+          Basket(String owner, int[] quantities) {
+              this.owner = owner;
+              this.quantities = quantities;
+          }
+
+          @Override
+          public Basket clone() {
+              try {
+                  Basket copy = (Basket) super.clone();
+                  copy.quantities = quantities.clone();
+                  return copy;
+              } catch (CloneNotSupportedException e) {
+                  throw new AssertionError("Basket implements Cloneable", e);
+              }
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Basket first = new Basket("Ben", new int[] {2, 1});
+              Basket second = first.clone();
+              second.quantities[0] = 7;
+              System.out.println(first.quantities[0]);
+              System.out.println(second.quantities[0]);
+              System.out.println(first == second);
+              System.out.println(first.getClass() == second.getClass());
+          }
+      }
+    notes:
+      - { lines: "1", text: "`Cloneable` is a marker interface with no methods. Without it, `super.clone()` on line 13 throws `CloneNotSupportedException`." }
+      - { lines: "11", text: "The override widens the access from `protected` to `public` and narrows the return type from `Object` to `Basket`." }
+      - { lines: "12", text: "`Object.clone()` declares a checked exception, a kind of error the compiler forces you to deal with. `try` runs the code and `catch` handles the failure; a later phase covers exceptions properly." }
+      - { lines: "13", text: "`super.clone()` produces a shallow copy without calling any constructor. Its declared type is `Object`, so a cast is needed." }
+      - { lines: "14", text: "This line turns the shallow copy into a deep one by giving the copy its own array." }
+      - { lines: "17", text: "This can never run, because the class does implement `Cloneable`. Turning it into an `AssertionError` says so." }
+    output: |
+      2
+      7
+      false
+      true
+
+useCases:
+  - "Snapshots for undo, drafts and \"cancel\" buttons: keep an independent copy of the state before the user edits it."
+  - "Defensive copies: an object that stores or returns a mutable array or list copies it so outside code cannot change its state."
+  - "Prototype-style creation: start from a configured template object and modify a copy of it."
+  - "Copying arrays before sorting or modifying them, with `array.clone()` or `Arrays.copyOf`."
+
+mistakes:
+  - title: "Believing assignment makes a copy"
+    detail: "`Playlist backup = original;` creates no object. Every change made through `original` is visible through `backup`, because they are the same playlist."
+    fix: "Create a new object with a copy constructor, a copy method or `clone()`."
+  - title: "Shipping a shallow copy as if it were independent"
+    detail: "The copy's reference fields point at the original's inner objects. Modifying a shared array or list through one copy silently changes the other."
+    fix: "Copy every mutable component as well, or make the components immutable so that sharing them is harmless."
+  - title: "Calling clone() without implementing Cloneable"
+    detail: "`super.clone()` checks whether the object's class implements `Cloneable` and throws `CloneNotSupportedException` at run time if it does not. The code compiles either way."
+    fix: "Add `implements Cloneable` to the class, or use a copy constructor and avoid the mechanism."
+  - title: "Stopping at super.clone()"
+    detail: "`return (Basket) super.clone();` is a shallow copy. For a class with an array or another mutable object as a field it is the bug from the walkthrough."
+    fix: "After `super.clone()`, replace each mutable field in the copy with a copy of it."
+  - title: "Expecting the constructor to run during clone()"
+    detail: "`Object.clone()` copies the fields directly and runs no constructor, so validation, counters or registration code placed there is skipped for clones."
+    fix: "Use a copy constructor when construction logic matters."
+
+bestPractices:
+  - "Prefer a copy constructor or a static copy method to `clone()` for your own classes."
+  - "Use `clone()` freely on arrays; it is the idiomatic way to copy one."
+  - "Decide for each field whether it can be shared (immutable) or must be copied (mutable), and write that decision into the copy code."
+  - "Make classes immutable where possible — immutable objects never need to be copied."
+  - "If you do override `clone()`, implement `Cloneable`, make the method `public`, return your own type and call `super.clone()`."
+  - "Say in the documentation whether a copy operation is shallow or deep."
+
+performance: |
+  A shallow copy costs one allocation and a field-by-field copy; `clone()` on an array is a fast bulk memory copy. A deep copy costs as much as the size of everything reachable from the object, so copying a large object graph defensively on every method call can dominate a program's running time.
+
+  That cost is the practical argument for immutability: an immutable object can be shared instead of copied, which is free.
+
+comparison:
+  title: "Three kinds of copy"
+  columns: ["Aspect", "Reference copy (b = a)", "Shallow copy", "Deep copy"]
+  rows:
+    - ["New outer object", "No", "Yes", "Yes"]
+    - ["Inner objects", "Same", "Shared", "Copied"]
+    - ["Change a primitive field of the copy", "Original changes", "Original unaffected", "Original unaffected"]
+    - ["Change inside an inner object", "Original changes", "Original changes", "Original unaffected"]
+    - ["Cost", "None", "One object", "The whole object graph"]
+
+interview:
+  - q: "What is the difference between a shallow copy and a deep copy?"
+    a: "A shallow copy creates a new object and copies each field's value, so reference fields in both objects point at the same sub-objects. A deep copy also copies the sub-objects, recursively as far as there is mutable state, so the two copies share nothing that can change."
+  - q: "What does Object.clone() do by default?"
+    a: "It checks that the object's class implements `Cloneable`, throwing `CloneNotSupportedException` otherwise. Then it creates a new object of the same run-time class and copies all fields across without calling a constructor. The result is a shallow copy."
+  - q: "Why is Cloneable a marker interface, and what is odd about it?"
+    a: "It has no methods; it only signals to `Object.clone()` that field-by-field copying is permitted. The oddity is that `clone()` itself is declared in `Object` as a protected method and not in `Cloneable`, so implementing the interface does not give callers a method they can use."
+  - q: "Why are copy constructors usually preferred over clone()?"
+    a: "They are ordinary constructors: no marker interface, no checked exception, no cast, they run normal initialisation logic, they work with final fields, and they let you choose precisely how deep the copy goes."
+  - q: "Is array.clone() shallow or deep?"
+    a: "Shallow. A new array is created holding the same elements. For primitives that is a full copy; for an array of objects both arrays refer to the same objects, and for a two-dimensional array the inner arrays are shared."
+
+exercise:
+  title: "Make the copy independent"
+  prompt: |
+    `Team` has a copy constructor, but it is shallow: the copy shares the `scores` array with the original, so changing the blue team's score changes the red team's too.
+
+    Fix the copy constructor so that the two teams are independent. Do not change `main`.
+  starter: |
+    class Team {
+        String name;
+        int[] scores;
+
+        Team(String name, int[] scores) {
+            this.name = name;
+            this.scores = scores;
+        }
+
+        // Copy constructor: currently shallow. Make it deep.
+        Team(Team other) {
+            this.name = other.name;
+            this.scores = other.scores;
+        }
+    }
+
+    public class Main {
+        public static void main(String[] args) {
+            Team red = new Team("Red", new int[] {10, 20});
+            Team blue = new Team(red);
+            blue.name = "Blue";
+            blue.scores[0] = 99;
+            System.out.println(red.name + " " + red.scores[0]);
+            System.out.println(blue.name + " " + blue.scores[0]);
+        }
+    }
+  expectedOutput: |
+    Red 10
+    Blue 99
+  hints:
+    - "The name needs no special care: assigning `blue.name` changes which string the blue team points at, not the string itself."
+    - "The array is the shared mutable part. Give the copy its own array."
+    - "`other.scores.clone()` returns a new array with the same elements."
+
+checkpoint:
+  - type: mcq
+    prompt: "An `Order` object has an `int quantity` field and an `int[] prices` field. You make a **shallow** copy. Which statement is true?"
+    options:
+      - "Changing `copy.quantity` changes the original's quantity"
+      - "Changing `copy.prices[0]` changes what the original sees at `prices[0]`"
+      - "The copy and the original are the same object"
+      - "Nothing done to the copy can affect the original"
+    answer: 1
+    explain: "The copy has its own `quantity`, but its `prices` field holds the same reference as the original's, so both lead to one array. A reference copy would make them the same object; only a deep copy makes them fully independent."
+  - type: predict
+    prompt: "What does this program print?"
+    code: |
+      class Box {
+          int[] items;
+
+          Box(int[] items) {
+              this.items = items;
+          }
+
+          Box(Box other) {
+              this.items = other.items;
+          }
+      }
+
+      public class Main {
+          public static void main(String[] args) {
+              Box a = new Box(new int[] {1, 2});
+              Box b = new Box(a);
+              b.items[1] = 50;
+              b.items = new int[] {7, 8};
+              System.out.println(a.items[1] + " " + b.items[1]);
+          }
+      }
+    options:
+      - "2 8"
+      - "50 8"
+      - "50 50"
+      - "8 8"
+    answer: 1
+    explain: "The copy constructor is shallow, so `b.items[1] = 50` writes into the array `a` also uses. The next line points `b.items` at a brand-new array; that changes only `b`'s field. So `a` sees 50 in the old array and `b` sees 8 in the new one."
+  - type: mcq
+    prompt: "A class overrides `clone()` and calls `super.clone()`, but does not implement `Cloneable`. What happens?"
+    options:
+      - "It does not compile"
+      - "It compiles, and `super.clone()` throws `CloneNotSupportedException` when it runs"
+      - "It compiles and returns `null`"
+      - "It compiles and returns a deep copy"
+    answer: 1
+    explain: "`Cloneable` is checked by `Object.clone()` at run time, not by the compiler. Without the marker the method refuses to copy the object and throws."
+  - type: mcq
+    prompt: "A class has two fields: a `String title` and a `final` reference to an immutable `Money price`. How deep must a copy be for the two copies to be independent?"
+    options:
+      - "Both fields must be deep-copied"
+      - "Only `price` must be deep-copied"
+      - "A shallow copy is enough"
+      - "The object cannot be copied at all"
+    answer: 2
+    explain: "Both fields refer to immutable objects. Sharing an object that can never change cannot cause interference, so copying the references is sufficient."
+
+related: [object-references, immutable-objects, marker-interfaces-and-adapter-classes, object-class-methods, static-factory-methods]
+references:
+  - { label: "Object.clone — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Object.html#clone()" }
+  - { label: "Cloneable — Java SE API documentation", url: "https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/Cloneable.html" }
+  - { label: "JLS §10.7 — Array members (clone)", url: "https://docs.oracle.com/javase/specs/jls/se25/html/jls-10.html#jls-10.7" }

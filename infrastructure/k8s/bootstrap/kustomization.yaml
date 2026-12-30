@@ -1,0 +1,21 @@
+# One-time cluster bootstrap. Applied BY HAND, by a cluster admin, on the server:
+#
+#   sudo k3s kubectl apply -k infrastructure/k8s/bootstrap
+#
+# Re-apply whenever a file in this directory changes; it is idempotent.
+#
+# Contents - the things the CI deploy credential is deliberately not allowed
+# to create:
+#   namespaces.yaml     nexora + nexora-sandbox, Pod Security "restricted"
+#   priorityclass.yaml  serving pods outrank sandbox Jobs
+#   deployer.yaml       the namespace-scoped ServiceAccount GitHub Actions uses
+#
+# Everything else (workloads, ingress, network policies, sandbox quotas, the
+# gateway's RBAC) is in overlays/production and is applied by the pipeline.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespaces.yaml
+  - priorityclass.yaml
+  - deployer.yaml
